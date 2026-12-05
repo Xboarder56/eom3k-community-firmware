@@ -87,13 +87,13 @@ static int host_get_pressure_average(
  *
  * @plugin get_arousal_threshold
  * @module arousal
- * @returns int Current sensitivity threshold
+ * @returns int Sensitivity threshold in force (scaled with Limit Scaling on)
  */
 static int host_get_arousal_threshold(
     mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count
 ) {
     (void)args;
-    ESP_LOGD(TAG, "Getting configured arousal (sensitivity) threshold");
+    ESP_LOGD(TAG, "Getting arousal (sensitivity) threshold in force");
     return _no_arg_int(
         plugin,
         scope,
@@ -156,14 +156,15 @@ static int host_increment_arousal_threshold(
 
 /**
  * Adjust the arousal (sensitivity) threshold for the current session only. Edging decisions use
- * the saved threshold plus this offset (minimum 10). Negative values make the device stop
- * sooner. The offset is never saved and resets to 0 when the device returns to manual mode.
- * Replaces any previous offset. If the user has set arousal_limit_floor_percent, the result is
- * not taken below that percentage of the saved threshold, whatever the offset.
+ * the threshold in force (get_arousal_threshold) plus this offset (minimum 10). Negative values
+ * make the device stop sooner. The offset is never saved and resets to 0 when the device returns
+ * to manual mode. Replaces any previous offset. If the user has set arousal_limit_floor_percent,
+ * the result is not taken below that percentage of the threshold in force, whatever the offset.
+ * With Limit Scaling (cal_enabled) off, the threshold in force is the saved threshold.
  *
  * @plugin set_arousal_threshold_offset
  * @module arousal
- * @arg offset:int Amount added to the saved threshold (may be negative)
+ * @arg offset:int Amount added to the threshold in force (may be negative)
  * @returns void
  */
 static int host_set_arousal_threshold_offset(

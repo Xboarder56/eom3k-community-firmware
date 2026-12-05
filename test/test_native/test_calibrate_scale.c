@@ -72,11 +72,20 @@ void test_scale_apply_holds_a_bad_permille_to_the_range(void) {
 }
 
 void test_scale_with_offset_and_floor(void) {
-    // The scale applies to the limit in use: limit plus a plugin's offset, after the floor.
-    int effective = arousal_limit_effective(600, -400, 50); // floor 300
-    TEST_ASSERT_EQUAL_INT(300, effective);
-    TEST_ASSERT_EQUAL_INT(360, arousal_scale_apply(effective, 1200));
-    TEST_ASSERT_EQUAL_INT(1200, arousal_scale_apply(arousal_limit_effective(600, 0, 0), 2000));
+    // As orgasm_control_get_effective_threshold() takes it: the scale applies to the saved
+    // limit (the limit in force), then a plugin's offset is added and the floor holds it back.
+    int in_force = arousal_scale_apply(600, 1200); // 720
+    TEST_ASSERT_EQUAL_INT(720, in_force);
+    TEST_ASSERT_EQUAL_INT(360, arousal_limit_effective(in_force, -400, 50)); // floor 360
+    TEST_ASSERT_EQUAL_INT(620, arousal_limit_effective(in_force, -100, 50));
+    TEST_ASSERT_EQUAL_INT(1200, arousal_limit_effective(arousal_scale_apply(600, 2000), 0, 0));
+    // At x1 every offset gives what it gave without Limit Scaling.
+    for (int off = -700; off <= 700; off += 13) {
+        TEST_ASSERT_EQUAL_INT(
+            arousal_limit_effective(600, off, 50),
+            arousal_limit_effective(arousal_scale_apply(600, 1000), off, 50)
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

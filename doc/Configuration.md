@@ -182,7 +182,8 @@ by how today's clench compares with a reference clench.
   says "Clench now", then "Relax" until the next may start. A clench counts only if it starts at
   least 2 s after the one before and none starts within 2 s after it: quick squeezes in a row add
   up to a higher peak than one clench, so they are not counted ("Too fast") and you are asked
-  again; after three such runs the calibration fails (`too_fast`) and the old one stays. The motor
+  again. After three separate such runs, or one that goes on until the step's 15 s are up, the
+  calibration fails (`too_fast`) and the old one stays. The motor
   stays off the whole time and there is no motor check. **Any button stops it**, also under a message, and so
   does locking the controls, a plugin install, a mode change or a motor start. It needs manual
   mode, the motor off, unlocked controls and no plugin install under way.

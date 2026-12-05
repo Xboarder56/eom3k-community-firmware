@@ -82,7 +82,8 @@ bool calibration_get_summary(calibration_summary_t* out);
 /*
  * Pressure calibration (Limit Scaling, cal_enabled; doc/Configuration.md, "Pressure calibration").
  *
- * The same page and steps, with params.scale_mode: 20 s at rest, three squeezes, no motor check.
+ * The same page and steps, with params.scale_mode: 20 s at rest, three clenches at least
+ * CALIBRATE_SCALE_MIN_GAP_MS apart (one at a time), no motor check.
  * APPLY stores the clench size (cal_clench, and cal_ref_clench if there is none yet) instead of
  * setting the limit, and only for a result calibrate_judge_scale() accepted. While it measures,
  * any button stops it, and so does locking the controls or starting a plugin install.

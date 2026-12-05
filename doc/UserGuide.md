@@ -131,7 +131,8 @@ clench today (20 seconds at rest, then three firm clenches; the motor stays off 
 motor check) and scales your Arousal Limit by how that compares with your reference clench. **Any
 button stops it** while it measures. Clench once when the screen says "Clench now" and let go,
 then relax until it asks again: clenches closer than 2 seconds apart are not counted ("Too
-fast"), and after three such runs the calibration stops and the old one stays. The result screen shows "Scale x*N*", what your limit now
+fast"). After three such runs, or one that lasts 15 seconds, the calibration stops and the old
+one stays. The result screen shows "Scale x*N*", what your limit now
 acts as, your clench and the reference. **APPLY** keeps it (and saves); the first one you apply
 becomes the reference. If the screen says "! Not used: ..." (sensor top, too small, too noisy,
 uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good calibration stays.

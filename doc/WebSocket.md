@@ -793,7 +793,7 @@ event for every valid request, and for every mark set with the knob (`record_kno
 ### `calibrate`
 Since 2.1.1 (feature `calibrate`). Runs the pressure calibration of Limit Scaling
 (`cal_enabled`; doc/Configuration.md, "Pressure calibration") from a client: the same steps as
-"Calibrate Limit" on the device with Limit Scaling on (20 s at rest, then three firm squeezes; the
+"Calibrate Limit" on the device with Limit Scaling on (20 s at rest, then three firm clenches at least 2 s apart; the
 motor stays off), on the device's screen. Takes `{"action": ...}` and supports `nonce`:
 
 - `"status"`: the state, nothing changes.
@@ -818,7 +818,7 @@ The reply has `phase` (`off`, `ready`, `rest`, `squeeze`, `result` or `failed`; 
 a pressure calibration), `pending`, `enabled` (`cal_enabled`) and `scalePermille` (the scale in
 effect, as in `getState`). While measuring: `squeezes` (0 to 3) and `remainingMs` of the step. In
 `failed`: `failure`, one of `no_readings`, `no_squeeze`, `not_released`, `not_manual`, `motor_on`,
-`updating`, `no_memory`, `locked`, `installing`, `button`, `aborted` or `too_fast` (pressure calibration only: squeezes came closer than 2 s apart, three times). In `result`: `result` with
+`updating`, `no_memory`, `locked`, `installing`, `button`, `aborted` or `too_fast` (pressure calibration only: squeezes came closer than 2 s apart three separate times, or until the step's 15 s ran out). In `result`: `result` with
 `rest`, `noise`, `squeeze` (the median squeeze), `smallest`, `largest`, `maxReading` (the highest
 reading during the squeezes), `applied`, and in a scale run `scalePermille` (the scale this
 result gives, before it is held to 500..2000) and `reject`: `""` if it can be used, else
