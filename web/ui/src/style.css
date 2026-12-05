@@ -114,6 +114,9 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pill.conn[data-state="connecting"]::before { background: var(--warn); }
 .pill.conn[data-state="waiting"]::before, .pill.conn[data-state="paused"]::before { background: var(--danger); }
 .pill.rec { color: var(--danger); border-color: var(--danger); }
+.pill.rec::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: rec-blink 1s steps(1, end) infinite; }
+@keyframes rec-blink { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .pill.rec::before { animation: none; } }
 .pill.lock { color: var(--warn); border-color: var(--warn); }
 
 /* navigation: on top for wide screens, at the bottom (thumb) on phones */

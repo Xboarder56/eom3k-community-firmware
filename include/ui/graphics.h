@@ -39,11 +39,11 @@ void ui_set_icon(ui_icon_t icon, int8_t state);
 /** The icon is shown (set to a state other than -1). */
 bool ui_icon_is_set(ui_icon_t icon);
 
-// The "REC" tag shown while an SD-card recording runs: its width, and how long each of its two
-// forms (inverted, plain text) lasts.
-#define UI_RECORD_TAG_WIDTH 17
+// The recording dot shown while an SD-card recording runs: its width, and how long each of its two
+// forms (solid, outline) lasts.
+#define UI_RECORD_TAG_WIDTH 8
 #define UI_RECORD_BLINK_MS 500
-/** The tag is in its inverted (filled) form now. */
+/** The dot is in its solid form now. */
 bool ui_record_blink_on(void);
 /** Draw the tag, 8 pixels high, with its top left corner at x, y. Returns its width. */
 uint8_t ui_draw_record_tag(u8g2_t* d, uint8_t x, uint8_t y, bool filled);

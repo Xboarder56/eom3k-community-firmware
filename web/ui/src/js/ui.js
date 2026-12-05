@@ -151,7 +151,11 @@ function renderStatusPills() {
   const rec = $('#rec-pill');
   const recording = s && s.recording;
   rec.hidden = !recording;
-  if (recording) setText(rec, 'REC ' + (s.recordingElapsedMs != null ? fmtDur(s.recordingElapsedMs + (Date.now() - s.at)) : ''));
+  if (recording) {
+    // The blinking dot is drawn by CSS (.pill.rec::before); the text is the elapsed time only.
+    setText(rec, s.recordingElapsedMs != null ? fmtDur(s.recordingElapsedMs + (Date.now() - s.at)) : 'Recording');
+    rec.title = 'Recording to the SD card';
+  }
   const lock = $('#lock-pill');
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;
