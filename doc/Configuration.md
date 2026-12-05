@@ -62,6 +62,11 @@ time and are unchanged.
 | `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
 | `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit, as always. |
 | `arousal_early_stop` | false | Early Stop. Stop as soon as the squeeze in progress would take arousal over the limit, instead of at its peak. See "Early Stop" below. |
+| `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings: "Limit Scaling". See "Pressure calibration" below. |
+| `cal_ref_clench` | 0 | The reference clench size, sensor counts (0: none yet). Set by the first applied pressure calibration and by "Set Reference". 0-4095. |
+| `cal_clench` | 0 | The clench size of the last applied pressure calibration, sensor counts. Kept across restarts. 0-4095. |
+| `cal_rest` | 0 | Resting pressure of the last applied pressure calibration (for information). 0-4095. |
+| `cal_noise` | 0 | Resting noise (peak to peak) of the last applied pressure calibration (for information). 0-4095. |
 | `calibrate_limit_percent` | 100 | "Calibrate Limit" (Edging Settings) suggests an Arousal Limit of this percentage of your measured squeeze. 25-300. Config file and API only, not in the menu. See "Calibrating your limit" below. |
 | `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
 | `arousal_drift_follow_s` | 0 | Optional. The low point squeezes are measured from slowly follows the pressure upward over this many seconds, so a slow drift (a plug settling) is not counted as a squeeze. 0 off; otherwise 5 or more. |
@@ -162,6 +167,52 @@ What to know:
 - The squeezes are real squeezes to the rest of the firmware: arousal rises, and the orgasm
   detector and plugins see them.
 - The numbers are written to the log, and `getState` reports the last result as `calibration`.
+
+### Pressure calibration (`cal_enabled`)
+
+The same squeeze reads differently from day to day: how far the plug is inflated, how it sits,
+how tired you are. **Limit Scaling** (Edging Settings, `cal_enabled`, off by default) keeps your
+Arousal Limit meaning the same thing: once a session, run Calibrate Limit, and the limit is scaled
+by how today's clench compares with a reference clench.
+
+- **Off by default. With it off nothing changes:** Calibrate Limit works as described above, and
+  the limit, the peak gate and the detector are exactly as before.
+- With it on, **Calibrate Limit** becomes the pressure calibration: 20 s at rest (rest pressure
+  and noise), then three firm squeezes (the median is "your clench"). The motor stays off the
+  whole time and there is no motor check. **Any button stops it**, also under a message, and so
+  does locking the controls, a plugin install, a mode change or a motor start. It needs manual
+  mode, the motor off, unlocked controls and no plugin install under way.
+- The result screen shows the scale ("Scale x1.12"), what your limit acts as, your clench and the
+  reference. **APPLY** stores the clench (`cal_clench`, `cal_rest`, `cal_noise`) and saves; the
+  first one applied also becomes the reference (`cal_ref_clench`). BACK changes nothing.
+- A result is **not used** (APPLY is not offered, and the screen says why) when: a squeeze reached
+  within 32 counts of the top of the sensor ("sensor top"); the median squeeze is under 50 counts
+  ("too small"); the rest noise is more than a fifth of the squeeze ("too noisy"); the largest
+  squeeze is more than twice the smallest ("uneven"); or the scale would be outside x0.5..x2
+  ("x0.5-2 only"). The last good calibration stays in effect.
+- **The scale** s = `cal_clench` / `cal_ref_clench`, held to 0.5..2 (1 while either is 0). With
+  `cal_enabled` on, the limit in use is s x (Arousal Limit + a plugin's offset, after Limit Floor),
+  and the peak gate `arousal_peak_min_amplitude` is s x its value (when it is 0 the gate is a tenth
+  of the scaled limit, as before). The detector's arousal gate (`od_arousal_gate_percent`) follows
+  the scaled limit too. The other detector settings (`od_threshold`, `od_peak_min_amplitude`, ...)
+  are not scaled.
+- **"Set Reference"** (Edging Settings) makes the last applied clench the reference: the scale
+  goes back to x1 and your Arousal Limit means "today's clench" from then on. Use it after you
+  change the Arousal Limit to suit a new plug or inflation.
+- The values are saved, so the last scale stays in effect across restarts until the next applied
+  calibration. Turning Limit Scaling off ends scaling at once (and on again brings the last scale
+  back); the stored values are kept.
+- **Plugins:** an offset (`set_arousal_threshold_offset`) is in reference units: it is scaled with
+  the limit. `get_arousal_threshold` and `set_arousal_threshold` still read and write the Arousal
+  Limit as set (unscaled), and the arousal a plugin reads is not scaled, so a plugin that compares
+  arousal with `get_arousal_threshold` itself is off by the factor s. The device's own checks
+  (motor stop, detector, readings' `threshold`, the recording's `sensitivity_threshold` column)
+  use the scaled limit.
+- When a calibration is applied during a recording, the next row gets `calibration` in its
+  `events` column. `getState` reports the stored values as `calScale`; a WebSocket client can run
+  the calibration with `calibrate` (doc/WebSocket.md).
+- The rejection limits are fixed engineering margins, not measurements of anyone's body: no
+  defaults were set from a recording.
 
 ### Limit Floor (`arousal_limit_floor_percent`)
 
@@ -363,7 +414,8 @@ With `record_auto_sessions` on:
 
 A recording has one row per control step (about 35 a second). Its last column, `events`, names
 what happened in that step, joined with `|`: `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
-`mode_auto`, `mode_plugin`, and the marks `mark1` to `mark9`.
+`mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, and `calibration` (a pressure
+calibration was applied; see "Pressure calibration").
 
 ### Marks
 

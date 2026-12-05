@@ -10,6 +10,26 @@ int arousal_limit_floor(int limit, int floor_percent) {
     return floor > AROUSAL_LIMIT_MIN ? (int)floor : AROUSAL_LIMIT_MIN;
 }
 
+int arousal_scale_permille(int clench, int ref_clench) {
+    if (clench <= 0 || ref_clench <= 0) return AROUSAL_SCALE_ONE;
+    // 64-bit: the inputs come from the config file, where they could be anything.
+    int64_t permille = ((int64_t)clench * AROUSAL_SCALE_ONE + ref_clench / 2) / ref_clench;
+    if (permille < AROUSAL_SCALE_MIN) return AROUSAL_SCALE_MIN;
+    if (permille > AROUSAL_SCALE_MAX) return AROUSAL_SCALE_MAX;
+    return (int)permille;
+}
+
+int arousal_scale_apply(int value, int permille) {
+    if (permille == AROUSAL_SCALE_ONE) return value;
+    if (value <= 0) return 0;
+    if (permille < AROUSAL_SCALE_MIN) permille = AROUSAL_SCALE_MIN;
+    if (permille > AROUSAL_SCALE_MAX) permille = AROUSAL_SCALE_MAX;
+    int64_t scaled = ((int64_t)value * permille + AROUSAL_SCALE_ONE / 2) / AROUSAL_SCALE_ONE;
+    if (scaled < 1) return 1;
+    if (scaled > AROUSAL_SCALED_MAX) return AROUSAL_SCALED_MAX;
+    return (int)scaled;
+}
+
 int arousal_limit_effective(int limit, int offset, int floor_percent) {
     // The sum as it has always been taken, in int, written so that an absurd offset wraps round
     // by definition instead of by accident. (A sum that wraps comes out negative and gives the

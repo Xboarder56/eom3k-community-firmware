@@ -100,8 +100,17 @@ void orgasm_control_clear_update_flag(void);
 void orgasm_control_increment_arousal_threshold(int threshold);
 void orgasm_control_set_arousal_threshold(int threshold);
 int orgasm_control_get_arousal_threshold(void);
-/** Threshold used for edging decisions: the saved setting plus the session offset, minimum 10. */
+/**
+ * Threshold used for edging decisions: the saved setting plus the session offset, minimum 10.
+ * With cal_enabled, that times the calibration scale (orgasm_control_get_cal_scale_permille).
+ */
 int orgasm_control_get_effective_threshold(void);
+/**
+ * The pressure calibration scale in thousandths (cal_clench / cal_ref_clench, 500-2000), or 1000
+ * when cal_enabled is off or nothing is calibrated. The limit, the plugin's offset and a fixed
+ * arousal_peak_min_amplitude are multiplied by it.
+ */
+int orgasm_control_get_cal_scale_permille(void);
 /** Session-only threshold offset (negative = more sensitive). Never saved; cleared on manual. */
 void orgasm_control_set_threshold_offset(int offset);
 int orgasm_control_get_threshold_offset(void);

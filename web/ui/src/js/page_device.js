@@ -97,6 +97,7 @@ const pageDevice = {
       ['SD card', s.sdCard === false ? 'none (read at power-on)' : 'present'],
       ['Detection', s.detection ? (s.detection.armed ? 'armed, ' : 'not armed, ') + (DETECT_NAMES[s.detection.state] || s.detection.state).toLowerCase() : null],
       ['Radios', 'Wi-Fi ' + (s.wifiOn ? 'on' : 'off') + ', Bluetooth ' + (s.btOn ? 'on' : 'off')],
+      ['Limit scaling', s.calScale ? (s.calScale.enabled ? 'on, x' + (s.calScale.scalePermille / 1000).toFixed(2) : 'off') + (s.calScale.clench ? ' (clench ' + s.calScale.clench + ', reference ' + s.calScale.ref + ')' : '') : null],
     ]));
   },
   async resetGap() {

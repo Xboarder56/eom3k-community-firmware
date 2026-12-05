@@ -335,6 +335,11 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     CLAMP(arousal_decay_mode, 0, 1);
     CLAMP(arousal_peak_min_amplitude, 0, 4095);
     CLAMP(calibrate_limit_percent, 25, 300);
+    // Sensor counts; the scale itself is held to 0.5-2 where it is used (util/arousal_limit.c).
+    CLAMP(cal_ref_clench, 0, 4095);
+    CLAMP(cal_clench, 0, 4095);
+    CLAMP(cal_rest, 0, 4095);
+    CLAMP(cal_noise, 0, 4095);
     CLAMP(arousal_limit_floor_percent, 0, AROUSAL_LIMIT_FLOOR_PERCENT_MAX);
     // 0 is off. Below 5 s the low point would follow a squeeze while it is still rising and the
     // squeeze would be counted short.

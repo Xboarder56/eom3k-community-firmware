@@ -65,7 +65,7 @@ build supports (since 2.1.1):
                  "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
-                 "timeQuery", "restartReply", "configRestart", "stop"],
+                 "timeQuery", "restartReply", "configRestart", "stop", "calibrate"],
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -704,6 +704,7 @@ by one client also resets it for every other.
 |timeValid|Boolean|Since 2.1.1-dev.15: the clock is set (reads 2025 or later), by a time server or `setTime`. Recordings are named by date only then|
 |timeSynced|Boolean|Since 2.1.1-dev.15: the clock was set from a time server (SNTP) in this start|
 |calibration|Object|Only present after "Calibrate Limit" (Edging Settings) has reached its result since power-on (since 2.1.1, feature `calibration`): `{"rest", "noise", "squeeze", "suggested"}` in sensor counts, `"pickup"` (noise with the motor running; absent if the motor check was skipped or stopped) and `"applied"` (the suggested limit was made the Arousal Limit). See doc/Configuration.md, "Calibrating your limit".|
+|calScale|Object|Since 2.1.1 (feature `calibrate`): the pressure calibration (Limit Scaling, see doc/Configuration.md, "Pressure calibration"). `{"enabled": bool, "scalePermille", "clench", "ref", "rest", "noise"}`: `enabled` is `cal_enabled`; `scalePermille` the scale in effect in thousandths (1000 is x1; always 1000 when `enabled` is false, else `clench` / `ref` held to 500..2000); the rest are `cal_clench`, `cal_ref_clench`, `cal_rest` and `cal_noise` in sensor counts (0: none yet). Always present.|
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
 |detection|Object|`{"armed": bool, "state": string}`: orgasm detection|
 |wifiOn, btOn|Boolean|Configured radio state|
@@ -787,6 +788,60 @@ event for every valid request, and for every mark set with the knob (`record_kno
 **Reply:**
 ```json
 "mark": { "nonce": 7, "id": 2, "recording": true }
+```
+
+### `calibrate`
+Since 2.1.1 (feature `calibrate`). Runs the pressure calibration of Limit Scaling
+(`cal_enabled`; doc/Configuration.md, "Pressure calibration") from a client: the same steps as
+"Calibrate Limit" on the device with Limit Scaling on (20 s at rest, then three firm squeezes; the
+motor stays off), on the device's screen. Takes `{"action": ...}` and supports `nonce`:
+
+- `"status"`: the state, nothing changes.
+- `"start"`: open the calibration page on the device and start measuring. Refused with `code`
+  `cal_disabled` (`cal_enabled` is off), `not_manual` (automatic or plugin mode), `motor_on`,
+  `locked` (controls locked), `installing` (a `pluginInstall` is under way), `updating`, or `busy`
+  (a calibration is measuring, or an earlier request has not been taken yet).
+- `"abort"`: while measuring, stop (the page shows the failure, `failure` `aborted`); otherwise
+  close the page. Not an error when nothing is open. Any button on the device also stops it.
+- `"apply"`: use the result on the page, as APPLY on the device: stores `cal_clench`, `cal_rest`,
+  `cal_noise` (and `cal_ref_clench` if it is 0) and saves. Refused with `cal_disabled`, or
+  `no_result` if there is no result that can be used (none, rejected or already applied).
+- `"setReference"`: make the last stored clench the reference (`cal_ref_clench` = `cal_clench`, so
+  the scale is x1 from now on) and save. Refused with `cal_disabled`, or `no_calibration` if none
+  has been stored.
+
+`start`, `abort` and `apply` are carried out at the next step of the control loop; the reply does
+not wait and shows the state from before, with `"pending": true`. Poll `"status"`.
+
+The reply has `phase` (`off`, `ready`, `rest`, `squeeze`, `result` or `failed`; `motorAsk` and
+`motorRun` only in a "Calibrate Limit" run without Limit Scaling), `scaleRun` (the run is, or was,
+a pressure calibration), `pending`, `enabled` (`cal_enabled`) and `scalePermille` (the scale in
+effect, as in `getState`). While measuring: `squeezes` (0 to 3) and `remainingMs` of the step. In
+`failed`: `failure`, one of `no_readings`, `no_squeeze`, `not_released`, `not_manual`, `motor_on`,
+`updating`, `no_memory`, `locked`, `installing`, `button` or `aborted`. In `result`: `result` with
+`rest`, `noise`, `squeeze` (the median squeeze), `smallest`, `largest`, `maxReading` (the highest
+reading during the squeezes), `applied`, and in a scale run `scalePermille` (the scale this
+result gives, before it is held to 500..2000) and `reject`: `""` if it can be used, else
+`clipped` (a squeeze reached the top of the sensor), `small` (squeezes under 50 counts), `noisy`
+(rest noise over a fifth of the squeeze), `uneven` (the largest squeeze over twice the smallest)
+or `out_of_range` (the scale is outside x0.5..x2). A rejected result changes nothing.
+
+When a result is applied while an SD-card recording runs, the next row gets `calibration` in its
+`events` column.
+
+**Example:**
+```json
+"calibrate": { "action": "start", "nonce": 3 }
+```
+**Reply:**
+```json
+"calibrate": { "nonce": 3, "phase": "off", "scaleRun": false, "pending": true, "enabled": true,
+               "scalePermille": 1000 }
+```
+A later `status` during the squeezes:
+```json
+"calibrate": { "phase": "squeeze", "scaleRun": true, "pending": false, "squeezes": 1,
+               "remainingMs": 12400, "enabled": true, "scalePermille": 1000 }
 ```
 
 ### `recordingStart` and `recordingStop`

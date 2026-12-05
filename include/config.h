@@ -173,6 +173,19 @@ struct config {
     // Calibrate Limit (Edging Settings): the suggested Arousal Limit as a percentage of the measured
     // squeeze size. 25 to 300, default 100: one firm squeeze from rest reaches the limit.
     int calibrate_limit_percent;
+    // Pressure calibration (Calibrate Limit with "Limit Scaling" on). Off by default; then the
+    // cal_* values are not used. On: the Arousal Limit, a plugin's offset and a fixed
+    // arousal_peak_min_amplitude are multiplied by cal_clench / cal_ref_clench (0.5 to 2.0), so
+    // they keep their meaning when the inflation or Sensor Sensitivity changes. The values are
+    // stored by Calibrate Limit's APPLY; with no new calibration the last one goes on applying.
+    bool cal_enabled;
+    // Clench size of the reference calibration (sensor counts above rest), 0 = none yet. Set by
+    // the first calibration applied, or by "Set as Reference".
+    int cal_ref_clench;
+    // Clench size, resting pressure and noise of the last calibration applied (0 = none).
+    int cal_clench;
+    int cal_rest;
+    int cal_noise;
     // How far a plugin's session offset (set_arousal_threshold_offset) may lower the limit in use:
     // never below this percentage of the Arousal Limit. 0 to 100, default 0: off, the offset may
     // lower it to 10 as before. Changes to the Arousal Limit itself are not held back.

@@ -11,6 +11,9 @@
  *   that began on the screen before does nothing.
  * - While the motor runs, any button going down stops it at once, also while a message is on
  *   screen (ui.c calls calibrate_page_stop_if_running() before the message takes the press).
+ * - Pressure calibration (Limit Scaling): any button going down while it measures stops it, also
+ *   while a message is on screen (calibrate_page_stop_if_running()); APPLY is offered only for a
+ *   result that can be used.
  * - The knob does nothing here (on the main screen it would set the motor speed), except to
  *   scroll the result.
  */
@@ -25,6 +28,7 @@
 #include "ui/page.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
+#include "util/arousal_limit.h"
 #include "util/i18n.h"
 #include <stdio.h>
 #include <string.h>
@@ -124,6 +128,10 @@ static const char* failure_text(const calibrate_t* c, char* second, size_t secon
     case CALIBRATE_FAIL_MOTOR_ON: return _("Motor must stay off.");
     case CALIBRATE_FAIL_UPDATING: return _("An update is running.");
     case CALIBRATE_FAIL_NO_MEMORY: return _("Not enough memory.");
+    case CALIBRATE_FAIL_LOCKED: return _("Controls are locked.");
+    case CALIBRATE_FAIL_INSTALLING: return _("A plugin is installing.");
+    case CALIBRATE_FAIL_BUTTON: return _("Stopped by a button.");
+    case CALIBRATE_FAIL_REMOTE_ABORT: return _("Stopped by the app.");
     default: return "";
     }
 }
@@ -138,9 +146,54 @@ static const char* detector_text(int state) {
     }
 }
 
+static const char* reject_text(calibrate_reject_t reject) {
+    switch (reject) {
+    case CALIBRATE_REJECT_CLIPPED: return _("! Not used: sensor top");
+    case CALIBRATE_REJECT_SMALL: return _("! Not used: too small");
+    case CALIBRATE_REJECT_NOISY: return _("! Not used: too noisy");
+    case CALIBRATE_REJECT_UNEVEN: return _("! Not used: uneven");
+    case CALIBRATE_REJECT_OUT_OF_RANGE: return _("! Not used: x0.5-2 only");
+    default: return "";
+    }
+}
+
+// Pressure calibration: the scale first, then why it cannot be used, then the numbers.
+static int scale_result_lines(const calibrate_t* c, char lines[][LINE_CHARS]) {
+    const calibrate_result_t* r = &c->result;
+    int detector = calibration_detector_at_rest();
+    int permille = r->scale_permille;
+    int n = 0;
+
+    snprintf(lines[n++], LINE_CHARS, _("Scale x%d.%02d"), permille / 1000, permille % 1000 / 10);
+    if (r->reject != CALIBRATE_REJECT_NONE) {
+        snprintf(lines[n++], LINE_CHARS, "%s", reject_text(r->reject));
+    } else {
+        int limit = orgasm_control_get_arousal_threshold();
+        snprintf(
+            lines[n++], LINE_CHARS, _("Limit %d acts as %d"), limit,
+            arousal_scale_apply(limit, permille)
+        );
+    }
+    if (c->params.ref_clench > 0) {
+        snprintf(lines[n++], LINE_CHARS, _("Clench %d  Ref %d"), r->squeeze, c->params.ref_clench);
+    } else {
+        snprintf(lines[n++], LINE_CHARS, _("Clench %d (new ref)"), r->squeeze);
+    }
+    snprintf(lines[n++], LINE_CHARS, _("Squeezes %d-%d"), r->smallest, r->largest);
+    snprintf(lines[n++], LINE_CHARS, _("Rest %d  Noise %d"), r->rest, r->noise_rest);
+    snprintf(lines[n++], LINE_CHARS, _("Highest %d of %d"), r->max_reading, EOM_HAL_PRESSURE_MAX);
+    if (detector > OD_STATE_IDLE) {
+        snprintf(lines[n++], LINE_CHARS, "%s", _("! Detector not idle"));
+    }
+    snprintf(lines[n++], LINE_CHARS, _("Detector: %s"), detector_text(detector));
+    return n;
+}
+
 // The result as a list of lines; the knob scrolls it. Warnings come straight after the limit so
 // that they are on screen without scrolling.
 static int result_lines(const calibrate_t* c, char lines[][LINE_CHARS]) {
+    if (c->params.scale_mode) return scale_result_lines(c, lines);
+
     const calibrate_result_t* r = &c->result;
     int detector = calibration_detector_at_rest();
     int n = 0;
@@ -182,8 +235,13 @@ static void on_render(u8g2_t* d, void* arg) {
         ui_draw_button_labels(d, _("STOP"), _("STOP"), _("STOP"));
         break;
     case CALIBRATE_RESULT:
-        ui_draw_button_labels(d, _("BACK"), NULL, _("APPLY"));
-        ui_draw_button_disable(d, 0b010);
+        if (c->params.scale_mode && c->result.reject != CALIBRATE_REJECT_NONE) {
+            ui_draw_button_labels(d, _("BACK"), NULL, NULL);
+            ui_draw_button_disable(d, 0b011);
+        } else {
+            ui_draw_button_labels(d, _("BACK"), NULL, _("APPLY"));
+            ui_draw_button_disable(d, 0b010);
+        }
         break;
     case CALIBRATE_FAILED:
         ui_draw_button_labels(d, _("BACK"), NULL, _("OK"));
@@ -201,6 +259,15 @@ static void on_render(u8g2_t* d, void* arg) {
 
     switch (c->phase) {
     case CALIBRATE_READY:
+        if (Config.cal_enabled) {
+            // Pressure calibration (Limit Scaling): the page reads the setting before the run.
+            draw_line(d, 0, _("Wear it as in a session."));
+            draw_line(d, 1, _("Stay relaxed. First 20 s"));
+            draw_line(d, 2, _("at rest, then 3 squeezes."));
+            draw_line(d, 3, _("The motor stays off."));
+            draw_line(d, 4, _("Any button stops it."));
+            break;
+        }
         draw_line(d, 0, _("Wear it as in a session."));
         draw_line(d, 1, _("Stay relaxed. First 8 s"));
         draw_line(d, 2, _("at rest, then 3 squeezes."));
@@ -213,7 +280,7 @@ static void on_render(u8g2_t* d, void* arg) {
         draw_line(d, 0, _("1/3 Rest"));
         draw_line(d, 1, _("Stay relaxed, do not"));
         draw_line(d, 2, _("squeeze."));
-        draw_progress(d, 3, left, CALIBRATE_REST_MS);
+        draw_progress(d, 3, left, calibrate_rest_ms(c));
         snprintf(
             text, sizeof(text), _("Pressure %d   %d s"), (int)orgasm_control_get_last_pressure(),
             seconds_left(left)
@@ -301,6 +368,12 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 
     if (event == EOM_HAL_BUTTON_DOWN) {
         page.down_phase[idx] = phase;
+        // Pressure calibration: any button stops the measuring. The press then belongs to the
+        // FAILED screen that follows only once it is let go and pressed again.
+        if (calibration_button_abort()) {
+            page.down_phase[idx] = CALIBRATE_REST;
+            return RENDER;
+        }
         if (phase == CALIBRATE_MOTOR_RUN) {
             // Do not wait for the release.
             calibration_stop_motor();
@@ -341,7 +414,15 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
         break;
 
     case CALIBRATE_RESULT:
-        if (button == EOM_HAL_BUTTON_OK && began_here) {
+        if (button == EOM_HAL_BUTTON_OK && began_here && calibration_scale_run()) {
+            if (calibration_apply()) {
+                int permille = orgasm_control_get_cal_scale_permille();
+                leave(true);
+                ui_toast(
+                    _("Limit scale set to x%d.%02d."), permille / 1000, permille % 1000 / 10
+                );
+            }
+        } else if (button == EOM_HAL_BUTTON_OK && began_here) {
             int limit = calibration_state()->result.suggested;
             if (calibration_apply()) {
                 leave(true);
@@ -362,6 +443,11 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 }
 
 bool calibrate_page_stop_if_running(eom_hal_button_t button) {
+    // Pressure calibration: any button stops the measuring, also under a message.
+    if (calibration_button_abort()) {
+        page.down_phase[button_index(button)] = CALIBRATE_REST;
+        return true;
+    }
     if (calibration_state()->phase != CALIBRATE_MOTOR_RUN) return false;
 
     // As on_button() for DOWN: the press belongs to the motor check, so its release cannot

@@ -133,6 +133,12 @@ bool data_logger_get_recording_elapsed_ms(uint32_t* out);
  */
 bool data_logger_mark(uint8_t id);
 
+/**
+ * A pressure calibration was applied: the next row of the recording, if one is running, gets
+ * "calibration" in its events column. Any task.
+ */
+void data_logger_note_calibration(void);
+
 #ifdef __cplusplus
 }
 #endif

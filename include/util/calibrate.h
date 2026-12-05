@@ -24,6 +24,10 @@ extern "C" {
  *   RESULT     the numbers and a suggested Arousal Limit
  *   FAILED     stopped, with the reason
  *
+ * Pressure calibration (Limit Scaling, cal_enabled) runs the same steps with params.scale_mode:
+ * the rest step lasts CALIBRATE_SCALE_REST_MS, there is no motor check (SQUEEZE goes straight to
+ * RESULT), and the result is checked for use as a scale (calibrate_judge_scale).
+ *
  * This code never touches the motor. calibrate_wants_motor() is true in MOTOR_RUN and in no
  * other phase; MOTOR_RUN is entered only by calibrate_answer_motor(run = true), and left after
  * CALIBRATE_MOTOR_MS at the latest, by time alone.
@@ -50,6 +54,22 @@ extern "C" {
 // The suggested limit stays within what the menu and the knob allow.
 #define CALIBRATE_LIMIT_MIN 10
 #define CALIBRATE_LIMIT_MAX 2048
+// Pressure calibration: rest step length. The readings are spaced further apart so that the
+// same buffer (CALIBRATE_SAMPLE_MAX) covers it.
+#define CALIBRATE_SCALE_REST_MS 20000UL
+// Pressure calibration, reasons not to use a result (calibrate_judge_scale):
+// - a reading this close to the top of the sensor range: the squeezes may have been cut off;
+#define CALIBRATE_SCALE_CLIP_MARGIN 32
+// - a squeeze size under this (sensor counts) is no clear squeeze;
+#define CALIBRATE_SCALE_MIN_SQUEEZE 50
+// - the noise at rest is more than 1/this of the squeeze size;
+#define CALIBRATE_SCALE_NOISE_RATIO 5
+// - the largest squeeze is more than this many times the smallest: not three alike squeezes;
+#define CALIBRATE_SCALE_UNEVEN_RATIO 2
+// - against the reference, the scale would be outside 500-2000 thousandths (AROUSAL_SCALE_MIN,
+//   AROUSAL_SCALE_MAX in util/arousal_limit.h).
+#define CALIBRATE_SCALE_PERMILLE_MIN 500
+#define CALIBRATE_SCALE_PERMILLE_MAX 2000
 // Range of calibrate_limit_percent.
 #define CALIBRATE_PERCENT_MIN 25
 #define CALIBRATE_PERCENT_MAX 300
@@ -75,7 +95,22 @@ typedef enum {
     CALIBRATE_FAIL_MOTOR_ON,
     CALIBRATE_FAIL_UPDATING,
     CALIBRATE_FAIL_NO_MEMORY,
+    // Pressure calibration only (src/calibration.c):
+    CALIBRATE_FAIL_LOCKED,       // the controls are locked: a button could not stop it
+    CALIBRATE_FAIL_INSTALLING,   // a plugin is being installed
+    CALIBRATE_FAIL_BUTTON,       // a button was pressed while measuring
+    CALIBRATE_FAIL_REMOTE_ABORT, // stopped by a client (WebSocket "calibrate")
 } calibrate_failure_t;
+
+// Why a pressure calibration result is not used as a scale.
+typedef enum {
+    CALIBRATE_REJECT_NONE = 0,
+    CALIBRATE_REJECT_CLIPPED,    // a reading reached the top of the sensor range
+    CALIBRATE_REJECT_SMALL,      // squeeze size under CALIBRATE_SCALE_MIN_SQUEEZE
+    CALIBRATE_REJECT_NOISY,      // noise more than a fifth of the squeeze size
+    CALIBRATE_REJECT_UNEVEN,     // the three squeezes differ too much
+    CALIBRATE_REJECT_OUT_OF_RANGE, // scale against the reference outside 0.5-2
+} calibrate_reject_t;
 
 typedef struct {
     // Suggested limit as a percentage of the squeeze size (calibrate_limit_percent).
@@ -84,6 +119,10 @@ typedef struct {
     int fixed_gate;
     // Top of the sensor range (EOM_HAL_PRESSURE_MAX).
     int pressure_max;
+    // Pressure calibration (see above). Off (false, 0) is the plain Calibrate Limit.
+    bool scale_mode;
+    // Pressure calibration: the reference squeeze size (cal_ref_clench), 0 for none.
+    int ref_clench;
 } calibrate_params_t;
 
 typedef struct {
@@ -98,6 +137,12 @@ typedef struct {
     bool near_ceiling;
     // The noise is more than half of the smallest rise that would count at the suggested limit.
     bool noise_high;
+    // Pressure calibration only (calibrate_judge_scale), else 0:
+    int smallest;              // smallest and largest of the three squeezes
+    int largest;
+    int max_reading;           // highest reading during the squeezes
+    int scale_permille;        // squeeze / reference squeeze in thousandths (1000 with none)
+    calibrate_reject_t reject; // why it is not used, or CALIBRATE_REJECT_NONE
 } calibrate_result_t;
 
 typedef struct {
@@ -127,6 +172,8 @@ typedef struct {
     unsigned long wait_start_ms;
     // Latest reading above rest, for the display.
     int rise_now;
+    // Highest reading during the squeeze step.
+    int max_reading;
 
     calibrate_result_t result;
 } calibrate_t;
@@ -175,6 +222,12 @@ bool calibrate_wants_motor(const calibrate_t* c);
 /** True in RESULT once CALIBRATE_INPUT_GUARD_MS have passed. */
 bool calibrate_can_apply(const calibrate_t* c, unsigned long now_ms);
 
+/** Length of the rest step of this run (CALIBRATE_REST_MS or CALIBRATE_SCALE_REST_MS). */
+unsigned long calibrate_rest_ms(const calibrate_t* c);
+
+/** True from begin to the end of the measuring steps: REST, SQUEEZE, MOTOR_ASK, MOTOR_RUN. */
+bool calibrate_measuring(const calibrate_t* c);
+
 /** Milliseconds left of a timed step (REST, MOTOR_RUN, the wait for a squeeze), else 0. */
 unsigned long calibrate_remaining_ms(const calibrate_t* c, unsigned long now_ms);
 
@@ -182,6 +235,16 @@ unsigned long calibrate_remaining_ms(const calibrate_t* c, unsigned long now_ms)
 void calibrate_compute_result(
     calibrate_result_t* out, const calibrate_params_t* params, int rest, int noise_rest,
     int noise_motor, int squeeze
+);
+
+/**
+ * Pressure calibration: fill in the scale fields of a result that calibrate_compute_result()
+ * made, and say whether it can be used. The first reason that applies, in the order of
+ * calibrate_reject_t, is the one given.
+ */
+void calibrate_judge_scale(
+    calibrate_result_t* r, const calibrate_params_t* params, int smallest, int largest,
+    int max_reading
 );
 
 #ifdef __cplusplus

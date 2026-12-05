@@ -24,7 +24,7 @@ static const recording_sample_t SAMPLE = {
 };
 
 // What `write` puts into a file, as a string.
-static const char* written(int (*write)(FILE*, const recording_sample_t*), uint16_t markers) {
+static const char* written(int (*write)(FILE*, const recording_sample_t*), uint32_t markers) {
     static char buf[256];
     recording_sample_t sample = SAMPLE;
     sample.markers = markers;
@@ -41,7 +41,7 @@ static const char* written(int (*write)(FILE*, const recording_sample_t*), uint1
     return buf;
 }
 
-static const char* row(uint16_t markers) {
+static const char* row(uint32_t markers) {
     return written(recording_csv_write_row, markers);
 }
 
@@ -147,4 +147,14 @@ void test_elapsed_across_the_millis_wrap(void) {
     TEST_ASSERT_EQUAL_UINT32(0xFFFFFFF0UL, start);
     TEST_ASSERT_EQUAL_UINT32(0, recording_csv_elapsed_ms(&start, 0xFFFFFFE0UL));
     TEST_ASSERT_EQUAL_UINT32(0xFFFFFFE0UL, start);
+}
+
+void test_row_calibration_marker(void) {
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,calibration\n", row(REC_MARK_CALIBRATION)
+    );
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,denial|mark9|calibration\n",
+        row(REC_MARK_DENIAL | recording_csv_user_mark(9) | REC_MARK_CALIBRATION)
+    );
 }

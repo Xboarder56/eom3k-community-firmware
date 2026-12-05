@@ -61,6 +61,11 @@ CONFIG_DEFS {
     CFG_NUMBER(arousal_drift_follow_s, 0);
     CFG_BOOL(arousal_early_stop, false);
     CFG_NUMBER(calibrate_limit_percent, 100);
+    CFG_BOOL(cal_enabled, false);
+    CFG_NUMBER(cal_ref_clench, 0);
+    CFG_NUMBER(cal_clench, 0);
+    CFG_NUMBER(cal_rest, 0);
+    CFG_NUMBER(cal_noise, 0);
     CFG_NUMBER(arousal_limit_floor_percent, 0);
 
     // Orgasm Detection Settings

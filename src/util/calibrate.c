@@ -24,9 +24,19 @@ static void enter(calibrate_t* c, calibrate_phase_t phase, unsigned long now_ms)
     c->phase_start_ms = now_ms;
 }
 
+unsigned long calibrate_rest_ms(const calibrate_t* c) {
+    return c->params.scale_mode ? CALIBRATE_SCALE_REST_MS : CALIBRATE_REST_MS;
+}
+
+// The rest step is longer in scale mode; its readings are spread over the same buffer.
+static unsigned long sample_spacing_ms(const calibrate_t* c) {
+    unsigned long spacing = calibrate_rest_ms(c) / CALIBRATE_SAMPLE_MAX;
+    return spacing > CALIBRATE_SAMPLE_SPACING_MS ? spacing : CALIBRATE_SAMPLE_SPACING_MS;
+}
+
 static void store_reading(calibrate_t* c, unsigned long now_ms, uint16_t pressure) {
     if (c->sample_count >= c->sample_cap) return;
-    if (c->sample_count > 0 && now_ms - c->last_sample_ms < CALIBRATE_SAMPLE_SPACING_MS) return;
+    if (c->sample_count > 0 && now_ms - c->last_sample_ms < sample_spacing_ms(c)) return;
     c->samples[c->sample_count++] = pressure;
     c->last_sample_ms = now_ms;
 }
@@ -53,6 +63,38 @@ void calibrate_compute_result(
     out->noise_high = 2 * out->noise > gate;
 }
 
+void calibrate_judge_scale(
+    calibrate_result_t* r, const calibrate_params_t* params, int smallest, int largest,
+    int max_reading
+) {
+    r->smallest = smallest;
+    r->largest = largest;
+    r->max_reading = max_reading;
+    r->scale_permille = 1000;
+    if (params->ref_clench > 0) {
+        // 64-bit and rounded, as arousal_scale_permille() does it, but not held to its range:
+        // a result outside it is refused instead.
+        int64_t permille =
+            ((int64_t)r->squeeze * 1000 + params->ref_clench / 2) / params->ref_clench;
+        r->scale_permille = permille > 1000000 ? 1000000 : (int)permille;
+    }
+
+    if (max_reading >= params->pressure_max - CALIBRATE_SCALE_CLIP_MARGIN) {
+        r->reject = CALIBRATE_REJECT_CLIPPED;
+    } else if (r->squeeze < CALIBRATE_SCALE_MIN_SQUEEZE) {
+        r->reject = CALIBRATE_REJECT_SMALL;
+    } else if ((long)r->noise_rest * CALIBRATE_SCALE_NOISE_RATIO > r->squeeze) {
+        r->reject = CALIBRATE_REJECT_NOISY;
+    } else if ((long)largest > (long)CALIBRATE_SCALE_UNEVEN_RATIO * smallest) {
+        r->reject = CALIBRATE_REJECT_UNEVEN;
+    } else if (r->scale_permille < CALIBRATE_SCALE_PERMILLE_MIN ||
+               r->scale_permille > CALIBRATE_SCALE_PERMILLE_MAX) {
+        r->reject = CALIBRATE_REJECT_OUT_OF_RANGE;
+    } else {
+        r->reject = CALIBRATE_REJECT_NONE;
+    }
+}
+
 static void finish(calibrate_t* c, unsigned long now_ms) {
     int heights[CALIBRATE_SQUEEZES];
     memcpy(heights, c->heights, sizeof(heights));
@@ -63,6 +105,11 @@ static void finish(calibrate_t* c, unsigned long now_ms) {
     calibrate_compute_result(
         &c->result, &c->params, c->rest, c->noise_rest, c->noise_motor, squeeze
     );
+    if (c->params.scale_mode) {
+        calibrate_judge_scale(
+            &c->result, &c->params, heights[0], heights[CALIBRATE_SQUEEZES - 1], c->max_reading
+        );
+    }
     enter(c, CALIBRATE_RESULT, now_ms);
 }
 
@@ -91,7 +138,7 @@ bool calibrate_begin(
 }
 
 static void step_rest(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pressure) {
-    if (now_ms - c->phase_start_ms < CALIBRATE_REST_MS) {
+    if (now_ms - c->phase_start_ms < calibrate_rest_ms(c)) {
         if (has_reading) store_reading(c, now_ms, pressure);
         return;
     }
@@ -105,6 +152,7 @@ static void step_rest(calibrate_t* c, unsigned long now_ms, bool has_reading, ui
     c->squeeze_count = 0;
     c->in_squeeze = false;
     c->rise_now = 0;
+    c->max_reading = 0;
     c->wait_start_ms = now_ms;
     enter(c, CALIBRATE_SQUEEZE, now_ms);
 }
@@ -114,6 +162,7 @@ step_squeeze(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pr
     if (has_reading) {
         int rise = (int)pressure - c->rest;
         c->rise_now = rise;
+        if ((int)pressure > c->max_reading) c->max_reading = pressure;
 
         if (!c->in_squeeze) {
             if (rise >= c->squeeze_rise) {
@@ -129,7 +178,12 @@ step_squeeze(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pr
                     c->heights[c->squeeze_count++] = c->peak;
                     c->wait_start_ms = now_ms;
                     if (c->squeeze_count == CALIBRATE_SQUEEZES) {
-                        enter(c, CALIBRATE_MOTOR_ASK, now_ms);
+                        // Pressure calibration has no motor check: the motor stays off.
+                        if (c->params.scale_mode) {
+                            finish(c, now_ms);
+                        } else {
+                            enter(c, CALIBRATE_MOTOR_ASK, now_ms);
+                        }
                         return;
                     }
                 }
@@ -175,6 +229,8 @@ bool calibrate_answer_motor(calibrate_t* c, bool run, unsigned long now_ms) {
         return true;
     }
     if (now_ms - c->phase_start_ms < CALIBRATE_INPUT_GUARD_MS) return false;
+    // Not reached (scale mode skips MOTOR_ASK); the motor stays off in scale mode whatever calls.
+    if (c->params.scale_mode) return false;
     c->sample_count = 0;
     c->noise_motor = -1;
     enter(c, CALIBRATE_MOTOR_RUN, now_ms);
@@ -201,6 +257,11 @@ void calibrate_fail(calibrate_t* c, calibrate_failure_t why) {
     }
 }
 
+bool calibrate_measuring(const calibrate_t* c) {
+    return c->phase == CALIBRATE_REST || c->phase == CALIBRATE_SQUEEZE ||
+           c->phase == CALIBRATE_MOTOR_ASK || c->phase == CALIBRATE_MOTOR_RUN;
+}
+
 bool calibrate_wants_motor(const calibrate_t* c) {
     return c->phase == CALIBRATE_MOTOR_RUN;
 }
@@ -214,7 +275,7 @@ unsigned long calibrate_remaining_ms(const calibrate_t* c, unsigned long now_ms)
     unsigned long total, since;
     switch (c->phase) {
     case CALIBRATE_REST:
-        total = CALIBRATE_REST_MS;
+        total = calibrate_rest_ms(c);
         since = c->phase_start_ms;
         break;
     case CALIBRATE_MOTOR_RUN:

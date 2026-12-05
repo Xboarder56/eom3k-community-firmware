@@ -9,6 +9,7 @@
 #include "api/index.h"
 #include "eom-hal.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
 #include "system/websocket_handler.h"
@@ -46,7 +47,16 @@ static struct {
     char target[INSTALL_PATH_MAX]; // where the plugin file goes, ending in ".json"
     char temp[INSTALL_PATH_MAX];   // where it is put together
     transfer_upload_t upload;
+    // Time of the begin or the latest chunk (api_plugin_install_active).
+    volatile int64_t last_us;
 } install;
+
+// An upload with no chunk for this long counts as abandoned for api_plugin_install_active().
+#define INSTALL_STALE_US (30LL * 1000 * 1000)
+
+bool api_plugin_install_active(void) {
+    return install.active && esp_timer_get_time() - install.last_us < INSTALL_STALE_US;
+}
 
 static command_err_t _fail(cJSON* response, const char* message, const char* code) {
     websocket_add_error(response, message, code);
@@ -177,6 +187,7 @@ static command_err_t _begin(cJSON* command, cJSON* response, const char* name) {
     transfer_upload_begin(&install.upload, size, TRANSFER_PLUGIN_MAX_BYTES, crc_item != NULL, crc);
     strcpy(install.name, name);
     install.replaces = _exists(install.target);
+    install.last_us = esp_timer_get_time();
     install.active = true;
 
     if (cJSON_AddNumberToObject(response, "size", size) == NULL ||
@@ -320,6 +331,7 @@ static command_err_t _chunk(cJSON* command, cJSON* response, const char* name) {
         return _fail(response, "Chunk too large", "invalid_argument");
     }
 
+    install.last_us = esp_timer_get_time();
     transfer_err_t err =
         transfer_upload_chunk(&install.upload, offset, (const uint8_t*)data->valuestring, len);
     // Without "next" the sender cannot go on, so an upload that cannot say it ends here.

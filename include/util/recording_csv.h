@@ -25,22 +25,25 @@ enum {
     REC_MARK_MODE_AUTO = 1 << 5,
     REC_MARK_MODE_PLUGIN = 1 << 6,
     // Bits 7 to 15: user marks 1 to 9 ("mark1" to "mark9"), see recording_csv_user_mark().
+    // A pressure calibration was applied (Calibrate Limit with Limit Scaling on).
+    REC_MARK_CALIBRATION = 1 << 16,
 };
 
 #define REC_USER_MARK_MIN 1
 #define REC_USER_MARK_MAX 9
 
-// One control step. 32 bytes on the device, as before user marks were added.
+// One control step. 32 bytes on the device, as before user marks were added (markers is 32 bits
+// since the calibration marker; the order keeps the size).
 typedef struct {
     unsigned long elapsed_ms;
     long baseline;
     long sustained_ms;
     int sensitivity_threshold;
+    uint32_t markers;
     uint16_t pressure;
     uint16_t avg_pressure;
     uint16_t arousal;
     uint16_t last_interval_ms;
-    uint16_t markers;
     uint8_t motor_speed;
     uint8_t detect_state;
     uint8_t peak_count;

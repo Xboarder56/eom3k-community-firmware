@@ -5,6 +5,8 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
+
 void api_register_fsutils(void);
 void api_register_config(void);
 void api_register_system(void);
@@ -14,6 +16,12 @@ void api_register_plugins(void);
 void api_register_serial(void);
 
 void api_broadcast_events_init(void);
+
+/**
+ * A plugin install (pluginInstall) is under way: begun, and its last chunk less than 30 s ago.
+ * Any task; a plain read of state the WebSocket task writes.
+ */
+bool api_plugin_install_active(void);
 
 static inline void api_register_all(void) {
     api_register_fsutils();

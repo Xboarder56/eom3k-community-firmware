@@ -117,6 +117,22 @@ static const ui_input_numeric_t AROUSAL_LIMIT_FLOOR_INPUT = {
     .input.help = AROUSAL_LIMIT_FLOOR_PERCENT_HELP
 };
 
+// Pressure calibration (calibration.h): with it on, Calibrate Limit's APPLY scales the limit.
+static const ui_input_toggle_t CAL_ENABLED_INPUT = {
+    ToggleInputValues("Limit Scaling", &Config.cal_enabled, on_config_save),
+    .input.help = CAL_ENABLED_HELP,
+};
+
+// Make the last calibration the reference: the scale is 1 from here on.
+static void
+on_cal_reference(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    if (calibration_set_reference()) {
+        ui_toast(_("Reference clench: %d.\nScale x1.00."), Config.cal_ref_clench);
+    } else {
+        ui_toast("%s", _("Calibrate first."));
+    }
+}
+
 // "Calibrate Limit" measures the resting pressure and the size of a squeeze and suggests an
 // Arousal Limit (pages/calibrate.c). It needs manual mode and the motor off. The item is always
 // listed, and says what is missing when it cannot start: the mode can change while this menu is
@@ -129,6 +145,8 @@ static void on_calibrate(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU
         break;
     case CALIBRATE_FAIL_NOT_MANUAL: ui_toast("%s", _("Switch to manual first.")); break;
     case CALIBRATE_FAIL_MOTOR_ON: ui_toast("%s", _("Turn the motor off first.")); break;
+    case CALIBRATE_FAIL_LOCKED: ui_toast("%s", _("Unlock the controls first.")); break;
+    case CALIBRATE_FAIL_INSTALLING: ui_toast("%s", _("A plugin is being installed.")); break;
     default: ui_toast("%s", _("Cannot calibrate now.")); break;
     }
 }
@@ -184,6 +202,8 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_LIMIT_INPUT);
     // The page pointer only marks the row for edging_settings_menu_return().
     ui_menu_add_item(m, _("Calibrate Limit"), on_calibrate, (void*)&PAGE_CALIBRATE);
+    ui_menu_add_input(m, (ui_input_t*)&CAL_ENABLED_INPUT);
+    ui_menu_add_item(m, _("Set Reference"), on_cal_reference, NULL);
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_EARLY_STOP_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_LIMIT_FLOOR_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&SENSOR_SENSITIVITY_INPUT);

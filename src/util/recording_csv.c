@@ -1,5 +1,11 @@
 #include "util/recording_csv.h"
+#include <limits.h>
 #include <stddef.h>
+
+#if ULONG_MAX == 0xFFFFFFFFUL
+// On the device (32-bit long): the writer's ring is sized in rows of this size.
+_Static_assert(sizeof(recording_sample_t) == 32, "recording_sample_t must stay 32 bytes");
+#endif
 
 const char RECORDING_CSV_HEADER[] =
     "millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,"
@@ -10,6 +16,7 @@ const char RECORDING_CSV_HEADER[] =
 static const char* const MARKER_NAMES[] = {
     "edge",  "orgasm", "denial", "permit", "mode_manual", "mode_auto", "mode_plugin", "mark1",
     "mark2", "mark3",  "mark4",  "mark5",  "mark6",       "mark7",     "mark8",       "mark9",
+    "calibration",
 };
 
 #define USER_MARK_FIRST_BIT 7
@@ -28,7 +35,7 @@ int recording_csv_write_readings(FILE* file, const recording_sample_t* sample) {
     );
 }
 
-static int write_markers(FILE* file, uint16_t markers) {
+static int write_markers(FILE* file, uint32_t markers) {
     const char* sep = "";
     for (size_t i = 0; i < sizeof(MARKER_NAMES) / sizeof(MARKER_NAMES[0]); ++i) {
         if (!(markers & (1u << i))) continue;

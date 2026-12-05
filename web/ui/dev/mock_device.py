@@ -59,6 +59,7 @@ FEATURES = [
     "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
+    "calibrate",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -377,6 +378,9 @@ class Device:
             "timeValid": self.time_offset is not None, "timeSynced": self.hooks["synced"],
             "lock": dict(self.lock_state),
             "detection": {"armed": bool(self.config.get("od_detection_armed", True)), "state": DETECT[self.detect]},
+            "calScale": {"enabled": bool(self.config.get("cal_enabled", False)), "scalePermille": 1000,
+                         "clench": self.config.get("cal_clench", 0), "ref": self.config.get("cal_ref_clench", 0),
+                         "rest": self.config.get("cal_rest", 0), "noise": self.config.get("cal_noise", 0)},
             "wifiOn": True, "btOn": False, "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},

@@ -1,5 +1,7 @@
 #include "calibration.h"
+#include "api/index.h"
 #include "config.h"
+#include "data_logger.h"
 #include "eom-hal.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -7,7 +9,10 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "ui/control_lock.h"
+#include "ui/page.h"
+#include "ui/toast.h"
 #include "ui/ui.h"
+#include "util/i18n.h"
 #include "update_mode.h"
 #include <stdlib.h>
 
@@ -28,6 +33,12 @@ static portMUX_TYPE summary_lock = portMUX_INITIALIZER_UNLOCKED;
 static calibration_summary_t summary;
 static bool summary_valid;
 
+// The current (or last) run is a pressure calibration. Main task.
+static bool scale_run;
+// Under summary_lock: a client's request, and the state for clients.
+static volatile calibration_request_t request;
+static calibration_status_t status;
+
 static unsigned long now_ms(void) {
     return (unsigned long)(esp_timer_get_time() / 1000);
 }
@@ -35,6 +46,22 @@ static unsigned long now_ms(void) {
 static bool measuring(calibrate_phase_t phase) {
     return phase == CALIBRATE_REST || phase == CALIBRATE_SQUEEZE ||
            phase == CALIBRATE_MOTOR_ASK || phase == CALIBRATE_MOTOR_RUN;
+}
+
+static void publish_status(void) {
+    calibration_status_t next = {
+        .phase = cal.phase,
+        .failure = cal.failure,
+        .scale_run = scale_run,
+        .squeezes = cal.squeeze_count,
+        .remaining_ms = calibrate_remaining_ms(&cal, now_ms()),
+    };
+    if (cal.phase == CALIBRATE_RESULT) next.result = cal.result;
+    portENTER_CRITICAL(&summary_lock);
+    next.applied = cal.phase == CALIBRATE_RESULT && status.applied;
+    next.request_pending = request != CALIBRATION_REQUEST_NONE;
+    status = next;
+    portEXIT_CRITICAL(&summary_lock);
 }
 
 static void report_result(void) {
@@ -83,6 +110,7 @@ static void settle(void) {
         result_reported = true;
         report_result();
     }
+    publish_status();
 }
 
 calibrate_failure_t calibration_blocked(void) {
@@ -92,6 +120,20 @@ calibrate_failure_t calibration_blocked(void) {
     // something else has taken it. At every other time it must be off.
     uint8_t expected = motor_ours ? motor_speed : 0;
     if (eom_hal_get_motor_speed() != expected) return CALIBRATE_FAIL_MOTOR_ON;
+    // Pressure calibration (the run's mode while measuring, else the setting's): any button must
+    // be able to stop it, and nothing else may be written to the card meanwhile.
+    bool scale = measuring(cal.phase) ? scale_run : Config.cal_enabled;
+    if (scale && control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
+    if (scale && api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
+    return CALIBRATE_FAIL_NONE;
+}
+
+calibrate_failure_t calibration_scale_blocked(void) {
+    if (update_mode_active()) return CALIBRATE_FAIL_UPDATING;
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) return CALIBRATE_FAIL_NOT_MANUAL;
+    if (eom_hal_get_motor_speed() != 0) return CALIBRATE_FAIL_MOTOR_ON;
+    if (control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
+    if (api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
     return CALIBRATE_FAIL_NONE;
 }
 
@@ -99,6 +141,10 @@ void calibration_open(void) {
     calibrate_open(&cal);
     detector_at_rest = -1;
     result_reported = false;
+    scale_run = false;
+    portENTER_CRITICAL(&summary_lock);
+    status.applied = false;
+    portEXIT_CRITICAL(&summary_lock);
     settle();
 }
 
@@ -123,10 +169,15 @@ void calibration_begin(void) {
         int percent = Config.calibrate_limit_percent;
         if (percent < CALIBRATE_PERCENT_MIN) percent = CALIBRATE_PERCENT_MIN;
         if (percent > CALIBRATE_PERCENT_MAX) percent = CALIBRATE_PERCENT_MAX;
+        // The mode is fixed for the run: a setting changed meanwhile does not change it.
+        scale_run = Config.cal_enabled;
+        int ref = Config.cal_ref_clench;
         calibrate_params_t params = {
             .limit_percent = percent,
             .fixed_gate = Config.arousal_peak_min_amplitude,
             .pressure_max = EOM_HAL_PRESSURE_MAX,
+            .scale_mode = scale_run,
+            .ref_clench = ref > 0 ? ref : 0,
         };
         last_reading_ms = orgasm_control_get_last_update_ms();
         calibrate_begin(&cal, &params, buffer, CALIBRATE_SAMPLE_MAX, now_ms());
@@ -162,8 +213,38 @@ void calibration_stop_motor(void) {
     settle();
 }
 
+static bool apply_scale(void) {
+    const calibrate_result_t* r = &cal.result;
+    if (r->reject != CALIBRATE_REJECT_NONE) return false;
+
+    // Plain stores of whole ints on this task, as a menu's; config_enqueue_save never waits.
+    bool first = Config.cal_ref_clench <= 0;
+    Config.cal_clench = r->squeeze;
+    Config.cal_rest = r->rest;
+    Config.cal_noise = r->noise_rest;
+    if (first) Config.cal_ref_clench = r->squeeze;
+    config_enqueue_save(300);
+    data_logger_note_calibration();
+    ESP_LOGI(
+        TAG, "Pressure calibration applied: clench %d, reference %d, scale %d/1000%s", r->squeeze,
+        Config.cal_ref_clench, orgasm_control_get_cal_scale_permille(),
+        first ? " (first: made the reference)" : ""
+    );
+    return true;
+}
+
 bool calibration_apply(void) {
     if (!calibrate_can_apply(&cal, now_ms())) return false;
+
+    if (scale_run) {
+        if (!apply_scale()) return false;
+        portENTER_CRITICAL(&summary_lock);
+        summary.applied = true;
+        status.applied = true;
+        portEXIT_CRITICAL(&summary_lock);
+        publish_status();
+        return true;
+    }
 
     int limit = cal.result.suggested;
     ESP_LOGI(
@@ -178,7 +259,52 @@ bool calibration_apply(void) {
     return true;
 }
 
+// A client's request, on the main task (calibration.h).
+static void take_request(void) {
+    portENTER_CRITICAL(&summary_lock);
+    calibration_request_t r = request;
+    request = CALIBRATION_REQUEST_NONE;
+    portEXIT_CRITICAL(&summary_lock);
+
+    switch (r) {
+    case CALIBRATION_REQUEST_START:
+        // The client checked calibration_scale_blocked(); a change since then shows as FAILED on
+        // the page, with the reason.
+        if (!Config.cal_enabled || measuring(cal.phase)) break;
+        if (cal.phase == CALIBRATE_OFF) {
+            ui_open_page(&PAGE_CALIBRATE, NULL); // on_open: calibration_open()
+            ui_close_all_menu();
+        } else {
+            calibration_open();
+        }
+        ESP_LOGI(TAG, "Pressure calibration started by a client");
+        calibration_begin();
+        break;
+    case CALIBRATION_REQUEST_ABORT:
+        if (measuring(cal.phase)) {
+            ESP_LOGI(TAG, "Calibration stopped by a client");
+            calibrate_fail(&cal, CALIBRATE_FAIL_REMOTE_ABORT);
+        } else if (cal.phase != CALIBRATE_OFF) {
+            ui_open_page(&PAGE_EDGING_STATS, NULL); // on_close: calibration_close()
+        }
+        break;
+    case CALIBRATION_REQUEST_APPLY:
+        if (scale_run && calibration_apply()) {
+            int permille = orgasm_control_get_cal_scale_permille();
+            ui_open_page(&PAGE_EDGING_STATS, NULL);
+            ui_toast(_("Limit scale set to x%d.%02d."), permille / 1000, permille % 1000 / 10);
+        }
+        break;
+    default: break;
+    }
+}
+
 void calibration_tick(void) {
+    if (request != CALIBRATION_REQUEST_NONE) {
+        take_request();
+        publish_status();
+    }
+
     calibrate_phase_t phase = cal.phase;
     if (phase == CALIBRATE_OFF) return;
 
@@ -230,4 +356,86 @@ bool calibration_get_summary(calibration_summary_t* out) {
     if (valid) *out = summary;
     portEXIT_CRITICAL(&summary_lock);
     return valid;
+}
+
+bool calibration_request(calibration_request_t r) {
+    portENTER_CRITICAL(&summary_lock);
+    bool taken = request == CALIBRATION_REQUEST_NONE;
+    if (taken) {
+        request = r;
+        status.request_pending = true;
+    }
+    portEXIT_CRITICAL(&summary_lock);
+    return taken;
+}
+
+void calibration_get_status(calibration_status_t* out) {
+    portENTER_CRITICAL(&summary_lock);
+    *out = status;
+    portEXIT_CRITICAL(&summary_lock);
+}
+
+bool calibration_set_reference(void) {
+    int clench = Config.cal_clench;
+    if (clench <= 0) return false;
+    Config.cal_ref_clench = clench;
+    config_enqueue_save(300);
+    ESP_LOGI(TAG, "Pressure calibration: clench %d is the reference now", clench);
+    return true;
+}
+
+const char* calibration_phase_name(calibrate_phase_t phase) {
+    switch (phase) {
+    case CALIBRATE_OFF: return "off";
+    case CALIBRATE_READY: return "ready";
+    case CALIBRATE_REST: return "rest";
+    case CALIBRATE_SQUEEZE: return "squeeze";
+    case CALIBRATE_MOTOR_ASK: return "motorAsk";
+    case CALIBRATE_MOTOR_RUN: return "motorRun";
+    case CALIBRATE_RESULT: return "result";
+    case CALIBRATE_FAILED: return "failed";
+    default: return "?";
+    }
+}
+
+const char* calibration_failure_name(calibrate_failure_t failure) {
+    switch (failure) {
+    case CALIBRATE_FAIL_NONE: return "";
+    case CALIBRATE_FAIL_NO_READINGS: return "no_readings";
+    case CALIBRATE_FAIL_NO_SQUEEZE: return "no_squeeze";
+    case CALIBRATE_FAIL_NOT_RELEASED: return "not_released";
+    case CALIBRATE_FAIL_NOT_MANUAL: return "not_manual";
+    case CALIBRATE_FAIL_MOTOR_ON: return "motor_on";
+    case CALIBRATE_FAIL_UPDATING: return "updating";
+    case CALIBRATE_FAIL_NO_MEMORY: return "no_memory";
+    case CALIBRATE_FAIL_LOCKED: return "locked";
+    case CALIBRATE_FAIL_INSTALLING: return "installing";
+    case CALIBRATE_FAIL_BUTTON: return "button";
+    case CALIBRATE_FAIL_REMOTE_ABORT: return "aborted";
+    default: return "?";
+    }
+}
+
+const char* calibration_reject_name(calibrate_reject_t reject) {
+    switch (reject) {
+    case CALIBRATE_REJECT_NONE: return "";
+    case CALIBRATE_REJECT_CLIPPED: return "clipped";
+    case CALIBRATE_REJECT_SMALL: return "small";
+    case CALIBRATE_REJECT_NOISY: return "noisy";
+    case CALIBRATE_REJECT_UNEVEN: return "uneven";
+    case CALIBRATE_REJECT_OUT_OF_RANGE: return "out_of_range";
+    default: return "?";
+    }
+}
+
+bool calibration_scale_run(void) {
+    return scale_run;
+}
+
+bool calibration_button_abort(void) {
+    if (!scale_run || !measuring(cal.phase)) return false;
+    ESP_LOGI(TAG, "Pressure calibration stopped by a button");
+    calibrate_fail(&cal, CALIBRATE_FAIL_BUTTON);
+    settle();
+    return true;
 }

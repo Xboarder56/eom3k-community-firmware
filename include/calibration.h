@@ -79,6 +79,73 @@ typedef struct {
 
 bool calibration_get_summary(calibration_summary_t* out);
 
+/*
+ * Pressure calibration (Limit Scaling, cal_enabled; doc/Configuration.md, "Pressure calibration").
+ *
+ * The same page and steps, with params.scale_mode: 20 s at rest, three squeezes, no motor check.
+ * APPLY stores the clench size (cal_clench, and cal_ref_clench if there is none yet) instead of
+ * setting the limit, and only for a result calibrate_judge_scale() accepted. While it measures,
+ * any button stops it, and so does locking the controls or starting a plugin install.
+ *
+ * Clients (WebSocket "calibrate") never touch the state here: they post a request, which
+ * calibration_tick() carries out on the main task, and read calibration_get_status().
+ */
+
+typedef enum {
+    CALIBRATION_REQUEST_NONE = 0,
+    // Open the page if it is not open, and start measuring (scale mode).
+    CALIBRATION_REQUEST_START,
+    // Measuring: stop (FAILED, "Stopped by the app"). Otherwise: close the page.
+    CALIBRATION_REQUEST_ABORT,
+    // Result of a scale run: as APPLY, then back to the main screen.
+    CALIBRATION_REQUEST_APPLY,
+} calibration_request_t;
+
+/** The current (or last) run is a pressure calibration. Main task. */
+bool calibration_scale_run(void);
+
+/**
+ * A button went down: a pressure calibration that is measuring stops (FAILED, "Stopped by a
+ * button"). True if it did. Main task.
+ */
+bool calibration_button_abort(void);
+
+/** Any task. False if an earlier request is still waiting to be taken. */
+bool calibration_request(calibration_request_t request);
+
+/**
+ * Why a pressure calibration cannot start now, for a client: CALIBRATE_FAIL_NONE if it can. Any
+ * task; the main task checks again when it takes the request.
+ */
+calibrate_failure_t calibration_scale_blocked(void);
+
+typedef struct {
+    calibrate_phase_t phase;
+    calibrate_failure_t failure;   // in FAILED
+    bool scale_run;                // the run (or the last one) is a pressure calibration
+    bool request_pending;          // a client's request waits to be taken
+    int squeezes;                  // squeezes seen so far
+    unsigned long remaining_ms;    // of the timed step
+    calibrate_result_t result;     // in RESULT
+    bool applied;                  // the result was applied
+} calibration_status_t;
+
+/** The state for clients, as of the main loop's last pass. Any task. */
+void calibration_get_status(calibration_status_t* out);
+
+/**
+ * Make the last applied clench size the reference (cal_ref_clench = cal_clench), so that the
+ * scale is 1 from now on, and save. False if there is none. Any task.
+ */
+bool calibration_set_reference(void);
+
+/** Name of a phase for clients: "off", "ready", "rest", "squeeze", ... */
+const char* calibration_phase_name(calibrate_phase_t phase);
+/** Name of a failure for clients ("" for none). */
+const char* calibration_failure_name(calibrate_failure_t failure);
+/** Name of a rejection for clients ("" for none). */
+const char* calibration_reject_name(calibrate_reject_t reject);
+
 #ifdef __cplusplus
 }
 #endif

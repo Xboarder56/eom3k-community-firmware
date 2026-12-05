@@ -205,6 +205,11 @@ static const vibration_mode_controller_t* orgasm_control_getVibrationMode() {
 // Smallest rise that counts: a tenth of the limit unless a fixed gate is configured.
 static long _peak_min_amplitude(void) {
     int fixed_gate = Config.arousal_peak_min_amplitude;
+    // With cal_enabled the fixed gate scales as the limit does; limit / 10 already has the scale
+    // in it.
+    if (fixed_gate > 0 && Config.cal_enabled) {
+        return arousal_scale_apply(fixed_gate, orgasm_control_get_cal_scale_permille());
+    }
     return fixed_gate > 0 ? fixed_gate : orgasm_control_get_effective_threshold() / 10;
 }
 
@@ -735,9 +740,18 @@ static volatile int threshold_offset;
 // Arousal Limit + the plugin's offset, held at arousal_limit_floor_percent of the Arousal Limit
 // (off by default) and never below 10.
 int orgasm_control_get_effective_threshold(void) {
-    return arousal_limit_effective(
+    int effective = arousal_limit_effective(
         Config.sensitivity_threshold, threshold_offset, Config.arousal_limit_floor_percent
     );
+    if (!Config.cal_enabled) return effective;
+    // Pressure calibration: the limit, with the plugin's offset and the floor, is in the units of
+    // the reference calibration; today's clench size converts it to today's counts.
+    return arousal_scale_apply(effective, orgasm_control_get_cal_scale_permille());
+}
+
+int orgasm_control_get_cal_scale_permille(void) {
+    if (!Config.cal_enabled) return AROUSAL_SCALE_ONE;
+    return arousal_scale_permille(Config.cal_clench, Config.cal_ref_clench);
 }
 
 void orgasm_control_set_threshold_offset(int offset) {

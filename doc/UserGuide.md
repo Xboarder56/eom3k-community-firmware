@@ -121,6 +121,23 @@ The suggestion is a starting point, not a measurement of your edge. Adjust from 
 knob. The squeezes during calibration are real squeezes to the rest of the device: arousal rises
 and plugins see them.
 
+#### Limit Scaling (pressure calibration)
+
+Main Menu > Edging Settings > **Limit Scaling** (just below Calibrate Limit). Off by default; with
+it off, nothing above changes.
+
+With Limit Scaling on, Calibrate Limit does not suggest a new limit. It measures how hard you
+clench today (20 seconds at rest, then three firm squeezes; the motor stays off and there is no
+motor check) and scales your Arousal Limit by how that compares with your reference clench. **Any
+button stops it** while it measures. The result screen shows "Scale x*N*", what your limit now
+acts as, your clench and the reference. **APPLY** keeps it (and saves); the first one you apply
+becomes the reference. If the screen says "! Not used: ..." (sensor top, too small, too noisy,
+uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good calibration stays.
+
+**Set Reference** (below Limit Scaling) makes your last clench the reference, so the scale is x1
+again: use it after you set a new Arousal Limit. The scale is kept across restarts. Details,
+including what plugins see: [Configuration.md](Configuration.md), "Pressure calibration".
+
 ### Early Stop
 
 Main Menu > Edging Settings > **Early Stop** (off by default)
@@ -342,7 +359,8 @@ Each row is one control step (about 35 a second). The columns, in short:
   Limit.
 - `detect_state` through `last_interval_ms`: what the orgasm detector is doing.
 - `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
-  `mode_manual`, `mode_auto`, `mode_plugin`, and marks (`mark1` for a knob click).
+  `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
+  `calibration` (Limit Scaling: a calibration was applied).
 
 ## Bluetooth accessories
 

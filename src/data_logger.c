@@ -57,7 +57,7 @@ enum {
 // util/recording_csv.h). EVT_MODE_SET can be dispatched from the WebSocket and plugin tasks, and
 // user marks arrive from the WebSocket task.
 static portMUX_TYPE marker_lock = portMUX_INITIALIZER_UNLOCKED;
-static uint16_t pending_markers;
+static uint32_t pending_markers;
 static int last_mode = -1;
 // Under marker_lock: a recording is open and takes user marks.
 static bool marks_open;
@@ -173,15 +173,15 @@ static uint16_t mode_marker(int mode) {
     }
 }
 
-static void add_markers(uint16_t markers) {
+static void add_markers(uint32_t markers) {
     portENTER_CRITICAL(&marker_lock);
     pending_markers |= markers;
     portEXIT_CRITICAL(&marker_lock);
 }
 
-static uint16_t take_markers(void) {
+static uint32_t take_markers(void) {
     portENTER_CRITICAL(&marker_lock);
-    uint16_t markers = pending_markers;
+    uint32_t markers = pending_markers;
     pending_markers = 0;
     portEXIT_CRITICAL(&marker_lock);
     return markers;
@@ -190,7 +190,7 @@ static uint16_t take_markers(void) {
 static void on_event(
     const char* event, EVENT_HANDLER_ARG_TYPE arg_ptr, int arg, EVENT_HANDLER_ARG_TYPE handler_arg
 ) {
-    uint16_t marker = 0;
+    uint32_t marker = 0;
     if (!strcmp(event, EVT_EDGE_START)) {
         marker = REC_MARK_EDGE;
     } else if (!strcmp(event, EVT_ORGASM_START)) {
@@ -681,6 +681,13 @@ bool data_logger_mark(uint8_t id) {
 
     api_broadcast_mark(id, recording);
     return recording;
+}
+
+void data_logger_note_calibration(void) {
+    // As for a mark: never left over for a later recording.
+    portENTER_CRITICAL(&marker_lock);
+    if (marks_open) pending_markers |= REC_MARK_CALIBRATION;
+    portEXIT_CRITICAL(&marker_lock);
 }
 
 /**

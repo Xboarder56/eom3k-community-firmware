@@ -98,6 +98,15 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
         cJSON_AddBoolToObject(cal, "applied", calibration.applied);
     }
 
+    // Pressure calibration (Limit Scaling): always present, also when off.
+    cJSON* scale = cJSON_AddObjectToObject(response, "calScale");
+    cJSON_AddBoolToObject(scale, "enabled", Config.cal_enabled);
+    cJSON_AddNumberToObject(scale, "scalePermille", orgasm_control_get_cal_scale_permille());
+    cJSON_AddNumberToObject(scale, "clench", Config.cal_clench);
+    cJSON_AddNumberToObject(scale, "ref", Config.cal_ref_clench);
+    cJSON_AddNumberToObject(scale, "rest", Config.cal_rest);
+    cJSON_AddNumberToObject(scale, "noise", Config.cal_noise);
+
     cJSON_AddBoolToObject(response, "wifiOn", Config.wifi_on);
     cJSON_AddBoolToObject(response, "btOn", Config.bt_on);
     cJSON_AddNumberToObject(
@@ -311,6 +320,131 @@ static const websocket_command_t cmd_mark_s = {
     .func = &cmd_mark,
 };
 
+static void add_calibrate_status(cJSON* response) {
+    calibration_status_t st;
+    calibration_get_status(&st);
+
+    cJSON_AddStringToObject(response, "phase", calibration_phase_name(st.phase));
+    cJSON_AddBoolToObject(response, "scaleRun", st.scale_run);
+    cJSON_AddBoolToObject(response, "pending", st.request_pending);
+    if (st.phase == CALIBRATE_REST || st.phase == CALIBRATE_SQUEEZE) {
+        cJSON_AddNumberToObject(response, "squeezes", st.squeezes);
+        cJSON_AddNumberToObject(response, "remainingMs", (double)st.remaining_ms);
+    }
+    if (st.phase == CALIBRATE_FAILED) {
+        cJSON_AddStringToObject(response, "failure", calibration_failure_name(st.failure));
+    }
+    if (st.phase == CALIBRATE_RESULT) {
+        const calibrate_result_t* r = &st.result;
+        cJSON* result = cJSON_AddObjectToObject(response, "result");
+        cJSON_AddNumberToObject(result, "rest", r->rest);
+        cJSON_AddNumberToObject(result, "noise", r->noise_rest);
+        cJSON_AddNumberToObject(result, "squeeze", r->squeeze);
+        cJSON_AddNumberToObject(result, "smallest", r->smallest);
+        cJSON_AddNumberToObject(result, "largest", r->largest);
+        cJSON_AddNumberToObject(result, "maxReading", r->max_reading);
+        if (st.scale_run) {
+            cJSON_AddNumberToObject(result, "scalePermille", r->scale_permille);
+            cJSON_AddStringToObject(result, "reject", calibration_reject_name(r->reject));
+        }
+        cJSON_AddBoolToObject(result, "applied", st.applied);
+    }
+    cJSON_AddBoolToObject(response, "enabled", Config.cal_enabled);
+    cJSON_AddNumberToObject(response, "scalePermille", orgasm_control_get_cal_scale_permille());
+}
+
+static command_err_t calibrate_refused(cJSON* response, calibrate_failure_t failure) {
+    switch (failure) {
+    case CALIBRATE_FAIL_UPDATING:
+        websocket_add_error(response, "An update is running", "updating");
+        break;
+    case CALIBRATE_FAIL_NOT_MANUAL:
+        websocket_add_error(response, "Switch to manual mode first", "not_manual");
+        break;
+    case CALIBRATE_FAIL_MOTOR_ON:
+        websocket_add_error(response, "Turn the motor off first", "motor_on");
+        break;
+    case CALIBRATE_FAIL_LOCKED:
+        websocket_add_error(response, "The controls are locked", "locked");
+        break;
+    case CALIBRATE_FAIL_INSTALLING:
+        websocket_add_error(response, "A plugin is being installed", "installing");
+        break;
+    default: websocket_add_error(response, "Cannot calibrate now", "failed"); break;
+    }
+    return CMD_FAIL;
+}
+
+/**
+ * {"calibrate": {"action": "start" | "abort" | "apply" | "status" | "setReference"}}: the
+ * pressure calibration (Limit Scaling, cal_enabled). start, abort and apply are carried out by
+ * the control loop at its next step (calibration.h); the reply does not wait for that and has the
+ * state as it was ("pending": true). A client polls "status" (or getState's calScale).
+ */
+static command_err_t cmd_calibrate(cJSON* command, cJSON* response, websocket_client_t* client) {
+    cJSON* action_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "action") : NULL;
+    if (!cJSON_IsString(action_item)) return CMD_ARG_ERR;
+    const char* action = action_item->valuestring;
+
+    calibration_status_t st;
+    calibration_get_status(&st);
+    bool measuring = st.phase == CALIBRATE_REST || st.phase == CALIBRATE_SQUEEZE ||
+                     st.phase == CALIBRATE_MOTOR_ASK || st.phase == CALIBRATE_MOTOR_RUN;
+
+    if (!strcmp(action, "status")) {
+        add_calibrate_status(response);
+        return CMD_OK;
+    }
+
+    if (!strcmp(action, "abort")) {
+        if (st.phase != CALIBRATE_OFF && !calibration_request(CALIBRATION_REQUEST_ABORT)) {
+            websocket_add_error(response, "An earlier request is still waiting", "busy");
+            return CMD_FAIL;
+        }
+        add_calibrate_status(response);
+        return CMD_OK;
+    }
+
+    if (!Config.cal_enabled) {
+        websocket_add_error(response, "Limit Scaling (cal_enabled) is off", "cal_disabled");
+        return CMD_FAIL;
+    }
+
+    if (!strcmp(action, "start")) {
+        calibrate_failure_t blocked = calibration_scale_blocked();
+        if (blocked != CALIBRATE_FAIL_NONE) return calibrate_refused(response, blocked);
+        if (measuring || !calibration_request(CALIBRATION_REQUEST_START)) {
+            websocket_add_error(response, "A calibration is running", "busy");
+            return CMD_FAIL;
+        }
+    } else if (!strcmp(action, "apply")) {
+        if (st.phase != CALIBRATE_RESULT || !st.scale_run ||
+            st.result.reject != CALIBRATE_REJECT_NONE || st.applied) {
+            websocket_add_error(response, "No usable result to apply", "no_result");
+            return CMD_FAIL;
+        }
+        if (!calibration_request(CALIBRATION_REQUEST_APPLY)) {
+            websocket_add_error(response, "An earlier request is still waiting", "busy");
+            return CMD_FAIL;
+        }
+    } else if (!strcmp(action, "setReference")) {
+        if (!calibration_set_reference()) {
+            websocket_add_error(response, "No calibration yet", "no_calibration");
+            return CMD_FAIL;
+        }
+    } else {
+        return CMD_ARG_ERR;
+    }
+
+    add_calibrate_status(response);
+    return CMD_OK;
+}
+
+static const websocket_command_t cmd_calibrate_s = {
+    .command = "calibrate",
+    .func = &cmd_calibrate,
+};
+
 // The control task carries a request out at its next step, within a control step. A start then
 // waits for the writer to open the file, a stop for it to save, up to 1 s of this.
 #define RECORDING_REQUEST_TIMEOUT_MS 3000
@@ -469,6 +603,7 @@ void api_register_state(void) {
     websocket_register_command(&cmd_client_list_s);
     websocket_register_command(&cmd_reset_denials_s);
     websocket_register_command(&cmd_mark_s);
+    websocket_register_command(&cmd_calibrate_s);
     websocket_register_command(&cmd_recording_start_s);
     websocket_register_command(&cmd_recording_stop_s);
     websocket_register_command(&cmd_set_lock_s);
