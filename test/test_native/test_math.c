@@ -48,6 +48,7 @@ void test_redact_mentions_secret_in_any_form(void);
 // test_config_schema.c
 void test_schema_lists_every_setting_once(void);
 void test_schema_types_and_defaults_come_from_the_list(void);
+void test_schema_opt_in_calibration_settings_default_off(void);
 void test_schema_storage_matches_the_config_struct(void);
 void test_schema_units_come_from_the_key(void);
 void test_schema_only_the_wifi_password_is_secret(void);
@@ -436,6 +437,7 @@ int main(void) {
     // test_config_schema.c
     RUN_TEST(test_schema_lists_every_setting_once);
     RUN_TEST(test_schema_types_and_defaults_come_from_the_list);
+    RUN_TEST(test_schema_opt_in_calibration_settings_default_off);
     RUN_TEST(test_schema_storage_matches_the_config_struct);
     RUN_TEST(test_schema_units_come_from_the_key);
     RUN_TEST(test_schema_only_the_wifi_password_is_secret);

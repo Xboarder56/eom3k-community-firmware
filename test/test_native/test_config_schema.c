@@ -134,6 +134,25 @@ void test_schema_types_and_defaults_come_from_the_list(void) {
     TEST_ASSERT_EQUAL(CONFIG_SCHEMA_ENUM, find("denial_count_mode")->type);
 }
 
+// The opt-in features of feature/calibration: off, and stored values empty, unless set.
+void test_schema_opt_in_calibration_settings_default_off(void) {
+    collect();
+    static const char* const bools[] = { "cal_enabled", "od_episode_tracking" };
+    for (size_t i = 0; i < 2; i++) {
+        const config_schema_item_t* item = find(bools[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(item, bools[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(CONFIG_SCHEMA_BOOL, item->type, bools[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(0, item->default_int, bools[i]);
+    }
+    static const char* const ints[] = { "cal_ref_clench", "cal_clench", "cal_rest", "cal_noise" };
+    for (size_t i = 0; i < 4; i++) {
+        const config_schema_item_t* item = find(ints[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(item, ints[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(CONFIG_SCHEMA_INT, item->type, ints[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(0, item->default_int, ints[i]);
+    }
+}
+
 void test_schema_storage_matches_the_config_struct(void) {
     collect();
 
