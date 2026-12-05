@@ -421,6 +421,7 @@ const char* calibration_failure_name(calibrate_failure_t failure) {
     case CALIBRATE_FAIL_INSTALLING: return "installing";
     case CALIBRATE_FAIL_BUTTON: return "button";
     case CALIBRATE_FAIL_REMOTE_ABORT: return "aborted";
+    case CALIBRATE_FAIL_TOO_FAST: return "too_fast";
     default: return "?";
     }
 }

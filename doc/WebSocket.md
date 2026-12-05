@@ -690,7 +690,7 @@ by one client also resets it for every other.
 |motor|Numeric|Current motor speed (0-255)|
 |motorMax|Numeric|Configured maximum motor speed|
 |arousal|Numeric|Current arousal value|
-|threshold|Numeric|Arousal threshold (`sensitivity_threshold`) as configured. The limit in effect, with a plugin's offset, is `threshold` in `readings`|
+|threshold|Numeric|Arousal threshold in force, without a plugin's offset: `sensitivity_threshold` as configured, or with Limit Scaling (`cal_enabled`) on, that times the calibration scale (`calScale`). The limit in effect, with a plugin's offset, is `threshold` in `readings`|
 |pressure|Numeric|Last pressure reading|
 |denials|Numeric|Denials since boot or the last reset|
 |pluginControl|Boolean|A plugin holds motor control|
@@ -818,7 +818,7 @@ The reply has `phase` (`off`, `ready`, `rest`, `squeeze`, `result` or `failed`; 
 a pressure calibration), `pending`, `enabled` (`cal_enabled`) and `scalePermille` (the scale in
 effect, as in `getState`). While measuring: `squeezes` (0 to 3) and `remainingMs` of the step. In
 `failed`: `failure`, one of `no_readings`, `no_squeeze`, `not_released`, `not_manual`, `motor_on`,
-`updating`, `no_memory`, `locked`, `installing`, `button` or `aborted`. In `result`: `result` with
+`updating`, `no_memory`, `locked`, `installing`, `button`, `aborted` or `too_fast` (pressure calibration only: squeezes came closer than 2 s apart, three times). In `result`: `result` with
 `rest`, `noise`, `squeeze` (the median squeeze), `smallest`, `largest`, `maxReading` (the highest
 reading during the squeezes), `applied`, and in a scale run `scalePermille` (the scale this
 result gives, before it is held to 500..2000) and `reject`: `""` if it can be used, else
@@ -1210,7 +1210,7 @@ sample it is and carries the rest of what a row of an SD-card recording holds:
 |---|---|---|
 |seq|Numeric|Number of the control sample this frame describes, counted from 1 at power-on; one more for every sample the control loop takes. A step of more than 1 between two frames means that many samples minus one were not sent to you (your rate is lower than the sample rate, or the device or network was busy). The same number twice is the same sample sent again. A gap is a sign of dropped frames only when you asked for at least the sample rate; `getState` counts them either way (see "Memory and dropped readings" below).|
 |sampleMs|Numeric|Time of that sample, on the same clock as `millis`. `millis` is when the frame was built, a moment later. Rows of a recording are timed by this clock: the recording's `millis` column is `sampleMs` minus the time the recording started.|
-|threshold|Numeric|The limit arousal was compared with in that sample: `sensitivity_threshold` plus the offset a plugin has set, never less than 10 and, when `arousal_limit_floor_percent` (Limit Floor) is above 0, never less than that percentage of `sensitivity_threshold`; the floor only holds back an offset that lowers the limit (doc/Configuration.md, "Limit Floor"). This is the recording's `sensitivity_threshold` column. `getState` reports the configured `sensitivity_threshold` without the offset.|
+|threshold|Numeric|The limit arousal was compared with in that sample: `sensitivity_threshold` plus the offset a plugin has set, never less than 10 and, when `arousal_limit_floor_percent` (Limit Floor) is above 0, never less than that percentage of `sensitivity_threshold`; the floor only holds back an offset that lowers the limit (doc/Configuration.md, "Limit Floor"). This is the recording's `sensitivity_threshold` column. `getState` reports the limit in force without the offset. With Limit Scaling (`cal_enabled`) on, the limit is `sensitivity_threshold` times the calibration scale, before the offset and the floor.|
 |detectMode|String|`"R"` if the orgasm detector's last detection was by rhythm, `"S"` if by sustained clench (and before any detection): the recording's `detect_mode_used` column.|
 |ctl|String|What automatic mode is doing: `"running"` (motor on, watching the limit), `"cooldown"` (motor stopped after a denial) or `"resuming"` (motor restarted, `arousal_holdoff_ms` not over yet). Only automatic mode changes it; in manual and plugin mode it keeps its last value, so read it together with `runMode`.|
 |ctlLeftMs|Numeric|Milliseconds of cooldown left at that sample: `cooldown_delay_ms` plus the random extra time drawn for this cooldown (up to `cooldown_random_ms`), minus the time spent. A squeeze that takes arousal over the limit during the cooldown starts it again. 0 when not in an automatic-mode cooldown.|

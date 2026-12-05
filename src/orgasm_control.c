@@ -734,19 +734,24 @@ int orgasm_control_get_arousal_threshold(void) {
     return Config.sensitivity_threshold;
 }
 
+int orgasm_control_get_arousal_threshold_in_force(void) {
+    return arousal_scale_apply(Config.sensitivity_threshold, orgasm_control_get_cal_scale_permille());
+}
+
 // Written by the plugin task, read by the main task; an aligned int store is atomic here.
 static volatile int threshold_offset;
 
 // Arousal Limit + the plugin's offset, held at arousal_limit_floor_percent of the Arousal Limit
 // (off by default) and never below 10.
 int orgasm_control_get_effective_threshold(void) {
-    int effective = arousal_limit_effective(
-        Config.sensitivity_threshold, threshold_offset, Config.arousal_limit_floor_percent
+    // Pressure calibration: the saved limit is in the units of the reference calibration, and
+    // today's clench size converts it to today's counts. A plugin reads that limit in force
+    // (get_arousal_threshold) and sets its offset in the same counts, so the offset and the floor
+    // apply to the converted limit. With cal_enabled off the limit in force is the saved one.
+    return arousal_limit_effective(
+        orgasm_control_get_arousal_threshold_in_force(), threshold_offset,
+        Config.arousal_limit_floor_percent
     );
-    if (!Config.cal_enabled) return effective;
-    // Pressure calibration: the limit, with the plugin's offset and the floor, is in the units of
-    // the reference calibration; today's clench size converts it to today's counts.
-    return arousal_scale_apply(effective, orgasm_control_get_cal_scale_permille());
 }
 
 int orgasm_control_get_cal_scale_permille(void) {

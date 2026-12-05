@@ -4,11 +4,39 @@
 #include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/event_manager.h"
+#include "util/arousal_limit.h"
 #include "util/relax_gate.h"
 #include <math.h>
 #include <string.h>
 
 static const char* TAG = "orgasm_detection";
+
+// The settings in sensor counts, for this tick: scaled by the pressure calibration (Limit
+// Scaling, orgasm_control_get_cal_scale_permille()) when it is on, else exactly as set.
+// od_sustained_threshold, od_peak_min_amplitude and od_relax_gate_counts are the only od_*
+// settings in counts; the others are times, a percentage of the (already scaled) limit, or
+// arousal points.
+static struct {
+    int sustained_threshold;
+    int peak_min_amplitude;
+    int relax_gate_counts;
+} od_counts;
+
+// Same upper bound as CLAMP(od_relax_gate_counts, ...) in config_defs.c.
+#define OD_RELAX_GATE_COUNTS_MAX 500
+
+static void _scale_counts(void) {
+    int permille = orgasm_control_get_cal_scale_permille();
+    od_counts.sustained_threshold = arousal_scale_apply(Config.od_sustained_threshold, permille);
+    od_counts.peak_min_amplitude = arousal_scale_apply(Config.od_peak_min_amplitude, permille);
+    od_counts.relax_gate_counts = arousal_scale_apply(Config.od_relax_gate_counts, permille);
+    // Held to the settings' own ranges (config_defs.c): od_relax_gate_counts at most 500. The
+    // other two allow any count; arousal_scale_apply() keeps them at most 65535, far above any
+    // reading. A setting of 0 stays 0; at x1 (or cal_enabled off) every value is exactly as set.
+    if (od_counts.relax_gate_counts > OD_RELAX_GATE_COUNTS_MAX) {
+        od_counts.relax_gate_counts = OD_RELAX_GATE_COUNTS_MAX;
+    }
+}
 
 // How long the pressure must have been steady before a stale baseline is re-seeded. Contractions
 // of one orgasm can pause; a pause shorter than this never ends the DETECTED state. If
@@ -135,7 +163,7 @@ static bool _detect_peak(uint16_t* out_amplitude) {
         // Local maximum found. Compute amplitude as peak - trough.
         uint16_t amplitude = (b > det.peak_trough) ? (b - det.peak_trough) : 0;
 
-        if (amplitude >= (uint16_t)Config.od_peak_min_amplitude) {
+        if (amplitude >= (uint16_t)od_counts.peak_min_amplitude) {
             *out_amplitude = amplitude;
             det.peak_trough = c; // reset trough for next peak
             return true;
@@ -167,7 +195,7 @@ static void _record_peak(unsigned long timestamp_ms, uint16_t amplitude) {
  */
 static bool _relax_skip(void) {
     return relax_gate_skip(
-        Config.od_relax_gate, Config.od_relax_gate_counts, det.peak_count, det.relax_lowest
+        Config.od_relax_gate, od_counts.relax_gate_counts, det.peak_count, det.relax_lowest
     );
 }
 
@@ -261,7 +289,7 @@ static void _track_idle_trough(uint16_t pressure, unsigned long now) {
  */
 static bool _rise_started(uint16_t pressure) {
     if (det.rise_seen || det.peak_trough == 0xFFFF || pressure <= det.peak_trough) return false;
-    if ((int)pressure - (int)det.peak_trough < Config.od_peak_min_amplitude) return false;
+    if ((int)pressure - (int)det.peak_trough < od_counts.peak_min_amplitude) return false;
     det.rise_seen = true;
     return true;
 }
@@ -280,6 +308,7 @@ void orgasm_detection_init(void) {
 
 void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     unsigned long now = _now_ms();
+    _scale_counts();
 
     // Always update baseline
     _update_baseline(pressure);
@@ -294,9 +323,9 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     // (od_peak_min_amplitude), and never by more than half of od_sustained_threshold whatever that
     // setting is. The run starts again when the pressure leaves that band, and after a gap in the
     // readings (a blocked main loop), because a contraction in the gap would not have been seen.
-    int steady_limit = Config.od_peak_min_amplitude;
-    if (steady_limit > Config.od_sustained_threshold / 2) {
-        steady_limit = Config.od_sustained_threshold / 2;
+    int steady_limit = od_counts.peak_min_amplitude;
+    if (steady_limit > od_counts.sustained_threshold / 2) {
+        steady_limit = od_counts.sustained_threshold / 2;
     }
     // A gap is a pause in the readings of more than OD_STEADY_MAX_GAP_MS. Where
     // update_frequency_hz is set so low that ordinary readings are further apart than that, it is
@@ -356,11 +385,11 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     // the dropout rule, so a few detections that depend on that are lost.
     //
     // The new baseline is the lowest reading of the steady run, not the latest reading.
-    bool near_baseline = (pressure_above_baseline < Config.od_sustained_threshold / 2);
+    bool near_baseline = (pressure_above_baseline < od_counts.sustained_threshold / 2);
     // The timer restarts only well inside the recovery range. If it restarted anywhere in that
     // range, a resting level at the edge of it would restart the timer on every noisy reading
     // without ever staying inside for od_recovery_ms, and the detector would stay stuck.
-    bool timer_restart = (pressure_above_baseline < Config.od_sustained_threshold / 4);
+    bool timer_restart = (pressure_above_baseline < od_counts.sustained_threshold / 4);
     bool watched = Config.od_auto_rezero_before_orgasm ? (det.state != OD_STATE_IDLE)
                                                    : (det.state == OD_STATE_DETECTED);
     int rezero_ms = Config.od_auto_rezero_ms;
@@ -391,7 +420,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     switch (det.state) {
     case OD_STATE_IDLE: {
         if (episode) _track_idle_trough(pressure, now);
-        if (pressure_above_baseline >= Config.od_sustained_threshold && arousal_gate_met) {
+        if (pressure_above_baseline >= od_counts.sustained_threshold && arousal_gate_met) {
             det.state = OD_STATE_SUSTAINED;
             det.sustained_start_ms = now;
             det.last_above_threshold_ms = now;
@@ -418,7 +447,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
 
     case OD_STATE_SUSTAINED: {
         // Check for dropout: pressure fell below threshold for too long
-        if (pressure_above_baseline >= Config.od_sustained_threshold) {
+        if (pressure_above_baseline >= od_counts.sustained_threshold) {
             det.last_above_threshold_ms = now;
             if (episode) det.last_contraction_ms = now;
         } else if (episode) {

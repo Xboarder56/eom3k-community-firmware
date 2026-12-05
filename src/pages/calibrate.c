@@ -118,6 +118,39 @@ static int seconds_left(unsigned long remaining_ms) {
     return (int)((remaining_ms + 999) / 1000);
 }
 
+// Pressure calibration: one firm clench at a time, prompted (CALIBRATE_SCALE_MIN_GAP_MS).
+static void draw_scale_squeeze(u8g2_t* d, const calibrate_t* c, unsigned long now) {
+    char text[LINE_CHARS];
+    snprintf(
+        text, sizeof(text), _("2/3 Clench %d of %d"), c->squeeze_count + 1, CALIBRATE_SQUEEZES
+    );
+    draw_line(d, 0, text);
+    switch (calibrate_scale_prompt(c, now)) {
+    case CALIBRATE_PROMPT_HOLD:
+        draw_line(d, 1, _("Clench firmly, then"));
+        draw_line(d, 2, _("let go."));
+        break;
+    case CALIBRATE_PROMPT_RELAX:
+        draw_line(d, 1, _("Relax"));
+        draw_line(d, 2, _("and wait."));
+        break;
+    case CALIBRATE_PROMPT_TOO_FAST:
+        draw_line(d, 1, _("Too fast. Relax"));
+        draw_line(d, 2, _("One at a time."));
+        break;
+    default:
+        draw_line(d, 1, _("Clench now"));
+        draw_line(d, 2, _("once, firmly."));
+        break;
+    }
+    snprintf(text, sizeof(text), _("Rise %d (needs %d)"), c->rise_now, c->squeeze_rise);
+    draw_line(d, 3, text);
+    snprintf(
+        text, sizeof(text), _("Time left %d s"), seconds_left(calibrate_remaining_ms(c, now))
+    );
+    draw_line(d, 4, text);
+}
+
 static const char* failure_text(const calibrate_t* c, char* second, size_t second_len) {
     second[0] = '\0';
     switch (c->failure) {
@@ -134,6 +167,9 @@ static const char* failure_text(const calibrate_t* c, char* second, size_t secon
     case CALIBRATE_FAIL_INSTALLING: return _("A plugin is installing.");
     case CALIBRATE_FAIL_BUTTON: return _("Stopped by a button.");
     case CALIBRATE_FAIL_REMOTE_ABORT: return _("Stopped by the app.");
+    case CALIBRATE_FAIL_TOO_FAST:
+        snprintf(second, second_len, _("One at a time, 2 s apart."));
+        return _("Squeezes came too fast.");
     default: return "";
     }
 }
@@ -265,7 +301,7 @@ static void on_render(u8g2_t* d, void* arg) {
             // Pressure calibration (Limit Scaling): the page reads the setting before the run.
             draw_line(d, 0, _("Wear it as in a session."));
             draw_line(d, 1, _("Stay relaxed. First 20 s"));
-            draw_line(d, 2, _("at rest, then 3 squeezes."));
+            draw_line(d, 2, _("at rest, then 3 clenches."));
             draw_line(d, 3, _("The motor stays off."));
             draw_line(d, 4, _("Any button stops it."));
             break;
@@ -292,6 +328,10 @@ static void on_render(u8g2_t* d, void* arg) {
     }
 
     case CALIBRATE_SQUEEZE: {
+        if (c->params.scale_mode) {
+            draw_scale_squeeze(d, c, now);
+            break;
+        }
         snprintf(
             text, sizeof(text), _("2/3 Squeeze %d of %d"), c->squeeze_count + 1,
             CALIBRATE_SQUEEZES

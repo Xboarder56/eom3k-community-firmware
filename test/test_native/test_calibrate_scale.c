@@ -201,6 +201,9 @@ static void s_squeezes(int h1, int h2, int h3) {
     s_squeeze(h2);
     s_hold(REST, 1500, STEP_MS);
     s_squeeze(h3);
+    // A pressure calibration counts the last one once no other has started within
+    // CALIBRATE_SCALE_MIN_GAP_MS of it.
+    if (sc.params.scale_mode) s_hold(REST, 1500, STEP_MS);
 }
 
 void test_scale_rest_lasts_twenty_seconds(void) {
@@ -288,5 +291,112 @@ void test_plain_mode_is_unchanged_by_the_new_fields(void) {
     TEST_ASSERT_EQUAL_UINT32(CALIBRATE_REST_MS, calibrate_rest_ms(&sc));
     s_hold(REST, CALIBRATE_REST_MS + 200, STEP_MS);
     s_squeezes(400, 420, 440);
+    TEST_ASSERT_EQUAL(CALIBRATE_MOTOR_ASK, sc.phase);
+}
+
+// ---------------------------------------------------------------------------------------------
+// One clench at a time (CALIBRATE_SCALE_MIN_GAP_MS)
+
+static void s_to_squeezes(void) {
+    s_reset(1000);
+    s_hold(REST, CALIBRATE_SCALE_REST_MS + 200, STEP_MS);
+    TEST_ASSERT_EQUAL(CALIBRATE_SQUEEZE, sc.phase);
+}
+
+// Quick squeezes about a second apart (onset to onset), as in a recorded train.
+static void s_train(int count, int height) {
+    for (int i = 0; i < count; i++) {
+        s_squeeze(height);
+        s_hold(REST, 200, STEP_MS);
+    }
+}
+
+void test_scale_prompts_clench_then_relax(void) {
+    s_to_squeezes();
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_CLENCH, calibrate_scale_prompt(&sc, snow));
+    for (int i = 1; i <= 7; i++) s_reading(REST + 600 * i / 7, STEP_MS);
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_HOLD, calibrate_scale_prompt(&sc, snow));
+    for (int i = 10; i >= 0; i--) s_reading(REST + 600 * i / 11, STEP_MS);
+    // Let go: not counted yet, and the screen asks to relax.
+    TEST_ASSERT_EQUAL(0, sc.squeeze_count);
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_RELAX, calibrate_scale_prompt(&sc, snow));
+    s_hold(REST, 1700, STEP_MS);
+    TEST_ASSERT_EQUAL(1, sc.squeeze_count);
+    TEST_ASSERT_EQUAL_INT(600, sc.heights[0]);
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_CLENCH, calibrate_scale_prompt(&sc, snow));
+}
+
+void test_scale_single_clenches_count(void) {
+    // Three clenches 2.5 s apart (onset to onset): all three count, with their own heights.
+    s_to_squeezes();
+    s_squeeze(500);
+    s_hold(REST, 1700, STEP_MS);
+    s_squeeze(520);
+    s_hold(REST, 1700, STEP_MS);
+    s_squeeze(540);
+    s_hold(REST, 1700, STEP_MS);
+    TEST_ASSERT_EQUAL(CALIBRATE_RESULT, sc.phase);
+    TEST_ASSERT_EQUAL_INT(500, sc.heights[0]);
+    TEST_ASSERT_EQUAL_INT(520, sc.heights[1]);
+    TEST_ASSERT_EQUAL_INT(540, sc.heights[2]);
+    TEST_ASSERT_EQUAL(CALIBRATE_REJECT_NONE, sc.result.reject);
+}
+
+void test_scale_train_is_not_counted(void) {
+    // Squeezes a second apart never count, not even the first one; one long train ends in
+    // too_fast at the squeeze step's 15 s, and nothing can be applied.
+    s_to_squeezes();
+    s_train(20, 500);
+    TEST_ASSERT_EQUAL(0, sc.squeeze_count);
+    TEST_ASSERT_EQUAL(CALIBRATE_FAILED, sc.phase);
+    TEST_ASSERT_EQUAL(CALIBRATE_FAIL_TOO_FAST, sc.failure);
+    TEST_ASSERT_FALSE(calibrate_can_apply(&sc, snow + 10000));
+}
+
+void test_scale_train_then_single_clenches_is_asked_again(void) {
+    // A train, then one clench at a time: the train is left out and the clenches count.
+    s_to_squeezes();
+    s_train(4, 900);
+    TEST_ASSERT_EQUAL(0, sc.squeeze_count);
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_TOO_FAST, calibrate_scale_prompt(&sc, snow));
+    s_hold(REST, 2000, STEP_MS);
+    TEST_ASSERT_EQUAL(CALIBRATE_PROMPT_CLENCH, calibrate_scale_prompt(&sc, snow));
+    s_squeezes(500, 500, 500);
+    TEST_ASSERT_EQUAL(CALIBRATE_RESULT, sc.phase);
+    TEST_ASSERT_EQUAL_INT(500, sc.result.squeeze);
+    TEST_ASSERT_EQUAL_INT(500, sc.result.largest);
+}
+
+void test_scale_a_clench_followed_too_soon_does_not_count(void) {
+    // A counted-looking clench and one 1 s after it: both are left out.
+    s_to_squeezes();
+    s_squeeze(500);
+    s_hold(REST, 200, STEP_MS);
+    s_squeeze(500);
+    s_hold(REST, 3000, STEP_MS);
+    TEST_ASSERT_EQUAL(0, sc.squeeze_count);
+    TEST_ASSERT_EQUAL(CALIBRATE_SQUEEZE, sc.phase);
+}
+
+void test_scale_three_trains_fail(void) {
+    s_to_squeezes();
+    s_train(2, 500);
+    s_hold(REST, 3000, STEP_MS);
+    s_train(2, 500);
+    s_hold(REST, 3000, STEP_MS);
+    TEST_ASSERT_EQUAL(CALIBRATE_SQUEEZE, sc.phase);
+    s_train(2, 500);
+    TEST_ASSERT_EQUAL(CALIBRATE_FAILED, sc.phase);
+    TEST_ASSERT_EQUAL(CALIBRATE_FAIL_TOO_FAST, sc.failure);
+}
+
+void test_plain_mode_counts_quick_squeezes_as_before(void) {
+    // The gap rule is only for the pressure calibration.
+    calibrate_params_t p = { .limit_percent = 100, .pressure_max = PMAX };
+    calibrate_open(&sc);
+    snow = 1000;
+    TEST_ASSERT_TRUE(calibrate_begin(&sc, &p, sbuf, CALIBRATE_SAMPLE_MAX, snow));
+    s_hold(REST, CALIBRATE_REST_MS + 200, STEP_MS);
+    s_train(3, 400);
     TEST_ASSERT_EQUAL(CALIBRATE_MOTOR_ASK, sc.phase);
 }

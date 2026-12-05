@@ -27,6 +27,11 @@ float orgasm_control_get_tick_seconds(void) {
 int orgasm_control_get_effective_threshold(void) {
     return 300;
 }
+// The pressure calibration's scale (Limit Scaling); 1000 is x1, as with cal_enabled off.
+static int cal_permille = 1000;
+int orgasm_control_get_cal_scale_permille(void) {
+    return cal_permille;
+}
 void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
     if (event == EVT_ORGASM_START) orgasm_events++;
     if (event == EVT_EDGE_START) edge_events++;
@@ -56,6 +61,7 @@ static void detection_defaults(bool episode) {
 
 static void start(bool episode) {
     detection_defaults(episode);
+    cal_permille = 1000;
     clock_us = 1000000;
     orgasm_events = edge_events = 0;
     orgasm_detection_init();
@@ -162,4 +168,66 @@ void test_detection_episode_hold_reports_as_before(void) {
         hold(REST + 300, 1100);
         TEST_ASSERT_EQUAL(1, orgasm_events);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Limit Scaling (cal_enabled): the od_* settings in sensor counts follow the scale.
+
+void test_detection_counts_are_exact_at_scale_one(void) {
+    start(false);
+    _scale_counts();
+    TEST_ASSERT_EQUAL_INT(200, od_counts.sustained_threshold);
+    TEST_ASSERT_EQUAL_INT(40, od_counts.peak_min_amplitude);
+    TEST_ASSERT_EQUAL_INT(50, od_counts.relax_gate_counts);
+    // Any value, also ones over 65535 from a hand-edited file, is used exactly as set.
+    Config.od_sustained_threshold = 100000;
+    Config.od_peak_min_amplitude = 0;
+    Config.od_relax_gate_counts = 500;
+    _scale_counts();
+    TEST_ASSERT_EQUAL_INT(100000, od_counts.sustained_threshold);
+    TEST_ASSERT_EQUAL_INT(0, od_counts.peak_min_amplitude);
+    TEST_ASSERT_EQUAL_INT(500, od_counts.relax_gate_counts);
+}
+
+void test_detection_counts_scale_rounded_and_held(void) {
+    start(false);
+    cal_permille = 1500;
+    _scale_counts();
+    TEST_ASSERT_EQUAL_INT(300, od_counts.sustained_threshold);
+    TEST_ASSERT_EQUAL_INT(60, od_counts.peak_min_amplitude);
+    TEST_ASSERT_EQUAL_INT(75, od_counts.relax_gate_counts);
+    cal_permille = 667;
+    _scale_counts();
+    TEST_ASSERT_EQUAL_INT(133, od_counts.sustained_threshold); // 133.4
+    TEST_ASSERT_EQUAL_INT(27, od_counts.peak_min_amplitude);   // 26.68
+    TEST_ASSERT_EQUAL_INT(33, od_counts.relax_gate_counts);    // 33.35
+    // 0 stays 0 (the setting's own meaning); od_relax_gate_counts stays within 0..500.
+    Config.od_peak_min_amplitude = 0;
+    Config.od_relax_gate_counts = 400;
+    cal_permille = 2000;
+    _scale_counts();
+    TEST_ASSERT_EQUAL_INT(0, od_counts.peak_min_amplitude);
+    TEST_ASSERT_EQUAL_INT(500, od_counts.relax_gate_counts);
+}
+
+void test_detection_threshold_follows_the_scale(void) {
+    // A clench of +260 enters SUSTAINED against od_sustained_threshold 200 (x1), not against
+    // 300 (x1.5); at x0.5 (100) a clench of +150 does.
+    start(false);
+    contraction(REST, 260, REST, 700);
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+
+    start(false);
+    cal_permille = 1500;
+    contraction(REST, 260, REST, 700);
+    TEST_ASSERT_EQUAL(OD_STATE_IDLE, orgasm_detection_get_state());
+    TEST_ASSERT_EQUAL(0, edge_events);
+
+    start(false);
+    contraction(REST, 150, REST, 700);
+    TEST_ASSERT_EQUAL(OD_STATE_IDLE, orgasm_detection_get_state());
+    start(false);
+    cal_permille = 500;
+    contraction(REST, 150, REST, 700);
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
 }

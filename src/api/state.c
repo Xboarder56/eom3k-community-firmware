@@ -45,7 +45,7 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(response, "motor", eom_hal_get_motor_speed());
     cJSON_AddNumberToObject(response, "motorMax", Config.motor_max_speed);
     cJSON_AddNumberToObject(response, "arousal", orgasm_control_get_arousal());
-    cJSON_AddNumberToObject(response, "threshold", orgasm_control_get_arousal_threshold());
+    cJSON_AddNumberToObject(response, "threshold", orgasm_control_get_arousal_threshold_in_force());
     cJSON_AddNumberToObject(response, "pressure", orgasm_control_get_last_pressure());
     cJSON_AddNumberToObject(response, "denials", edging_stats_page_get_denial_count());
     cJSON_AddBoolToObject(response, "pluginControl", orgasm_control_is_plugin_control());

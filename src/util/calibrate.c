@@ -153,8 +153,63 @@ static void step_rest(calibrate_t* c, unsigned long now_ms, bool has_reading, ui
     c->in_squeeze = false;
     c->rise_now = 0;
     c->max_reading = 0;
+    c->have_onset = false;
+    c->pending = false;
+    c->in_train = false;
+    c->trains = 0;
     c->wait_start_ms = now_ms;
     enter(c, CALIBRATE_SQUEEZE, now_ms);
+}
+
+// Count a squeeze. True if that was the last one and the step is over.
+static bool count_squeeze(calibrate_t* c, unsigned long now_ms, int height) {
+    c->heights[c->squeeze_count++] = height;
+    c->wait_start_ms = now_ms;
+    if (c->squeeze_count < CALIBRATE_SQUEEZES) return false;
+    // Pressure calibration has no motor check: the motor stays off.
+    if (c->params.scale_mode) {
+        finish(c, now_ms);
+    } else {
+        enter(c, CALIBRATE_MOTOR_ASK, now_ms);
+    }
+    return true;
+}
+
+// Pressure calibration: a squeeze of at least CALIBRATE_SQUEEZE_MIN_MS was let go. It waits
+// (pending) until CALIBRATE_SCALE_MIN_GAP_MS after its start; a squeeze that starts sooner than
+// that after the one before is a train and neither counts.
+static void
+scale_squeeze_done(calibrate_t* c, unsigned long now_ms, unsigned long onset_ms, int height) {
+    bool too_soon = c->have_onset && onset_ms - c->last_onset_ms < CALIBRATE_SCALE_MIN_GAP_MS;
+    c->have_onset = true;
+    c->last_onset_ms = onset_ms;
+    if (!too_soon) {
+        c->in_train = false;
+        c->pending = true;
+        c->pending_height = height;
+        c->pending_onset_ms = onset_ms;
+        // The wait for this squeeze is over unless a train follows; trains are limited
+        // (CALIBRATE_SCALE_MAX_TRAINS), so this cannot keep the step going for ever.
+        c->wait_start_ms = now_ms;
+        return;
+    }
+    c->pending = false;
+    if (!c->in_train) {
+        c->in_train = true;
+        c->trains++;
+        if (c->trains >= CALIBRATE_SCALE_MAX_TRAINS) calibrate_fail(c, CALIBRATE_FAIL_TOO_FAST);
+    }
+}
+
+// Pressure calibration: count the pending squeeze once nothing started too soon after it. A
+// squeeze going on that started too soon decides when it is let go.
+static bool scale_confirm(calibrate_t* c, unsigned long now_ms) {
+    if (!c->pending || now_ms - c->pending_onset_ms < CALIBRATE_SCALE_MIN_GAP_MS) return false;
+    if (c->in_squeeze && c->squeeze_start_ms - c->pending_onset_ms < CALIBRATE_SCALE_MIN_GAP_MS) {
+        return false;
+    }
+    c->pending = false;
+    return count_squeeze(c, now_ms, c->pending_height);
 }
 
 static void
@@ -175,15 +230,10 @@ step_squeeze(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pr
             if (rise <= c->squeeze_rise / 2) {
                 c->in_squeeze = false;
                 if (now_ms - c->squeeze_start_ms >= CALIBRATE_SQUEEZE_MIN_MS) {
-                    c->heights[c->squeeze_count++] = c->peak;
-                    c->wait_start_ms = now_ms;
-                    if (c->squeeze_count == CALIBRATE_SQUEEZES) {
-                        // Pressure calibration has no motor check: the motor stays off.
-                        if (c->params.scale_mode) {
-                            finish(c, now_ms);
-                        } else {
-                            enter(c, CALIBRATE_MOTOR_ASK, now_ms);
-                        }
+                    if (c->params.scale_mode) {
+                        scale_squeeze_done(c, now_ms, c->squeeze_start_ms, c->peak);
+                        if (c->phase != CALIBRATE_SQUEEZE) return;
+                    } else if (count_squeeze(c, now_ms, c->peak)) {
                         return;
                     }
                 }
@@ -191,11 +241,31 @@ step_squeeze(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pr
         }
     }
 
+    if (c->params.scale_mode && scale_confirm(c, now_ms)) return;
+
     if (now_ms - c->wait_start_ms >= CALIBRATE_SQUEEZE_TIMEOUT_MS) {
-        calibrate_fail(
-            c, c->in_squeeze ? CALIBRATE_FAIL_NOT_RELEASED : CALIBRATE_FAIL_NO_SQUEEZE
-        );
+        // In a pressure calibration, a squeeze going on that started too soon after the one
+        // before is still part of a train.
+        bool train_squeeze = c->params.scale_mode && c->in_squeeze && c->have_onset &&
+                             c->squeeze_start_ms - c->last_onset_ms < CALIBRATE_SCALE_MIN_GAP_MS;
+        calibrate_failure_t why;
+        if (c->in_squeeze && !train_squeeze) {
+            why = CALIBRATE_FAIL_NOT_RELEASED;
+        } else if (c->params.scale_mode && (c->in_train || train_squeeze)) {
+            why = CALIBRATE_FAIL_TOO_FAST;
+        } else {
+            why = CALIBRATE_FAIL_NO_SQUEEZE;
+        }
+        calibrate_fail(c, why);
     }
+}
+
+calibrate_prompt_t calibrate_scale_prompt(const calibrate_t* c, unsigned long now_ms) {
+    if (c->in_squeeze) return CALIBRATE_PROMPT_HOLD;
+    if (c->have_onset && now_ms - c->last_onset_ms < CALIBRATE_SCALE_MIN_GAP_MS) {
+        return c->in_train ? CALIBRATE_PROMPT_TOO_FAST : CALIBRATE_PROMPT_RELAX;
+    }
+    return CALIBRATE_PROMPT_CLENCH;
 }
 
 static void step_motor(calibrate_t* c, unsigned long now_ms, bool has_reading, uint16_t pressure) {

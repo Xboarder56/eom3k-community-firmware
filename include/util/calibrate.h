@@ -70,6 +70,13 @@ extern "C" {
 //   AROUSAL_SCALE_MAX in util/arousal_limit.h).
 #define CALIBRATE_SCALE_PERMILLE_MIN 500
 #define CALIBRATE_SCALE_PERMILLE_MAX 2000
+// Pressure calibration, one clench at a time: a squeeze counts only if it starts at least this
+// long after the start of the one before (counted or not) and no other starts within this long
+// after it. Closer squeezes are a train of quick squeezes, which adds up to a higher peak than
+// one clench: they are not counted and the person is asked again ("Too fast").
+#define CALIBRATE_SCALE_MIN_GAP_MS 2000UL
+// After this many trains the calibration fails (CALIBRATE_FAIL_TOO_FAST); the old one stays.
+#define CALIBRATE_SCALE_MAX_TRAINS 3
 // Range of calibrate_limit_percent.
 #define CALIBRATE_PERCENT_MIN 25
 #define CALIBRATE_PERCENT_MAX 300
@@ -100,6 +107,7 @@ typedef enum {
     CALIBRATE_FAIL_INSTALLING,   // a plugin is being installed
     CALIBRATE_FAIL_BUTTON,       // a button was pressed while measuring
     CALIBRATE_FAIL_REMOTE_ABORT, // stopped by a client (WebSocket "calibrate")
+    CALIBRATE_FAIL_TOO_FAST,     // squeezes kept coming closer than CALIBRATE_SCALE_MIN_GAP_MS
 } calibrate_failure_t;
 
 // Why a pressure calibration result is not used as a scale.
@@ -175,6 +183,18 @@ typedef struct {
     // Highest reading during the squeeze step.
     int max_reading;
 
+    // Pressure calibration only (one clench at a time, CALIBRATE_SCALE_MIN_GAP_MS):
+    // start of the latest squeeze that lasted CALIBRATE_SQUEEZE_MIN_MS, counted or not;
+    bool have_onset;
+    unsigned long last_onset_ms;
+    // a squeeze let go but not yet counted: it counts once no other starts too soon after it;
+    bool pending;
+    int pending_height;
+    unsigned long pending_onset_ms;
+    // the latest squeeze was part of a train; trains seen in this run.
+    bool in_train;
+    int trains;
+
     calibrate_result_t result;
 } calibrate_t;
 
@@ -230,6 +250,15 @@ bool calibrate_measuring(const calibrate_t* c);
 
 /** Milliseconds left of a timed step (REST, MOTOR_RUN, the wait for a squeeze), else 0. */
 unsigned long calibrate_remaining_ms(const calibrate_t* c, unsigned long now_ms);
+
+// What the squeeze step of a pressure calibration asks for now.
+typedef enum {
+    CALIBRATE_PROMPT_CLENCH = 0, // "Clench now"
+    CALIBRATE_PROMPT_HOLD,       // a squeeze is going on: let go when it is firm
+    CALIBRATE_PROMPT_RELAX,      // wait: too soon after the last squeeze for the next
+    CALIBRATE_PROMPT_TOO_FAST,   // the last squeezes were a train: relax, then one at a time
+} calibrate_prompt_t;
+calibrate_prompt_t calibrate_scale_prompt(const calibrate_t* c, unsigned long now_ms);
 
 /** The result arithmetic by itself (also used by the tests). */
 void calibrate_compute_result(

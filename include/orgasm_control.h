@@ -101,8 +101,15 @@ void orgasm_control_increment_arousal_threshold(int threshold);
 void orgasm_control_set_arousal_threshold(int threshold);
 int orgasm_control_get_arousal_threshold(void);
 /**
- * Threshold used for edging decisions: the saved setting plus the session offset, minimum 10.
- * With cal_enabled, that times the calibration scale (orgasm_control_get_cal_scale_permille).
+ * The Arousal Limit in force for plugins and clients (get_arousal_threshold, getState
+ * "threshold"): the saved setting times the calibration scale with cal_enabled, without a
+ * plugin's offset. Exactly the saved setting at x1 or with cal_enabled off.
+ */
+int orgasm_control_get_arousal_threshold_in_force(void);
+/**
+ * Threshold used for edging decisions: the limit in force (above) plus the session offset,
+ * held at the floor (arousal_limit_floor_percent). With cal_enabled the offset is in the same
+ * scaled counts as the limit in force.
  */
 int orgasm_control_get_effective_threshold(void);
 /**

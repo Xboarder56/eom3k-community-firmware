@@ -81,8 +81,9 @@ static int host_get_pressure_average(
 }
 
 /**
- * Read the configured arousal (sensitivity) threshold. This is the saved setting and does not
- * include an offset from set_arousal_threshold_offset().
+ * Read the arousal (sensitivity) threshold in force: the saved setting, times the pressure
+ * calibration's scale when Limit Scaling (cal_enabled) is on. It does not include an offset from
+ * set_arousal_threshold_offset(). With Limit Scaling off or at x1 it is the saved setting.
  *
  * @plugin get_arousal_threshold
  * @module arousal
@@ -98,7 +99,7 @@ static int host_get_arousal_threshold(
         scope,
         arg_count,
         "get_arousal_threshold",
-        (int32_t)orgasm_control_get_arousal_threshold()
+        (int32_t)orgasm_control_get_arousal_threshold_in_force()
     );
 }
 

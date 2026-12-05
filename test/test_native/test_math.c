@@ -173,6 +173,13 @@ void test_scale_refuses_the_motor_answer(void);
 void test_scale_result_near_the_top_is_not_used(void);
 void test_scale_uneven_squeezes_are_not_used(void);
 void test_scale_fail_stops_measuring(void);
+void test_scale_prompts_clench_then_relax(void);
+void test_scale_single_clenches_count(void);
+void test_scale_train_is_not_counted(void);
+void test_scale_train_then_single_clenches_is_asked_again(void);
+void test_scale_a_clench_followed_too_soon_does_not_count(void);
+void test_scale_three_trains_fail(void);
+void test_plain_mode_counts_quick_squeezes_as_before(void);
 void test_plain_mode_is_unchanged_by_the_new_fields(void);
 void test_row_has_as_many_columns_as_the_header(void);
 void test_serial_line_is_the_readings_columns(void);
@@ -348,6 +355,9 @@ void test_detection_episode_counts_the_peak_that_starts_sustained(void);
 void test_detection_episode_still_ends_without_contractions(void);
 void test_detection_episode_fallback_needs_a_held_clench(void);
 void test_detection_episode_hold_reports_as_before(void);
+void test_detection_counts_are_exact_at_scale_one(void);
+void test_detection_counts_scale_rounded_and_held(void);
+void test_detection_threshold_follows_the_scale(void);
 
 // test_relax_gate.c
 void test_relax_gate_off_never_skips(void);
@@ -518,6 +528,13 @@ int main(void) {
     RUN_TEST(test_scale_result_near_the_top_is_not_used);
     RUN_TEST(test_scale_uneven_squeezes_are_not_used);
     RUN_TEST(test_scale_fail_stops_measuring);
+    RUN_TEST(test_scale_prompts_clench_then_relax);
+    RUN_TEST(test_scale_single_clenches_count);
+    RUN_TEST(test_scale_train_is_not_counted);
+    RUN_TEST(test_scale_train_then_single_clenches_is_asked_again);
+    RUN_TEST(test_scale_a_clench_followed_too_soon_does_not_count);
+    RUN_TEST(test_scale_three_trains_fail);
+    RUN_TEST(test_plain_mode_counts_quick_squeezes_as_before);
     RUN_TEST(test_plain_mode_is_unchanged_by_the_new_fields);
     RUN_TEST(test_row_has_as_many_columns_as_the_header);
     RUN_TEST(test_serial_line_is_the_readings_columns);
@@ -662,6 +679,9 @@ int main(void) {
     RUN_TEST(test_detection_episode_still_ends_without_contractions);
     RUN_TEST(test_detection_episode_fallback_needs_a_held_clench);
     RUN_TEST(test_detection_episode_hold_reports_as_before);
+    RUN_TEST(test_detection_counts_are_exact_at_scale_one);
+    RUN_TEST(test_detection_counts_scale_rounded_and_held);
+    RUN_TEST(test_detection_threshold_follows_the_scale);
     RUN_TEST(test_relax_gate_off_never_skips);
     RUN_TEST(test_relax_gate_counts_only_after_relaxing);
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);
