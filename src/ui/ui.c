@@ -428,11 +428,11 @@ static void render_screensaver_frame() {
 }
 
 /**
- * The screen has timed out with the screensaver off: it stays black, except for the "REC" tag in
+ * The screen has timed out with the screensaver off: it stays black, except for the record symbol in
  * the top right corner while a recording runs, so that a recording is never invisible. Sends a
  * frame only when the tag changes (2 per second while recording, one when it ends).
  */
-static int8_t screen_off_shown; // 0 black (as the fade leaves it), 1 tag inverted, 2 tag plain
+static int8_t screen_off_shown; // 0 black (as the fade leaves it), 1 ring with dot, 2 ring only
 
 static void render_screen_off_frame(void) {
     u8g2_t* display = eom_hal_get_display_ptr();

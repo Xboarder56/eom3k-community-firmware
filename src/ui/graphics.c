@@ -164,27 +164,23 @@ bool ui_record_blink_on(void) {
 }
 
 uint8_t ui_draw_record_tag(u8g2_t* d, uint8_t x, uint8_t y, bool filled) {
-    // Clear a margin first, so that a long title next to it cannot run into the letters.
+    // Clear a margin first, so that a long title next to it cannot run into the dot.
     u8g2_SetDrawColor(d, 0);
     u8g2_DrawBox(d, x > 0 ? x - 1 : 0, y, UI_RECORD_TAG_WIDTH + 1, 8);
     u8g2_SetDrawColor(d, 1);
-    if (filled) u8g2_DrawBox(d, x, y, UI_RECORD_TAG_WIDTH, 8);
-    u8g2_SetFont(d, UI_FONT_SMALL);
-    u8g2_SetFontPosBaseline(d);
-    u8g2_SetDrawColor(d, filled ? 0 : 1);
-    u8g2_SetFontMode(d, 1);
-    u8g2_DrawStr(d, x + 2, y + 7, "REC");
-    u8g2_SetFontMode(d, 0);
-    u8g2_SetDrawColor(d, 1);
-    u8g2_SetFontPosTop(d);
+    // The usual record symbol: a ring with a centre dot that blinks. The ring stays in the "off"
+    // phase, so screens that redraw only on input and were drawn then still show the indicator.
+    u8g2_DrawCircle(d, x + 3, y + 3, 3, U8G2_DRAW_ALL);
+    if (filled) u8g2_DrawDisc(d, x + 3, y + 3, 1, U8G2_DRAW_ALL);
     return UI_RECORD_TAG_WIDTH;
 }
 
 /**
  * The status icons, from the right edge. A running recording is not one of the 8-pixel icons but
- * a "REC" tag that alternates between inverted and plain text (UI_RECORD_BLINK_MS): the small camera
- * icon looked like its neighbours and was missed (2026-12-04). Screens that redraw only on input
- * (menus) show it in whichever form it had when drawn.
+ * a record symbol, a ring whose centre dot blinks (UI_RECORD_BLINK_MS): the small camera
+ * icon looked like its neighbours and was missed (2026-12-04); a "REC" text tag followed, then this
+ * symbol (owner, 2026-12-04). Screens that redraw only on input (menus) show it in whichever form it
+ * had when drawn.
  */
 void ui_draw_icons(u8g2_t* d) {
     int right = EOM_DISPLAY_WIDTH; // right edge of the next icon
