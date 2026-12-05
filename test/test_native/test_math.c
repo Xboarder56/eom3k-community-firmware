@@ -315,6 +315,14 @@ void test_control_gap(void);
 void test_wall_clock_epoch_valid(void);
 void test_wall_clock_recording_name(void);
 
+// test_detection.c
+void test_detection_episode_off_loses_contractions_under_threshold(void);
+void test_detection_episode_on_detects_them(void);
+void test_detection_episode_counts_the_peak_that_starts_sustained(void);
+void test_detection_episode_still_ends_without_contractions(void);
+void test_detection_episode_fallback_needs_a_held_clench(void);
+void test_detection_episode_hold_reports_as_before(void);
+
 // test_relax_gate.c
 void test_relax_gate_off_never_skips(void);
 void test_relax_gate_counts_only_after_relaxing(void);
@@ -596,6 +604,12 @@ int main(void) {
     RUN_TEST(test_config_recovery_size_check);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
+    RUN_TEST(test_detection_episode_off_loses_contractions_under_threshold);
+    RUN_TEST(test_detection_episode_on_detects_them);
+    RUN_TEST(test_detection_episode_counts_the_peak_that_starts_sustained);
+    RUN_TEST(test_detection_episode_still_ends_without_contractions);
+    RUN_TEST(test_detection_episode_fallback_needs_a_held_clench);
+    RUN_TEST(test_detection_episode_hold_reports_as_before);
     RUN_TEST(test_relax_gate_off_never_skips);
     RUN_TEST(test_relax_gate_counts_only_after_relaxing);
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);

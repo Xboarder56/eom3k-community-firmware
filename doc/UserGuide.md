@@ -151,6 +151,23 @@ the rhythm rule stricter: a contraction counts only if the pressure came back do
 resting pressure since the one before. A held clench with small wobbles then no longer passes as
 a rhythm; a real series of contractions, which relax in between, still does.
 
+**Episode Tracking** (off by default, for testing) helps when real contractions are missed. A slow
+rise of the resting pressure just before the edge can lift the detector's idea of rest, so that
+contractions that follow no longer reach Sustained Threshold above it; the clench then ends after
+Sustained Dropout and the count starts again before Rhythmic Min Peaks is reached. With Episode
+Tracking on:
+
+- the clench also lasts while contractions keep coming: each new rise of at least Peak Min
+  Amplitude above the low point before it counts, if it comes within Sustained Dropout;
+- the contraction that starts the clench is counted toward the rhythm (normally it is not);
+- the long-clench rule still needs a held clench: time kept going by contractions alone does not
+  count toward Sustained Fallback.
+
+Expect more orgasm reports, also for a deliberate hold with wobbles in it (combine it with Relax
+Gate to avoid that) and, as without it, for a deliberate train of squeezes. Clench Arousal Boost
+applies for as long as the longer clench lasts. Tested in simulation on one person's recordings
+only; see [Configuration.md](Configuration.md#episode-tracking-od_episode_tracking).
+
 After a report the detector waits until the pressure has been back near rest for Recovery Time,
 then watches again.
 
@@ -187,6 +204,7 @@ anything or not.
 | Rhythm Timeout | `od_rhythmic_timeout_ms` | 1500 ms | No contraction for this long: the series is over. | Higher together with Rhythm Interval Max. |
 | Relax Gate | `od_relax_gate` | Off | The relaxation rule: a contraction counts only after the pressure came back near rest. | On to test it if long holds are reported as rhythm. |
 | Relax Gate Level | `od_relax_gate_counts` | 50 | How near rest the pressure must come, above your resting pressure. | Lower is stricter. |
+| Episode Tracking | `od_episode_tracking` | Off | Contractions keep a clench going even under the threshold; the first one counts. | On to test it if real contractions are not reported. |
 | ***Long-clench rule*** | | | | |
 | Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
 | Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |

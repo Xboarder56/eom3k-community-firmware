@@ -211,6 +211,7 @@ works". The keys:
 | `od_rhythmic_timeout_ms` | 1500 | No contraction for this long: back to the sustained path. |
 | `od_relax_gate` | false | Relaxation rule (opt-in, for testing): a contraction counts toward the rhythm only if the pressure came back below the baseline + `od_relax_gate_counts` since the contraction counted before it. Orgasm Settings: "Relax Gate". |
 | `od_relax_gate_counts` | 50 | The level for `od_relax_gate`, in sensor counts above the baseline (0-500, the range the menu offers). Orgasm Settings: "Relax Gate Level". |
+| `od_episode_tracking` | false | Episode tracking (opt-in, for testing): a clench also lasts while contractions keep coming, and the contraction that starts it is counted. See "Episode tracking" below. Orgasm Settings: "Episode Tracking". |
 | `od_recovery_ms` | 3000 | Time back at the baseline after a detection before the detector is idle again. |
 | `od_auto_rezero_ms` | 0 | Auto Re-zero: un-stick the detector, see below. 0 off; otherwise 30000 or more. Orgasm Settings: "Auto Re-zero" (Off, 1 min, 2 min, 5 min). |
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
@@ -230,6 +231,50 @@ none. In simulation, six squeezes of 300 counts, one a second, were reported as 
 8 runs with 1300 and in none with 500. Keep that in mind if a plugin acts on orgasm events. The
 event itself does not change the motor; `od_clench_arousal_boost`, if on, adds arousal during the
 clench as it does for any long clench.
+
+### Episode tracking (`od_episode_tracking`)
+
+Off by default. With it off, nothing in the detector changes.
+
+The problem it addresses: in IDLE the baseline follows the pressure, so a slow rise of the resting
+pressure in the seconds before an edge lifts the baseline. Contractions that follow are then
+measured from a baseline that is too high: in one recorded session they rose 156 to 361 counts
+above their own low points but only 118 to 281 above the baseline, mostly under
+`od_sustained_threshold` (200). Each clench ended after `od_sustained_dropout_ms`, and the count
+started again before `od_rhythmic_min_peaks` was reached. Also, the contraction whose rise starts
+a clench is never counted, because the low point is taken at the moment the clench starts, part
+way up that rise.
+
+With it on:
+
+- **A clench also lasts while contractions keep coming.** A contraction is a rise of at least
+  `od_peak_min_amplitude` above the low point since the last peak, measured from that low point,
+  not from the baseline. The clench ends when neither the threshold rule nor a contraction has
+  been seen for `od_sustained_dropout_ms`. Each contraction is noticed twice: once when its rise
+  reaches `od_peak_min_amplitude`, and again at its peak, so contractions a little further apart
+  than `od_sustained_dropout_ms` peak to peak still keep it going.
+- **The contraction that starts a clench is counted.** In IDLE the detector keeps the lowest
+  reading of about the last `od_rhythmic_interval_max_ms`; when a clench starts, its first peak
+  is measured from that low point.
+- **The long-clench rule is unchanged in what it needs.** `od_sustained_fallback_ms` counts only
+  time in which the clench would also have lasted with the setting off; time kept going by
+  contractions alone starts that count again. After the rhythm is lost (`od_rhythmic_timeout_ms`)
+  the count starts again too.
+
+Costs, in simulation of one person's recordings (S8 and S7; not tested on a device):
+
+- One of that person's two real overs in S8 was reported (orgasm_start 3 s after its first
+  contraction), the other not: its first contraction never reached the threshold above the
+  baseline, and the clench before it had ended 2 s before the contractions came.
+- One 6 s deliberate hold in the same session was reported as an orgasm (its wobbles counted as a
+  rhythm once the first one counted). With `od_relax_gate` on as well it was not; with
+  `od_rhythmic_min_peaks` 3 as well, both overs were reported, plus one hold and one single
+  clench.
+- Deliberate trains of squeezes about a second apart are reported, as they are with it off.
+- In S7 (a recording without a check that the simulation matches the device), the real orgasm was
+  reported 1 s later than with it off, and not at all with `od_relax_gate` also on.
+- Denials did not change in either session. `od_clench_arousal_boost`, if on, applies for as long
+  as the longer clench lasts.
 
 ### A stuck detector and `od_auto_rezero_ms`
 

@@ -231,6 +231,11 @@ static const ui_input_numeric_t RELAX_GATE_COUNTS_INPUT = {
     .input.help = OD_RELAX_GATE_COUNTS_HELP,
 };
 
+static const ui_input_toggle_t EPISODE_TRACKING_INPUT = {
+    ToggleInputValues("Episode Tracking", &Config.od_episode_tracking, on_config_save),
+    .input.help = OD_EPISODE_TRACKING_HELP,
+};
+
 static const ui_input_numeric_t AROUSAL_GATE_INPUT = {
     UnsignedInputValues("Arousal Gate", &Config.od_arousal_gate_percent, "%", on_config_save),
     .max = 100,
@@ -275,6 +280,7 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_TIMEOUT_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_COUNTS_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&EPISODE_TRACKING_INPUT);
 
     // Recovery and boost
     ui_menu_add_input(m, (ui_input_t*)&RECOVERY_MS_INPUT);

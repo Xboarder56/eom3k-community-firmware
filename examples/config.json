@@ -51,6 +51,7 @@
   "od_rhythmic_timeout_ms": 1500,
   "od_relax_gate": false,
   "od_relax_gate_counts": 50,
+  "od_episode_tracking": false,
   "od_arousal_gate_percent": 70,
   "od_recovery_ms": 3000,
   "od_auto_rezero_ms": 0,

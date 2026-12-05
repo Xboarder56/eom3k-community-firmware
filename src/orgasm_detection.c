@@ -39,6 +39,18 @@ static struct {
     unsigned long sustained_start_ms;
     unsigned long last_above_threshold_ms;
 
+    // od_episode_tracking only (all unused with it off):
+    // - lowest reading in IDLE, renewed at least every od_rhythmic_interval_max_ms, and when it
+    //   was taken: the trough before the rise that starts SUSTAINED, so that its peak can count;
+    // - the current rise is od_peak_min_amplitude above the trough since the last peak (set once
+    //   per rise, cleared by the next peak);
+    // - start of the time held under the threshold rule alone, for the sustained fallback.
+    uint16_t idle_trough;
+    unsigned long idle_trough_ms;
+    bool rise_seen;
+    unsigned long held_start_ms;
+    unsigned long last_contraction_ms;
+
     // Last time the detector was in a state that is not watched for a stale baseline, or the
     // pressure was back at the baseline.
     unsigned long last_near_baseline_ms;
@@ -213,6 +225,8 @@ static bool _check_rhythmic(int min_consecutive) {
  */
 static void _reset_to_idle(void) {
     det.state = OD_STATE_IDLE;
+    det.idle_trough = 0xFFFF;
+    det.rise_seen = false;
     det.peak_count = 0;
     det.peak_write_idx = 0;
     det.peak_trough = 0xFFFF;
@@ -223,11 +237,41 @@ static void _reset_to_idle(void) {
     relax_gate_reset(&det.relax_lowest);
 }
 
+/**
+ * @brief od_episode_tracking, IDLE: follow the lowest reading of the last
+ *        od_rhythmic_interval_max_ms or so (renewed from the current reading once it is older).
+ *        It is the trough of the rise that starts SUSTAINED (B2 in S8-REPLAY).
+ */
+static void _track_idle_trough(uint16_t pressure, unsigned long now) {
+    unsigned long max_age = Config.od_rhythmic_interval_max_ms > 0
+                                ? (unsigned long)Config.od_rhythmic_interval_max_ms
+                                : 0;
+    if (det.idle_trough == 0xFFFF || pressure <= det.idle_trough ||
+        now - det.idle_trough_ms > max_age) {
+        det.idle_trough = pressure;
+        det.idle_trough_ms = now;
+    }
+}
+
+/**
+ * @brief od_episode_tracking, SUSTAINED and RHYTHMIC: true once per contraction, when its rise
+ *        first reaches od_peak_min_amplitude above the trough since the last peak. Measured from
+ *        that trough, not from the baseline, so a baseline that a slow rise has pushed up does
+ *        not hide it (B1 in S8-REPLAY).
+ */
+static bool _rise_started(uint16_t pressure) {
+    if (det.rise_seen || det.peak_trough == 0xFFFF || pressure <= det.peak_trough) return false;
+    if ((int)pressure - (int)det.peak_trough < Config.od_peak_min_amplitude) return false;
+    det.rise_seen = true;
+    return true;
+}
+
 // ---- Public API
 
 void orgasm_detection_init(void) {
     memset(&det, 0, sizeof(det));
     det.peak_trough = 0xFFFF;
+    det.idle_trough = 0xFFFF;
     det.steady_min = 0xFFFF;
     det.baseline_initialized = false;
     relax_gate_reset(&det.relax_lowest);
@@ -342,8 +386,11 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
         }
     }
 
+    bool episode = Config.od_episode_tracking;
+
     switch (det.state) {
     case OD_STATE_IDLE: {
+        if (episode) _track_idle_trough(pressure, now);
         if (pressure_above_baseline >= Config.od_sustained_threshold && arousal_gate_met) {
             det.state = OD_STATE_SUSTAINED;
             det.sustained_start_ms = now;
@@ -351,6 +398,13 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             det.peak_count = 0;
             det.peak_write_idx = 0;
             det.peak_trough = pressure; // init trough to current value
+            if (episode) {
+                // The trough before this rise, so that the peak that started SUSTAINED counts.
+                if (det.idle_trough < pressure) det.peak_trough = det.idle_trough;
+                det.rise_seen = false;
+                det.held_start_ms = now;
+                det.last_contraction_ms = now;
+            }
             det.last_interval_ms = 0;
             memset(det.peaks, 0, sizeof(det.peaks));
             relax_gate_reset(&det.relax_lowest);
@@ -366,6 +420,21 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
         // Check for dropout: pressure fell below threshold for too long
         if (pressure_above_baseline >= Config.od_sustained_threshold) {
             det.last_above_threshold_ms = now;
+            if (episode) det.last_contraction_ms = now;
+        } else if (episode) {
+            // Episode tracking: a new contraction also keeps the episode going. The time held
+            // under the threshold rule alone starts again once that rule would have ended it,
+            // so that the sustained fallback below still needs a held clench.
+            if (_rise_started(pressure)) det.last_contraction_ms = now;
+            if ((now - det.last_above_threshold_ms) >
+                (unsigned long)Config.od_sustained_dropout_ms) {
+                det.held_start_ms = now;
+            }
+            if ((now - det.last_contraction_ms) > (unsigned long)Config.od_sustained_dropout_ms) {
+                ESP_LOGD(TAG, "SUSTAINED -> IDLE (dropout, no contraction)");
+                _reset_to_idle();
+                break;
+            }
         } else if ((now - det.last_above_threshold_ms) > (unsigned long)Config.od_sustained_dropout_ms) {
             ESP_LOGD(TAG, "SUSTAINED -> IDLE (dropout)");
             _reset_to_idle();
@@ -375,7 +444,12 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
         // Detect peaks for rhythmic analysis
         relax_gate_track(&det.relax_lowest, pressure_above_baseline);
         uint16_t peak_amplitude = 0;
-        if (_detect_peak(&peak_amplitude) && !_relax_skip()) {
+        bool peak = _detect_peak(&peak_amplitude);
+        if (peak && episode) {
+            det.last_contraction_ms = now;
+            det.rise_seen = false;
+        }
+        if (peak && !_relax_skip()) {
             _record_peak(now, peak_amplitude);
             ESP_LOGD(TAG, "Peak #%d detected (amplitude=%d)", det.peak_count, peak_amplitude);
 
@@ -391,7 +465,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
 
         // Sustained-only fallback (AUTO or SUSTAINED mode)
         if (mode != OD_MODE_RHYTHMIC) {
-            unsigned long sustained_ms = now - det.sustained_start_ms;
+            unsigned long sustained_ms = now - (episode ? det.held_start_ms : det.sustained_start_ms);
             if (sustained_ms >= (unsigned long)Config.od_sustained_fallback_ms) {
                 // Check arousal gate is still met
                 if (arousal_gate_met) {
@@ -422,8 +496,14 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     case OD_STATE_RHYTHMIC: {
         // Continue detecting peaks
         relax_gate_track(&det.relax_lowest, pressure_above_baseline);
+        if (episode && _rise_started(pressure)) det.last_contraction_ms = now;
         uint16_t peak_amplitude = 0;
-        if (_detect_peak(&peak_amplitude) && !_relax_skip()) {
+        bool peak = _detect_peak(&peak_amplitude);
+        if (peak && episode) {
+            det.last_contraction_ms = now;
+            det.rise_seen = false;
+        }
+        if (peak && !_relax_skip()) {
             _record_peak(now, peak_amplitude);
             ESP_LOGD(TAG, "Rhythmic peak #%d (amplitude=%d)", det.peak_count, peak_amplitude);
         }
@@ -436,6 +516,8 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             if (since_last_peak > (unsigned long)Config.od_rhythmic_timeout_ms) {
                 // Lost rhythmic pattern — fall back to SUSTAINED, not IDLE
                 det.state = OD_STATE_SUSTAINED;
+                // Episode tracking: the fallback's held time starts here.
+                if (episode) det.held_start_ms = now;
                 ESP_LOGD(TAG, "RHYTHMIC -> SUSTAINED (timeout %lu ms)", since_last_peak);
                 break;
             }

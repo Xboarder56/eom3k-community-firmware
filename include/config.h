@@ -204,6 +204,10 @@ struct config {
     // baseline + od_relax_gate_counts since the last counted peak. Off by default.
     bool od_relax_gate;
     int od_relax_gate_counts;
+    // Episode tracking: SUSTAINED also lasts while contractions (rises of od_peak_min_amplitude
+    // above their own trough) keep coming within od_sustained_dropout_ms, and the contraction
+    // that starts SUSTAINED is counted. Off by default.
+    bool od_episode_tracking;
     // Minimum arousal (% of threshold) to arm detection. 0 disables gating.
     int od_arousal_gate_percent;
     // Time at baseline (ms) after detection before returning to IDLE.

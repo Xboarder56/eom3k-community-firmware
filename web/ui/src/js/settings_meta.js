@@ -34,6 +34,7 @@ const LABELS = {
   od_rhythmic_timeout_ms: 'Rhythm Timeout',
   od_relax_gate: 'Relax Gate',
   od_relax_gate_counts: 'Relax Gate Level',
+  od_episode_tracking: 'Episode Tracking',
   od_sustained_fallback_ms: 'Sustained Fallback',
   od_sustained_dropout_ms: 'Sustained Dropout',
   od_recovery_ms: 'Recovery Time',
@@ -98,7 +99,8 @@ const GROUPS = [
     title: 'Orgasm detection: rhythm rule',
     intro: 'A series of evenly spaced contractions: Rhythmic Min Peaks of them, Rhythm Interval Min to Max apart, no more uneven than Rhythm Variance.',
     keys: ['od_peak_min_amplitude', 'od_rhythmic_min_peaks', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
-      'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms', 'od_relax_gate', 'od_relax_gate_counts'],
+      'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms', 'od_relax_gate', 'od_relax_gate_counts',
+      'od_episode_tracking'],
   },
   {
     title: 'Orgasm detection: long-clench rule',
