@@ -45,6 +45,8 @@
 static struct {
     // Screen at which each button last went down (BACK, MID, OK, MENU).
     calibrate_phase_t down_phase[4];
+    // The press stopped a pressure calibration: its release (or hold) does nothing more.
+    bool stopped_by[4];
     calibrate_phase_t shown_phase;
     unsigned long last_render_ms;
     int scroll;
@@ -368,10 +370,11 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 
     if (event == EOM_HAL_BUTTON_DOWN) {
         page.down_phase[idx] = phase;
-        // Pressure calibration: any button stops the measuring. The press then belongs to the
-        // FAILED screen that follows only once it is let go and pressed again.
+        page.stopped_by[idx] = false;
+        // Pressure calibration: any button stops the measuring. The press ends there: only the
+        // next press acts on the FAILED screen that follows.
         if (calibration_button_abort()) {
-            page.down_phase[idx] = CALIBRATE_REST;
+            page.stopped_by[idx] = true;
             return RENDER;
         }
         if (phase == CALIBRATE_MOTOR_RUN) {
@@ -383,6 +386,11 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
     }
 
     // From here: PRESS (a click, on release) or HOLD (still down after half a second).
+    if (page.stopped_by[idx]) {
+        if (event == EOM_HAL_BUTTON_PRESS) page.stopped_by[idx] = false;
+        return RENDER;
+    }
+
     if (phase == CALIBRATE_MOTOR_RUN) {
         // Reached only for a button that went down before the motor started (held through the
         // RUN click). A button going down while the motor runs has already stopped it, here or,
@@ -445,7 +453,7 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 bool calibrate_page_stop_if_running(eom_hal_button_t button) {
     // Pressure calibration: any button stops the measuring, also under a message.
     if (calibration_button_abort()) {
-        page.down_phase[button_index(button)] = CALIBRATE_REST;
+        page.stopped_by[button_index(button)] = true;
         return true;
     }
     if (calibration_state()->phase != CALIBRATE_MOTOR_RUN) return false;

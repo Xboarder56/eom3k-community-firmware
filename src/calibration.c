@@ -233,18 +233,26 @@ static bool apply_scale(void) {
     return true;
 }
 
+// A pressure calibration's result, from the page or a client: once, and only a usable one.
+static bool apply_scale_run(void) {
+    if (!scale_run || cal.phase != CALIBRATE_RESULT) return false;
+    portENTER_CRITICAL(&summary_lock);
+    bool done = status.applied;
+    portEXIT_CRITICAL(&summary_lock);
+    if (done || !apply_scale()) return false;
+    portENTER_CRITICAL(&summary_lock);
+    summary.applied = true;
+    status.applied = true;
+    portEXIT_CRITICAL(&summary_lock);
+    publish_status();
+    return true;
+}
+
 bool calibration_apply(void) {
+    // The guard time is for a button press carried over onto the result screen.
     if (!calibrate_can_apply(&cal, now_ms())) return false;
 
-    if (scale_run) {
-        if (!apply_scale()) return false;
-        portENTER_CRITICAL(&summary_lock);
-        summary.applied = true;
-        status.applied = true;
-        portEXIT_CRITICAL(&summary_lock);
-        publish_status();
-        return true;
-    }
+    if (scale_run) return apply_scale_run();
 
     int limit = cal.result.suggested;
     ESP_LOGI(
@@ -273,7 +281,7 @@ static void take_request(void) {
         if (!Config.cal_enabled || measuring(cal.phase)) break;
         if (cal.phase == CALIBRATE_OFF) {
             ui_open_page(&PAGE_CALIBRATE, NULL); // on_open: calibration_open()
-            ui_close_all_menu();
+            ui_close_all(); // menus and an open input, which would hide the page
         } else {
             calibration_open();
         }
@@ -289,7 +297,8 @@ static void take_request(void) {
         }
         break;
     case CALIBRATION_REQUEST_APPLY:
-        if (scale_run && calibration_apply()) {
+        // A client asks for this result itself: no guard time.
+        if (apply_scale_run()) {
             int permille = orgasm_control_get_cal_scale_permille();
             ui_open_page(&PAGE_EDGING_STATS, NULL);
             ui_toast(_("Limit scale set to x%d.%02d."), permille / 1000, permille % 1000 / 10);
