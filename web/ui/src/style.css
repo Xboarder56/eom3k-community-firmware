@@ -114,8 +114,8 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pill.conn[data-state="connecting"]::before { background: var(--warn); }
 .pill.conn[data-state="waiting"]::before, .pill.conn[data-state="paused"]::before { background: var(--danger); }
 .pill.rec { color: var(--danger); border-color: var(--danger); }
-.pill.rec::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: rec-blink 1s steps(1, end) infinite; }
-@keyframes rec-blink { 50% { opacity: 0.15; } }
+.pill.rec::before { content: ""; box-sizing: border-box; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--danger); background: radial-gradient(circle, var(--danger) 0 32%, transparent 38%); animation: rec-blink 1s steps(1, end) infinite; }
+@keyframes rec-blink { 50% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .pill.rec::before { animation: none; } }
 .pill.lock { color: var(--warn); border-color: var(--warn); }
 

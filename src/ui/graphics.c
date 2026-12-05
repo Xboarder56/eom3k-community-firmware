@@ -168,21 +168,18 @@ uint8_t ui_draw_record_tag(u8g2_t* d, uint8_t x, uint8_t y, bool filled) {
     u8g2_SetDrawColor(d, 0);
     u8g2_DrawBox(d, x > 0 ? x - 1 : 0, y, UI_RECORD_TAG_WIDTH + 1, 8);
     u8g2_SetDrawColor(d, 1);
-    // The usual recording dot, blinking between solid and an outline. The outline (not a blank)
-    // keeps the indicator on screens that redraw only on input and were drawn in the "off" phase.
-    if (filled) {
-        u8g2_DrawDisc(d, x + 3, y + 3, 3, U8G2_DRAW_ALL);
-    } else {
-        u8g2_DrawCircle(d, x + 3, y + 3, 3, U8G2_DRAW_ALL);
-    }
+    // The usual record symbol: a ring with a centre dot that blinks. The ring stays in the "off"
+    // phase, so screens that redraw only on input and were drawn then still show the indicator.
+    u8g2_DrawCircle(d, x + 3, y + 3, 3, U8G2_DRAW_ALL);
+    if (filled) u8g2_DrawDisc(d, x + 3, y + 3, 1, U8G2_DRAW_ALL);
     return UI_RECORD_TAG_WIDTH;
 }
 
 /**
  * The status icons, from the right edge. A running recording is not one of the 8-pixel icons but
- * a recording dot that blinks between solid and outline (UI_RECORD_BLINK_MS): the small camera
+ * a record symbol, a ring whose centre dot blinks (UI_RECORD_BLINK_MS): the small camera
  * icon looked like its neighbours and was missed (2026-12-04); a "REC" text tag followed, then this
- * dot (owner, 2026-12-04). Screens that redraw only on input (menus) show it in whichever form it
+ * symbol (owner, 2026-12-04). Screens that redraw only on input (menus) show it in whichever form it
  * had when drawn.
  */
 void ui_draw_icons(u8g2_t* d) {

@@ -152,7 +152,7 @@ function renderStatusPills() {
   const recording = s && s.recording;
   rec.hidden = !recording;
   if (recording) {
-    // The blinking dot is drawn by CSS (.pill.rec::before); the text is the elapsed time only.
+    // The record symbol (ring, blinking centre dot) is drawn by CSS (.pill.rec::before); the text is the elapsed time only.
     setText(rec, s.recordingElapsedMs != null ? fmtDur(s.recordingElapsedMs + (Date.now() - s.at)) : 'Recording');
     rec.title = 'Recording to the SD card';
   }
