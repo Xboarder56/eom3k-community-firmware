@@ -21,6 +21,8 @@ each answering JSON:
                                      log-20261205-200000.csv with that many rows; 48000 is 2.1 MB),
                                      noload=<code> (pluginInstall does not load the plugin now:
                                      loaded false with that loadError; empty: loads again),
+                                     loadms (the load after the last piece takes that long, and
+                                     nothing is sent meanwhile, as on the device),
                                      time_valid, synced, fail_next (a code),
                                      nostop=1 (firmware before the "stop" command),
                                      button=1 (a press of a device button: ends a stop's hold)
@@ -185,8 +187,9 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None}
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None, "loadms": 0}
         self.busy_until = 0.0
+        self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
         self.time_offset = None  # wall clock - monotonic, once set
         self.boot()
 
@@ -790,6 +793,11 @@ class Device:
         replaced = any(p["name"] == name for p in self.plugins) or name in self.plugin_files
         self.removed.discard(name.lower())
         # Loaded at once (2.1.1-dev.17), unless the noload hook names why not: then at the restart.
+        # The loadms hook: the load takes that long, and as on the device (its web server waits)
+        # nothing at all is sent meanwhile.
+        if self.hooks["loadms"]:
+            self.quiet_until = time.monotonic() + self.hooks["loadms"] / 1000
+            await asyncio.sleep(self.hooks["loadms"] / 1000)
         why = self.hooks["noload"]
         out = {"next": len(data), "version": str(doc.get("version", "")), "path": "/plugins/%s/plugin.json" % name,
                "replaced": replaced, "restartNeeded": bool(why), "installed": True, "loaded": not why}
@@ -934,6 +942,8 @@ def mock_hook(path, q):
                 "config": {k: v for k, v in d.config.items() if k != "wifi_key"}}
     if path == "/_mock/set":
         for k, v in one.items():
+            if v == "" and k != "noload":
+                continue  # as before blank values were kept: only "noload=" means something
             if k == "mode":
                 d.set_mode({"manual": 0, "auto": 1, "plugin": 2}[v])
             elif k == "motor":
@@ -954,7 +964,7 @@ def mock_hook(path, q):
                         d.motor_f = float(d.motor)
             elif k == "busy":
                 d.busy_until = time.monotonic() + int(v) / 1000
-            elif k in ("corrupt", "slowlog", "offset", "rtt"):
+            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms"):
                 d.hooks[k] = int(v)
             elif k == "biglog":
                 d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)
@@ -998,7 +1008,7 @@ def process_request(connection, request):
     url = urlsplit(request.path)
     upgrade = "websocket" in request.headers.get("Upgrade", "").lower()
     if url.path.startswith("/_mock/"):
-        out = mock_hook(url.path, parse_qs(url.query))
+        out = mock_hook(url.path, parse_qs(url.query, keep_blank_values=True))
         return json_response(out) if out is not None else json_response({"error": "no such hook"}, 404)
     if time.monotonic() < DEV.down_until:
         return json_response({"error": "device restarting"}, 503)
@@ -1058,7 +1068,7 @@ async def sim():
     while True:
         nxt += period
         await asyncio.sleep(max(0, nxt - time.monotonic()))
-        if time.monotonic() < d.down_until:
+        if time.monotonic() < max(d.down_until, d.quiet_until):
             continue
         now = d.step()
         frame = None

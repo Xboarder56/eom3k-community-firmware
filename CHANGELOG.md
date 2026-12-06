@@ -306,8 +306,11 @@ ahead (still taken strictly in order, each checked against its CRC-32; anything 
 ones on their way and goes on from the same place) and pauses the readings stream while a download
 runs, as `tools/recording_download.py` never had one. Against the development mock with 20 ms of
 network delay and 15 ms of device time per piece, a 2.1 MB recording took 39 s before and 17 s now
-(the device's own time, 15.5 s, is the floor). Not yet measured on a device. The Plugins page says
-whether an installed plugin runs now or waits for the restart, and why.
+(15.5 s of that is the mock's assumed device time, which no page change can beat). Before the
+change the page was exactly as fast as the tool on the mock, so the slowness the owner saw is not
+reproduced off the device; pausing the readings aims at the one difference on the device, unverified. Not yet measured on a device. The Plugins page says
+whether an installed plugin runs now or waits for the restart, and why, and does not give up the
+connection while the device loads the plugin.
 
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether

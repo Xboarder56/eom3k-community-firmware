@@ -122,7 +122,8 @@ python3 web/ui/dev/mock_device.py --port 8080    # then open http://127.0.0.1:80
 Test hooks (plain GET, answering JSON) set its state: `/_mock/set?mode=auto`, `?sd=0` (no card),
 `?lock=1`, `?slowcard=1`, `?slowlog=30` (ms per download or upload piece), `?rtt=20` (every frame to
 the page arrives 20 ms late, as over Wi-Fi; commands still run one at a time), `?biglog=48000` (adds a
-2.1 MB recording), `?noload=low_memory` (`pluginInstall` does not load the plugin now; empty to undo),
+2.1 MB recording), `?noload=low_memory` (`pluginInstall` does not load the plugin now; empty to undo), `?loadms=15000`
+(the load takes 15 s, and the mock sends nothing meanwhile, as the device),
 `?corrupt=2` (bad pieces),
 `?race=1` and `?retake=1` (the two `setMotor 0` STOP cases above; with `stop` neither happens, as on
 the device), `?nostop=1` (firmware before `stop`), `?button=1` (a device button press: ends a

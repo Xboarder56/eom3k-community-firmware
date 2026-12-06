@@ -247,8 +247,10 @@ function tick() {
   if (!conn.open || document.hidden) return;
   const now = Date.now();
   // A connection with no message for 9 s (readings, or this poll's replies) has gone without a
-  // close, as when Wi-Fi drops: give it up and connect again.
-  if (now - conn.lastMsgAt > 9000) {
+  // close, as when Wi-Fi drops: give it up and connect again. During a plugin install the device's
+  // web server sends nothing while it waits for the plugin to load (up to about 25 s, then the
+  // last piece's reply): dropping it then would report a failed install of a file that is in place.
+  if (now - conn.lastMsgAt > (pagePlugins.uploading ? 35000 : 9000)) {
     conn.restart();
     return;
   }

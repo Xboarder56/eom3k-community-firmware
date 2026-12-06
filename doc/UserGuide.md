@@ -475,7 +475,8 @@ restarting and the internal I2C commands are all refused.
 
 In UI Settings, **Screen Dim Delay** (`screen_dim_seconds`) dims the screen after that many seconds
 without a button press or knob turn, and **Screen Timeout** (`screen_timeout_seconds`) then turns it
-off, or shows the screensaver if that is on. 0 turns either off. If the timeout is shorter than the
+off, or shows the screensaver if that is on. 0 turns either off; both are 0 (off) unless you set
+them. If the timeout is shorter than the
 dim delay, the screen goes straight to off or the screensaver. The screensaver runs at the dim
 level. The first press of any button brings full brightness back (and does nothing else; see Knob
 Marks).
