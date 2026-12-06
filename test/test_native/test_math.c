@@ -371,6 +371,15 @@ void test_relax_gate_counts_only_after_relaxing(void);
 void test_ws_peer_ipv4_mapped_is_shown_as_ipv4(void);
 void test_ws_peer_other_ipv6_is_left_to_inet_ntop(void);
 void test_ws_peer_too_small_a_buffer_is_refused(void);
+void test_wake_press_click_on_a_dark_screen_is_swallowed_whole(void);
+void test_wake_press_second_click_counts(void);
+void test_wake_press_hold_from_dark_opens_nothing(void);
+void test_wake_press_without_down_is_swallowed_alone(void);
+void test_wake_press_on_an_active_screen_passes(void);
+void test_wake_press_stop_is_never_swallowed(void);
+void test_wake_press_other_buttons_are_not_swallowed(void);
+void test_wake_press_lost_end_is_forgotten_once_up(void);
+void test_wake_press_tick_is_right_across_the_clock_wrap(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -697,5 +706,14 @@ int main(void) {
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);
     RUN_TEST(test_ws_peer_other_ipv6_is_left_to_inet_ntop);
     RUN_TEST(test_ws_peer_too_small_a_buffer_is_refused);
+    RUN_TEST(test_wake_press_click_on_a_dark_screen_is_swallowed_whole);
+    RUN_TEST(test_wake_press_second_click_counts);
+    RUN_TEST(test_wake_press_hold_from_dark_opens_nothing);
+    RUN_TEST(test_wake_press_without_down_is_swallowed_alone);
+    RUN_TEST(test_wake_press_on_an_active_screen_passes);
+    RUN_TEST(test_wake_press_stop_is_never_swallowed);
+    RUN_TEST(test_wake_press_other_buttons_are_not_swallowed);
+    RUN_TEST(test_wake_press_lost_end_is_forgotten_once_up);
+    RUN_TEST(test_wake_press_tick_is_right_across_the_clock_wrap);
     return UNITY_END();
 }

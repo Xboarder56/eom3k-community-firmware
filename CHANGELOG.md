@@ -268,6 +268,14 @@ malformed, nested deeper than 24 levels, larger than 48 KB) is read whole as bef
 loaded before still loads and the error messages are the same. Plugins still load at start-up
 only.
 
+Waking the screen. A press of any button while the screen was dimmed, off or showing the
+screensaver woke it and then also did what the press does on a lit screen: with Knob Marks on and
+a recording running, the click that woke the screen also wrote a mark; other presses opened a menu
+or closed a message. Now the first press only wakes the screen (the whole press: its going down
+wakes the screen, and its click or hold is used up as well), and it no longer ends a stop sent by
+a client. The next press counts as usual however soon it comes. The motor stop (middle button on
+the main screen) still stops the motor with the screen dark. Turning the knob is unchanged.
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device
