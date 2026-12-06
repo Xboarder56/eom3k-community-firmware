@@ -6,6 +6,7 @@ const LOG_PIECE = 2048;
 const pageRecordings = {
   id: 'recordings',
   title: 'Recordings',
+  short: 'Records', // in the tab bar of a narrow phone
   icon: 'rec',
   job: null,
   build(fs, free) {

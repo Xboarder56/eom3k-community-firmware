@@ -98,7 +98,6 @@ const pageLive = {
     else if (r.runMode === 'AUTOMAITC_CONTROL') mode += r.ctl === 'cooldown' ? ': cooldown, ' + fmtMs(r.ctlLeftMs) + ' left' : r.ctl === 'resuming' ? ': resuming' : ': running';
     setText(v.mode, mode);
     v.mode.dataset.on = String(r.runMode !== 'MANUAL_CONTROL');
-    setText(v.denials, r.denials);
     const armed = store.config ? store.config.od_detection_armed !== false : true;
     setText(v.detect, DETECT_NAMES[r.detectState] || r.detectState || '-');
     let ds = '';
@@ -112,6 +111,11 @@ const pageLive = {
     this.chart.push(r);
     const had = !!session.cur;
     session.feed(r);
+    // One count of denials on the page: the session's (as in its card) while one runs, the
+    // device's own (since it started or was reset) otherwise.
+    const c = session.cur;
+    setText(v.denials, c ? c.denials : r.denials);
+    setText(v.denialsS, c ? (c.joined ? 'since this page joined' : 'this session') + '; ' + r.denials + ' since start-up' : 'since start-up or a reset');
     // Once a second while one runs, and when one starts or ends.
     const sec = Math.floor(r.at / 1000);
     if (had !== !!session.cur || (session.cur && sec !== this.sessionSec)) {

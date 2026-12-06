@@ -327,6 +327,15 @@ it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` repo
 Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
 screen in the host renderer); not yet on a device.
 
+Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tabs 52 px with
+11 px labels) and keeps clear of the home bar; no page content is left under it. From 900 px wide,
+or on a phone held sideways, the tabs go into a rail on the left and STOP into the top bar. The top
+bar is one 48 px row: the connection is a dot with one word, and the name becomes "EOM" rather than
+being cut off when the Demo badge, the recording pill, the lock and the knob light are all shown.
+Every button, tab, switch and "more" is at least 44 px. The Live page's Denials card now gives the
+same count as "This session" while a session runs (it showed the device's count since start-up,
+which differed when the page joined a session part-way), with the device's count under it.
+
 Knob light on the web page. The header shows a dot in the colour of the device's knob light:
 the arousal colour in automatic mode, the mode colours, a plugin's `set_led_color`. Every change of
 the light now goes through one firmware function (`knob_light_set`), which keeps the colour;

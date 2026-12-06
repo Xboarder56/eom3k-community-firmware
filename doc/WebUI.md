@@ -20,16 +20,22 @@ dark when there is no setting.
 
 | Page | What it does |
 |---|---|
-| Live | Arousal against the limit in use (with a note when Limit Scaling or a plugin makes it differ from the Arousal Limit as set), mode, motor, denials, orgasm detection and pressure above rest, the session so far (see below), a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
+| Live | Arousal against the limit in use (with a note when Limit Scaling or a plugin makes it differ from the Arousal Limit as set), mode, motor, denials (while a session runs the session's count, the same as in "This session", with the device's own count since start-up under it), orgasm detection and pressure above rest, the session so far (see below), a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
 | Control | Manual or automatic mode, the motor speed (manual mode only), quick settings (Arousal Limit and Motor Max Speed; under "More quick settings" the other motor speeds and the ramp, Early Stop, Clench Arousal Boost, Detection Armed, Vibration Mode), Limit Scaling: what it does to the limit, and the pressure calibration run from the page (its preconditions, the device's prompts and a live clench bar, the result with Apply and Set Reference, each with a confirm, and Stop; the device stays the source of truth: the card shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise), denial reset, and unlocking the device's buttons |
 | Settings | **Basic** (the start): Arousal Limit, Motor Max Speed and Knob Marks. **Advanced**: every setting in eight groups, with a row of group buttons that stays at the top. The search box looks in all of them from either view. Each setting has one plain line under it; "more" opens the device's full help, the setting's key, range and default. Times in ms are also shown in seconds. Orgasm detection is one group that follows the detector's steps (a clench wakes it, the rhythm rule, the long-clench rule, then the rarely-changed extras folded away) and shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
 | Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, time in a session, motor time, denials and how often, the longest stretch without one, when an orgasm was reported, highest arousal) and chart: all of it, or 30, 10 or 2 minutes with a slider to move along it. Denials close together are drawn as ticks under one label ("D ×12") |
 | Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart) |
 | Device | Firmware, memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the clock (set it from the browser when the device has no time server), save the settings file now, restart |
 
-The big **STOP** button stays at the bottom of every page.
+The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
+it is docked at the bottom, full width, above the page tabs (the dock keeps clear of the home bar,
+and no page content stays hidden under it). From 900 px wide, or on a phone held sideways, the
+tabs move to a rail on the left and STOP into the top bar, and nothing is docked at the bottom.
+Every button, tab and switch is at least 44 px in both directions.
 
-The top bar shows, beside the connection: a red pill with the running time while an SD-card
+The top bar is one slim row: the name ("EOM" when the pills leave no room for the whole of it),
+then the pills, and the connection as a coloured dot with one word (Online, Connecting, Offline,
+Paused; the dot alone on the narrowest phones); tap it to connect now. Beside the connection: a red pill with the running time while an SD-card
 recording runs (as the ring on the device's screen), a lock while the device's buttons are
 locked, and a round dot in the colour of the knob's light (firmware with the `knobLight`
 feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
@@ -207,7 +213,9 @@ test the lowest free heap was 25-27 KB.
 The structure and behaviour are meant to stay; the look is meant to change.
 
 - Colours, sizes and fonts are CSS variables at the top of `style.css` (`--bg`, `--card`,
-  `--accent`, `--danger`, the chart colours `--c-*`, `--stop-h`, `--nav-h`, `--tap`). Dark is the
+  `--accent`, `--danger`, the chart colours `--c-*`, `--stop-h`, `--nav-h`, `--top-h`, `--rail-w`,
+  `--tap`). The layout (dock or rail) is chosen in `js/ui.js` (`layoutQuery`) and set as
+  `data-layout` on the page; the CSS keys off that. Dark is the
   default; a `prefers-color-scheme: light` rule overrides some of them when the phone or computer
   is set to light. Keep following that setting.
 - Elements are built in JavaScript with `h('tag.class', attrs, ...children)` (`js/util.js`); each

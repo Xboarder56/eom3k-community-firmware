@@ -79,17 +79,49 @@ function buildPages() {
     p.section = h('section.page', { id: 'p-' + p.id, hidden: true, 'aria-label': p.title }, p.fs, p.free);
     $('#main').appendChild(p.section);
     p.build(p.fs, p.free);
-    for (const nav of ['#nav-top', '#nav-bottom']) {
-      $(nav).appendChild(h('a', { href: '#' + p.id, 'data-page': p.id }, icon(p.icon), h('span', { text: p.title })));
-    }
+    $('#nav').appendChild(h('a', { href: '#' + p.id, 'data-page': p.id, 'aria-label': p.title }, icon(p.icon),
+      h('span.t-long', { text: p.title, 'aria-hidden': 'true' }), p.short ? h('span.t-short', { text: p.short, 'aria-hidden': 'true' }) : null));
   }
   window.addEventListener('hashchange', route);
   route();
-  // The top bar's real height (it grows with a phone's notch), for what sticks under it.
+  setLayout();
+  if (layoutQuery.addEventListener) layoutQuery.addEventListener('change', setLayout);
+  else layoutQuery.addListener(setLayout); // iOS Safari before 14
+  // The real heights of the top bar (it grows with a phone's notch) and of the dock (with the
+  // save bar), for what sticks under the one and the room kept above the other.
   const top = $('.top');
-  const setTop = () => document.documentElement.style.setProperty('--top-real', top.offsetHeight + 'px');
-  setTop();
-  if (window.ResizeObserver) new ResizeObserver(setTop).observe(top);
+  const dock = $('.bottom');
+  const root = document.documentElement.style;
+  const measure = () => {
+    root.setProperty('--top-real', top.offsetHeight + 'px');
+    root.setProperty('--dock-real', dock.offsetHeight + 'px');
+    fitBrand();
+  };
+  measure();
+  window.addEventListener('resize', measure);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(measure);
+    ro.observe(top);
+    ro.observe(dock);
+  }
+}
+
+// From 900 px wide, or on a phone held sideways, the tabs go into a rail on the left and STOP
+// into the top bar (style.css, "Layout"). STOP is moved, not copied: one button, one handler.
+const layoutQuery = window.matchMedia('(min-width: 900px), (max-height: 600px) and (orientation: landscape)');
+function setLayout() {
+  const rail = layoutQuery.matches;
+  document.documentElement.dataset.layout = rail ? 'rail' : 'dock';
+  const stop = $('#stop');
+  if (rail) $('.top').appendChild(stop);
+  else $('.bottom').insertBefore(stop, $('#nav'));
+}
+
+// The whole name when it fits beside the pills, "EOM" when not.
+function fitBrand() {
+  const b = $('.brand');
+  b.classList.remove('short');
+  if (b.scrollWidth > b.clientWidth + 1) b.classList.add('short');
 }
 
 function route() {
@@ -121,12 +153,22 @@ function renderConn() {
   const s = conn.state;
   const pill = $('#conn-pill');
   pill.dataset.state = s;
+  // A dot and a short word; the whole of it in the label.
   let text = 'Connecting';
-  if (s === 'open') text = 'Connected';
-  else if (s === 'waiting') text = 'Offline, retry in ' + Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000)) + ' s';
-  else if (s === 'paused') text = 'Paused';
-  setText(pill, text);
-  pill.title = s === 'open' ? 'Connected to ' + conn.url : 'Tap to connect now';
+  let long = 'Connecting';
+  if (s === 'open') {
+    text = 'Online';
+    long = 'Connected to ' + conn.url;
+  } else if (s === 'waiting') {
+    const left = Math.max(0, Math.ceil((conn.retryAt - Date.now()) / 1000));
+    text = 'Offline';
+    long = 'Offline, retry in ' + left + ' s';
+  } else if (s === 'paused') text = long = 'Paused';
+  setText(pill.firstChild, text);
+  if (s !== 'open') long += '. Tap to connect now.';
+  pill.title = long;
+  pill.setAttribute('aria-label', long);
+  fitBrand();
   for (const p of pages) p.fs.disabled = s !== 'open';
   if (s === 'open') everConnected = true;
   stopCtl.show();
@@ -182,6 +224,7 @@ function renderStatusPills() {
     clear(lock, icon('lock'), h('span', { text: 'Buttons locked' }));
     lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock on the Control page.';
   }
+  fitBrand();
 }
 
 // ---- STOP ----

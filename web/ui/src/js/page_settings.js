@@ -34,6 +34,7 @@ const pageSettings = {
   },
   hide() {
     $('#savebar').hidden = true;
+    document.body.classList.remove('has-savebar');
   },
   render() {
     this.fields = {};
@@ -164,6 +165,7 @@ const pageSettings = {
     for (const k in this.fields) this.fields[k].el.classList.toggle('dirty', this.fields[k].dirty());
     const bar = $('#savebar');
     bar.hidden = !d.length || !onPage('settings');
+    document.body.classList.toggle('has-savebar', !bar.hidden);
     if (bar.hidden) return;
     clear(bar,
       h('span.grow', { text: d.length + (d.length === 1 ? ' unsaved change' : ' unsaved changes') }),

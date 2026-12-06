@@ -26,13 +26,12 @@
 </svg>
 
 <header class="top">
-<div class="brand">Edge-o-Matic</div>
-<nav class="tabs tabs-top" id="nav-top" aria-label="Pages"></nav>
+<div class="brand"><span class="b-long">Edge-o-Matic</span><span class="b-short" aria-hidden="true">EOM</span></div>
 <div class="status">
 <span class="pill rec" id="rec-pill" hidden></span>
 <span class="pill lock" id="lock-pill" hidden></span>
 <span class="knob" id="knob-light" role="img" aria-label="Knob light" title="Knob light" hidden></span>
-<button type="button" class="pill conn" id="conn-pill" data-state="connecting">Connecting</button>
+<button type="button" class="pill conn" id="conn-pill" data-state="connecting"><span class="c-text">Connecting</span></button>
 </div>
 </header>
 
@@ -43,7 +42,7 @@
 <footer class="bottom">
 <div id="savebar" class="savebar" hidden></div>
 <button type="button" id="stop" class="stop" data-state="offline">STOP</button>
-<nav class="tabs tabs-bottom" id="nav-bottom" aria-label="Pages"></nav>
+<nav class="tabs tabs-dock" id="nav" aria-label="Pages"></nav>
 </footer>
 
 <div id="modal-root"></div>
