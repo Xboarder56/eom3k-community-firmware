@@ -1249,7 +1249,7 @@ def mock_hook(path, q):
     d = DEV
     one = {k: v[0] for k, v in q.items()}
     if path == "/_mock/state":
-        return {"now": int(time.monotonic() * 1000), "mode": MODES[d.mode], "motor": d.motor, "stopLatched": d.stop_latched, "arousal": d.arousal, "clients": len(d.clients),
+        return {"now": int(time.monotonic() * 1000), "mode": MODES[d.mode], "motor": d.motor, "denials": d.denials, "stopLatched": d.stop_latched, "arousal": d.arousal, "clients": len(d.clients),
                 "hooks": d.hooks, "lock": d.lock_state, "recording": d.recording and d.recording["name"],
                 "plugins": [p["name"] for p in d.plugins], "pluginFiles": list(d.plugin_files),
                 "removed": sorted(d.removed), "logs": {k: {"size": len(v), "crc32": "%08x" % zlib.crc32(v)} for k, v in d.logs.items()},

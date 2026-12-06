@@ -36,7 +36,6 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs: 16px;
   --fs-small: 0.85rem;
-  --fs-big: 2.6rem;
   --stop-h: 52px;
   --nav-h: 52px;
   --top-h: 48px;
@@ -130,11 +129,13 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
   white-space: nowrap;
 }
 .pill.conn { cursor: pointer; min-height: var(--tap); min-width: var(--tap); justify-content: center; padding: 3px 8px; border-color: transparent; background: transparent; }
-/* The knob's light, as the device reports it (getState knobLight, knob_light event). The colour
-   is set inline; a ring keeps a white or dark light visible on either theme, and an off light is
-   the ring alone. */
-.knob { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--knob, transparent); box-shadow: 0 0 8px 1px var(--knob, transparent); }
-.knob[data-off="true"] { border-color: var(--muted); box-shadow: none; }
+/* The knob's light, as the device reports it (getState knobLight, knob_light event): a dot of its
+   colour in a pill that says "Knob", so that it is not read as a status light. The colour is set
+   inline; a ring keeps a white or dark light visible on either theme, and an off light is the
+   ring alone. The word gives way to the connection pill on a phone. */
+.pill.knobp { gap: 6px; padding-left: 7px; color: var(--muted); }
+.knob { flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--knob, transparent); box-shadow: 0 0 6px 1px var(--knob, transparent); }
+.knobp[data-off="true"] .knob { border-color: var(--muted); box-shadow: none; }
 .pill.conn::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--offline); }
 .pill.conn[data-state="open"]::before { background: var(--ok); }
 .pill.conn[data-state="connecting"]::before { background: var(--warn); }
@@ -149,6 +150,7 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .tag[data-on="true"] { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 480px) {
   .pill.lock span { display: none; }
+  .pill.conn:not([hidden]) ~ .knobp .k-text { display: none; }
   .pill { padding: 3px 8px; }
   .status { gap: 4px; }
 }
@@ -232,6 +234,9 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 
 [data-layout="rail"] body { padding-bottom: 24px; padding-left: calc(var(--rail-w) + env(safe-area-inset-left)); }
 [data-layout="rail"] .top { z-index: 35; min-height: 52px; margin-left: calc(-1 * (var(--rail-w) + env(safe-area-inset-left))); padding-left: calc(var(--rail-w) + env(safe-area-inset-left) + var(--pad)); }
+/* The top bar's ends in line with the page's column (main: 980 px at most, centred). Only while
+   STOP is docked: with STOP in this bar nothing here moves. */
+[data-layout="rail"][data-stop="dock"] .top { padding-left: calc(var(--rail-w) + env(safe-area-inset-left) + max(var(--pad), (100% - 980px) / 2 + var(--pad))); padding-right: max(var(--pad), (100% - 980px) / 2 + var(--pad)); }
 [data-layout="rail"][data-stop="top"] .bottom { display: contents; }
 /* wide screens: the dock holds STOP alone, over the page beside the rail (the tabs are fixed in the rail) */
 [data-layout="rail"][data-stop="dock"] body { padding-bottom: calc(var(--dock-real, 64px) + 16px); }
@@ -371,19 +376,24 @@ input:invalid { border-color: var(--danger); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
 /* live */
-.hero .big { font-size: var(--fs-big); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.hero .of { font-size: var(--fs-small); color: var(--muted); }
+/* The ring: the figure and "limit N" under it stay clear of the stroke (four digits get a
+   smaller figure, .wide). */
+.hero .big { font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.ring.wide .big { font-size: 1.75rem; }
+.hero .of { font-size: 0.78rem; line-height: 1.3; color: var(--muted); white-space: nowrap; }
 .hero .of b { color: var(--c-limit); }
-.hero-b { display: flex; gap: 14px; align-items: center; margin-top: 2px; }
-.ring { position: relative; width: 124px; height: 124px; flex: none; border-radius: 50%; transition: box-shadow 0.3s; }
+.hero > .row { align-items: baseline; }
+.hero .sess { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hero-b { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; align-items: center; margin-top: 2px; }
+.ring { position: relative; width: 128px; height: 128px; border-radius: 50%; transition: box-shadow 0.3s; }
 .ring svg { display: block; width: 100%; height: 100%; }
-.ring-t { fill: none; stroke: var(--surface-2); stroke-width: 10; }
-.ring-v { fill: none; stroke: var(--c-arousal); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
+.ring-t { fill: none; stroke: var(--surface-2); stroke-width: 8; }
+.ring-v { fill: none; stroke: var(--c-arousal); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
 .ring.close { box-shadow: 0 0 0 4px var(--surface), 0 0 18px 4px var(--c-limit); }
 .ring.close .ring-v, .ring.over .ring-v { stroke: var(--c-limit); }
 .ring-c { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.hero-s { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-@media (min-width: 700px) { .hero-s { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.hero-s { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.hs { min-width: 0; }
 .hs-v { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .hs .stat-l, .hs .stat-s { color: var(--muted); font-size: var(--fs-small); }
 .hs .stat-s { line-height: 1.25; min-height: 1.25em; }
@@ -393,26 +403,29 @@ input:invalid { border-color: var(--danger); }
 button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: inherit; text-align: left; }
 .hs-btn u { color: var(--accent); }
 
-/* live controls (live_control.js): the mode, Finish, the motor speed. One column on a phone, with
-   Finish lowest (nearest the thumb) and kept away from the screen's edges, where the hand that
-   holds the phone rests; one row from 700 px, with Finish in the middle for the same reason. */
-.lc { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+/* live controls (live_control.js): the mode, Finish, the motor speed (manual mode only, and last,
+   so Finish does not move when it comes and goes). On a phone one column, each as wide as the
+   card. From 700 px the switch and Finish share a row, Finish at its end, and the speed has a row
+   of its own, the whole width for its slider. From 1100 px they sit beside the ring, under the
+   figures. */
+.lc { grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 .seg.modes { display: flex; }
-.seg.modes button { flex: 1; min-width: 0; min-height: 48px; }
-.seg-on { display: flex; align-items: center; padding: 0 14px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.seg.modes button, .seg-on { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 2px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+.seg.modes small { max-width: 100%; font-size: var(--fs-small); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.seg.modes small:empty { display: none; }
+/* In a cooldown the mode in use is outlined, not filled: at rest, and seen to be at a glance. */
+.seg.modes button[data-st="cool"] { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+.seg-on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .lc-motor { min-width: 0; }
-.lc-cap { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-small); color: var(--muted); }
-.lc-cap > * { white-space: nowrap; }
-.lc-cap .muted { overflow: hidden; text-overflow: ellipsis; }
+.lc-cap { font-size: var(--fs-small); color: var(--muted); white-space: nowrap; }
 .lc-cap b { color: var(--text); font-variant-numeric: tabular-nums; }
 .lc-row { display: flex; align-items: center; gap: 8px; }
 .lc-row input { flex: 1; min-width: 0; }
-.lc-row .step:disabled { opacity: 0.3; }
 /* Finish: never STOP's look (red, solid, capitals). An outline in the chart's orgasm colour that
    fills from the left while it is held; the time is FINISH_HOLD_MS in live_control.js. */
-.finish { order: 3; justify-self: center; width: 100%; max-width: 17em; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 4px 14px; border: 2px solid var(--c-orgasm); background: transparent; color: var(--c-orgasm); line-height: 1.2; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.finish { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 4px 14px; border: 2px solid var(--c-orgasm); background: transparent; color: var(--c-orgasm); line-height: 1.2; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .finish b { font-size: 1.05rem; }
-.finish span { font-size: var(--fs-small); color: var(--text); }
+.finish span { font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .finish > * { position: relative; }
 .finish::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--c-orgasm); opacity: 0.4; transform: scaleX(0); transform-origin: left; transition: transform 0.15s; }
 .finish.holding::before { transform: scaleX(1); transition: transform 0.8s linear; }
@@ -424,22 +437,38 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .lc-lock .ic { width: 16px; height: 16px; vertical-align: -3px; color: var(--warn); }
 details.group > summary .tag { margin-left: 6px; font-weight: 400; }
 @media (min-width: 700px) {
-  .lc { grid-template-columns: auto auto minmax(0, 1fr); align-items: end; gap: 18px; }
-  .seg.modes button { min-width: 6em; }
-  .finish { order: 0; width: auto; min-width: 14.5em; }
+  /* The motor, the one figure with a bar, gets the room of two. */
+  .hero-s { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px 18px; }
+  .lc { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .seg.modes { flex: none; width: 19em; }
+  .finish { flex: none; width: 15em; margin-left: auto; }
+  .lc-motor { flex: 0 0 100%; display: flex; align-items: center; gap: 14px; }
+  .lc-cap { flex: none; min-width: 8.5em; }
+  .lc-row { flex: 1; min-width: 0; }
+}
+@media (min-width: 1100px) {
+  /* The figures' row is as high as it needs, the controls take the rest, from its top: neither
+     moves when the speed row comes and goes. */
+  .hero-b { column-gap: 24px; grid-template-rows: auto 1fr; align-items: start; }
+  .hero-s { padding-top: 6px; }
+  .ring { grid-row: 1 / 3; width: 156px; height: 156px; }
+  .hero .big { font-size: 2.9rem; }
+  .ring.wide .big { font-size: 2.2rem; }
+  .hero .of { font-size: var(--fs-small); }
+  .lc { grid-column: 2; padding-top: 0; border-top: 0; }
 }
 .meter.thin { height: 6px; margin-top: 4px; }
 .meter.thin .meter-fill { background: var(--c-motor); }
-.tag[data-st="cool"] { color: var(--text); border-color: var(--c-cool); background: var(--surface-2); }
-dl.facts.sfacts { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--border); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; font-size: var(--fs-small); }
-.snote { margin: 4px 0 0; }
 .hero .infl { font-size: var(--fs-small); }
+/* The narrowest phones: a smaller ring and the figures without their second lines (the reset
+   keeps its word), still two by two, so the controls stay well above the dock. */
 @media (max-width: 360px) {
-  .ring { width: 112px; height: 112px; }
-  .hero .big { font-size: 2.1rem; }
+  .ring { width: 104px; height: 104px; }
+  .hero .big { font-size: 1.8rem; }
+  .ring.wide .big { font-size: 1.4rem; }
   .hero-b { gap: 10px; }
-  .hero-s { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .hs .stat-s { display: none; }
+  .hero-s { gap: 6px 8px; }
+  .hs .stat-s, .hs-btn .tot { display: none; }
   .hs-btn .stat-s { display: block; }
 }
 .meter { position: relative; height: 14px; border-radius: 7px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }

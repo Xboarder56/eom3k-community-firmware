@@ -1,6 +1,6 @@
 // page_live.js: arousal against the limit (the ring), the motor, the round and the stops, the
-// controls (live_control.js: mode, motor speed, Finish), the session, quick settings, the chart of
-// the last minutes, detection, Limit Scaling (calibrate.js), events.
+// controls (live_control.js: mode with its state, motor speed, Finish), quick settings, the chart
+// of the last minutes, detection, Limit Scaling (calibrate.js), the last session, events.
 
 const DETECT_NAMES = { IDLE: 'Resting', SUSTAINED: 'Clench', RHYTHMIC: 'Rhythm', DETECTED: 'Orgasm reported' };
 
@@ -44,7 +44,7 @@ const pageLive = {
     ringSvg.append(svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-t' }), this.arc);
     this.ring = h('div.ring', null, ringSvg, h('div.ring-c', null,
       h('div.big', null, (v.arousal = h('span', { text: '-' }))),
-      h('div.of', null, 'of ', (v.limit = h('b', { text: '-' })), ' limit')));
+      h('div.of', null, 'limit ', (v.limit = h('b', { text: '-' })))));
     this.motorBar = h('div.meter-fill');
     this.readEl = h('p.readout');
     this.canvas = h('canvas.chart.lanes.live', { role: 'img', 'aria-label': 'Chart of the last minutes: arousal and the limit, the motor, and pressure above rest' });
@@ -53,8 +53,6 @@ const pageLive = {
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
     this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
-    this.facts = h('dl.facts.sfacts', { hidden: true });
-    this.sessionNote = h('p.small.muted.snote', { hidden: true });
     this.lastCard = h('div.card', { hidden: true });
     this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },
       h('span.t-long', { text: long }), h('span.t-short', { text: short })));
@@ -66,29 +64,27 @@ const pageLive = {
     const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
     // The stop count is the device's (the number on its screen); a tap offers its reset.
     const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Stops: reset the count', onclick: () => liveCtl.askReset() },
-      h('div.stat-l', { text: 'Stops' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, 'total \u00b7 ', h('u', { text: 'reset' })));
+      h('div.stat-l', { text: 'Stops' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('span.tot', { text: 'total \u00b7 ' }), h('u', { text: 'reset' })));
     liveCtl.build();
     add(fs,
       h('div.card.hero', null,
-        h('div.row', null, h('h2.grow', { text: 'Now' }), (v.mode = h('span.tag', { text: '-' }))),
+        h('div.row', null, h('h2.grow', { text: 'Now' }), (v.sess = h('span.small.muted.sess'))),
         h('div.hero-b', null, this.ring,
           h('div.hero-s', null,
             h('div.hs', null, h('div.stat-l', { text: 'Motor' }), (v.motor = h('div.hs-v', { text: '-' })), h('div.meter.thin', null, this.motorBar)),
             hs('round', 'Round'),
             stops,
-            hs('since', 'Last stop'))),
-        liveCtl.el,
+            hs('since', 'Last stop')),
+          liveCtl.el),
         liveCtl.note,
         liveCtl.lock,
-        this.facts,
-        this.sessionNote,
         this.infl,
         this.limitNote),
       liveCtl.quickBox,
       h('div.card', null,
         h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns),
-        this.readEl,
         this.canvas,
+        this.readEl,
         h('label.switchrow', null, pSwitch, 'Pressure lane'),
         h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Stop', '.dot'),
           key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'), key('--c-pressure', 'Pressure above rest', '.blk'),
@@ -130,6 +126,7 @@ const pageLive = {
     const limit = r.threshold != null ? r.threshold : store.config && store.config.sensitivity_threshold;
     setText(v.arousal, r.arousal);
     setText(v.limit, limit != null ? limit : '-');
+    this.ring.classList.toggle('wide', r.arousal > 999);
     const f = limit ? Math.min(1, r.arousal / limit) : 0;
     this.arc.setAttribute('stroke-dashoffset', (314.16 * (1 - f)).toFixed(1));
     this.ring.classList.toggle('close', f >= 0.85);
@@ -137,15 +134,6 @@ const pageLive = {
     const mp = Math.round((r.motor / 255) * 100);
     setText(v.motor, mp + '%');
     this.motorBar.style.width = mp + '%';
-    let mode = modeName(r.runMode);
-    // Which plugin (getState pluginControlBy, firmware with the statePlugins feature).
-    const by = r.runMode === 'PLUGIN_CONTROL' && store.state && store.state.pluginControlBy;
-    if (by) mode += ': ' + by;
-    if (r.stopLatched) mode = 'Stopped, held';
-    else if (r.runMode === 'AUTOMAITC_CONTROL') mode += r.ctl === 'cooldown' ? ': cooldown, ' + fmtMs(r.ctlLeftMs) + ' left' : r.ctl === 'resuming' ? ': resuming' : ': running';
-    setText(v.mode, mode);
-    v.mode.dataset.on = String(r.runMode !== 'MANUAL_CONTROL');
-    v.mode.dataset.st = r.ctl === 'cooldown' ? 'cool' : '';
     const armed = store.config ? store.config.od_detection_armed !== false : true;
     setText(v.detect, DETECT_NAMES[r.detectState] || r.detectState || '-');
     let ds = '';
@@ -159,53 +147,42 @@ const pageLive = {
     this.chart.push(r);
     const had = !!session.cur;
     session.feed(r);
-    // A round runs from the session's start, or the end of a cooldown, to the next stop.
+    // A round runs from the session's start, or the end of a cooldown, to the next stop: timed,
+    // like the session, on the device's clock (millis), so the two always agree.
+    const c = session.cur;
     const cool = r.runMode === 'AUTOMAITC_CONTROL' && r.ctl === 'cooldown';
-    if (!session.cur) this.roundAt = null;
-    else if (this.roundAt == null || (this.wasCool && !cool)) this.roundAt = r.at;
+    if (!c) this.roundT = null;
+    else if (this.roundT == null || this.roundT < c.t0 || this.roundT > c.endT) {
+      this.roundT = c.t0;
+      this.roundOpen = c.joined;
+    } else if (this.wasCool && !cool) {
+      this.roundT = c.endT;
+      this.roundOpen = false;
+    }
     this.wasCool = cool;
     this.renderNow(r);
-    // Once a second while one runs, and when one starts or ends.
-    const sec = Math.floor(r.at / 1000);
-    if (had !== !!session.cur || (session.cur && sec !== this.sessionSec)) {
-      this.sessionSec = sec;
-      if (onPage('live')) this.renderSession();
-    }
+    if (had !== !!c && onPage('live')) this.renderSession();
   },
-  // Stops: the device's count since start-up or its reset, the number on its screen. The round
-  // and the time since the last stop are the session's (its own count of stops is in the facts
-  // under the controls). The lines under the figures are short and never wrap, so the controls
-  // below them stay where they are.
+  // One count of stops: the device's, since start-up or its reset (the number on its screen),
+  // and the round is the one after it. The times are the session's as this page saw it; a "+"
+  // marks one that had begun before the page opened. Each figure has one short line under it,
+  // empty when there is nothing to say, so the controls below stay where they are.
   renderNow(r) {
     const v = this.v;
     const c = session.cur;
     setText(v.stops, r.denials);
-    if (!c) {
-      setText(v.round, '-');
-      setText(v.roundS, 'no session');
-      setText(v.since, '-');
-      setText(v.sinceS, '');
-      return;
-    }
-    const s = session.summary(c);
-    setText(v.round, String(c.denials + 1));
-    setText(v.roundS, this.wasCool ? 'after cooldown' : fmtDur(r.at - this.roundAt) + ' so far');
-    setText(v.since, s.sinceDenialMs != null ? fmtDur(s.sinceDenialMs) : '-');
-    setText(v.sinceS, s.sinceDenialMs != null ? 'ago' : 'none yet');
+    setText(v.sess, c ? 'Session ' + fmtDur(c.endT - c.t0) + (c.joined ? '+' : '') : '');
+    v.sess.title = c && c.joined ? 'Since this page opened: the session had already begun.' : '';
+    setText(v.round, c ? (r.denials || 0) + 1 : '-');
+    setText(v.roundS, !c ? '' : this.wasCool ? 'cooldown' : fmtDur(c.endT - this.roundT) + (this.roundOpen ? '+' : ''));
+    const since = c && c.denialT != null;
+    setText(v.since, since ? fmtDur(c.endT - c.denialT) : '-');
+    setText(v.sinceS, since ? 'ago' : '');
   },
-  // The session's other figures in the card above (nothing shown twice); the last one, once it
-  // has ended, in a card of its own.
+  // The last session, once it has ended, in a card of its own (while one runs its time is in the
+  // card's heading, and its other figures wait for that card).
   renderSession() {
     const c = session.cur;
-    this.facts.hidden = !c;
-    this.sessionNote.hidden = !(c && c.joined);
-    if (c) {
-      const s = session.summary(c);
-      const names = { Time: 'Session', Denials: 'Session stops' };
-      clear(this.facts, sessionFacts(s, true).filter((f) => f[0] !== 'Last denial')
-        .map((f) => h('div', null, h('dt', { text: names[f[0]] || f[0] }), h('dd', { text: String(f[1]).replace(' of the time', '') }))));
-      setText(this.sessionNote, 'Counted since this page joined; the session had already begun.');
-    }
     const s = !c && session.last;
     this.lastCard.hidden = !s;
     if (!s) return;
@@ -250,7 +227,7 @@ const pageLive = {
   stateNote(s) {
     this.renderInflation(s.inflation);
     // The plugins loaded (getState plugins, firmware with the statePlugins feature): how many, on
-    // the Plugins tab; which of them has the motor is in the mode tag (reading, above).
+    // the Plugins tab; which of them has the motor is in the mode switch (live_control.js).
     const pl = Array.isArray(s.plugins) ? s.plugins : [];
     tabBadge('plugins', pl.length || '', !!s.pluginControl, pl.length ? 'Plugins: ' + pl.join(', ') : 'Plugins');
     // Why the limit in use is not the Arousal Limit as set: Limit Scaling, or a plugin's offset.

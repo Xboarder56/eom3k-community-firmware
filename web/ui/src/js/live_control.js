@@ -1,5 +1,6 @@
-// live_control.js: the controls of the Live page: run mode, motor speed, Finish, the stop count's
-// reset, quick settings, and the buttons lock. Built by page_live.js into its card for now.
+// live_control.js: the controls of the Live page: run mode (the switch also says what the mode is
+// doing), motor speed, Finish, the stop count's reset, quick settings, and the buttons lock. Built
+// by page_live.js into its card.
 
 // How long Finish must be held. style.css (.finish.holding::before) fills the button in this time.
 const FINISH_HOLD_MS = 800;
@@ -15,20 +16,25 @@ const liveCtl = {
   mode: null,
   build() {
     this.modeBtns = {};
+    this.modeSub = {};
     const modes = [['manual', 'Manual', 'MANUAL_CONTROL'], ['automatic', 'Automatic', 'AUTOMAITC_CONTROL']];
-    // A plugin takes the motor itself, so "Plugin" is shown (only while one has it), not chosen.
-    this.pluginSeg = h('span.seg-on', { hidden: true, text: 'Plugin' });
+    // The mode in use says under its name what it is doing (running, cooldown and the time left,
+    // stopped and held). A plugin takes the motor itself, so "Plugin" (and which) is shown, only
+    // while one has it, not chosen.
+    this.modeSub.PLUGIN_CONTROL = h('small');
+    this.pluginSeg = h('span.seg-on', { hidden: true }, h('span', { text: 'Plugin' }), this.modeSub.PLUGIN_CONTROL);
     const seg = h('div.seg.modes', { role: 'group', 'aria-label': 'Run mode' }, modes.map((m) => {
-      this.modeBtns[m[2]] = h('button', { type: 'button', text: m[1], 'aria-pressed': 'false', onclick: (e) => busy(e.currentTarget, () => this.setMode(m[0]), 'Mode') });
+      this.modeSub[m[2]] = h('small');
+      this.modeBtns[m[2]] = h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => busy(e.currentTarget, () => this.setMode(m[0]), 'Mode') },
+        h('span', { text: m[1] }), this.modeSub[m[2]]);
       return this.modeBtns[m[2]];
     }), this.pluginSeg);
     this.slider = h('input', { type: 'range', min: 0, max: 255, step: 1, value: 0, 'aria-label': 'Motor speed', oninput: () => this.motorInput() });
     this.motorVal = h('b', { text: '-' });
-    this.motorNote = h('span.muted');
     const step = (d, text, label) => h('button.step', { type: 'button', text, 'aria-label': label, onclick: () => this.motorPreset(Math.max(0, Math.min(255, Number(this.slider.value) + d))) });
     this.steps = [step(-MOTOR_STEP, '−', 'Motor speed down'), step(MOTOR_STEP, '+', 'Motor speed up')];
-    this.finishSub = h('span', { text: 'hold' });
-    this.finishBtn = h('button.finish', { type: 'button', disabled: true }, h('b', { text: 'Finish' }), this.finishSub);
+    this.finishSub = h('span');
+    this.finishBtn = h('button.finish', { type: 'button', disabled: true }, h('b', { text: 'Hold to finish' }), this.finishSub);
     this.bindFinish(this.finishBtn);
     this.note = h('p.small.lc-note', { hidden: true });
     this.lock = h('div.lc-lock', { hidden: true });
@@ -36,11 +42,13 @@ const liveCtl = {
     this.quickBox = h('details.group', { open: !!store_get('liveQuick', false) }, h('summary', { text: 'Quick settings' }),
       h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), this.quick));
     this.quickBox.addEventListener('toggle', () => store_put('liveQuick', this.quickBox.open));
-    // Finish sits between the two (style.css puts it last, and narrower, on a phone).
-    this.el = h('div.lc', null, seg, this.finishBtn,
-      h('div.lc-motor', null,
-        h('div.lc-cap', null, h('span', null, 'Motor speed ', this.motorVal), this.motorNote),
-        h('div.lc-row', null, this.steps[0], this.slider, this.steps[1])));
+    // The speed is the user's only in manual mode: its row is not there in the others. It is the
+    // last of the three, so Finish keeps its place whatever the mode: under the switch on a
+    // phone, at the end of the switch's row on a wide screen (style.css).
+    this.motorRow = h('div.lc-motor', { hidden: true },
+      h('div.lc-cap', null, 'Motor speed ', this.motorVal),
+      h('div.lc-row', null, this.steps[0], this.slider, this.steps[1]));
+    this.el = h('div.lc', null, seg, this.finishBtn, this.motorRow);
     store.on('reading', (r) => this.reading(r));
     store.on('state', (s) => {
       this.lockState(s);
@@ -63,15 +71,22 @@ const liveCtl = {
   },
   reading(r) {
     const manual = r.runMode === 'MANUAL_CONTROL';
-    const key = r.runMode + (r.stopLatched ? '!' : '');
+    const plugin = r.runMode === 'PLUGIN_CONTROL';
+    const cool = r.ctl === 'cooldown';
+    // What the mode in use is doing; which plugin from getState pluginControlBy (firmware with
+    // the statePlugins feature).
+    const sub = r.stopLatched ? 'stopped, held' : manual ? '' : plugin ? (store.state && store.state.pluginControlBy) || ''
+      : cool ? 'cooldown ' + Math.ceil((r.ctlLeftMs || 0) / 1000) + ' s' : r.ctl === 'resuming' ? 'resuming' : 'running';
+    for (const k in this.modeSub) setText(this.modeSub[k], k === r.runMode ? sub : '');
+    const key = r.runMode + (r.stopLatched ? '!' : '') + (cool ? 'c' : '');
     if (key !== this.mode) {
       this.mode = key;
-      for (const k in this.modeBtns) this.modeBtns[k].setAttribute('aria-pressed', String(r.runMode === k));
-      const plugin = r.runMode === 'PLUGIN_CONTROL';
+      for (const k in this.modeBtns) {
+        this.modeBtns[k].setAttribute('aria-pressed', String(r.runMode === k));
+        this.modeBtns[k].dataset.st = cool && r.runMode === k ? 'cool' : '';
+      }
       this.pluginSeg.hidden = !plugin;
-      this.slider.disabled = !manual;
-      for (const b of this.steps) b.disabled = !manual;
-      setText(this.motorNote, manual ? '' : plugin ? 'a plugin sets it' : 'Automatic sets it');
+      this.motorRow.hidden = !manual;
       // Said only when it matters: a stop that holds, a plugin with the motor.
       const note = r.stopLatched
         ? 'Stopped, and held: plugins cannot start the motor until you choose Automatic, set a speed, or use a button or the knob on the device.'
@@ -136,9 +151,9 @@ const liveCtl = {
     if (typeof v !== 'number') return;
     this.max = v > 0 ? Math.min(255, v) : 255;
     this.finishBtn.disabled = false;
-    const what = 'Manual, motor ' + this.max + ' (' + Math.round(this.max / 2.55) + '%)';
-    setText(this.finishSub, 'hold: ' + what);
-    this.finishBtn.setAttribute('aria-label', 'Finish: ' + what + '. Hold, or press and confirm.');
+    const what = 'motor to ' + this.max + ' (' + Math.round(this.max / 2.55) + '%)';
+    setText(this.finishSub, what);
+    this.finishBtn.setAttribute('aria-label', 'Finish: Manual, ' + what + '. Hold, or press and confirm.');
   },
   bindFinish(b) {
     b.addEventListener('pointerdown', (e) => {

@@ -219,7 +219,8 @@ function renderBanners() {
   }
 }
 
-// The knob's light: from getState knobLight, and the knob_light event between polls (app.js).
+// The knob's light: from getState knobLight, and the knob_light event between polls (app.js). A
+// dot of its colour in a pill that says "Knob", so it is not taken for a status light.
 function renderKnobLight(colour) {
   const el = $('#knob-light');
   if (!/^#[0-9a-f]{6}$/i.test(colour || '')) return;
@@ -227,7 +228,7 @@ function renderKnobLight(colour) {
   el.hidden = false;
   el.dataset.off = String(off);
   el.style.setProperty('--knob', off ? 'transparent' : colour);
-  const text = 'Knob light: ' + (off ? 'off' : colour);
+  const text = 'The light of the knob on the device: ' + (off ? 'off' : colour);
   el.title = text;
   el.setAttribute('aria-label', text);
 }

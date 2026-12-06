@@ -668,7 +668,16 @@ class LiveChart {
     this.redraw();
   }
 
+  // Under the chart, and no line of help: nothing at all until a moment is first chosen, then
+  // its place is kept (empty between moments), so what is below moves once and not again.
   readout() {
+    if (this.cross == null) {
+      if (!this.used) this.readoutEl.hidden = true;
+      clear(this.readoutEl);
+      return;
+    }
+    this.used = true;
+    this.readoutEl.hidden = false;
     chartReadout(this.readoutEl, this.d, this.cross, (t) => (this.lastT - t < 500 ? 'now' : '−' + fmtDur(this.lastT - t)));
   }
 
