@@ -78,6 +78,11 @@ static struct {
     bool rise_seen;
     unsigned long held_start_ms;
     unsigned long last_contraction_ms;
+    // The setting as it was when this episode began (IDLE -> SUSTAINED). The episode runs under
+    // it to its end: the timers above are only kept in an episode that began with it on, and
+    // sustained_start_ms is the fallback's start only in one that began with it off, so a switch
+    // part-way would read a stale time and could report an orgasm at once.
+    bool episode;
 
     // Last time the detector was in a state that is not watched for a stale baseline, or the
     // pressure was back at the baseline.
@@ -253,6 +258,7 @@ static bool _check_rhythmic(int min_consecutive) {
  */
 static void _reset_to_idle(void) {
     det.state = OD_STATE_IDLE;
+    det.episode = false;
     det.idle_trough = 0xFFFF;
     det.rise_seen = false;
     det.peak_count = 0;
@@ -415,7 +421,8 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
         }
     }
 
-    bool episode = Config.od_episode_tracking;
+    // Fixed for an episode at its start (see det.episode); a change applies from the next IDLE.
+    bool episode = det.state == OD_STATE_IDLE ? Config.od_episode_tracking : det.episode;
 
     switch (det.state) {
     case OD_STATE_IDLE: {
@@ -427,6 +434,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             det.peak_count = 0;
             det.peak_write_idx = 0;
             det.peak_trough = pressure; // init trough to current value
+            det.episode = episode;
             if (episode) {
                 // The trough before this rise, so that the peak that started SUSTAINED counts.
                 if (det.idle_trough < pressure) det.peak_trough = det.idle_trough;

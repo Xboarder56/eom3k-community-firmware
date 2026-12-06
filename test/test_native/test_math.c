@@ -355,6 +355,8 @@ void test_detection_episode_counts_the_peak_that_starts_sustained(void);
 void test_detection_episode_still_ends_without_contractions(void);
 void test_detection_episode_fallback_needs_a_held_clench(void);
 void test_detection_episode_hold_reports_as_before(void);
+void test_detection_episode_switched_on_mid_clench_reports_no_orgasm(void);
+void test_detection_episode_switched_off_mid_episode_reports_no_orgasm(void);
 void test_detection_counts_are_exact_at_scale_one(void);
 void test_detection_counts_scale_rounded_and_held(void);
 void test_detection_threshold_follows_the_scale(void);
@@ -679,6 +681,8 @@ int main(void) {
     RUN_TEST(test_detection_episode_still_ends_without_contractions);
     RUN_TEST(test_detection_episode_fallback_needs_a_held_clench);
     RUN_TEST(test_detection_episode_hold_reports_as_before);
+    RUN_TEST(test_detection_episode_switched_on_mid_clench_reports_no_orgasm);
+    RUN_TEST(test_detection_episode_switched_off_mid_episode_reports_no_orgasm);
     RUN_TEST(test_detection_counts_are_exact_at_scale_one);
     RUN_TEST(test_detection_counts_scale_rounded_and_held);
     RUN_TEST(test_detection_threshold_follows_the_scale);

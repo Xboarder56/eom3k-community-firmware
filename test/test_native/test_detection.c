@@ -170,6 +170,40 @@ void test_detection_episode_hold_reports_as_before(void) {
     }
 }
 
+// The setting is fixed for an episode when it begins: switching it part-way (menu, configSet)
+// must not make the fallback read a start time that this episode never set.
+void test_detection_episode_switched_on_mid_clench_reports_no_orgasm(void) {
+    start(false);
+    hold(REST + 300, 2000);
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+    Config.od_episode_tracking = true;
+    hold(REST + 300, 2000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+    // The clench is still reported at the fallback time, counted from its real start.
+    hold(REST + 300, 4000 + 2 * STEP_MS);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+    // The next episode runs with the setting on: a contraction that starts it is counted.
+    hold(REST, 8000);
+    TEST_ASSERT_EQUAL(OD_STATE_IDLE, orgasm_detection_get_state());
+    contraction(REST, 230, REST, 1000);
+    TEST_ASSERT_EQUAL(1, orgasm_detection_get_peak_count());
+}
+
+void test_detection_episode_switched_off_mid_episode_reports_no_orgasm(void) {
+    // Sustained-only mode. Contractions under the threshold keep an episode going for 12 s; the
+    // setting goes off during a clench above the threshold. Nothing was held for 8 s.
+    start(true);
+    Config.od_mode = OD_MODE_SUSTAINED;
+    contraction(REST, 260, REST - 40, 1000);
+    for (int i = 0; i < 11; i++) contraction(REST - 40, 190, REST - 40, 1000);
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+    hold(REST + 300, 200);
+    Config.od_episode_tracking = false;
+    hold(REST + 300, 1000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Limit Scaling (cal_enabled): the od_* settings in sensor counts follow the scale.
 
