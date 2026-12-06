@@ -289,7 +289,7 @@ static void _reset_to_idle(void) {
 /**
  * @brief od_episode_tracking, IDLE: follow the lowest reading of the last
  *        od_rhythmic_interval_max_ms or so (renewed from the current reading once it is older).
- *        It is the trough of the rise that starts SUSTAINED (B2 in S8-REPLAY).
+ *        It is the trough of the rise that starts SUSTAINED (seen in a replayed recording).
  */
 static void _track_idle_trough(uint16_t pressure, unsigned long now) {
     unsigned long max_age = Config.od_rhythmic_interval_max_ms > 0
@@ -306,7 +306,7 @@ static void _track_idle_trough(uint16_t pressure, unsigned long now) {
  * @brief od_episode_tracking, SUSTAINED and RHYTHMIC: true once per contraction, when its rise
  *        first reaches od_peak_min_amplitude above the trough since the last peak. Measured from
  *        that trough, not from the baseline, so a baseline that a slow rise has pushed up does
- *        not hide it (B1 in S8-REPLAY).
+ *        not hide it (seen in a replayed recording).
  */
 static bool _rise_started(uint16_t pressure) {
     if (det.rise_seen || det.peak_trough == 0xFFFF || pressure <= det.peak_trough) return false;

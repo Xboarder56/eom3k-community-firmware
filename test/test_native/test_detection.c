@@ -116,7 +116,7 @@ static void contraction(int from, int height, int to, int period_ms) {
     if (period_ms > t) hold(to, period_ms - t);
 }
 
-// The S8 over: one contraction that reaches the threshold, then contractions 1.2 s apart that
+// A recorded pattern: one contraction that reaches the threshold, then contractions 1.2 s apart that
 // stay under it (+150 above the baseline, from troughs below it).
 static void s8_like_over(void) {
     contraction(REST, 260, REST - 40, 1200);
@@ -492,7 +492,7 @@ void test_detection_reports_its_source(void) {
     TEST_ASSERT_NULL(dispatched_source);
     TEST_ASSERT_EQUAL_STRING("series", orgasm_detection_get_last_source());
 
-    // Auto mode: the S8-like over (episode tracking on) is reported by rhythm, a long hold by the
+    // Auto mode: the recorded pattern (episode tracking on) is reported by rhythm, a long hold by the
     // sustained fallback.
     start(true);
     s8_like_over();

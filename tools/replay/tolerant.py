@@ -34,7 +34,7 @@ import collections
 import os
 import re
 
-MAX_FILE_BYTES = 32 * 1024 * 1024  # about 6 hours of recording (S9: 2.2 MB in 25 minutes)
+MAX_FILE_BYTES = 32 * 1024 * 1024  # about 6 hours of recording (about 2.2 MB in 25 minutes)
 MAX_LINE = 1024  # a row is under 120 characters; a line longer than this is garbage
 GAP_MS = 5000  # a longer step between rows splits the file (the device's save stalls: < 0.5 s)
 RESTART_BAND_MS = 2000  # where the time went backwards, the next part is drawn this far after

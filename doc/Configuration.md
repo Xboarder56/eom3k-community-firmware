@@ -355,19 +355,17 @@ With it on:
   contractions alone starts that count again. After the rhythm is lost (`od_rhythmic_timeout_ms`)
   the count starts again too.
 
-Costs, in simulation of one person's recordings (S8 and S7; not tested on a device):
+Costs, in simulation of a few real recordings (not tested on a device):
 
-- One of that person's two real overs in S8 was reported (orgasm_start 3 s after its first
-  contraction), the other not: its first contraction never reached the threshold above the
-  baseline, and the clench before it had ended 2 s before the contractions came.
-- One 6 s deliberate hold in the same session was reported as an orgasm (its wobbles counted as a
-  rhythm once the first one counted). With `od_relax_gate` on as well it was not; with
-  `od_rhythmic_min_peaks` 3 as well, both overs were reported, plus one hold and one single
-  clench.
+- Not every orgasm is reported: one whose first contraction never reaches the threshold above the
+  baseline (for example right after a clench has ended) is missed.
+- A long deliberate hold can be reported as an orgasm (its wobbles counted as a rhythm once the
+  first one counted). `od_relax_gate` on as well prevents that; `od_rhythmic_min_peaks` 3 reports
+  more orgasms but also more holds and single clenches.
 - Deliberate trains of squeezes about a second apart are reported, as they are with it off.
-- In S7 (a recording without a check that the simulation matches the device), the real orgasm was
-  reported 1 s later than with it off, and not at all with `od_relax_gate` also on.
-- Denials did not change in either session. `od_clench_arousal_boost`, if on, applies for as long
+- A report can come about a second later than with it off, or not at all with `od_relax_gate`
+  also on.
+- Denials did not change in these recordings. `od_clench_arousal_boost`, if on, applies for as long
   as the longer clench lasts.
 
 ### Series mode (`od_mode` 3, experimental)
