@@ -13,6 +13,7 @@ typedef struct {
     size_t at; // offset of window[0]
     size_t got;
     bool failed;
+    bool key_escaped; // the last key read had a backslash escape
     unsigned char window[WINDOW];
 } scan_t;
 
@@ -49,7 +50,10 @@ static size_t skip_string(scan_t* s, size_t pos, char* key) {
         if (c == '"') break;
         if (c == '\\') {
             if (byte_at(s, pos++) < 0) return 0;
-            if (key) key[0] = '\0', key = NULL; // an escaped name is not one of ours as written
+            if (key) {
+                s->key_escaped = true;
+                key[0] = '\0', key = NULL;
+            }
             continue;
         }
         if (key && n < KEY_MAX - 1) key[n++] = (char)c;
@@ -89,7 +93,12 @@ static size_t skip_value(scan_t* s, size_t pos) {
 
 // Walks the object at `pos` ('{'); for each member, the size from its key's quote to the end of
 // its value, or, with split, the largest part inside "functions" and "events". 0 if malformed.
+// As the loader (mta_stream.c): only the first member of each section name (case ignored) is
+// read part by part; a later one with the same name is parsed whole, so it counts whole here.
+// With split, a key with a backslash escape gives 0: the loader decodes it before it compares
+// names, this scan does not, and real plugins never escape their keys.
 static size_t walk_object(scan_t* s, size_t pos, bool split, size_t* largest) {
+    bool seen_functions = false, seen_events = false;
     if (byte_at(s, pos) != '{') return 0;
     pos = skip_ws(s, pos + 1);
     if (byte_at(s, pos) == '}') return pos + 1;
@@ -97,14 +106,23 @@ static size_t walk_object(scan_t* s, size_t pos, bool split, size_t* largest) {
         if (byte_at(s, pos) != '"') return 0;
         size_t key_at = pos;
         char key[KEY_MAX];
+        s->key_escaped = false;
         pos = skip_string(s, pos, key);
         if (pos == 0) return 0;
+        if (split && s->key_escaped) return 0;
         pos = skip_ws(s, pos);
         if (byte_at(s, pos) != ':') return 0;
         pos = skip_ws(s, pos + 1);
         size_t end;
-        if (split && byte_at(s, pos) == '{' &&
-            (strcasecmp(key, "functions") == 0 || strcasecmp(key, "events") == 0)) {
+        bool first_section = false;
+        if (split && strcasecmp(key, "functions") == 0) {
+            first_section = !seen_functions;
+            seen_functions = true;
+        } else if (split && strcasecmp(key, "events") == 0) {
+            first_section = !seen_events;
+            seen_events = true;
+        }
+        if (first_section && byte_at(s, pos) == '{') {
             end = walk_object(s, pos, false, largest);
         } else {
             end = skip_value(s, pos);
@@ -120,7 +138,10 @@ static size_t walk_object(scan_t* s, size_t pos, bool split, size_t* largest) {
 }
 
 size_t plugin_largest_part(plugin_parts_read_t read, void* user, size_t size) {
-    scan_t s = { .read = read, .user = user, .size = size, .at = 0, .got = 0, .failed = false };
+    scan_t s = {
+        .read = read, .user = user, .size = size, .at = 0, .got = 0, .failed = false,
+        .key_escaped = false,
+    };
     size_t largest = 0;
     size_t pos = skip_ws(&s, 0);
     size_t end = walk_object(&s, pos, true, &largest);

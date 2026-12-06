@@ -395,6 +395,7 @@ void test_inflation_tracker_smooths_a_short_clench(void);
 void test_plugin_parts_members_and_split_sections(void);
 void test_plugin_parts_strings_and_brackets(void);
 void test_plugin_parts_not_walked(void);
+void test_plugin_parts_duplicate_sections(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -745,5 +746,6 @@ int main(void) {
     RUN_TEST(test_plugin_parts_members_and_split_sections);
     RUN_TEST(test_plugin_parts_strings_and_brackets);
     RUN_TEST(test_plugin_parts_not_walked);
+    RUN_TEST(test_plugin_parts_duplicate_sections);
     return UNITY_END();
 }
