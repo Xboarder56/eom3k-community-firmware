@@ -263,6 +263,25 @@ A page is built for one firmware version, named at its top and bottom (the versi
 code id, as `replay.py version` prints them). For another version, build the page from that
 version's source.
 
+### On GitHub Pages
+
+A fork that publishes update feeds on GitHub Pages (see the README, "Test builds") can carry the
+page on the same site, in its own folder: `https://<owner>.github.io/<repo>/replay/`.
+
+- The workflow **Replay page** (`.github/workflows/replay-page.yml`) does it, and only when
+  started by hand: Actions, "Replay page", "Run workflow", choose the branch or tag to build from
+  (after a release, its tag), and tick "publish". Unticked, it builds and tests the page and
+  keeps it as a file of the run that you can download.
+- It cannot change the update feeds. `tools/publish_replay_page.sh` replaces the `replay/` folder
+  of the `gh-pages` branch and nothing else; it compares every other file of the site before and
+  after and publishes nothing if one differs. Feeds published later keep the folder.
+  `python3 tools/replay/test_pages.py` tests this against a stand-in repository.
+- The page stays as published until the workflow is run again. To take it away, delete the
+  `replay` folder from the `gh-pages` branch.
+- For visitors nothing changes about their files: they are read in the browser and go nowhere.
+  As with any web page, GitHub's servers see that the page was fetched. To avoid that as well,
+  save the page once (or build it) and open it from your disk.
+
 ## Which firmware it matches
 
 The tool always runs the control code of the source tree it sits in. `replay.py version` names it:

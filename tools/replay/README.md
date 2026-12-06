@@ -28,6 +28,7 @@ python3 tools/replay/test_web.py                             # the web page's te
 | `web/src/` | The page: `core.js` runs the WebAssembly module, `lib.js` is what `replay.py` does around it (reading files, the check, the stops), `chart.js` and `ui.js` draw and wire it, `index.html` and `style.css`. Plain JavaScript, no libraries. |
 | `web/test/` | Node scripts for `test_web.py`: the module run like the command line program, the page's code on a file, and a browser test (Playwright). |
 | `test_web.py` | Tests of the web page, on synthetic recordings only. |
+| `test_pages.py` | Tests of `tools/publish_replay_page.sh`, which puts the page on GitHub Pages next to the update feeds (workflow "Replay page", run by hand). |
 
 The firmware files are compiled as they are, so the tool cannot drift from the firmware: change
 `src/orgasm_control.c` and the next run of `replay.py` rebuilds with it. Nothing here goes into
