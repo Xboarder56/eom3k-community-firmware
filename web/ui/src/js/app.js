@@ -109,8 +109,7 @@ async function refreshSchemaLimits() {
         if (f.item[k] == null) f.input.removeAttribute(k);
         else f.input.setAttribute(k, f.item[k]);
       }
-      const hint = rangeHint(f.item);
-      if (f.keyEl) setText(f.keyEl, f.key + (hint ? ' - ' + hint : ''));
+      f.meta();
     }
     sessionStorage.setItem('eom.schema.' + store.info.fwVersion, JSON.stringify(store.schemaOrder.map((k) => store.schema[k])));
   } catch (e) {

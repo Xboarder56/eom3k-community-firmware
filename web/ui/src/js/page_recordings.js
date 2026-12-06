@@ -94,14 +94,11 @@ const pageRecordings = {
       return;
     }
     const busyJob = !!this.job;
-    clear(this.list, h('table', null,
-      h('thead', null, h('tr', null, h('th', { text: 'Name' }), h('th.num', { text: 'Size' }), h('th'))),
-      h('tbody', null, logs.map((l) => h('tr', null,
-        h('td', null, l.name, l.recording ? h('span.badge', { text: 'being written' }) : null),
-        h('td.num', { text: fmtBytes(l.size) }),
-        h('td.actions', null,
-          h('button.small', { type: 'button', text: 'Download', disabled: busyJob || l.recording, onclick: () => this.download(l, false) }), ' ',
-          h('button.small', { type: 'button', text: 'Chart', disabled: busyJob || l.recording, onclick: () => this.download(l, true) })))))));
+    clear(this.list, h('ul.files', null, logs.map((l) => h('li', null,
+      h('div.grow', null, h('div.fname', { text: l.name }),
+        h('div.small.muted', null, fmtBytes(l.size), l.recording ? h('span.badge', { text: 'being written' }) : null)),
+      h('button.small', { type: 'button', text: 'Chart', title: 'Read it and show its chart and summary', disabled: busyJob || l.recording, onclick: () => this.download(l, true) }),
+      h('button.small', { type: 'button', text: 'Download', disabled: busyJob || l.recording, onclick: () => this.download(l, false) })))));
   },
 
   // ---- download ----
@@ -141,7 +138,7 @@ const pageRecordings = {
     }
   },
 
-  // ---- quick chart from the CSV ----
+  // ---- chart and summary from the CSV ----
   showChart(job) {
     const text = new TextDecoder().decode(concatBytes(job.parts));
     const lines = text.split('\n');
@@ -150,26 +147,47 @@ const pageRecordings = {
     const ci = { t: col('millis'), a: col('arousal'), l: col('sensitivity_threshold'), p: col('pressure'), m: col('motor_speed'), e: col('events') };
     const d = { t: [], arousal: [], limit: [], pressure: [], motor: [] };
     const marks = [];
-    let denials = 0;
-    let amax = 0;
+    // The summary: time in a session (automatic or plugin mode, by the mode events; the first row
+    // names the mode), time the motor ran, denials and the longest stretch without one.
+    const sum = { denials: 0, amax: 0, sessionMs: 0, motorMs: 0, gapMs: 0, orgasmAt: null, orgasms: 0 };
+    let inSession = false;
+    let lastT = null;
+    let lastDenial = null;
     for (let i = 1; i < lines.length; i++) {
       const c = lines[i].split(',');
       if (c.length < head.length - 1) continue;
       const t = Number(c[ci.t]);
       if (!Number.isFinite(t)) continue;
+      const motor = Number(c[ci.m]) || 0;
       d.t.push(t);
       d.arousal.push(Number(c[ci.a]) || 0);
       d.limit.push(Number(c[ci.l]) || 0);
       d.pressure.push(Number(c[ci.p]) || 0);
-      d.motor.push(Number(c[ci.m]) || 0);
-      amax = Math.max(amax, d.arousal[d.arousal.length - 1]);
+      d.motor.push(motor);
+      sum.amax = Math.max(sum.amax, d.arousal[d.arousal.length - 1]);
+      // A gap in the rows (the card fell behind) is not counted either way.
+      const dt = lastT != null && t - lastT < 2000 ? t - lastT : 0;
+      lastT = t;
+      if (inSession) sum.sessionMs += dt;
+      if (motor > 0) sum.motorMs += dt;
       const ev = ci.e >= 0 ? (c[ci.e] || '').trim() : '';
-      if (ev) {
-        for (const name of ev.split('|')) {
-          if (name === 'denial') denials++;
-          const m = name === 'denial' ? 'D' : name === 'orgasm' ? 'O' : name === 'edge' ? 'E' : name.startsWith('mark') ? 'M' + name.slice(4) : '';
-          if (m) marks.push({ t, label: m });
+      if (!ev) continue;
+      for (const name of ev.split('|')) {
+        if (name === 'mode_auto' || name === 'mode_plugin') {
+          inSession = true;
+          if (lastDenial == null) lastDenial = t;
+        } else if (name === 'mode_manual') {
+          inSession = false;
+        } else if (name === 'denial') {
+          sum.denials++;
+          if (lastDenial != null) sum.gapMs = Math.max(sum.gapMs, t - lastDenial);
+          lastDenial = t;
+        } else if (name === 'orgasm') {
+          sum.orgasms++;
+          if (sum.orgasmAt == null) sum.orgasmAt = t;
         }
+        const m = name === 'denial' ? 'D' : name === 'orgasm' ? 'O' : name === 'edge' ? 'E' : name === 'calibration' ? 'C' : name.startsWith('mark') ? 'M' + name.slice(4) : '';
+        if (m) marks.push({ t, label: m });
       }
     }
     this.chartCard.hidden = false;
@@ -177,14 +195,48 @@ const pageRecordings = {
       clear(this.chartCard, h('h2', { text: job.name }), h('p.muted', { text: 'No rows to chart.' }));
       return;
     }
+    const first = d.t[0];
+    const end = d.t[d.t.length - 1];
+    const len = end - first;
+    // Older files have no mode events: the motor's time stands in for the session's.
+    const sess = sum.sessionMs || sum.motorMs;
+    const facts = [
+      ['Length', fmtDur(len)],
+      ['In a session', fmtDur(sess)],
+      ['Motor running', fmtDur(sum.motorMs) + (sess ? ' (' + Math.min(100, Math.round((sum.motorMs / sess) * 100)) + '%)' : '')],
+      ['Denials', sum.denials + (sum.denials > 1 && sess ? ', one every ' + fmtDur(sess / sum.denials) : '')],
+      sum.denials > 1 ? ['Longest without one', fmtDur(sum.gapMs)] : null,
+      ['Orgasm reported', sum.orgasms ? 'at ' + fmtDur(sum.orgasmAt - first) + (sum.orgasms > 1 ? ' (' + sum.orgasms + ' reports)' : '') : 'no'],
+      ['Highest arousal', sum.amax],
+    ].filter(Boolean);
+
+    // The view: all of it, or a span that the slider moves along it.
+    const view = { span: 0, at: 0 };
+    const spans = [[0, 'All'], [1800000, '30 min'], [600000, '10 min'], [120000, '2 min']].filter((o) => o[0] < len);
     const canvas = h('canvas.chart.tall', { role: 'img', 'aria-label': 'Chart of the recording ' + job.name });
+    const pos = h('input', { type: 'range', min: 0, max: 1000, value: 0, hidden: true, 'aria-label': 'Move along the recording' });
+    const draw = () => {
+      const t0 = view.span ? first + (len - view.span) * view.at : first;
+      drawChart(canvas, d, t0, view.span ? t0 + view.span : end, marks, (a, b) => clockLabels(a - first, b - first).map((l) => ({ t: l.t + first, text: l.text })));
+    };
+    pos.addEventListener('input', () => {
+      view.at = Number(pos.value) / 1000;
+      draw();
+    });
+    const zoom = spans.length > 1 ? h('select', { 'aria-label': 'Time span shown', onchange: (e) => {
+      view.span = Number(e.target.value);
+      pos.hidden = !view.span;
+      draw();
+    } }, spans.map((o) => h('option', { value: o[0], text: o[1] }))) : null;
+    const key = (c, t) => h('span', null, h('i', { style: 'background:var(' + c + ')' }), t);
     clear(this.chartCard,
-      h('div.row', null, h('h2.grow', { text: job.name }), h('button.small', { type: 'button', text: 'Close', onclick: () => {
+      h('div.row', null, h('h2.grow', { text: job.name }), zoom, h('button.small', { type: 'button', text: 'Close', onclick: () => {
         this.chartCard.hidden = true;
       } })),
-      h('p.small.muted', { text: d.t.length + ' rows, ' + fmtDur(d.t[d.t.length - 1] - d.t[0]) + ', ' + denials + ' denials, highest arousal ' + amax + '. D denial, O orgasm, E edge, M mark.' }),
-      canvas);
-    const draw = () => drawChart(canvas, d, d.t[0], d.t[d.t.length - 1], marks, clockLabels);
+      h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
+      canvas, pos,
+      h('div.legend', null, key('--c-arousal', 'arousal'), key('--c-limit', 'limit'), key('--c-pressure', 'pressure'), key('--c-motor', 'motor'),
+        key('--c-event', 'D denial'), key('--c-orgasm', 'O orgasm'), key('--text', 'M mark, C calibration'), key('--c-pressure', 'short tick: a clench')));
     requestAnimationFrame(draw);
     if (window.ResizeObserver) new ResizeObserver(draw).observe(canvas);
     this.chartCard.scrollIntoView({ block: 'start', behavior: 'smooth' });

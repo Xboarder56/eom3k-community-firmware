@@ -9,10 +9,12 @@ const pageSettings = {
   fields: {},
   build(fs) {
     this.search = h('input.search', { type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', oninput: () => this.filter() });
+    this.index = h('nav.gindex', { 'aria-label': 'Setting groups' });
     this.body = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
-    add(fs, this.search, this.body);
+    add(fs, this.search, this.index, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
+    store.on('reading', (r) => this.detectNow(r));
   },
   show() {
     this.updateBar();
@@ -22,33 +24,69 @@ const pageSettings = {
   },
   render() {
     this.fields = {};
+    this.groups = [];
     clear(this.body);
+    clear(this.index);
     const grouped = new Set();
     const groups = GROUPS.map((g) => {
-      for (const k of g.keys) grouped.add(k);
-      return { title: g.title, intro: g.intro, keys: g.keys.filter((k) => store.schema[k]) };
+      const parts = g.parts.map((p) => {
+        for (const k of p.keys) grouped.add(k);
+        return Object.assign({}, p, { keys: p.keys.filter((k) => store.schema[k]) });
+      }).filter((p) => p.keys.length);
+      return Object.assign({}, g, { parts });
     });
     const other = store.schemaOrder.filter((k) => !grouped.has(k));
-    if (other.length) groups.push({ title: 'Other', keys: other });
+    if (other.length) groups.push({ title: 'Other', short: 'Other', parts: [{ keys: other }] });
     const open = store_get('openGroups', { Edging: true });
     for (const g of groups) {
-      if (!g.keys.length) continue;
+      if (!g.parts.length) continue;
       const body = h('div.body', null, g.intro ? h('p.intro', { text: g.intro }) : null);
-      for (const k of g.keys) {
-        const f = makeField(store.schema[k], () => this.updateBar());
-        this.fields[k] = f;
-        body.appendChild(f.el);
+      if (g.detect) body.appendChild((this.now = h('p.now', { text: '' })));
+      for (const p of g.parts) {
+        const box = h('div.part', null, p.intro ? h('p.intro', { text: p.intro }) : null);
+        for (const k of p.keys) {
+          const f = makeField(store.schema[k], () => this.updateBar());
+          this.fields[k] = f;
+          box.appendChild(f.el);
+        }
+        if (p.fold) body.appendChild(h('details.sub', null, h('summary', { text: p.title }), box));
+        else add(body, p.title ? h('h3', { text: p.title }) : null, box);
       }
       const det = h('details.group', { open: !!open[g.title] }, h('summary', { text: g.title }), body);
       det.addEventListener('toggle', () => {
         const o = store_get('openGroups', {});
         o[g.title] = det.open;
         store_put('openGroups', o);
+        chip.setAttribute('aria-pressed', String(det.open));
       });
+      // The index: one tap opens that group alone and brings it to the top.
+      const chip = h('button.chip', { type: 'button', text: g.short || g.title, 'aria-pressed': String(det.open), onclick: () => this.jump(det) });
+      this.groups.push({ det, chip });
+      this.index.appendChild(chip);
       this.body.appendChild(det);
     }
     if (store.config) this.fill(store.config, true);
     this.filter();
+  },
+  jump(det) {
+    if (this.search.value) {
+      this.search.value = '';
+      this.filter();
+    }
+    for (const g of this.groups) g.det.open = g.det === det;
+    det.scrollIntoView({ block: 'start' });
+  },
+  // What the detector sees now, for setting Sustained Threshold: the pressure above rest, and
+  // the highest of the last 10 s (squeeze, then read it off).
+  detectNow(r) {
+    if (!this.now || !onPage('settings') || typeof r.detectBaseline !== 'number') return;
+    const above = Math.max(0, r.pressure - r.detectBaseline);
+    const t = performance.now();
+    this.highs = (this.highs || []).filter((x) => t - x[0] < 10000);
+    this.highs.push([t, above]);
+    let top = 0;
+    for (const x of this.highs) top = Math.max(top, x[1]);
+    setText(this.now, 'Now: ' + (DETECT_NAMES[r.detectState] || r.detectState || '-').toLowerCase() + '. Pressure ' + above + ' above rest; highest in the last 10 s: ' + top + '.');
   },
   // all: also over what has been edited (after a save, or on first render).
   fill(c, all) {
@@ -62,13 +100,24 @@ const pageSettings = {
   },
   filter() {
     const q = this.search.value.trim().toLowerCase();
+    this.index.hidden = !!q;
     for (const det of this.body.querySelectorAll('details.group')) {
       let any = false;
-      for (const el of det.querySelectorAll('.field')) {
-        const k = el.dataset.key;
-        const hit = !q || k.includes(q) || labelOf(k).toLowerCase().includes(q);
-        el.hidden = !hit;
-        any = any || hit;
+      for (const part of det.querySelectorAll('.part')) {
+        let some = false;
+        for (const el of part.querySelectorAll('.field')) {
+          const k = el.dataset.key;
+          const hit = !q || k.includes(q) || labelOf(k).toLowerCase().includes(q) || (HINTS[k] || '').toLowerCase().includes(q);
+          el.hidden = !hit;
+          some = some || hit;
+        }
+        // A part's heading (or its fold) goes with its settings.
+        const fold = part.parentNode.matches('details.sub') ? part.parentNode : null;
+        const head = fold || part.previousElementSibling;
+        if (fold && q && some) fold.open = true;
+        if (head && (fold || head.tagName === 'H3')) head.hidden = !some;
+        part.hidden = !some;
+        any = any || some;
       }
       det.hidden = !any;
       if (q && any) det.open = true;

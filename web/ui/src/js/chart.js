@@ -1,6 +1,6 @@
 // chart.js: one canvas drawing routine for the live chart and for a recording's chart.
 // Arousal (line) against the limit (dashed) on one scale; pressure on its own scale behind them;
-// motor speed as a strip along the bottom; events as vertical lines.
+// motor speed as a strip along the bottom; events as ticks in a lane along the top.
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -15,6 +15,8 @@ function chartColors() {
     grid: cssVar('--c-grid'),
     text: cssVar('--muted'),
     event: cssVar('--c-event'),
+    orgasm: cssVar('--c-orgasm'),
+    mark: cssVar('--text'),
   };
 }
 
@@ -26,8 +28,15 @@ function niceStep(x) {
 
 /*
  * d: {t, arousal, limit, pressure, motor}: arrays of equal length, by time. Draws [t0, t1].
- * marks: [{t, label}]. xLabels(t0, t1): [{t, text}].
+ * marks: [{t, label}], by time; the label's first letter is its kind: D denial, O orgasm, E edge
+ * (a clench), M mark, C calibration. xLabels(t0, t1): [{t, text}].
+ *
+ * Marks: each is a tick in the lane above the plot, so a hundred denials stay readable. Denials
+ * also tick the motor strip; an orgasm, a mark and a calibration get a line down the plot (they
+ * are few). Neighbours of one kind closer than MARK_JOIN px share one label with a count ("D x5");
+ * a label that would run into the one before is left out (its ticks stay). Edges are ticks only.
  */
+const MARK_JOIN = 18;
 function drawChart(canvas, d, t0, t1, marks, xLabels) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth;
@@ -44,7 +53,7 @@ function drawChart(canvas, d, t0, t1, marks, xLabels) {
   ctx.clearRect(0, 0, w, ht);
   const col = chartColors();
   const left = 42;
-  const top = 6;
+  const top = 22;
   const pw = w - left - 6;
   const motorH = Math.max(22, (ht - 24) * 0.16);
   const mainH = ht - top - 20 - motorH - 6;
@@ -53,14 +62,18 @@ function drawChart(canvas, d, t0, t1, marks, xLabels) {
   const X = (t) => left + ((t - t0) / span) * pw;
   const n = d.t.length;
 
+  // The rows in view: one before t0 and one after t1 too, so the lines reach the edges.
   let i0 = 0;
   while (i0 < n && d.t[i0] < t0) i0++;
   i0 = Math.max(0, i0 - 1);
+  let i1 = i0;
+  while (i1 < n && d.t[i1] <= t1) i1++;
+  i1 = Math.min(n, i1 + 1);
   let amax = 0;
   let lmax = 0;
   let pmin = Infinity;
   let pmax = -Infinity;
-  for (let i = i0; i < n; i++) {
+  for (let i = i0; i < i1; i++) {
     if (d.arousal[i] > amax) amax = d.arousal[i];
     if (d.limit[i] > lmax) lmax = d.limit[i];
     if (d.pressure[i] < pmin) pmin = d.pressure[i];
@@ -89,16 +102,20 @@ function drawChart(canvas, d, t0, t1, marks, xLabels) {
   ctx.fillText('motor', 2, motorTop + motorH / 2 + 4);
 
   // More points than pixels: draw one per half pixel, keeping each bucket's highest value.
-  const stride = Math.max(1, Math.floor((n - i0) / (pw * 2)));
+  const stride = Math.max(1, Math.floor((i1 - i0) / (pw * 2)));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, 0, pw, ht);
+  ctx.clip();
   const line = (arr, yf, color, width, dash, useMax) => {
     ctx.beginPath();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.setLineDash(dash || []);
     let first = true;
-    for (let i = i0; i < n; i += stride) {
+    for (let i = i0; i < i1; i += stride) {
       let v = arr[i];
-      if (useMax) for (let j = i + 1; j < i + stride && j < n; j++) if (arr[j] > v) v = arr[j];
+      if (useMax) for (let j = i + 1; j < i + stride && j < i1; j++) if (arr[j] > v) v = arr[j];
       const x = X(d.t[i]);
       const y = yf(v);
       if (first) ctx.moveTo(x, y);
@@ -109,38 +126,70 @@ function drawChart(canvas, d, t0, t1, marks, xLabels) {
     ctx.setLineDash([]);
   };
 
-  if (n - i0 > 1) {
+  if (i1 - i0 > 1) {
     if (pmax >= pmin) line(d.pressure, YP, col.pressure, 1, null, false);
     line(d.limit, Y, col.limit, 1.5, [6, 4], false);
     line(d.arousal, Y, col.arousal, 2, null, true);
     // motor: filled
+    let last = i0;
     ctx.beginPath();
     ctx.moveTo(X(d.t[i0]), motorTop + motorH);
-    for (let i = i0; i < n; i += stride) {
+    for (let i = i0; i < i1; i += stride) {
       let v = d.motor[i];
-      for (let j = i + 1; j < i + stride && j < n; j++) if (d.motor[j] > v) v = d.motor[j];
+      for (let j = i + 1; j < i + stride && j < i1; j++) if (d.motor[j] > v) v = d.motor[j];
       ctx.lineTo(X(d.t[i]), YM(v));
+      last = i;
     }
-    ctx.lineTo(X(d.t[n - 1]), motorTop + motorH);
+    ctx.lineTo(X(d.t[last]), motorTop + motorH);
     ctx.closePath();
     ctx.fillStyle = col.motor;
     ctx.globalAlpha = 0.55;
     ctx.fill();
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
 
-  ctx.fillStyle = col.event;
-  ctx.strokeStyle = col.event;
+  // Marks (see the top of this function).
   ctx.lineWidth = 1;
+  const laneTop = top - 8;
+  let lastRight = -1e9;
+  let g = null;
+  const flush = () => {
+    if (!g) return;
+    const text = g.n > 1 ? g.label + ' \u00d7' + g.n : g.label;
+    const tw = ctx.measureText(text).width;
+    const x = Math.max(left, Math.min((g.x + g.last) / 2 - tw / 2, w - tw - 2));
+    if (x > lastRight + 4) {
+      ctx.fillStyle = g.color;
+      ctx.fillText(text, x, laneTop - 3);
+      lastRight = x + tw;
+    }
+    g = null;
+  };
   for (const m of marks || []) {
     if (m.t < t0 || m.t > t1) continue;
+    const kind = m.label[0];
     const x = Math.round(X(m.t)) + 0.5;
+    const color = kind === 'O' ? col.orgasm : kind === 'D' ? col.event : kind === 'E' ? col.pressure : col.mark;
+    ctx.strokeStyle = color;
     ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x, motorTop + motorH);
+    ctx.moveTo(x, laneTop);
+    ctx.lineTo(x, kind === 'D' || kind === 'E' ? top - 1 : motorTop + motorH);
+    if (kind === 'D') {
+      ctx.moveTo(x, motorTop);
+      ctx.lineTo(x, motorTop + motorH);
+    }
     ctx.stroke();
-    ctx.fillText(m.label, Math.min(x + 3, w - 40), top + 11);
+    if (kind === 'E') continue;
+    if (g && g.label === m.label && x - g.last < MARK_JOIN) {
+      g.n++;
+      g.last = x;
+      continue;
+    }
+    flush();
+    g = { label: m.label, x, last: x, n: 1, color };
   }
+  flush();
 
   ctx.fillStyle = col.text;
   for (const l of xLabels(t0, t1)) {

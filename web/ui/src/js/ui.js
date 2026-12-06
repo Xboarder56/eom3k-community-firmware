@@ -85,6 +85,11 @@ function buildPages() {
   }
   window.addEventListener('hashchange', route);
   route();
+  // The top bar's real height (it grows with a phone's notch), for what sticks under it.
+  const top = $('.top');
+  const setTop = () => document.documentElement.style.setProperty('--top-real', top.offsetHeight + 'px');
+  setTop();
+  if (window.ResizeObserver) new ResizeObserver(setTop).observe(top);
 }
 
 function route() {
@@ -160,7 +165,7 @@ function renderStatusPills() {
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;
   if (locked) {
-    clear(lock, icon('lock'), 'Buttons locked');
+    clear(lock, icon('lock'), h('span', { text: 'Buttons locked' }));
     lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock on the Control page.';
   }
 }

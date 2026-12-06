@@ -79,7 +79,9 @@ class Refused(Exception):
 
 
 def synthetic_csv(rows, seed):
-    """A recording as the device writes it: squeezes, denials, a few marks."""
+    """A recording as the device writes it: the mode in its first row, squeezes (an edge each),
+    denials, a few marks, and in a long one an applied calibration, an orgasm and the return to
+    manual."""
     rnd = random.Random(seed)
     out = [CSV_HEADER]
     arousal = 0.0
@@ -102,7 +104,16 @@ def synthetic_csv(rows, seed):
         arousal = max(0.0, arousal * 0.995 + max(0.0, p - last_p) * 0.8)
         last_p = p
         ev = []
-        if arousal >= limit:
+        over = rows > 2000 and i >= rows - 300
+        if i == 0:
+            ev.append("mode_auto")
+        if sq and sq[0] == t:
+            ev.append("edge")
+        if over:
+            motor = 0
+            if i == rows - 300:
+                ev += ["orgasm", "mode_manual"]
+        elif arousal >= limit:
             ev.append("denial")
             motor = 0
             arousal *= 0.9
@@ -110,6 +121,8 @@ def synthetic_csv(rows, seed):
             motor += 1
         if i % 2000 == 1000:
             ev.append("mark%d" % (1 + (i // 2000) % 9))
+        if i == 400 and rows > 2000:
+            ev.append("calibration")
         out.append("%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s\n" % (
             t, p, p, arousal, motor, limit, 0, "S", 1000, 0, 0, 0, "|".join(ev)))
     return "".join(out).encode()
@@ -215,8 +228,20 @@ class Device:
     def session_active(self):
         return self.mode != 0 or self.motor > 0
 
+    def scale_permille(self):
+        """As the firmware: cal_clench / cal_ref_clench held to 0.5..2, x1 when off or uncalibrated."""
+        c, ref = self.config.get("cal_clench", 0), self.config.get("cal_ref_clench", 0)
+        if not self.config.get("cal_enabled") or c <= 0 or ref <= 0:
+            return 1000
+        return max(500, min(2000, (c * 1000 + ref // 2) // ref))
+
+    def in_force(self):
+        """The limit in force (getState threshold): the saved limit times the scale."""
+        return (self.config["sensitivity_threshold"] * self.scale_permille() + 500) // 1000
+
     def threshold(self):
-        return self.config["sensitivity_threshold"]
+        """The limit in use (readings threshold): in force, plus a plugin's offset (hook)."""
+        return max(10, self.in_force() + self.hooks.get("offset", 0))
 
     # ---- simulation, 35 steps a second ----
     def step(self):
@@ -369,7 +394,7 @@ class Device:
     def cmd_getState(self, arg, c):
         s = {
             "runMode": MODES[self.mode], "mode": self.mode, "motor": self.motor, "motorMax": self.config["motor_max_speed"],
-            "arousal": int(self.arousal), "threshold": self.threshold(), "pressure": int(self.pressure),
+            "arousal": int(self.arousal), "threshold": self.in_force(), "pressure": int(self.pressure),
             "denials": self.denials, "pluginControl": self.mode == 2, "recording": self.recording is not None,
             "recordingDropped": 0, "recordingWriterStackMin": 3480 if self.boots > 1 or self.logs else 0,
             "sdCard": self.hooks["sd"],
@@ -378,7 +403,7 @@ class Device:
             "timeValid": self.time_offset is not None, "timeSynced": self.hooks["synced"],
             "lock": dict(self.lock_state),
             "detection": {"armed": bool(self.config.get("od_detection_armed", True)), "state": DETECT[self.detect]},
-            "calScale": {"enabled": bool(self.config.get("cal_enabled", False)), "scalePermille": 1000,
+            "calScale": {"enabled": bool(self.config.get("cal_enabled", False)), "scalePermille": self.scale_permille(),
                          "clench": self.config.get("cal_clench", 0), "ref": self.config.get("cal_ref_clench", 0),
                          "rest": self.config.get("cal_rest", 0), "noise": self.config.get("cal_noise", 0)},
             "wifiOn": True, "btOn": False, "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
@@ -901,8 +926,14 @@ def mock_hook(path, q):
                         d.motor_f = float(d.motor)
             elif k == "busy":
                 d.busy_until = time.monotonic() + int(v) / 1000
-            elif k in ("corrupt", "slowlog"):
+            elif k in ("corrupt", "slowlog", "offset"):
                 d.hooks[k] = int(v)
+            elif k == "denials":
+                d.denials = int(v)
+            elif k.startswith("cfg_") and k[4:] in d.config:
+                # A setting changed on the device itself (a menu), as "cfg_cal_enabled=1".
+                old = d.config[k[4:]]
+                d.config[k[4:]] = (v == "1") if isinstance(old, bool) else int(v) if isinstance(old, int) else v
             elif k == "fail_next":
                 d.hooks["fail_next"] = v
             elif k == "time_valid":

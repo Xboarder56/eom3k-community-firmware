@@ -82,56 +82,107 @@ const ENUM_LABELS = {
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
 
-// The orgasm-detection groups follow doc/UserGuide.md, "How orgasm detection works".
+// One plain line per setting where the device's help starts with jargon. It shows under the
+// name; the device's own help opens below it.
+const HINTS = {
+  sensitivity_threshold: 'The motor stops when arousal reaches this. Lower stops sooner.',
+  arousal_holdoff_ms: 'After the motor restarts, wait this long before a stop can happen again.',
+  cooldown_delay_ms: 'How long the motor stays off after a stop.',
+  cooldown_random_ms: 'Up to this much extra, picked at random, is added to each cooldown.',
+  arousal_limit_floor_percent: 'A plugin cannot lower the limit below this share of it. 0 is off.',
+  calibrate_limit_percent: 'Calibrate Limit suggests this share of your measured squeeze as the limit.',
+  cal_enabled: 'Scale the limit by today\'s clench against a reference clench. Calibrate on the device.',
+  cal_ref_clench: 'The clench the Arousal Limit was set for. 0: the next calibration becomes it.',
+  cal_clench: 'Measured by the last calibration applied.',
+  cal_rest: 'Resting pressure at the last calibration.',
+  cal_noise: 'Sensor noise at rest at the last calibration.',
+  sensor_sensitivity: 'Gain of the pressure sensor. Raise it if squeezes read small.',
+  pressure_smoothing: 'Readings averaged together. More is smoother but slower.',
+  arousal_decay_rate: 'How slowly arousal fades between squeezes. Higher fades more slowly.',
+  arousal_peak_min_amplitude: 'Smallest pressure rise that adds to arousal. 0: a tenth of the limit.',
+  od_detection_armed: 'Report what the detector sees (events for recordings, plugins and apps).',
+  od_mode: 'Which rules may report an orgasm: both, rhythm only, or long clench only.',
+  od_arousal_gate_percent: 'The detector only wakes once arousal is this share of the Arousal Limit.',
+  od_sustained_threshold: 'How far pressure must rise above rest to count as a clench.',
+  od_peak_min_amplitude: 'Smallest contraction (rise and fall) that counts toward a rhythm.',
+  od_rhythmic_min_peaks: 'Contractions in a row needed to report an orgasm.',
+  od_rhythmic_interval_min_ms: 'Contractions closer together than this do not count.',
+  od_rhythmic_interval_max_ms: 'Contractions further apart than this do not count.',
+  od_rhythmic_interval_variance_ms: 'How uneven the spacing may be. Lower needs a steadier rhythm.',
+  od_rhythmic_timeout_ms: 'No contraction for this long: the rhythm is lost.',
+  od_relax_gate: 'A contraction counts only if the pressure came back down since the last one.',
+  od_relax_gate_counts: 'How close to rest "back down" is, for Relax Gate.',
+  od_episode_tracking: 'Keep following a series of contractions that stay under the clench level.',
+  od_sustained_fallback_ms: 'A clench held this long is reported as an orgasm.',
+  od_sustained_dropout_ms: 'The clench may let go for up to this long without starting again.',
+  od_recovery_ms: 'After a report, pressure must stay near rest this long before the next one.',
+  od_auto_rezero_ms: 'Un-stick the detector when your resting pressure has moved. 0 is off.',
+  od_auto_rezero_before_orgasm: 'Also re-zero before an orgasm was reported.',
+  od_clench_arousal_boost: 'A clench adds arousal, so it brings the stop sooner.',
+  od_clench_arousal_boost_amount: 'Arousal added per step while clenching.',
+};
+
+// Values the device measures; shown, not edited.
+const MEASURED = { cal_clench: 1, cal_rest: 1, cal_noise: 1 };
+
+/*
+ * Groups of the Settings page. A group has parts: {title, intro, keys, fold}; a part with fold
+ * starts closed. The orgasm-detection parts follow doc/UserGuide.md, "How orgasm detection works".
+ */
 const GROUPS = [
   {
     title: 'Edging',
-    keys: ['sensitivity_threshold', 'motor_max_speed', 'motor_min_speed', 'motor_ramp_time_s', 'cooldown_delay_ms',
-      'cooldown_random_ms', 'arousal_holdoff_ms', 'arousal_early_stop', 'arousal_limit_floor_percent',
-      'calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise',
-      'vibration_mode'],
+    short: 'Edging',
+    parts: [
+      { keys: ['sensitivity_threshold', 'motor_max_speed', 'motor_min_speed', 'motor_ramp_time_s', 'cooldown_delay_ms',
+        'cooldown_random_ms', 'arousal_holdoff_ms', 'arousal_early_stop', 'vibration_mode', 'arousal_limit_floor_percent'] },
+    ],
+  },
+  {
+    title: 'Limit calibration',
+    short: 'Calibration',
+    intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps the limit you have and scales it to today\'s clench.',
+    parts: [{ keys: ['calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
   },
   {
     title: 'Arousal and sensor',
-    keys: ['sensor_sensitivity', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz',
-      'arousal_decay_mode', 'arousal_peak_min_amplitude', 'arousal_drift_follow_s'],
+    short: 'Sensor',
+    parts: [{ keys: ['sensor_sensitivity', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz', 'arousal_decay_rate',
+      'arousal_decay_mode', 'arousal_peak_min_amplitude', 'arousal_drift_follow_s'] }],
   },
   {
-    title: 'Orgasm detection: start here',
-    intro: 'The detector waits for a clench (pressure Sustained Threshold above rest, once arousal reaches the Arousal Gate), then reports an orgasm by the rhythm rule or the long-clench rule. It does not decide when the motor stops: that is arousal against the Arousal Limit.',
-    keys: ['od_detection_armed', 'od_mode', 'od_arousal_gate_percent', 'od_sustained_threshold'],
+    title: 'Orgasm detection',
+    short: 'Detection',
+    detect: true,
+    intro: 'The detector reports an orgasm; it does not stop the motor (arousal against the Arousal Limit does). It wakes on a clench, then reports by one of two rules.',
+    parts: [
+      { title: '1. A clench wakes it', intro: 'Pressure rises Sustained Threshold above rest, with arousal at the Arousal Gate or higher.',
+        keys: ['od_detection_armed', 'od_mode', 'od_sustained_threshold', 'od_arousal_gate_percent'] },
+      { title: '2. Rhythm rule', intro: 'Reports after Rhythmic Min Peaks contractions in a row, each Interval Min to Max after the one before, evenly spaced.',
+        keys: ['od_rhythmic_min_peaks', 'od_peak_min_amplitude', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
+          'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms'] },
+      { title: '3. Long-clench rule', intro: 'Reports when one clench lasts Sustained Fallback, not counting gaps shorter than Sustained Dropout.',
+        keys: ['od_sustained_fallback_ms', 'od_sustained_dropout_ms'] },
+      { title: 'After a report, and extras', fold: true, intro: 'Leave these alone unless the guide sends you here. The first three are off by default and for testing.',
+        keys: ['od_relax_gate', 'od_relax_gate_counts', 'od_episode_tracking', 'od_recovery_ms', 'od_auto_rezero_ms',
+          'od_auto_rezero_before_orgasm', 'od_clench_arousal_boost', 'od_clench_arousal_boost_amount'] },
+    ],
   },
-  {
-    title: 'Orgasm detection: rhythm rule',
-    intro: 'A series of evenly spaced contractions: Rhythmic Min Peaks of them, Rhythm Interval Min to Max apart, no more uneven than Rhythm Variance.',
-    keys: ['od_peak_min_amplitude', 'od_rhythmic_min_peaks', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
-      'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms', 'od_relax_gate', 'od_relax_gate_counts',
-      'od_episode_tracking'],
-  },
-  {
-    title: 'Orgasm detection: long-clench rule',
-    intro: 'A clench that lasts Sustained Fallback without letting go for longer than Sustained Dropout.',
-    keys: ['od_sustained_fallback_ms', 'od_sustained_dropout_ms'],
-  },
-  {
-    title: 'Orgasm detection: advanced',
-    intro: 'Arousal Decay Rate is not a detector setting; it is here as in the user guide. It changes edging.',
-    keys: ['od_recovery_ms', 'od_auto_rezero_ms', 'od_auto_rezero_before_orgasm', 'od_clench_arousal_boost',
-      'od_clench_arousal_boost_amount', 'arousal_decay_rate'],
-  },
-  { title: 'Recording', keys: ['record_auto_sessions', 'record_knob_marks'] },
+  { title: 'Recording', short: 'Recording', parts: [{ keys: ['record_auto_sessions', 'record_knob_marks'] }] },
   {
     title: 'Display and buttons',
-    keys: ['led_brightness', 'screen_dim_seconds', 'screen_timeout_seconds', 'enable_screensaver', 'reverse_menu_scroll',
-      'denial_count_mode', 'language_file_name'],
+    short: 'Display',
+    parts: [{ keys: ['led_brightness', 'screen_dim_seconds', 'screen_timeout_seconds', 'enable_screensaver', 'reverse_menu_scroll',
+      'denial_count_mode', 'language_file_name'] }],
   },
   {
     title: 'Network',
+    short: 'Network',
     intro: 'Most of these take effect only after a restart. A changed network or host name can move the device to another address: this page may not find it again.',
-    keys: ['wifi_on', 'wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_on',
-      'bt_display_name', 'force_bt_coex', 'use_ssl', 'ssl_cacert_path', 'ssl_prvtkey_path', 'remote_console_enabled'],
+    parts: [{ keys: ['wifi_on', 'wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_on',
+      'bt_display_name', 'force_bt_coex', 'use_ssl', 'ssl_cacert_path', 'ssl_prvtkey_path', 'remote_console_enabled'] }],
   },
-  { title: 'Console and system', keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'remote_update_url'] },
+  { title: 'Console and system', short: 'System', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'remote_update_url'] }] },
 ];
 
 const LOCAL_HINT = {
@@ -174,10 +225,30 @@ function valueText(it, v) {
   return v == null ? '' : String(v);
 }
 
+// A time in ms or s said in a larger unit, when that reads better ("= 1.3 s", "= 2 min").
+function unitNote(it, v) {
+  if (!Number.isFinite(v)) return '';
+  if (it.unit === 'ms' && v >= 1000) return '= ' + (v % 1000 ? (v / 1000).toFixed(v % 100 ? 2 : 1) : v / 1000) + ' s';
+  if (it.unit === 's' && v >= 120) return '= ' + (v % 60 ? (v / 60).toFixed(1) : v / 60) + ' min';
+  return '';
+}
+
+function metaText(it) {
+  const hint = rangeHint(it);
+  let def = '';
+  if (it.default != null && !it.secret && it.type !== 'string') def = 'default ' + valueText(it, it.default);
+  return [it.key, hint, def].filter(Boolean).join(' · ');
+}
+
+let fieldSeq = 0;
+
 /*
  * The control for one setting. Returns a field: {key, item, el, input, set(v), get(), dirty()}.
+ * One row with the name and the control; under it one plain line (HINTS, or the first sentence of
+ * the device's help) that opens the full help, the key, the range and the default.
  * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
- * A setting the device takes only from its own menu (localOnly) is shown as text.
+ * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
+ * shown as text.
  * opts.event: the input event that calls onChange ('input' by default, 'change' to apply at once).
  * opts.step: adds - and + buttons to a number.
  */
@@ -185,23 +256,26 @@ function makeField(it, onChange, opts) {
   opts = opts || {};
   const key = it.key;
   const name = labelOf(key);
+  const id = 'f' + ++fieldSeq;
   let input = null;
   let ro = null;
-  if (it.localOnly) {
+  if (it.localOnly || MEASURED[key]) {
     ro = h('span.ro');
   } else if (it.type === 'bool') {
-    input = h('input', { type: 'checkbox', role: 'switch', 'aria-label': name });
+    input = h('input.switch', { type: 'checkbox', role: 'switch', id });
   } else if (it.type === 'enum') {
-    input = h('select', { 'aria-label': name }, (it.values || []).map((v, i) => h('option', { value: String(i), text: enumLabel(key, i, v) })));
+    input = h('select', { id }, (it.values || []).map((v, i) => h('option', { value: String(i), text: enumLabel(key, i, v) })));
   } else if (it.type === 'int') {
-    input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, 'aria-label': name });
+    input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, id });
   } else if (it.secret) {
-    input = h('input', { type: 'password', autocomplete: 'new-password', maxlength: it.maxLen, placeholder: 'Hidden: type to replace', 'aria-label': name });
+    input = h('input', { type: 'password', autocomplete: 'new-password', maxlength: it.maxLen, placeholder: 'Hidden: type to replace', id });
   } else {
-    input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: it.maxLen, 'aria-label': name });
+    input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: it.maxLen, id });
   }
 
   const f = { key, item: it, input, base: undefined };
+  const note = it.unit === 'ms' || it.unit === 's' ? h('span.unit.conv') : null;
+  const renote = () => note && setText(note, unitNote(it, input ? f.get() : f.base));
   f.get = () => {
     if (it.type === 'bool') return input.checked;
     if (it.type === 'enum') return Number(input.value);
@@ -214,6 +288,7 @@ function makeField(it, onChange, opts) {
     else if (it.secret) input.value = '';
     else if (it.type === 'bool') input.checked = !!v;
     else input.value = v == null ? '' : String(v);
+    renote();
   };
   f.dirty = () => {
     if (!input) return false;
@@ -224,7 +299,10 @@ function makeField(it, onChange, opts) {
   f.valid = () => it.type !== 'int' || Number.isInteger(f.get());
 
   let ctl = input || ro;
-  if (input) input.addEventListener(opts.event || (it.type === 'bool' || it.type === 'enum' ? 'change' : 'input'), () => onChange(f));
+  if (input) {
+    input.addEventListener(opts.event || (it.type === 'bool' || it.type === 'enum' ? 'change' : 'input'), () => onChange(f));
+    input.addEventListener('input', renote);
+  }
   if (input && it.type === 'int' && opts.step) {
     const bump = (d) => {
       const v = Number.isFinite(f.get()) ? f.get() : f.base || 0;
@@ -232,30 +310,32 @@ function makeField(it, onChange, opts) {
       if (it.min != null) n = Math.max(it.min, n);
       if (it.max != null) n = Math.min(it.max, n);
       input.value = String(n);
+      renote();
       onChange(f);
     };
-    ctl = [h('button.small', { type: 'button', text: '-', 'aria-label': name + ' down', onclick: () => bump(-opts.step) }), input,
-      h('button.small', { type: 'button', text: '+', 'aria-label': name + ' up', onclick: () => bump(opts.step) })];
+    ctl = [h('button.small.step', { type: 'button', text: '−', 'aria-label': name + ' down', onclick: () => bump(-opts.step) }), input,
+      h('button.small.step', { type: 'button', text: '+', 'aria-label': name + ' up', onclick: () => bump(opts.step) })];
   }
 
-  const hint = rangeHint(it);
-  let help = null;
-  if (it.localOnly) help = h('p.help', { text: LOCAL_HINT[key] || 'Change it on the device.' });
-  else if (it.help && it.help.length <= 110) help = h('p.help', { text: it.help });
-  else if (it.help) {
-    // The first sentence shows; the rest opens below it.
-    const cut = it.help.indexOf('. ');
-    const split = cut > 0 && cut < 100;
-    help = h('details.help', null, h('summary', { text: split ? it.help.slice(0, cut + 1) : it.help.slice(0, 90) + '...' }),
-      h('p', { text: split ? it.help.slice(cut + 2) : it.help }));
+  // The line under the name: ours, or the first sentence of the device's help.
+  const full = it.localOnly ? LOCAL_HINT[key] || 'Change it on the device.' : it.help || '';
+  let line = HINTS[key];
+  if (!line && full) {
+    const cut = full.indexOf('. ');
+    line = cut > 0 && cut < 100 ? full.slice(0, cut + 1) : full.length <= 100 ? full : full.slice(0, 90) + '...';
   }
-  f.el = h('div.field', { 'data-key': key },
-    h('div', null,
-      h('div.name', null, name,
+  f.keyEl = h('p.key', { text: metaText(it) });
+  f.meta = () => setText(f.keyEl, metaText(it));
+  const help = h('details.fhelp', null, h('summary', { text: line || key }),
+    full && full !== line ? h('p', { text: full }) : null, f.keyEl);
+  const wide = it.type === 'string' && !ro;
+  f.el = h('div.field' + (wide ? '.wide' : ''), { 'data-key': key },
+    h('div.frow', null,
+      h('label.name', { for: input ? id : null }, name,
         it.restart ? h('span.badge', { text: 'restart', title: 'Takes effect after a restart' }) : null,
-        it.localOnly ? h('span.badge.local', { text: 'device only' }) : null),
-      (f.keyEl = h('div.key', { text: key + (hint ? ' - ' + hint : '') }))),
-    h('div.ctl', null, ctl, it.unit ? h('span.unit', { text: it.unit }) : null),
+        it.localOnly ? h('span.badge.local', { text: 'device only' }) : null,
+        MEASURED[key] ? h('span.badge.local', { text: 'measured' }) : null),
+      h('div.ctl', null, ctl, it.unit ? h('span.unit', { text: it.unit }) : null, note)),
     help);
   return f;
 }

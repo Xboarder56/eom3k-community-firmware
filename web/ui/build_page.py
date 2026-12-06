@@ -34,6 +34,7 @@ JS_FILES = [
     "util.js",
     "conn.js",
     "store.js",
+    "session.js",
     "chart.js",
     "ui.js",
     "settings_meta.js",

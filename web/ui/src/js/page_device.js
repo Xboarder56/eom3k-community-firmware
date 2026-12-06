@@ -21,7 +21,7 @@ function kv(rows) {
 
 function stackText(v) {
   if (v == null) return 'not started';
-  return v + ' B free at worst' + (v < 512 ? ' (very low)' : '');
+  return v + ' B' + (v < 512 ? ' (very low)' : '');
 }
 
 const pageDevice = {
@@ -86,18 +86,18 @@ const pageDevice = {
       ['Last start', s.resetReason ? RESET_REASONS[s.resetReason] || s.resetReason : null, s.resetReason === 'panic' || /wdt|brownout/.test(s.resetReason || '') ? 'warn-text' : null],
       ['Running for', fmtDur(s.millis)],
       ['Longest control gap', s.controlGapMaxMs != null ? s.controlGapMaxMs + ' ms' + (s.controlGapMaxAt ? ' (at ' + fmtDur(s.controlGapMaxAt) + ')' : '') : null, s.controlGapMaxMs > 200 ? 'warn-text' : null],
-      ['Stack: control loop', stackText(st.main), st.main != null && st.main < 512 ? 'warn-text' : null],
-      ['Stack: plugins', stackText(st.plugin), st.plugin != null && st.plugin < 512 ? 'warn-text' : null],
-      ['Stack: web server', stackText(st.httpd), st.httpd != null && st.httpd < 512 ? 'warn-text' : null],
+      ['Least free stack: control', stackText(st.main), st.main != null && st.main < 512 ? 'warn-text' : null],
+      ['Least free stack: plugins', stackText(st.plugin), st.plugin != null && st.plugin < 512 ? 'warn-text' : null],
+      ['Least free stack: web', stackText(st.httpd), st.httpd != null && st.httpd < 512 ? 'warn-text' : null],
       ['Connections', s.clients != null ? s.clients + ' (' + s.readingsSubscribers + ' with readings)' : null],
       ['Readings dropped (this page)', s.readingsDropped],
       ['Readings skipped (all)', s.readingsSkipped],
       ['Recording rows lost', s.recordingDropped],
-      ['Recording writer stack', s.recordingWriterStackMin ? s.recordingWriterStackMin + ' B free at worst' : null],
+      ['Least free stack: recorder', s.recordingWriterStackMin ? s.recordingWriterStackMin + ' B' : null],
       ['SD card', s.sdCard === false ? 'none (read at power-on)' : 'present'],
       ['Detection', s.detection ? (s.detection.armed ? 'armed, ' : 'not armed, ') + (DETECT_NAMES[s.detection.state] || s.detection.state).toLowerCase() : null],
       ['Radios', 'Wi-Fi ' + (s.wifiOn ? 'on' : 'off') + ', Bluetooth ' + (s.btOn ? 'on' : 'off')],
-      ['Limit scaling', s.calScale ? (s.calScale.enabled ? 'on, x' + (s.calScale.scalePermille / 1000).toFixed(2) : 'off') + (s.calScale.clench ? ' (clench ' + s.calScale.clench + ', reference ' + s.calScale.ref + ')' : '') : null],
+      ['Limit Scaling', s.calScale ? (s.calScale.enabled ? 'on, x' + (s.calScale.scalePermille / 1000).toFixed(2) : 'off') + (s.calScale.clench ? '; clench ' + s.calScale.clench + ', reference ' + s.calScale.ref : '; not calibrated') : null],
     ]));
   },
   async resetGap() {
@@ -108,16 +108,11 @@ const pageDevice = {
   async loadClients() {
     const r = await conn.request('clientList');
     const list = r.clients || [];
-    clear(this.clients, h('table', null,
-      h('thead', null, h('tr', null, ['#', 'Address', 'Connected', 'Readings', 'Events', 'Dropped', 'Last command'].map((t) => h('th', { text: t })))),
-      h('tbody', null, list.map((c) => h('tr', null,
-        h('td', { text: c.id + (c.you ? ' (this page)' : '') }),
-        h('td', { text: (c.ip || '?') + ':' + c.port }),
-        h('td', { text: fmtDur(c.connectedMs) }),
-        h('td', { text: c.readingsHz ? c.readingsHz + ' Hz' : 'no' }),
-        h('td', { text: c.events ? 'yes' : 'no' }),
-        h('td', { text: c.readingsDropped }),
-        h('td', { text: c.lastCommandAgoMs != null ? fmtMs(c.lastCommandAgoMs) + ' ago' : 'none' }))))));
+    clear(this.clients, h('ul.files', null, list.map((c) => h('li', null,
+      h('div.grow', null,
+        h('div.fname', { text: (c.ip || '?') + ':' + c.port + (c.you ? ' (this page)' : '') }),
+        h('div.small.muted', { text: 'Open for ' + fmtDur(c.connectedMs) + ' \u00b7 readings ' + (c.readingsHz ? c.readingsHz + '/s' : 'off') + (c.readingsDropped ? ', ' + c.readingsDropped + ' dropped' : '') +
+          ' \u00b7 events ' + (c.events ? 'on' : 'off') + ' \u00b7 last command ' + (c.lastCommandAgoMs != null ? fmtMs(c.lastCommandAgoMs) + ' ago' : 'none') }))))));
   },
   async loadNet() {
     const w = await conn.request('getWiFiStatus');

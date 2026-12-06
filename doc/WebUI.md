@@ -20,14 +20,26 @@ dark when there is no setting.
 
 | Page | What it does |
 |---|---|
-| Live | Arousal against the limit, motor, mode, denials, orgasm detection and pressure, a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
-| Control | Manual or automatic mode, the motor speed (manual mode only), quick settings (Arousal Limit, motor speeds and ramp, Early Stop, Clench Arousal Boost, Detection Armed, Vibration Mode), denial reset, and unlocking the device's buttons |
-| Settings | Every setting, grouped as in the menus and the [User Guide](UserGuide.md) (detection in four groups), with its range and help from the device. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
-| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32), and a chart of a recording |
+| Live | Arousal against the limit in use (with a note when Limit Scaling or a plugin makes it differ from the Arousal Limit as set), mode, motor, denials, orgasm detection and pressure above rest, the session so far (see below), a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
+| Control | Manual or automatic mode, the motor speed (manual mode only), quick settings (Arousal Limit, motor speeds and ramp, Early Stop, Clench Arousal Boost, Detection Armed, Vibration Mode), what Limit Scaling does to the limit when it is on, denial reset, and unlocking the device's buttons |
+| Settings | Every setting in eight groups, with a row of group buttons that stays at the top and a search box. Each setting has one plain line under it; "more" opens the device's full help, the setting's key, range and default. Times in ms are also shown in seconds. Orgasm detection is one group that follows the detector's steps (a clench wakes it, the rhythm rule, the long-clench rule, then the rarely-changed extras folded away) and shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
+| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32), and for a recording its summary (length, time in a session, motor time, denials and how often, the longest stretch without one, when an orgasm was reported, highest arousal) and chart: all of it, or 30, 10 or 2 minutes with a slider to move along it. Denials close together are drawn as ticks under one label ("D ×12") |
 | Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB), remove one. Both take effect at the next restart |
 | Device | Firmware, memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the clock (set it from the browser when the device has no time server), save the settings file now, restart |
 
 The big **STOP** button stays at the bottom of every page.
+
+The top bar shows, beside the connection: a red pill with the running time while an SD-card
+recording runs (as the ring on the device's screen), and a lock while the device's buttons are
+locked.
+
+**The session on the Live page.** The device keeps no session figures, so the page counts them
+itself from the readings while it is open and connected: a session is the time in automatic or
+plugin mode. It shows the time, the denials and how often, the time since the last denial, the
+share of the time the motor ran, and the highest arousal. A session that had already begun when the
+page first saw it says so. The last finished session of a minute or more is kept in that browser
+only (its local storage; "Forget" removes it); nothing is stored on the device. For figures that do
+not depend on a page being open, record the session and open the recording's summary.
 
 ## STOP
 
@@ -77,7 +89,7 @@ The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `
 framework, no build tools beyond Python). `web/ui/build_page.py` joins and minifies them into one
 gzipped page; every firmware build runs it (`bin/pio/web_ui.py`) and embeds the result, so the
 build needs nothing but Python. The build fails if the page grows beyond 60 KB gzipped (it is about
-30 KB).
+36 KB).
 
 ```
 python3 web/ui/build_page.py                 # build into web/ui/build (sizes printed)
@@ -111,7 +123,8 @@ Test hooks (plain GET, answering JSON) set its state: `/_mock/set?mode=auto`, `?
 `?race=1` and `?retake=1` (the two `setMotor 0` STOP cases above; with `stop` neither happens, as on
 the device), `?nostop=1` (firmware before `stop`), `?button=1` (a device button press: ends a
 stop's hold), `?knob=1` (a turn of the knob: ends the hold and, in manual mode, moves the motor by
-`delta`, default 10), `?time_valid=0`, `?fail_next=<code>`;
+`delta`, default 10), `?time_valid=0`, `?fail_next=<code>`, `?denials=3`, `?offset=-60` (a plugin's limit offset),
+`?cfg_<key>=<value>` (a setting changed on the device itself, for example `?cfg_cal_enabled=1`);
 `/_mock/drop` and `/_mock/down?s=5` drop the connections; `/_mock/log` lists the commands received.
 
 **On a device, without flashing:** copy the built `web/ui/build/index.html.gz` to the SD card as
@@ -169,7 +182,10 @@ The structure and behaviour are meant to stay; the look is meant to change.
 - Elements are built in JavaScript with `h('tag.class', attrs, ...children)` (`js/util.js`); each
   page is one object in its own file with `build` and `show`. Classes are plain and few (`card`,
   `row`, `field`, `badge`, `banner`, `seg`, `stat`).
-- Ideas: a calmer Live hero (a gauge or a ring for arousal against the limit); denial marks in the
-  recording chart are dense on long sessions (group them); the Settings page is long on a phone
-  (a sticky group index); show the restart banner when scrolled down; an icon set with one stroke
-  weight; a larger motor slider thumb; the STOP states could use motion as well as colour.
+- The Settings page's groups, the one-line hints and which settings fold away are in
+  `js/settings_meta.js` (`GROUPS`, `HINTS`); a setting the firmware adds that is in no group shows
+  up under "Other", so nothing is ever hidden.
+- Ideas: a calmer Live hero (a gauge or a ring for arousal against the limit); show the restart
+  banner when scrolled down; an icon set with one stroke weight; the STOP states could use motion
+  as well as colour; run a calibration from the page (the `calibrate` command exists; the page only
+  shows the result).
