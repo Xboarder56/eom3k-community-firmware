@@ -2,7 +2,19 @@
 // configSet (only the changed ones). The Wi-Fi password is never shown: its box starts empty and is
 // sent only if something is typed into it.
 
+// Limit Scaling is a section of the Live page that folds away: go there, open it, bring it up.
+function openCalibration() {
+  if (calib.el.hidden) {
+    toast('This firmware has no Limit Scaling from the page: use Calibrate Limit in Edging Settings on the device.', 'warn');
+    return;
+  }
+  location.hash = 'live';
+  calib.el.open = true;
+  setTimeout(() => calib.el.scrollIntoView({ block: 'start' }), 60);
+}
+
 const pageSettings = {
+  lockable: true,
   id: 'settings',
   title: 'Settings',
   icon: 'settings',
@@ -23,11 +35,15 @@ const pageSettings = {
     this.basic = h('div.card', { hidden: true },
       h('p.intro', { text: 'The settings most people change. All of them, with orgasm detection and calibration, are under Advanced.' }),
       this.basicBox,
-      h('p.small.muted', { text: 'To calibrate the limit, use Limit Scaling on the Live page, or Calibrate Limit in Edging Settings on the device. Recordings start and stop on the Recordings page.' }));
+      h('div.row.calrow', null,
+        h('span.grow', null, h('b', { text: 'Limit Scaling' }), h('span.small.muted', { text: ' Calibrate the limit to today\'s clench: on the Live page, or Calibrate Limit in Edging Settings on the device.' })),
+        h('button', { type: 'button', text: 'Open on Live', onclick: openCalibration })),
+      h('p.small.muted', { text: 'Recordings start and stop on the Recordings page.' }));
     add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.index, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
     store.on('reading', (r) => this.detectNow(r));
+    store.on('state', () => onPage('settings') && this.updateBar());
   },
   show() {
     this.updateBar();
@@ -164,7 +180,8 @@ const pageSettings = {
     const d = this.dirty();
     for (const k in this.fields) this.fields[k].el.classList.toggle('dirty', this.fields[k].dirty());
     const bar = $('#savebar');
-    bar.hidden = !d.length || !onPage('settings');
+    // Not while the device's buttons are locked: nothing is saved then (ui.js syncFs).
+    bar.hidden = !d.length || !onPage('settings') || isLocked();
     document.body.classList.toggle('has-savebar', !bar.hidden);
     if (bar.hidden) return;
     clear(bar,

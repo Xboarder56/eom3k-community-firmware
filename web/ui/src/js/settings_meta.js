@@ -162,7 +162,7 @@ const GROUPS = [
     title: 'Orgasm detection',
     short: 'Detection',
     detect: true,
-    intro: 'The detector reports an orgasm; it does not stop the motor (arousal against the Arousal Limit does). It wakes on a clench, then reports by one of two rules.',
+    intro: 'The detector reports an orgasm, by one of two rules, once a clench has woken it. The motor stops when arousal reaches the Arousal Limit, not on a report; but Clench Arousal Boost (at the end) adds arousal during a clench, which brings that stop sooner, and a plugin can act on a report.',
     parts: [
       { title: '1. A clench wakes it', intro: 'Pressure rises Sustained Threshold above rest, with arousal at the Arousal Gate or higher.',
         keys: ['od_detection_armed', 'od_mode', 'od_sustained_threshold', 'od_arousal_gate_percent'] },
@@ -201,7 +201,7 @@ const LOCAL_HINT = {
 // The Basic view of the Settings page: the few settings most people ever change. Everything is
 // under Advanced (these too, in their groups). Among the quick settings the first two are shown;
 // the rest of QUICK folds away.
-const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'inflation_target_percent', 'record_knob_marks'];
+const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'inflation_target_percent', 'record_auto_sessions', 'record_knob_marks'];
 
 const QUICK = {
   sensitivity_threshold: 10,

@@ -883,7 +883,7 @@ class Device:
         loop = asyncio.get_running_loop()
         if was == 1 and self.hooks["race"]:
             # An automatic step already under way writes its speed just after the command; manual
-            # mode then keeps it (doc/WebUI.md, "STOP"; the same for a speed, as Finish sends).
+            # mode then keeps it (doc/WebUI.md, "STOP"; the same for a speed, as the Orgasm button sends).
             loop.call_later(0.05, lambda: setattr(self, "motor", max(before, 60)))
         if was == 2 and self.hooks["retake"]:
             loop.call_later(0.3, self.plugin_retake)

@@ -41,7 +41,9 @@ const pageLive = {
     };
     this.arc = svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-v', 'stroke-dasharray': '314.16', 'stroke-dashoffset': '314.16', transform: 'rotate(-90 60 60)' });
     const ringSvg = svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' });
-    ringSvg.append(svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-t' }), this.arc);
+    // The session's highest arousal so far: a tick across the track (its figure in the tooltip).
+    this.peakTick = svg('line', { x1: 60, y1: 4.5, x2: 60, y2: 15.5, class: 'ring-p', style: 'display:none' });
+    ringSvg.append(svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-t' }), this.arc, this.peakTick);
     this.ring = h('div.ring', null, ringSvg, h('div.ring-c', null,
       h('div.big', null, (v.arousal = h('span', { text: '-' }))),
       h('div.of', null, 'limit ', (v.limit = h('b', { text: '-' })))));
@@ -66,6 +68,7 @@ const pageLive = {
     const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Stops: reset the count', onclick: () => liveCtl.askReset() },
       h('div.stat-l', { text: 'Stops' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('span.tot', { text: 'total \u00b7 ' }), h('u', { text: 'reset' })));
     liveCtl.build();
+    liveCtl.resetBtn = stops;
     add(fs,
       h('div.card.hero', null,
         h('div.row', null, h('h2.grow', { text: 'Now' }), (v.sess = h('span.small.muted.sess'))),
@@ -77,7 +80,6 @@ const pageLive = {
             hs('since', 'Last stop')),
           liveCtl.el),
         liveCtl.note,
-        liveCtl.lock,
         this.infl,
         this.limitNote),
       liveCtl.quickBox,
@@ -127,6 +129,7 @@ const pageLive = {
     setText(v.arousal, r.arousal);
     setText(v.limit, limit != null ? limit : '-');
     this.ring.classList.toggle('wide', r.arousal > 999);
+    this.limit = limit;
     const f = limit ? Math.min(1, r.arousal / limit) : 0;
     this.arc.setAttribute('stroke-dashoffset', (314.16 * (1 - f)).toFixed(1));
     this.ring.classList.toggle('close', f >= 0.85);
@@ -175,6 +178,14 @@ const pageLive = {
     v.sess.title = c && c.joined ? 'Since this page opened: the session had already begun.' : '';
     setText(v.round, c ? (r.denials || 0) + 1 : '-');
     setText(v.roundS, !c ? '' : this.wasCool ? 'cooldown' : fmtDur(c.endT - this.roundT) + (this.roundOpen ? '+' : ''));
+    const pk = c && this.limit ? c.peak : 0;
+    if (pk !== this.peakShown || this.limit !== this.peakLimit) {
+      this.peakShown = pk;
+      this.peakLimit = this.limit;
+      this.peakTick.style.display = pk > 0 ? '' : 'none';
+      if (pk > 0) this.peakTick.setAttribute('transform', 'rotate(' + (360 * Math.min(1, pk / this.limit)).toFixed(1) + ' 60 60)');
+      this.ring.title = pk > 0 ? 'Highest this session: ' + pk : '';
+    }
     const since = c && c.denialT != null;
     setText(v.since, since ? fmtDur(c.endT - c.denialT) : '-');
     setText(v.sinceS, since ? 'ago' : '');

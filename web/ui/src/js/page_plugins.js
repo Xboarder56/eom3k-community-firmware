@@ -6,6 +6,7 @@ const PLUGIN_NAME = /^[A-Za-z0-9_-]{1,32}$/;
 const PLUGIN_MAX = 49152;
 
 const pagePlugins = {
+  lockable: true,
   id: 'plugins',
   title: 'Plugins',
   icon: 'plugins',

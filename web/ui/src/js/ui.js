@@ -195,14 +195,36 @@ function renderConn() {
   pill.title = long;
   pill.setAttribute('aria-label', long);
   fitBrand();
-  for (const p of pages) p.fs.disabled = s !== 'open';
+  syncFs();
   if (s === 'open') everConnected = true;
   stopCtl.show();
   renderBanners();
 }
 
+// While the device's buttons are locked (setLock: a session app, or the wearer's keyholder), the
+// page's controls that change the device are off too: the pages marked lockable as a whole, the
+// Live page's by live_control.js and calibrate.js. Page-side only: the device still takes the
+// commands, because the app that locked the buttons drives the motor with them. STOP is never
+// off, and Unlock is in the banner.
+const isLocked = () => !!(store.state && store.state.lock && store.state.lock.locked);
+
+function syncFs() {
+  for (const p of pages) if (p.fs) p.fs.disabled = conn.state !== 'open' || (!!p.lockable && isLocked());
+}
+
+async function unlockDevice() {
+  await conn.request('setLock', { locked: false });
+  await refreshState();
+}
+
 function renderBanners() {
   const root = clear($('#banners'));
+  if (isLocked()) {
+    const reason = store.state.lock.reason;
+    root.appendChild(h('div.banner.lockb', null,
+      h('span.grow', null, icon('lock'), ' Device buttons locked' + (reason ? ': ' + reason : '') + '. The device\'s buttons and knob are off, its STOP button too. So are this page\'s controls, except STOP.'),
+      h('button.small', { type: 'button', text: 'Unlock', disabled: !conn.open, onclick: (e) => busy(e.target, unlockDevice, 'Unlock') })));
+  }
   if (conn.state !== 'open' && everConnected && conn.state !== 'paused') {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was: use the STOP button on the device if you need to stop it.' }),
@@ -249,7 +271,14 @@ function renderStatusPills() {
   lock.hidden = !locked;
   if (locked) {
     clear(lock, icon('lock'), h('span', { text: 'Buttons locked' }));
-    lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock on the Live page.';
+    lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock is in the notice under this bar.';
+  }
+  // The lock's banner and what it turns off, when the lock or its reason changes.
+  const lk = locked ? 'L' + (s.lock.reason || '') : '';
+  if (lk !== renderStatusPills.lk) {
+    renderStatusPills.lk = lk;
+    syncFs();
+    renderBanners();
   }
   fitBrand();
 }
@@ -337,7 +366,13 @@ const stopCtl = {
       if (this.heldAt == null && ms != null) this.heldAt = ms;
     } else if (this.heldAt != null && ms != null && ms > this.heldAt && !this.released) {
       this.released = true;
-      if (this.state === 'sent' || this.state === 'stopped') this.show('ended');
+      if (this.state === 'sent' || this.state === 'stopped') {
+        this.show('ended');
+        // The label only: back to STOP after 4 s, as verify() does, which does not get here when
+        // the hold was ended from this page (a speed or a mode set just after the stop).
+        const t = this.at;
+        setTimeout(() => this.at === t && this.state === 'ended' && this.show(''), 4000);
+      }
     }
   },
   // The device's answer to "stop" (sent without a nonce, so it is not a request's reply). Only

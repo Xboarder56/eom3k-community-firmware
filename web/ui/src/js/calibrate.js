@@ -54,9 +54,13 @@ const calib = {
     this.summary = h('p');
     this.body = h('div.cal');
     this.el = h('details.group', { hidden: true, id: 'cal-card' },
-      h('summary', null, 'Limit Scaling ', this.tag), h('div.body', null, this.summary, this.body));
+      h('summary', null, 'Limit Scaling ', this.tag), h('div.body', null, this.summary, (this.fs = h('fieldset.plain', null, this.body))));
     this.el.addEventListener('toggle', () => (this.el.open ? this.poll() : this.hide()));
-    store.on('state', () => this.render());
+    // Off while the device's buttons are locked, like the page's other controls.
+    store.on('state', (s) => {
+      this.fs.disabled = !!(s.lock && s.lock.locked);
+      this.render();
+    });
     store.on('reading', () => this.st && this.watching() && !this.measuring() && this.renderChecks());
     store.on('config', () => this.render());
     return this.el;
@@ -122,7 +126,7 @@ const calib = {
       ['Limit Scaling on', !!(this.st && this.st.enabled), 'Settings, Advanced, Limit calibration'],
       ['Manual mode', r.runMode === 'MANUAL_CONTROL', 'choose Manual at the top, or press STOP'],
       ['Motor off', r.motor === 0, 'set the speed to 0, or press STOP'],
-      ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock them at the top of this page'],
+      ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock them with Unlock at the top'],
     ];
   },
   renderChecks() {
