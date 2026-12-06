@@ -240,8 +240,9 @@ static bool apply_scale_run(void) {
     bool done = status.applied;
     portEXIT_CRITICAL(&summary_lock);
     if (done || !apply_scale()) return false;
+    // Not summary.applied (getState "calibration"): that says the suggested limit was made the
+    // Arousal Limit, which a pressure calibration never does. Clients read calScale for this.
     portENTER_CRITICAL(&summary_lock);
-    summary.applied = true;
     status.applied = true;
     portEXIT_CRITICAL(&summary_lock);
     publish_status();

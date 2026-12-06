@@ -195,6 +195,11 @@ by how today's clench compares with a reference clench.
   ("too small"); the rest noise is more than a fifth of the squeeze ("too noisy"); the largest
   squeeze is more than twice the smallest ("uneven"); or the scale would be outside x0.5..x2
   ("x0.5-2 only"). The last good calibration stays in effect.
+- If every calibration is refused as "x0.5-2 only" (a different plug, or a reference taken from
+  a bad run), the reference no longer fits. "Set Reference" cannot help then, because it uses the
+  last calibration that was applied. Set `cal_ref_clench` (Reference Clench) to 0 instead, in the
+  web page's settings or the config file: the next calibration applied becomes the new reference,
+  at x1. Check the Arousal Limit afterwards, since it now means that new clench.
 - **The scale** s = `cal_clench` / `cal_ref_clench`, held to 0.5..2 (1 while either is 0). With
   `cal_enabled` on, the limit in force is s x Arousal Limit, and the limit in use is that plus a
   plugin's offset, held at Limit Floor (a percentage of the limit in force). The peak gate `arousal_peak_min_amplitude` is s x its value (when it is 0 the gate is a tenth
@@ -212,10 +217,13 @@ by how today's clench compares with a reference clench.
 - **Plugins and clients:** `get_arousal_threshold` and `getState`'s `threshold` give the limit in
   force (s x Arousal Limit, without a plugin's offset), so a plugin compares arousal with the limit
   the device uses. An offset (`set_arousal_threshold_offset`) is in the same counts: it is added to
-  the limit in force, not scaled. **`set_arousal_threshold` still writes the Arousal Limit as set
-  (unscaled)**, and so do the menu, the knob and `configSet`: a plugin or client that writes back
-  `get_arousal_threshold()` (or `threshold`) changes the saved limit by the factor s. `configList`'s
-  `sensitivity_threshold` is the setting as saved. The device's own checks (motor stop, detector,
+  the limit in force, not scaled. A plugin's `set_arousal_threshold` and
+  `increment_arousal_threshold` take the same counts as well: the saved Arousal Limit becomes the
+  value divided by s, so a plugin that writes back what `get_arousal_threshold()` gave it changes
+  nothing. **The menu, the knob and `configSet` write the Arousal Limit as saved (unscaled)**: a
+  client that writes `getState`'s `threshold` back with `configSet` changes the saved limit by
+  the factor s; it should read and write `configList`'s `sensitivity_threshold`, which is the
+  setting as saved. The device's own checks (motor stop, detector,
   readings' `threshold`, the recording's `sensitivity_threshold` column) use the scaled limit.
   With Limit Scaling off, or at x1, all of these are exactly the Arousal Limit as before.
 - When a calibration is applied during a recording, the next row gets `calibration` in its

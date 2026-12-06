@@ -47,15 +47,23 @@ static struct {
     char target[INSTALL_PATH_MAX]; // where the plugin file goes, ending in ".json"
     char temp[INSTALL_PATH_MAX];   // where it is put together
     transfer_upload_t upload;
-    // Time of the begin or the latest chunk (api_plugin_install_active).
-    volatile int64_t last_us;
+    // Time of the begin or the latest chunk in ms (api_plugin_install_active). 32 bits: the main
+    // task reads it while this task writes it, and a 64-bit value is not stored in one step here.
+    volatile uint32_t last_ms;
 } install;
 
 // An upload with no chunk for this long counts as abandoned for api_plugin_install_active().
-#define INSTALL_STALE_US (30LL * 1000 * 1000)
+#define INSTALL_STALE_MS 30000u
+
+static uint32_t _now_ms(void) {
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
 
 bool api_plugin_install_active(void) {
-    return install.active && esp_timer_get_time() - install.last_us < INSTALL_STALE_US;
+    // The stored time is read first, so it is never later than the time it is compared with.
+    // Unsigned difference: right across the 49.7-day wrap of the 32-bit time.
+    uint32_t last = install.last_ms;
+    return install.active && _now_ms() - last < INSTALL_STALE_MS;
 }
 
 static command_err_t _fail(cJSON* response, const char* message, const char* code) {
@@ -187,7 +195,7 @@ static command_err_t _begin(cJSON* command, cJSON* response, const char* name) {
     transfer_upload_begin(&install.upload, size, TRANSFER_PLUGIN_MAX_BYTES, crc_item != NULL, crc);
     strcpy(install.name, name);
     install.replaces = _exists(install.target);
-    install.last_us = esp_timer_get_time();
+    install.last_ms = _now_ms();
     install.active = true;
 
     if (cJSON_AddNumberToObject(response, "size", size) == NULL ||
@@ -331,7 +339,7 @@ static command_err_t _chunk(cJSON* command, cJSON* response, const char* name) {
         return _fail(response, "Chunk too large", "invalid_argument");
     }
 
-    install.last_us = esp_timer_get_time();
+    install.last_ms = _now_ms();
     transfer_err_t err =
         transfer_upload_chunk(&install.upload, offset, (const uint8_t*)data->valuestring, len);
     // Without "next" the sender cannot go on, so an upload that cannot say it ends here.

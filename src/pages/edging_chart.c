@@ -72,7 +72,8 @@ static void on_render(u8g2_t* d, void* arg) {
         struct chart_data* datum = &data[(i + idx) % CHART_WIDTH];
         if (i % 5 == 0) u8g2_DrawVLine(d, sx + i, sy + CHART_HEIGHT, AXIS_WIDTH);
 
-        uint16_t arousal_max = orgasm_control_get_arousal_threshold();
+        // The limit in force (scaled with Limit Scaling on), as the arousal drawn against it.
+        uint16_t arousal_max = orgasm_control_get_arousal_threshold_in_force();
         arousal_max = arousal_max + (arousal_max / 2); // down with floats, * 1.5
         if (arousal_max == 0) arousal_max = 1;
 
