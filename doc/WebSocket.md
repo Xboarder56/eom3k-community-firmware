@@ -996,7 +996,7 @@ the same and loads at the next restart; `restartNeeded` is `true` and `loadError
 
 |`loadError`|Why it was not loaded now|
 |---|---|
-|`low_memory`|Free heap below the floor: 20 KB (kept for Wi-Fi, replies and a recording) + twice the file's size + 4 KB, with a free block of at least 4 KB. The reply has `freeHeap` and `heapNeeded` (bytes). A 8 KB plugin needs about 40 KB free; with Wi-Fi, a client and a recording running about 45 KB is typical, so large plugins (above about 10 KB) usually load at the restart. Nothing was read.|
+|`low_memory`|Free heap below the floor: 12 KB (kept for Wi-Fi, replies and a recording) + the load's peak, counted as the file's size + 3 times its largest part (a top-level member, or one function or event) + 2 KB; 4 times the file's size + 14 KB if the file is not a JSON object the device can walk. A free block of at least 4 KB, and at least the largest part, is needed too. The reply has `freeHeap` and `heapNeeded` (bytes). With Wi-Fi, a client and a recording running about 45 KB is typical: plugins up to about 15-18 KB load then (about 10 KB for one with a very large function or event), larger ones at the restart. The file was read once to find its parts; nothing was loaded.|
 |`in_use`|The running plugin cannot be unloaded safely now: it is a driver plugin with an accessory connected, or it holds the controls lock. Disconnect the accessory or unlock, then install again, or restart.|
 |`load_failed`|The loader refused the file (the device log says why), the card failed, or memory ran out while loading. A plugin that was running stays.|
 |`session_active`, `updating`|A session or a firmware update started before the load could run.|
@@ -1044,7 +1044,7 @@ with the permissions it asks for, as one copied to the card does.
 "pluginInstall": {"name": "smart-lock", "next": 28713, "version": "0.2.0",
                   "path": "/plugins/smart-lock/plugin.json", "replaced": true,
                   "restartNeeded": true, "installed": true, "loaded": false,
-                  "loadError": "low_memory", "freeHeap": 46120, "heapNeeded": 82002}
+                  "loadError": "low_memory", "freeHeap": 46120, "heapNeeded": 63197}
 "pluginInstall": {"name": "sensitivity-per-denial", "next": 7922, "version": "0.1.0",
                   "path": "/plugins/sensitivity-per-denial/plugin.json", "replaced": true,
                   "restartNeeded": false, "installed": true, "loaded": true, "unloaded": true}

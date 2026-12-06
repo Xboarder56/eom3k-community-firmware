@@ -59,24 +59,50 @@ struct plugin_live_job {
 const char* plugin_live_code(plugin_live_result_t result);
 
 /**
- * The free-heap floor. A load needs, at its peak, the plugin plus its largest part (src/system/
- * action_manager.c, load_in_parts). Measured on the host with the device's heap model for seven
- * real plugins, that peak is 1.3 to 2.2 times the file's size, so twice the size plus
- * PLUGIN_LIVE_SLACK_BYTES covers every one of them. On top of that, PLUGIN_LIVE_RESERVE_BYTES must
- * stay free for the rest of the device while the load runs: the floor below which WebSocket
- * readings stop (WS_READINGS_MIN_FREE_HEAP), which leaves room for Wi-Fi, a reply and a recording.
- * A replace counts the running plugin as still there: it is freed only after the new one loaded.
+ * The free-heap floor for a live load: an estimate of the load's peak, plus a reserve that must
+ * stay free for the rest of the device meanwhile.
+ *
+ * The part-by-part loader (mta_load_plugin_stream) holds, at its peak, the plugin built so far plus
+ * its largest part (util/plugin_parts.h), as text and then as a cJSON tree. Measured on the host
+ * with the device's heap model (MTA_LOAD_ARENA on) for the eleven plugins of eom-plugins, the peak
+ * is 1.3 to 2.4 times the file's size (3.6 for a 712-byte one), so no factor of the size alone is
+ * both safe and useful: the part decides. The estimate is
+ *     the file's size (the plugin built: measured 0.63 to 1.31 times it)
+ *   + 3 x the largest part (its text and tree: measured 2.4 to 4.5 times the part, the high ones
+ *     small parts, which the slack covers)
+ *   + PLUGIN_LIVE_SLACK_BYTES,
+ * at least 1.14 times every measured peak (coyote-driver: 33220 measured, 38004 counted). A file
+ * the scan cannot walk (part 0) is counted as read whole: 4 times its size plus the slack.
+ *
+ * PLUGIN_LIVE_RESERVE_BYTES stays free beyond that: at least 12 KB left for Wi-Fi, a reply and a
+ * recording at the load's peak (owner, 2026-12-06). It is below the floor at which WebSocket
+ * readings stop (WS_READINGS_MIN_FREE_HEAP, 20 KB): during a large load a client may miss
+ * readings, which is all that floor is for. At 45 KB free (Wi-Fi, a client, a recording),
+ * plugins up to about 15 KB (coyote-driver's shape) to 18 KB (smart-lock's) load live; ones
+ * with a larger part relative to their size (hw-api-smoke-test's shape: about 10 KB), or larger
+ * files, wait for the restart. A replace counts the running plugin as still there: it is freed
+ * only after the new one loaded.
  */
-#define PLUGIN_LIVE_RESERVE_BYTES 20480u
-#define PLUGIN_LIVE_SLACK_BYTES 4096u
-// The largest free block must hold at least this much: the loader's window and a part's text.
+#define PLUGIN_LIVE_RESERVE_BYTES 12288u
+#define PLUGIN_LIVE_SLACK_BYTES 2048u
+#define PLUGIN_LIVE_PART_FACTOR 3u
+#define PLUGIN_LIVE_WHOLE_FACTOR 4u
+// The largest free block must hold the loader's window and a part's text (or the whole text).
 #define PLUGIN_LIVE_MIN_BLOCK_BYTES 4096u
 
-/** The free heap a load of a file of `file_size` bytes asks for. */
-uint32_t plugin_live_heap_needed(uint32_t file_size);
+/**
+ * The free heap a load of a file of `file_size` bytes, whose largest part is `largest_part`
+ * bytes (0: not known, counted as read whole), asks for.
+ */
+uint32_t plugin_live_heap_needed(uint32_t file_size, uint32_t largest_part);
 
-/** Whether a file of `file_size` bytes may be loaded now. */
-bool plugin_live_heap_ok(uint32_t free_heap, uint32_t largest_block, uint32_t file_size);
+/** The largest free block the same load needs. */
+uint32_t plugin_live_block_needed(uint32_t file_size, uint32_t largest_part);
+
+/** Whether that load may run now. */
+bool plugin_live_heap_ok(
+    uint32_t free_heap, uint32_t largest_block, uint32_t file_size, uint32_t largest_part
+);
 
 /**
  * The request from the web server task to the main task: one at a time. The caller holds a lock

@@ -422,9 +422,12 @@ gone (its saved settings stay).
 
 The message says "Loads at next restart" instead, and the plugin is on the card all the same, when:
 
-- the device is short of memory. It keeps 20 KB free for Wi-Fi, the WebSocket and recordings, and
-  a load needs about twice the plugin file's size on top of that, so with Wi-Fi on, plugins larger
-  than about 10 KB usually wait for the restart;
+- the device is short of memory. A load keeps at least 12 KB free for Wi-Fi, the WebSocket and
+  recordings while it runs. What it needs on top of that depends on the plugin: the file's size
+  plus three times its largest single function or event. With Wi-Fi on and a recording running
+  (about 45 KB free), plugins up to about 15 to 18 KB usually load at once (about 10 KB for one
+  with a very large function); larger ones wait for the restart. While a large plugin loads, the
+  control page may miss a few readings;
 - the plugin being replaced is a driver with an accessory connected, or has locked the controls;
 - the file cannot be loaded (the plugin that was running stays) or the device was busy.
 

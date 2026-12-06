@@ -388,6 +388,9 @@ void test_plugin_live_box_abandoned_while_running(void);
 void test_plugin_live_box_abandon_after_finish_or_before_take(void);
 void test_oled_level_lit_restores_u8g2_init_values(void);
 void test_oled_level_dim_lowers_contrast_precharge_and_vcomh(void);
+void test_plugin_parts_members_and_split_sections(void);
+void test_plugin_parts_strings_and_brackets(void);
+void test_plugin_parts_not_walked(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -731,5 +734,8 @@ int main(void) {
     RUN_TEST(test_plugin_live_box_abandon_after_finish_or_before_take);
     RUN_TEST(test_oled_level_lit_restores_u8g2_init_values);
     RUN_TEST(test_oled_level_dim_lowers_contrast_precharge_and_vcomh);
+    RUN_TEST(test_plugin_parts_members_and_split_sections);
+    RUN_TEST(test_plugin_parts_strings_and_brackets);
+    RUN_TEST(test_plugin_parts_not_walked);
     return UNITY_END();
 }

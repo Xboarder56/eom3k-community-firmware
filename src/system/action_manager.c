@@ -9,6 +9,7 @@
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "util/plugin_live.h"
+#include "util/plugin_parts.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
 #include "cJSON.h"
@@ -493,7 +494,7 @@ static void entry_free(plugin_entry_t* entry) {
  * list yet. NULL if it did not load. On the paths that drop the plugin, mta_plugin_free releases
  * what it holds and free() the struct itself, as mt-actions does when a load fails (load_abandon).
  */
-static plugin_entry_t* load_entry(const char* path) {
+static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
     ESP_LOGI(TAG, "Loading plugin: %s", path);
     mta_plugin_t* plugin = NULL;
     bool whole = true;
@@ -501,6 +502,11 @@ static plugin_entry_t* load_entry(const char* path) {
 #if PLUGIN_LOAD_IN_PARTS
     plugin = load_in_parts(path, &whole);
 #endif
+    // whole_ok false: the caller counted on the part-by-part loader's memory (a live load).
+    if (plugin == NULL && whole && !whole_ok) {
+        ESP_LOGW(TAG, "Not loaded in parts, and not read whole now: %s", path);
+        return NULL;
+    }
     if (plugin == NULL && whole) plugin = load_whole(path);
 
     if (plugin == NULL) {
@@ -602,7 +608,7 @@ static void log_loaded(const plugin_entry_t* entry) {
 }
 
 void action_manager_load_plugin(const char* path) {
-    plugin_entry_t* entry = load_entry(path);
+    plugin_entry_t* entry = load_entry(path, true);
     if (entry == NULL) return;
 
     // Reject duplicate plugin names (e.g. both flat file and subfolder present).
@@ -700,13 +706,25 @@ static void live_swap(const char* path, const char* name, plugin_live_report_t* 
     }
 
     uint32_t size = (uint32_t)st.st_size;
+    // The largest part the loader will hold (util/plugin_parts.h): one read of the file, no
+    // allocation. 0 (not a text it walks, or the card failed): counted as read whole.
+    uint32_t part = 0;
+    if (size <= TRANSFER_PLUGIN_MAX_BYTES) {
+        int fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+            plugin_file_t file = { .fd = fd, .at = -1 };
+            part = (uint32_t)plugin_largest_part(plugin_file_read, &file, size);
+            close(fd);
+        }
+    }
     uint32_t largest = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
     report->free_heap = (uint32_t)esp_get_free_heap_size();
-    report->heap_needed = plugin_live_heap_needed(size);
-    if (!plugin_live_heap_ok(report->free_heap, largest, size)) {
+    report->heap_needed = plugin_live_heap_needed(size, part);
+    if (!plugin_live_heap_ok(report->free_heap, largest, size, part)) {
         ESP_LOGW(
-            TAG, "Live load of %s refused: free heap %u (largest block %u), needs %u", path,
-            (unsigned)report->free_heap, (unsigned)largest, (unsigned)report->heap_needed
+            TAG, "Live load of %s refused: free heap %u (largest block %u), needs %u (largest part %u)",
+            path, (unsigned)report->free_heap, (unsigned)largest, (unsigned)report->heap_needed,
+            (unsigned)part
         );
         report->result = PLUGIN_LIVE_LOW_MEMORY;
         return;
@@ -720,7 +738,8 @@ static void live_swap(const char* path, const char* name, plugin_live_report_t* 
         return;
     }
 
-    plugin_entry_t* entry = load_entry(path);
+    // Read whole only if that was what the floor counted (part 0).
+    plugin_entry_t* entry = load_entry(path, part == 0);
     if (entry == NULL) {
         report->result = PLUGIN_LIVE_LOAD_FAILED;
         return;

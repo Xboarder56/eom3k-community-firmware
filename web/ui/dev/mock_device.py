@@ -805,7 +805,8 @@ class Device:
             self.plugin_files[name] = data
             out["loadError"] = why
             if why == "low_memory":
-                out.update(freeHeap=46120, heapNeeded=20480 + 2 * len(data) + 4096)
+                # As the device for a part a quarter of the file (util/plugin_live.h).
+                out.update(freeHeap=46120, heapNeeded=12288 + len(data) + 3 * (len(data) // 4) + 2048)
         else:
             unloaded = any(p["name"] == name for p in self.plugins)
             self.plugins = [p for p in self.plugins if p["name"] != name]

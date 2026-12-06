@@ -7,26 +7,48 @@
 #include <unity.h>
 
 void test_plugin_live_heap_floor(void) {
-    // Reserve + twice the file + slack: covers the measured peaks (smart-lock 28713 -> 37412,
-    // hw-api-smoke-test 13654 -> 30428, lovense-driver 1597 -> 3456 bytes).
-    TEST_ASSERT_EQUAL_UINT32(20480 + 2 * 28713 + 4096, plugin_live_heap_needed(28713));
-    TEST_ASSERT_TRUE(plugin_live_heap_needed(28713) >= 20480 + 37412);
-    TEST_ASSERT_TRUE(plugin_live_heap_needed(13654) >= 20480 + 30428);
-    TEST_ASSERT_TRUE(plugin_live_heap_needed(1597) >= 20480 + 3456);
+    // The eleven plugins of eom-plugins: file size, largest part (util/plugin_parts.c), and the
+    // load's peak measured on the host with the device's heap model (load arena on).
+    static const uint32_t measured[][3] = {
+        { 17866, 6030, 33220 }, { 2377, 552, 4620 },  { 5980, 1532, 9352 },
+        { 2702, 871, 5592 },    { 1597, 335, 3456 },  { 1722, 519, 4072 },
+        { 13654, 9240, 30428 }, { 8528, 4361, 16612 }, { 7922, 2534, 12092 },
+        { 28713, 6716, 37412 }, { 712, 362, 2560 },
+    };
+    for (size_t i = 0; i < sizeof measured / sizeof measured[0]; i++) {
+        uint32_t counted = plugin_live_heap_needed(measured[i][0], measured[i][1]) - 12288;
+        // Every peak counted with at least 10 % to spare, the reserve on top.
+        TEST_ASSERT_TRUE_MESSAGE((uint64_t)counted * 10 >= (uint64_t)measured[i][2] * 11, "peak");
+    }
+    TEST_ASSERT_EQUAL_UINT32(12288 + 17866 + 3 * 6030 + 2048, plugin_live_heap_needed(17866, 6030));
+    // Not walked (part 0): counted as read whole, four times the file.
+    TEST_ASSERT_EQUAL_UINT32(12288 + 4 * 5000 + 2048, plugin_live_heap_needed(5000, 0));
 
-    // 45 KB free, as with Wi-Fi, a client and a recording: sensitivity-per-denial (7922 bytes)
-    // loads, hw-api-smoke-test and smart-lock wait for a restart.
-    TEST_ASSERT_TRUE(plugin_live_heap_ok(45 * 1024, 30000, 7922));
-    TEST_ASSERT_FALSE(plugin_live_heap_ok(45 * 1024, 30000, 13654));
-    TEST_ASSERT_FALSE(plugin_live_heap_ok(45 * 1024, 30000, 28713));
+    // 45 KB free, as with Wi-Fi, a client and a recording (owner: about 20 KB should load, with
+    // 12 KB or more left at the peak). Shapes of real plugins scaled: smart-lock's (part 23 % of
+    // the file) loads at 18 KB, coyote-driver's (34 %) at 15 KB, hw-api-smoke-test's (68 %) at
+    // 10 KB; larger waits for the restart.
+    const uint32_t free45 = 45 * 1024;
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(free45, 30000, 18432, 18432 * 6716 / 28713));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(free45, 30000, 15360, 15360 * 6030 / 17866));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(free45, 30000, 10240, 10240 * 9240 / 13654));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(free45, 30000, 20480, 20480 * 6030 / 17866));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(free45, 30000, 28713, 6716));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(free45, 30000, 13654, 9240));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(free45, 30000, 7922, 2534));
     // Exactly at the floor loads; a byte under does not.
-    TEST_ASSERT_TRUE(plugin_live_heap_ok(plugin_live_heap_needed(5000), 4096, 5000));
-    TEST_ASSERT_FALSE(plugin_live_heap_ok(plugin_live_heap_needed(5000) - 1, 4096, 5000));
-    // Enough in all but no block for a part.
-    TEST_ASSERT_FALSE(plugin_live_heap_ok(200000, 4095, 5000));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(plugin_live_heap_needed(5000, 1000), 4096, 5000, 1000));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(plugin_live_heap_needed(5000, 1000) - 1, 4096, 5000, 1000));
+    // The largest block: 4 KB at least, or the part (or, read whole, the file) and a little.
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(200000, 4095, 5000, 1000));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(200000, 9304, 20000, 9240));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(200000, 9303, 20000, 9240));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(200000, 20063, 20000, 0));
+    TEST_ASSERT_TRUE(plugin_live_heap_ok(200000, 20064, 20000, 0));
     // No wrap at absurd sizes.
-    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, plugin_live_heap_needed(UINT32_MAX));
-    TEST_ASSERT_FALSE(plugin_live_heap_ok(UINT32_MAX - 1, UINT32_MAX, UINT32_MAX));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, plugin_live_heap_needed(UINT32_MAX, 0));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, plugin_live_heap_needed(UINT32_MAX, UINT32_MAX));
+    TEST_ASSERT_FALSE(plugin_live_heap_ok(UINT32_MAX - 1, UINT32_MAX, UINT32_MAX, 1));
 }
 
 void test_plugin_live_codes(void) {

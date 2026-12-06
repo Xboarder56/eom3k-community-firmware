@@ -14,16 +14,26 @@ const char* plugin_live_code(plugin_live_result_t result) {
     return "load_failed";
 }
 
-uint32_t plugin_live_heap_needed(uint32_t file_size) {
+uint32_t plugin_live_heap_needed(uint32_t file_size, uint32_t largest_part) {
     // A file is at most 48 KB (TRANSFER_PLUGIN_MAX_BYTES); saturate anyway rather than wrap.
-    uint64_t need = (uint64_t)PLUGIN_LIVE_RESERVE_BYTES + 2u * (uint64_t)file_size +
-                    PLUGIN_LIVE_SLACK_BYTES;
+    uint64_t peak = largest_part == 0
+                        ? (uint64_t)PLUGIN_LIVE_WHOLE_FACTOR * file_size
+                        : (uint64_t)file_size + (uint64_t)PLUGIN_LIVE_PART_FACTOR * largest_part;
+    uint64_t need = (uint64_t)PLUGIN_LIVE_RESERVE_BYTES + peak + PLUGIN_LIVE_SLACK_BYTES;
     return need > UINT32_MAX ? UINT32_MAX : (uint32_t)need;
 }
 
-bool plugin_live_heap_ok(uint32_t free_heap, uint32_t largest_block, uint32_t file_size) {
-    return free_heap >= plugin_live_heap_needed(file_size) &&
-           largest_block >= PLUGIN_LIVE_MIN_BLOCK_BYTES;
+uint32_t plugin_live_block_needed(uint32_t file_size, uint32_t largest_part) {
+    uint64_t text = (largest_part == 0 ? (uint64_t)file_size : (uint64_t)largest_part) + 64u;
+    if (text < PLUGIN_LIVE_MIN_BLOCK_BYTES) text = PLUGIN_LIVE_MIN_BLOCK_BYTES;
+    return text > UINT32_MAX ? UINT32_MAX : (uint32_t)text;
+}
+
+bool plugin_live_heap_ok(
+    uint32_t free_heap, uint32_t largest_block, uint32_t file_size, uint32_t largest_part
+) {
+    return free_heap >= plugin_live_heap_needed(file_size, largest_part) &&
+           largest_block >= plugin_live_block_needed(file_size, largest_part);
 }
 
 bool plugin_live_busy(const plugin_live_box_t* box) {

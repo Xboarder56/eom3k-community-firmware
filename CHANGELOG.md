@@ -276,8 +276,14 @@ refuses, a card pulled or memory running out mid-load leaves the old plugin runn
 is freed only after no other task is using it (the web server, the Bluetooth scan and the plugin
 task each mark when they walk the plugin list); its settings menus close. It is not unloaded, and
 the reply says `in_use`, if it is a driver with an accessory connected or holds the controls lock.
-A load is only tried with at least 20 KB + twice the file's size + 4 KB of free heap (`low_memory`
-otherwise): large plugins usually still load at the restart with Wi-Fi on. Whatever happens the
+A load is only tried with enough free heap (`low_memory` otherwise): 12 KB kept free, plus the
+load's peak counted as the file's size, three times its largest part (a function, an event or a
+top-level member, found by one read of the file without parsing it: util/plugin_parts.c) and
+2 KB. Against the peaks of the eleven plugins of eom-plugins (host heap model, 1.3 to 2.4 times
+the file) that counts at least 1.14 times each. At 45 KB free (Wi-Fi, a client, a recording)
+plugins up to about 15-18 KB load at once, 10 KB for one with a very large part; larger ones
+still load at the restart. A file the scan cannot walk is counted as read whole (four times its
+size); a live load never falls back to reading a file whole that it counted in parts. Whatever happens the
 file stays installed and loads at the next restart. The start-up crash guard also watches these
 loads. Copying a plugin to the card by hand still needs a restart; `pluginRemove` still takes
 effect at the restart. Tested on a computer only (the swap under ASan with every read and every
