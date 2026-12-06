@@ -375,8 +375,12 @@ control step:
   rise makes it at least as wide as the gap, so a gap longer than `od_series_max_width_ms` cannot
   turn a hold into a contraction.
 
-A series report is marked as a report by rhythm (`R` in the recording's `detect_mode_used` column
-and in the WebSocket `detectMode`).
+A series report keeps `R` in the recording's `detect_mode_used` column and in the WebSocket
+`readings` `detectMode`, as a report by rhythm, so tools that read R or S are unaffected. It is
+told apart where that adds nothing old tools read: the recording's `events` column says
+`orgasm|series`, the WebSocket `orgasm_start` event has `"source": "series"` (`"rhythm"` or
+`"sustained"` for the other reports), and `getState` `detection` has `"mode": "series"` and, after a
+series detection, `"source": "series"`.
 
 In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
 recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost works on

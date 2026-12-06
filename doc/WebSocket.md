@@ -709,7 +709,7 @@ by one client also resets it for every other.
 |calibration|Object|Only present after "Calibrate Limit" (Edging Settings) has reached its result since power-on (since 2.1.1, feature `calibration`): `{"rest", "noise", "squeeze", "suggested"}` in sensor counts, `"pickup"` (noise with the motor running; absent if the motor check was skipped or stopped) and `"applied"` (the suggested limit was made the Arousal Limit; always false after a pressure calibration, which sets no limit: see `calScale`). See doc/Configuration.md, "Calibrating your limit".|
 |calScale|Object|Since 2.1.1 (feature `calibrate`): the pressure calibration (Limit Scaling, see doc/Configuration.md, "Pressure calibration"). `{"enabled": bool, "scalePermille", "clench", "ref", "rest", "noise"}`: `enabled` is `cal_enabled`; `scalePermille` the scale in effect in thousandths (1000 is x1; always 1000 when `enabled` is false, else `clench` / `ref` held to 500..2000); the rest are `cal_clench`, `cal_ref_clench`, `cal_rest` and `cal_noise` in sensor counts (0: none yet). Always present.|
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
-|detection|Object|`{"armed": bool, "state": string}`: orgasm detection|
+|detection|Object|`{"armed": bool, "state": string, "mode": string, "source": string}`: orgasm detection. `mode` (2.1.1-dev.17+): `od_mode` by name, `"auto"`, `"rhythmic"`, `"sustained"` or `"series"`. `source` (2.1.1-dev.17+): the rule of the last detection since power-on, armed or not: `"rhythm"`, `"sustained"`, `"series"`, or `""` before any|
 |wifiOn, btOn|Boolean|Configured radio state|
 |freeHeap|Numeric|Free internal heap, bytes|
 |minFreeHeap|Numeric|Since 2.1.1-dev.15: the least free internal heap there has been since power-on, bytes|
@@ -1316,6 +1316,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |runMode|String|`mode_set` only: the new run mode (e.g. `MANUAL_CONTROL`)|
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
+|source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
 |plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|
 |recording|Boolean|`mark` only (2.1.1+): the mark was written into an SD-card recording. Sent for marks from the knob and from the `mark` command; a mark is not a plugin event.|

@@ -27,6 +27,9 @@ enum {
     // Bits 7 to 15: user marks 1 to 9 ("mark1" to "mark9"), see recording_csv_user_mark().
     // A pressure calibration was applied (Calibrate Limit with Limit Scaling on).
     REC_MARK_CALIBRATION = 1 << 16,
+    // With REC_MARK_ORGASM: the report came from Series mode (od_mode 3, experimental). The row's
+    // detect_mode_used stays R, as for a report by rhythm.
+    REC_MARK_SERIES = 1 << 17,
 };
 
 #define REC_USER_MARK_MIN 1

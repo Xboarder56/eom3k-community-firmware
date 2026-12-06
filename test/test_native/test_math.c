@@ -163,6 +163,8 @@ void test_web_ui_send_all_a_write_taking_nothing_fails(void);
 void test_header_is_unchanged(void);
 void test_row_without_events(void);
 void test_row_calibration_marker(void);
+void test_row_series_marker(void);
+void test_detection_reports_its_source(void);
 void test_scale_is_one_without_a_calibration(void);
 void test_scale_is_clench_over_reference_rounded(void);
 void test_scale_is_held_to_half_and_double(void);
@@ -562,6 +564,8 @@ int main(void) {
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);
+    RUN_TEST(test_row_series_marker);
+    RUN_TEST(test_detection_reports_its_source);
     RUN_TEST(test_scale_is_one_without_a_calibration);
     RUN_TEST(test_scale_is_clench_over_reference_rounded);
     RUN_TEST(test_scale_is_held_to_half_and_double);

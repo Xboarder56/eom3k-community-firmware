@@ -1041,7 +1041,8 @@ def cmd_run(args, info):
         print("Permits (the vibration mode carried on at the limit): %d" % len(outcome.permits))
     print("Orgasm reports (orgasm_start): %d in the replay%s, %d in the recording%s" % (
         len(outcome.reports),
-        " at " + ", ".join("%s (%s)" % (clock(rec.ms[i]), "rhythm" if res.mode_used[i] == "R" else "hold")
+        " at " + ", ".join("%s (%s)" % (clock(rec.ms[i]), "series" if "series" in res.events[i]
+                                         else "rhythm" if res.mode_used[i] == "R" else "hold")
                            for i in outcome.reports) if outcome.reports else "",
         len(outcome.recorded_reports),
         " at " + ", ".join(clock(rec.ms[i]) for i, _ in outcome.recorded_reports)

@@ -72,6 +72,19 @@ long orgasm_detection_get_baseline(void);
 uint16_t orgasm_detection_get_last_interval_ms(void);
 bool orgasm_detection_last_was_rhythmic(void);
 
+/**
+ * Which rule made the last detection (armed or not): "sustained" (long clench), "rhythm" (rhythmic
+ * contractions) or "series" (od_mode series, experimental); "" before any. last_was_rhythmic()
+ * is true for "series" too, so the recording's detect_mode_used column stays R or S.
+ */
+const char* orgasm_detection_get_last_source(void);
+
+/**
+ * The same, but only while the detector dispatches EVT_ORGASM_START (for its handlers); NULL at any
+ * other time, so an orgasm_start raised elsewhere carries no source.
+ */
+const char* orgasm_detection_get_report_source(void);
+
 #ifdef __cplusplus
 }
 #endif

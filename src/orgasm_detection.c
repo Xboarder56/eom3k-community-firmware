@@ -109,6 +109,8 @@ static struct {
 
     // Detection result
     bool last_was_rhythmic;
+    // What the last detection was: "sustained", "rhythm" or "series"; NULL before any.
+    const char* last_source;
     unsigned long detected_at_ms;
 
     // Last computed interval for logging
@@ -256,6 +258,19 @@ static bool _check_rhythmic(int min_consecutive) {
 /**
  * @brief Reset detection state to IDLE.
  */
+// Set only while the detector dispatches EVT_ORGASM_START, so that a handler (the recording, the
+// WebSocket event) can tell which rule reported; see orgasm_detection_get_report_source().
+static const char* volatile report_source;
+
+// A detection by `source`: noted, and reported (EVT_ORGASM_START) if detection is armed.
+static void _detected(const char* source, uint16_t arousal) {
+    det.last_source = source;
+    if (!Config.od_detection_armed) return;
+    report_source = source;
+    event_manager_dispatch(EVT_ORGASM_START, NULL, arousal);
+    report_source = NULL;
+}
+
 static void _reset_to_idle(void) {
     det.state = OD_STATE_IDLE;
     det.episode = false;
@@ -616,9 +631,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
         det.last_was_rhythmic = true;
         det.detected_at_ms = now;
         ESP_LOGI(TAG, "-> DETECTED (contraction series, %d)", series.count);
-        if (Config.od_detection_armed) {
-            event_manager_dispatch(EVT_ORGASM_START, NULL, arousal);
-        }
+        _detected("series", arousal);
         return;
     }
 
@@ -710,9 +723,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
                     ESP_LOGI(
                         TAG, "SUSTAINED -> DETECTED (sustained fallback, %lu ms)", sustained_ms
                     );
-                    if (Config.od_detection_armed) {
-                        event_manager_dispatch(EVT_ORGASM_START, NULL, arousal);
-                    }
+                    _detected("sustained", arousal);
                 }
             }
         }
@@ -780,9 +791,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
                         det.peak_count,
                         det.last_interval_ms
                     );
-                    if (Config.od_detection_armed) {
-                        event_manager_dispatch(EVT_ORGASM_START, NULL, arousal);
-                    }
+                    _detected("rhythm", arousal);
                 }
             }
         }
@@ -837,6 +846,14 @@ long orgasm_detection_get_baseline(void) {
 
 uint16_t orgasm_detection_get_last_interval_ms(void) {
     return det.last_interval_ms;
+}
+
+const char* orgasm_detection_get_last_source(void) {
+    return det.last_source != NULL ? det.last_source : "";
+}
+
+const char* orgasm_detection_get_report_source(void) {
+    return report_source;
 }
 
 bool orgasm_detection_last_was_rhythmic(void) {

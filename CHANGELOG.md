@@ -301,6 +301,9 @@ settings apply to it only: `od_series_min_rise` (0: `od_peak_min_amplitude`),
 `od_series_max_width_ms` (1000) and `od_series_context_gate` (off). A quick run of deliberate
 squeezes about 1 s apart is still reported. With any other mode nothing changes (replays of real
 recordings are identical row for row). An older firmware turns mode 3 into 2 (sustained only).
+A series report keeps `R` in `detect_mode_used` and `detectMode`; it is marked `orgasm|series` in
+the recording's `events` column, and the WebSocket `orgasm_start` event now has a `source`
+(`rhythm`, `sustained` or `series`). `getState` `detection` adds `mode` and `source`.
 See doc/Configuration.md, "Series mode". `tools/replay` accepts `--od-mode series`.
 
 Vibration mode Pattern. **Pattern (`vibration_mode` 4) now runs the motor**: a smooth wave from

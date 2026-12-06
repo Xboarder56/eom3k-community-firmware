@@ -130,7 +130,8 @@ Motor on for 82% of the 3:40.0 in automatic mode
   set against the nearest mark, the nearest stop the device really made and the nearest orgasm it
   really reported. "4.3 s after mark1" means the stop came 4.3 seconds after the mark.
 - **Orgasm reports** are the detector's `orgasm_start` events, with the path that reported them:
-  "rhythm" (a regular series of contractions) or "hold" (pressure held up long enough).
+  "rhythm" (a regular series of contractions), "hold" (pressure held up long enough) or "series"
+  (`--od-mode series`, experimental; the row is marked `orgasm|series`).
 - **Clench starts** are `edge_start` events.
 
 Settings are changed with `--set name=value`, by the names in

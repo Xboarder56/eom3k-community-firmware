@@ -81,6 +81,8 @@ void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int a
         step_markers |= REC_MARK_EDGE;
     } else if (event == EVT_ORGASM_START) {
         step_markers |= REC_MARK_ORGASM;
+        const char* source = orgasm_detection_get_report_source();
+        if (source != NULL && !strcmp(source, "series")) step_markers |= REC_MARK_SERIES;
     } else if (event == EVT_ORGASM_DENIAL) {
         step_markers |= REC_MARK_DENIAL;
     } else if (event == EVT_ORGASM_PERMIT) {
@@ -267,7 +269,8 @@ static void read_rows(FILE* in) {
 }
 
 #define MODE_MARKERS (REC_MARK_MODE_MANUAL | REC_MARK_MODE_AUTO | REC_MARK_MODE_PLUGIN)
-#define EVENT_MARKERS (REC_MARK_EDGE | REC_MARK_ORGASM | REC_MARK_DENIAL | REC_MARK_PERMIT)
+#define EVENT_MARKERS \
+    (REC_MARK_EDGE | REC_MARK_ORGASM | REC_MARK_DENIAL | REC_MARK_PERMIT | REC_MARK_SERIES)
 // A cooldown that follows the recording waits until the recording's motor restarts.
 #define JITTER_HOLD_MS 86400000UL
 

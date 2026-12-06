@@ -41,8 +41,14 @@ orgasm_output_mode_t orgasm_control_get_output_mode(void) {
 uint8_t orgasm_control_get_motor_speed(void) {
     return motor_speed;
 }
+// The source the detector gave its last orgasm_start, as a handler sees it during the dispatch.
+static const char* dispatched_source;
+
 void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
-    if (event == EVT_ORGASM_START) orgasm_events++;
+    if (event == EVT_ORGASM_START) {
+        orgasm_events++;
+        dispatched_source = orgasm_detection_get_report_source();
+    }
     if (event == EVT_EDGE_START) edge_events++;
 }
 
@@ -76,6 +82,7 @@ static void start(bool episode) {
     cal_permille = 1000;
     clock_us = 1000000;
     orgasm_events = edge_events = 0;
+    dispatched_source = NULL;
     output_mode = OC_MANUAL_CONTROL;
     motor_speed = 0;
     orgasm_detection_init();
@@ -460,4 +467,43 @@ void test_detection_series_min_rise_and_scale(void) {
     for (int i = 0; i < 6; i++) contraction(REST, 150, REST, 900);
     hold(REST, 4000);
     TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+// Which rule reported: given to orgasm_start's handlers during the dispatch only (the recording's
+// "series" marker, the WebSocket event's source) and kept for getState, armed or not.
+void test_detection_reports_its_source(void) {
+    start_series();
+    TEST_ASSERT_EQUAL_STRING("", orgasm_detection_get_last_source());
+    for (int i = 0; i < 10; i++) contraction(REST, 200, REST, 600 + 100 * i);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+    TEST_ASSERT_EQUAL_STRING("series", dispatched_source);
+    TEST_ASSERT_EQUAL_STRING("series", orgasm_detection_get_last_source());
+    TEST_ASSERT_NULL(orgasm_detection_get_report_source());
+    // The CSV column keeps R for it.
+    TEST_ASSERT_TRUE(orgasm_detection_last_was_rhythmic());
+
+    // Not armed: nothing is dispatched, the detection is still noted.
+    start_series();
+    Config.od_detection_armed = false;
+    for (int i = 0; i < 10; i++) contraction(REST, 200, REST, 600 + 100 * i);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    TEST_ASSERT_NULL(dispatched_source);
+    TEST_ASSERT_EQUAL_STRING("series", orgasm_detection_get_last_source());
+
+    // Auto mode: the S8-like over (episode tracking on) is reported by rhythm, a long hold by the
+    // sustained fallback.
+    start(true);
+    s8_like_over();
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+    TEST_ASSERT_EQUAL_STRING("rhythm", dispatched_source);
+    TEST_ASSERT_EQUAL_STRING("rhythm", orgasm_detection_get_last_source());
+
+    start(false);
+    pulse(REST, 300, 300, 8500, 300, 10000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+    TEST_ASSERT_EQUAL_STRING("sustained", dispatched_source);
+    TEST_ASSERT_EQUAL_STRING("sustained", orgasm_detection_get_last_source());
+    TEST_ASSERT_NULL(orgasm_detection_get_report_source());
 }

@@ -195,6 +195,9 @@ static void on_event(
         marker = REC_MARK_EDGE;
     } else if (!strcmp(event, EVT_ORGASM_START)) {
         marker = REC_MARK_ORGASM;
+        // A report by Series mode is marked as such ("orgasm|series"); detect_mode_used stays R.
+        const char* source = orgasm_detection_get_report_source();
+        if (source != NULL && !strcmp(source, "series")) marker |= REC_MARK_SERIES;
     } else if (!strcmp(event, EVT_ORGASM_DENIAL)) {
         marker = REC_MARK_DENIAL;
     } else if (!strcmp(event, EVT_ORGASM_PERMIT)) {

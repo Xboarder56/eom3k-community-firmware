@@ -381,7 +381,8 @@ Each row is one control step (about 35 a second). The columns, in short:
 - `detect_state` through `last_interval_ms`: what the orgasm detector is doing.
 - `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
   `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
-  `calibration` (Limit Scaling: a calibration was applied).
+  `calibration` (Limit Scaling: a calibration was applied). A report by the experimental Series
+  detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
 
 ## Bluetooth accessories
 

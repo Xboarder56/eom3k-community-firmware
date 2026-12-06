@@ -158,3 +158,11 @@ void test_row_calibration_marker(void) {
         row(REC_MARK_DENIAL | recording_csv_user_mark(9) | REC_MARK_CALIBRATION)
     );
 }
+
+// A report by Series mode: "orgasm|series", detect_mode_used stays R.
+void test_row_series_marker(void) {
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,orgasm|series\n",
+        row(REC_MARK_ORGASM | REC_MARK_SERIES)
+    );
+}
