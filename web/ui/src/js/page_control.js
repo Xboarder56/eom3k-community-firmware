@@ -138,11 +138,16 @@ const pageControl = {
   renderQuick() {
     this.qf = {};
     const list = Object.keys(QUICK).filter((k) => store.schema[k]);
-    clear(this.quick, list.map((k) => {
+    const row = (k) => {
       const f = makeField(store.schema[k], (x) => this.applyQuick(x), { event: 'change', step: QUICK[k] });
       this.qf[k] = f;
       return f.el;
-    }));
+    };
+    // The Basic ones in view, the others one tap away.
+    const more = h('details.sub', { open: !!store_get('quickMore', false) }, h('summary', { text: 'More quick settings' }),
+      list.filter((k) => !BASIC.includes(k)).map(row));
+    more.addEventListener('toggle', () => store_put('quickMore', more.open));
+    clear(this.quick, list.filter((k) => BASIC.includes(k)).map(row), more);
     if (store.config) this.fillQuick(store.config);
   },
   fillQuick(c) {

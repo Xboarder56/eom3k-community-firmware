@@ -311,7 +311,10 @@ input:invalid { border-color: var(--danger); }
 .events li { padding: 3px 0; border-bottom: 1px solid var(--border); }
 
 /* settings */
-.search { width: 100%; margin-bottom: 8px; }
+.levels { margin-bottom: 8px; flex-wrap: wrap; }
+.levels .seg { flex: none; }
+.levels .seg button { min-width: 5.5em; }
+.search { flex: 1 1 12em; min-width: 0; }
 .gindex { position: sticky; top: var(--top-real, var(--top-h)); z-index: 10; display: flex; gap: 6px; overflow-x: auto; margin: 0 calc(-1 * var(--pad)) 8px; padding: 6px var(--pad); background: var(--bg); scrollbar-width: none; }
 .gindex::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 36px; padding: 4px 12px; border-radius: 999px; font-size: var(--fs-small); }

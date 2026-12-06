@@ -85,6 +85,12 @@ const ENUM_LABELS = {
 // One plain line per setting where the device's help starts with jargon. It shows under the
 // name; the device's own help opens below it.
 const HINTS = {
+  record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
+  classic_serial: 'Sends arousal data over the serial port, for older software.',
+  time_zone: 'Time zone of the clock that names recordings (a POSIX TZ string).',
+  remote_console_enabled: 'Lets programs on your network run read-only console commands.',
+  arousal_drift_follow_s: 'Lets the resting level follow a slow pressure drift, so it is not counted as arousal. 0 is off.',
+  motor_max_speed: 'The fastest the motor goes in automatic mode (255 is full speed).',
   sensitivity_threshold: 'The motor stops when arousal reaches this. Lower stops sooner.',
   arousal_holdoff_ms: 'After the motor restarts, wait this long before a stop can happen again.',
   cooldown_delay_ms: 'How long the motor stays off after a stop.',
@@ -190,6 +196,11 @@ const LOCAL_HINT = {
 };
 
 // Settings on the Control page, applied as soon as they change. Steps for the - and + buttons.
+// The Basic view of the Settings page: the few settings most people ever change. Everything is
+// under Advanced (these too, in their groups). On the Control page the first two are the quick
+// settings shown; the rest of QUICK folds away.
+const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'record_knob_marks'];
+
 const QUICK = {
   sensitivity_threshold: 10,
   motor_max_speed: 5,

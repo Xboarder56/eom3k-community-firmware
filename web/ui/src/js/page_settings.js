@@ -11,7 +11,20 @@ const pageSettings = {
     this.search = h('input.search', { type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', oninput: () => this.filter() });
     this.index = h('nav.gindex', { 'aria-label': 'Setting groups' });
     this.body = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
-    add(fs, this.search, this.index, this.body);
+    // Basic: a handful of settings. Advanced: all of them, in groups. Searching looks in all.
+    this.all = !!store_get('settingsAll', false);
+    this.levels = [false, true].map((all) => h('button', { type: 'button', text: all ? 'Advanced' : 'Basic', onclick: () => {
+      this.all = all;
+      store_put('settingsAll', all);
+      this.search.value = '';
+      this.filter();
+    } }));
+    this.basicBox = h('div.part');
+    this.basic = h('div.card', { hidden: true },
+      h('p.intro', { text: 'The settings most people change. All of them, with orgasm detection and calibration, are under Advanced.' }),
+      this.basicBox,
+      h('p.small.muted', { text: 'To calibrate the limit, choose Calibrate Limit in Edging Settings on the device. Recordings start and stop on the Recordings page.' }));
+    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.index, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
     store.on('reading', (r) => this.detectNow(r));
@@ -65,8 +78,28 @@ const pageSettings = {
       this.index.appendChild(chip);
       this.body.appendChild(det);
     }
+    // Where the Basic settings sit among the others, to put them back there.
+    this.basicFields = BASIC.map((k) => this.fields[k]).filter(Boolean);
+    for (const f of this.basicFields) {
+      f.home = f.el.parentNode;
+      f.homeAt = Array.prototype.indexOf.call(f.home.children, f.el);
+    }
+    this.basicFields.sort((a, b) => a.homeAt - b.homeAt);
     if (store.config) this.fill(store.config, true);
     this.filter();
+  },
+  // Shows the Basic card or the groups, and moves the Basic settings' rows to where they show.
+  layout(all) {
+    for (let i = 0; i < this.levels.length; i++) this.levels[i].setAttribute('aria-pressed', String(!!i === this.all));
+    const fields = this.basicFields || [];
+    this.basic.hidden = all || !fields.length;
+    this.body.hidden = !all && fields.length > 0;
+    this.index.hidden = this.body.hidden || !!this.search.value.trim();
+    for (const f of fields) {
+      if (all) f.home.insertBefore(f.el, f.home.children[f.homeAt] || null);
+      else this.basicBox.appendChild(f.el);
+      if (!all) f.el.hidden = false;
+    }
   },
   jump(det) {
     if (this.search.value) {
@@ -100,7 +133,7 @@ const pageSettings = {
   },
   filter() {
     const q = this.search.value.trim().toLowerCase();
-    this.index.hidden = !!q;
+    this.layout(this.all || !!q);
     for (const det of this.body.querySelectorAll('details.group')) {
       let any = false;
       for (const part of det.querySelectorAll('.part')) {
