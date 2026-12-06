@@ -1263,7 +1263,7 @@ def main(argv=None):
             p.add_argument("--limit", metavar="N", help="short for --set sensitivity_threshold=N")
             p.add_argument("--gate", metavar="N", help="short for --set arousal_peak_min_amplitude=N")
             p.add_argument("--boost", metavar="on|off", help="short for --set od_clench_arousal_boost=...")
-            p.add_argument("--od-mode", metavar="auto|rhythmic|sustained", help="short for --set od_mode=...")
+            p.add_argument("--od-mode", metavar="auto|rhythmic|sustained|series", help="short for --set od_mode=...")
             p.add_argument("--vibration-mode", metavar="ramp_stop|depletion|enhancement|pattern",
                            help="short for --set vibration_mode=...")
             p.add_argument("--all-auto", action="store_true",

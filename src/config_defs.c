@@ -365,7 +365,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
         cfg->motor_min_speed = cfg->motor_max_speed;
     }
 
-    CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SUSTAINED);
+    CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SERIES);
     CLAMP(vibration_mode, GlobalSync, Pattern);
     CLAMP(denial_count_mode, DENIAL_COUNT_DECIMAL, DENIAL_COUNT_HEX);
     CLAMP(od_sustained_threshold, 0, INT_MAX);
@@ -391,6 +391,8 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     }
     // Same range as the menu. Larger values turned one clench into an instant denial.
     CLAMP(od_clench_arousal_boost_amount, 0, 50);
+    CLAMP(od_series_min_rise, 0, 4095);
+    CLAMP(od_series_max_width_ms, 200, 2000);
 }
 
 // The setting schema (WebSocket configSchema). CFG_SCHEMA walks the CFG_* list in config.c and

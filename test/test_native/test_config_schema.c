@@ -349,18 +349,18 @@ void test_schema_json_never_shows_a_value_for_the_password(void) {
 void test_schema_json_names_enum_values_only_when_they_fit_the_range(void) {
     config_schema_item_t mode = {
         .key = "od_mode", .type = CONFIG_SCHEMA_ENUM, .default_int = 0,
-        .has_min = true, .min = 0, .has_max = true, .max = 2,
+        .has_min = true, .min = 0, .has_max = true, .max = 3,
     };
     TEST_ASSERT_EQUAL_STRING(
-        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":2,"
-        "\"values\":[\"auto\",\"rhythmic\",\"sustained\"]}",
+        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":3,"
+        "\"values\":[\"auto\",\"rhythmic\",\"sustained\",\"series\"]}",
         written(&mode, false)
     );
 
-    // The firmware gained a fourth mode but the names did not: no names rather than wrong ones.
-    mode.max = 3;
+    // The firmware gained a fifth mode but the names did not: no names rather than wrong ones.
+    mode.max = 4;
     TEST_ASSERT_EQUAL_STRING(
-        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":3}",
+        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":4}",
         written(&mode, false)
     );
 
@@ -370,7 +370,7 @@ void test_schema_json_names_enum_values_only_when_they_fit_the_range(void) {
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("denial_count_mode", &count));
     TEST_ASSERT_EQUAL(DENIAL_COUNT_HEX + 1, count);
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("od_mode", &count));
-    TEST_ASSERT_EQUAL(OD_MODE_SUSTAINED + 1, count);
+    TEST_ASSERT_EQUAL(OD_MODE_SERIES + 1, count);
 }
 
 void test_schema_json_help_is_included_and_escaped(void) {

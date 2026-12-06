@@ -32,6 +32,15 @@ static int cal_permille = 1000;
 int orgasm_control_get_cal_scale_permille(void) {
     return cal_permille;
 }
+// Series mode's context gate: automatic mode with the motor on.
+static orgasm_output_mode_t output_mode = OC_MANUAL_CONTROL;
+static uint8_t motor_speed = 0;
+orgasm_output_mode_t orgasm_control_get_output_mode(void) {
+    return output_mode;
+}
+uint8_t orgasm_control_get_motor_speed(void) {
+    return motor_speed;
+}
 void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
     if (event == EVT_ORGASM_START) orgasm_events++;
     if (event == EVT_EDGE_START) edge_events++;
@@ -57,6 +66,9 @@ static void detection_defaults(bool episode) {
     Config.od_detection_armed = true;
     Config.od_episode_tracking = episode;
     Config.update_frequency_hz = 50;
+    Config.od_series_min_rise = 0;
+    Config.od_series_max_width_ms = 1000;
+    Config.od_series_context_gate = false;
 }
 
 static void start(bool episode) {
@@ -64,6 +76,8 @@ static void start(bool episode) {
     cal_permille = 1000;
     clock_us = 1000000;
     orgasm_events = edge_events = 0;
+    output_mode = OC_MANUAL_CONTROL;
+    motor_speed = 0;
     orgasm_detection_init();
     // 20 s at rest: the baseline settles at REST.
     for (int i = 0; i < 20000 / STEP_MS; i++) {
@@ -264,4 +278,186 @@ void test_detection_threshold_follows_the_scale(void) {
     cal_permille = 500;
     contraction(REST, 150, REST, 700);
     TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+}
+
+// ---- Series mode (od_mode OD_MODE_SERIES)
+
+static void start_series(void) {
+    start(false);
+    Config.od_mode = OD_MODE_SERIES;
+}
+
+// A pulse: up by `height` over rise_ms, held for top_ms, back down over fall_ms, then rest until
+// period_ms has passed since it began.
+static void pulse(int from, int height, int rise_ms, int top_ms, int fall_ms, int period_ms) {
+    int t = 0;
+    for (int u = 0; u < rise_ms; u += STEP_MS, t += STEP_MS) {
+        clock_us += STEP_MS * 1000;
+        orgasm_detection_tick((uint16_t)(from + height * u / rise_ms), 1000);
+    }
+    hold(from + height, top_ms);
+    t += top_ms;
+    for (int u = 0; u < fall_ms; u += STEP_MS, t += STEP_MS) {
+        clock_us += STEP_MS * 1000;
+        orgasm_detection_tick((uint16_t)(from + height - height * u / fall_ms), 1000);
+    }
+    if (period_ms > t) hold(from, period_ms - t);
+}
+
+// No readings for `ms` (a blocked main loop).
+static void gap(int ms) {
+    clock_us += (int64_t)ms * 1000;
+}
+
+void test_detection_series_reports_a_contraction_series_once(void) {
+    // Bohlen 1980: about 0.6 s apart at first, each interval about 0.1 s longer; 10 contractions.
+    start_series();
+    for (int i = 0; i < 10; i++) contraction(REST, 200, REST, 600 + 100 * i);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+    TEST_ASSERT_TRUE(orgasm_detection_last_was_rhythmic());
+}
+
+void test_detection_series_three_contractions_are_not_enough(void) {
+    // od_rhythmic_min_peaks 4.
+    start_series();
+    for (int i = 0; i < 3; i++) contraction(REST, 200, REST, 800);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+}
+
+void test_detection_series_ignores_a_hold(void) {
+    // A 5.5 s hold, and an 8 s one: the sustained fallback (8 s) that would report it in auto
+    // mode does not report in series mode.
+    start_series();
+    pulse(REST, 300, 300, 5500, 300, 7000);
+    pulse(REST, 300, 300, 8500, 300, 10000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    TEST_ASSERT_TRUE(edge_events >= 1);
+
+    start(false);
+    pulse(REST, 300, 300, 8500, 300, 10000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_ignores_single_clenches(void) {
+    // Firm single clenches, 1.3 s wide at half height, 1.8 s apart (inside the interval bounds):
+    // wider than od_series_max_width_ms (1000), so none counts.
+    start_series();
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 1150, 150, 1800);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+}
+
+void test_detection_series_reports_a_deliberate_train(void) {
+    // Quick deliberate squeezes about 1 s apart look like contractions and are reported: a known
+    // limit. The context gate holds them back when they are not made with the motor running in
+    // automatic mode.
+    start_series();
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+
+    start_series();
+    Config.od_series_context_gate = true;
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+
+    start_series();
+    Config.od_series_context_gate = true;
+    output_mode = OC_AUTOMAITC_CONTROL;
+    motor_speed = 200;
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_counts_contractions_on_a_held_clench(void) {
+    // A clench held for 3 s, then contractions on top of it that never come back to rest.
+    start_series();
+    pulse(REST, 300, 200, 3000, 0, 3200);
+    for (int i = 0; i < 5; i++) contraction(REST + 300, 150, REST + 300, 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_needs_relaxing_between_contractions(void) {
+    // Each low point 100 above the one before (od_relax_gate_counts 50): a rising staircase of
+    // squeezes, not a relaxed series.
+    start_series();
+    for (int i = 0; i < 6; i++) contraction(REST + 100 * i, 200, REST + 100 * (i + 1), 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+}
+
+void test_detection_series_gap_inside_a_pulse(void) {
+    // A gap of 1.2 s in the readings while a pulse is up makes it wider than 1000 ms: it is not
+    // counted, and the next pulse is too far from the one before it to continue the series
+    // (counted, it would complete one).
+    start_series();
+    contraction(REST, 200, REST, 800);
+    contraction(REST, 200, REST, 800);
+    pulse(REST, 200, 300, 0, 0, 0);
+    gap(1200);
+    hold(REST, 200);
+    contraction(REST, 200, REST, 800);
+    contraction(REST, 200, REST, 800);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+
+    // A gap of 100 ms (a slow step) inside a pulse leaves it a pulse.
+    start_series();
+    contraction(REST, 200, REST, 800);
+    contraction(REST, 200, REST, 800);
+    pulse(REST, 200, 300, 0, 0, 0);
+    gap(100);
+    for (int u = 0; u < 400; u += STEP_MS) {
+        clock_us += STEP_MS * 1000;
+        orgasm_detection_tick((uint16_t)(REST + 200 - 200 * u / 400), 1000);
+    }
+    contraction(REST, 200, REST, 800);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_off_in_other_modes(void) {
+    // The same contractions under the clench level: auto mode does not see them, series mode does.
+    start(false);
+    for (int i = 0; i < 6; i++) contraction(REST, 150, REST, 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+
+    start_series();
+    for (int i = 0; i < 6; i++) contraction(REST, 150, REST, 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_switch_mid_series_starts_over(void) {
+    // Two contractions in auto mode, then series mode: the series starts with the switch, so two
+    // more are not enough, four are.
+    start(false);
+    for (int i = 0; i < 2; i++) contraction(REST, 150, REST, 900);
+    Config.od_mode = OD_MODE_SERIES;
+    for (int i = 0; i < 2; i++) contraction(REST, 150, REST, 900);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    for (int i = 0; i < 2; i++) contraction(REST, 150, REST, 900);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+void test_detection_series_min_rise_and_scale(void) {
+    // od_series_min_rise 0 uses od_peak_min_amplitude (40); 200 needs a rise of 200, which
+    // Limit Scaling x0.5 brings down to 100.
+    start_series();
+    Config.od_series_min_rise = 200;
+    for (int i = 0; i < 6; i++) contraction(REST, 150, REST, 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+
+    start_series();
+    Config.od_series_min_rise = 200;
+    cal_permille = 500;
+    for (int i = 0; i < 6; i++) contraction(REST, 150, REST, 900);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
 }

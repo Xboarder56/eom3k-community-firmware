@@ -99,6 +99,9 @@ static const struct {
     HELP(OD_CLENCH_AROUSAL_BOOST),
     HELP(OD_CLENCH_AROUSAL_BOOST_AMOUNT),
     HELP(OD_DETECTION_ARMED),
+    HELP(OD_SERIES_MIN_RISE),
+    HELP(OD_SERIES_MAX_WIDTH_MS),
+    HELP(OD_SERIES_CONTEXT_GATE),
 };
 
 #define HELP_COUNT (sizeof(HELP_TEXTS) / sizeof(HELP_TEXTS[0]))
@@ -133,7 +136,7 @@ static const struct {
     const char* key;
     const char* names;
 } ENUM_NAMES[] = {
-    { "od_mode", "auto,rhythmic,sustained" },
+    { "od_mode", "auto,rhythmic,sustained,series" },
     { "vibration_mode", "global_sync,ramp_stop,depletion,enhancement,pattern" },
     { "denial_count_mode", "decimal,8bit,hex" },
 };

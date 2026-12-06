@@ -300,6 +300,189 @@ static bool _rise_started(uint16_t pressure) {
     return true;
 }
 
+// ---- Series mode (od_mode OD_MODE_SERIES, experimental)
+//
+// A detector of its own, beside the state machine below, that looks for a series of short
+// contractions and nothing else. It needs no baseline, so a resting pressure that a slow rise or a
+// held clench has moved does not hide the contractions. Per control step, pressure only:
+//   pulse   a rise of at least A above the lowest reading of the last SERIES_FLOOR_MS that falls
+//           back to half its height while it is at most od_series_max_width_ms wide at half
+//           height. A rise that stays up longer than twice that is a hold: its level becomes the
+//           floor, so a contraction made on top of a held clench still counts.
+//   relaxed the low point before a pulse is at most R above the low point before the one before
+//           (the pressure came back down between them).
+//   series  od_rhythmic_min_peaks relaxed pulses in a row, each od_rhythmic_interval_min_ms to
+//           od_rhythmic_interval_max_ms after the one before. One report per series.
+// A is od_series_min_rise, or od_peak_min_amplitude when that is 0; R is od_relax_gate_counts.
+// Both are scaled by Limit Scaling like the other counts. Widths and times are measured on the
+// readings' own times, so a gap in the readings (a blocked main loop) inside a rise makes it at
+// least as wide as the gap: a gap longer than the width limit turns the rise into a non-pulse.
+//
+// The values are not fitted to anyone's recordings: the interval bounds, the pulse count and the
+// relaxation level are the existing rhythmic settings, and the width is from published
+// measurements (a contraction of about 0.8 s, Shafik 1998). Like the rhythmic path it is held
+// back by half of od_arousal_gate_percent, and optionally by od_series_context_gate.
+//
+// In series mode the rest of the detector still runs (its states drive Clench Arousal Boost and
+// the edge_start event), but its own two orgasm reports, the sustained fallback and the rhythmic
+// confirmation, are left out: only a series reports. The report itself is the only output; the
+// motor is never touched here.
+
+// The floor is the lowest reading of SERIES_FLOOR_BUCKETS x SERIES_BUCKET_MS (2.5 s).
+#define SERIES_FLOOR_BUCKETS 10
+#define SERIES_BUCKET_MS 250UL
+// Readings kept to measure a pulse's width: 2.7 s at the default rate (about 35 a second), more
+// than twice the largest width allowed. A pulse wider than the ring is never counted.
+#define SERIES_RING 96
+// od_series_context_gate: automatic mode with the motor on within this time.
+#define SERIES_CONTEXT_MS 15000UL
+
+static struct {
+    bool active; // set up for the current run of series mode
+    uint16_t floor_bucket[SERIES_FLOOR_BUCKETS];
+    int bucket_idx;
+    unsigned long bucket_ms;
+    unsigned long ring_ms[SERIES_RING];
+    uint16_t ring_p[SERIES_RING];
+    int ring_idx;
+    bool high; // in a rise of at least A
+    bool have_prev, reported;
+    unsigned long rise_ms, peak_ms, prev_peak_ms, last_motor_ms;
+    uint16_t peak, trough, prev_trough;
+    int count;
+} series;
+
+static void _series_refloor(uint16_t pressure, unsigned long now) {
+    for (int i = 0; i < SERIES_FLOOR_BUCKETS; i++) series.floor_bucket[i] = pressure;
+    series.bucket_ms = now;
+    series.high = false;
+}
+
+static void _series_start(uint16_t pressure, unsigned long now) {
+    memset(&series, 0, sizeof(series));
+    for (int i = 0; i < SERIES_RING; i++) {
+        series.ring_ms[i] = now;
+        series.ring_p[i] = pressure;
+    }
+    _series_refloor(pressure, now);
+    series.active = true;
+}
+
+/**
+ * @brief One control step of series mode.
+ * @return true when a series is complete at this step and its report is due.
+ */
+static bool _series_tick(uint16_t pressure, uint16_t arousal, unsigned long now) {
+    if (!series.active) _series_start(pressure, now);
+
+    int a = Config.od_series_min_rise > 0
+                ? arousal_scale_apply(Config.od_series_min_rise, orgasm_control_get_cal_scale_permille())
+                : od_counts.peak_min_amplitude;
+    int r = od_counts.relax_gate_counts;
+    unsigned long width_max = (unsigned long)Config.od_series_max_width_ms;
+    bool fire = false;
+
+    series.ring_idx = (series.ring_idx + 1) % SERIES_RING;
+    series.ring_ms[series.ring_idx] = now;
+    series.ring_p[series.ring_idx] = pressure;
+    if (orgasm_control_get_output_mode() == OC_AUTOMAITC_CONTROL &&
+        orgasm_control_get_motor_speed() > 0) {
+        series.last_motor_ms = now;
+    }
+
+    if (!series.high) {
+        while (now - series.bucket_ms >= SERIES_BUCKET_MS) {
+            series.bucket_idx = (series.bucket_idx + 1) % SERIES_FLOOR_BUCKETS;
+            series.floor_bucket[series.bucket_idx] = pressure;
+            series.bucket_ms += SERIES_BUCKET_MS;
+        }
+        if (pressure < series.floor_bucket[series.bucket_idx]) {
+            series.floor_bucket[series.bucket_idx] = pressure;
+        }
+        uint16_t trough = series.floor_bucket[0];
+        for (int i = 1; i < SERIES_FLOOR_BUCKETS; i++) {
+            if (series.floor_bucket[i] < trough) trough = series.floor_bucket[i];
+        }
+        // A of 0 or less (both settings 0) counts nothing.
+        if (a > 0 && (int)pressure - (int)trough >= a) {
+            series.high = true;
+            series.rise_ms = now;
+            series.peak = pressure;
+            series.peak_ms = now;
+            series.trough = trough;
+        }
+    } else {
+        if (pressure > series.peak) {
+            series.peak = pressure;
+            series.peak_ms = now;
+        }
+        // Half height, in half counts to stay in whole numbers: 2 x pressure <= trough + peak.
+        long half2 = (long)series.trough + (long)series.peak;
+        if (2L * (long)pressure <= half2) {
+            // Back down to half height: the width is the time since the pressure last rose
+            // through half height, found in the ring.
+            unsigned long width_start = now;
+            bool found = false;
+            int k = series.ring_idx;
+            for (int j = 0; j < SERIES_RING - 1; j++) {
+                k = (k - 1 + SERIES_RING) % SERIES_RING;
+                if (series.ring_ms[k] <= series.peak_ms && 2L * (long)series.ring_p[k] <= half2) {
+                    found = true;
+                    break;
+                }
+                width_start = series.ring_ms[k];
+            }
+            unsigned long width = now - width_start;
+            _series_refloor(pressure, now);
+            if (found && width <= width_max) {
+                unsigned long interval = series.peak_ms - series.prev_peak_ms;
+                bool in_rhythm = series.have_prev &&
+                                 interval >= (unsigned long)Config.od_rhythmic_interval_min_ms &&
+                                 interval <= (unsigned long)Config.od_rhythmic_interval_max_ms;
+                bool relaxed =
+                    series.have_prev && ((int)series.trough - (int)series.prev_trough) <= r;
+                if (in_rhythm && relaxed) {
+                    series.count++;
+                } else {
+                    series.count = 1;
+                    series.reported = false;
+                }
+                series.prev_peak_ms = series.peak_ms;
+                series.prev_trough = series.trough;
+                series.have_prev = true;
+                if (series.count >= Config.od_rhythmic_min_peaks && !series.reported) {
+                    bool gate = true;
+                    if (Config.od_arousal_gate_percent > 0) {
+                        // Halved, as on the rhythmic path.
+                        int gate_level = (orgasm_control_get_effective_threshold() *
+                                          Config.od_arousal_gate_percent) /
+                                         200;
+                        gate = arousal >= (uint16_t)gate_level;
+                    }
+                    if (Config.od_series_context_gate) {
+                        gate = gate && series.last_motor_ms != 0 &&
+                               (now - series.last_motor_ms) <= SERIES_CONTEXT_MS;
+                    }
+                    if (gate) {
+                        fire = true;
+                        series.reported = true;
+                    }
+                }
+            }
+        } else if (now - series.rise_ms > 2UL * width_max) {
+            // A hold: its level is the floor for what follows.
+            _series_refloor(pressure, now);
+        }
+    }
+    // No pulse for longer than the longest interval: the series has ended.
+    if (series.have_prev && !series.high &&
+        now - series.prev_peak_ms > (unsigned long)Config.od_rhythmic_interval_max_ms) {
+        series.count = 0;
+        series.reported = false;
+    }
+    return fire;
+}
+
 // ---- Public API
 
 void orgasm_detection_init(void) {
@@ -309,6 +492,7 @@ void orgasm_detection_init(void) {
     det.steady_min = 0xFFFF;
     det.baseline_initialized = false;
     relax_gate_reset(&det.relax_lowest);
+    series.active = false;
     ESP_LOGI(TAG, "Orgasm detection initialized (mode=%d)", Config.od_mode);
 }
 
@@ -424,6 +608,20 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     // Fixed for an episode at its start (see det.episode); a change applies from the next IDLE.
     bool episode = det.state == OD_STATE_IDLE ? Config.od_episode_tracking : det.episode;
 
+    // Series mode: a complete series is reported (unless already in DETECTED) and ends this step.
+    if (mode != OD_MODE_SERIES) {
+        series.active = false;
+    } else if (_series_tick(pressure, arousal, now) && det.state != OD_STATE_DETECTED) {
+        det.state = OD_STATE_DETECTED;
+        det.last_was_rhythmic = true;
+        det.detected_at_ms = now;
+        ESP_LOGI(TAG, "-> DETECTED (contraction series, %d)", series.count);
+        if (Config.od_detection_armed) {
+            event_manager_dispatch(EVT_ORGASM_START, NULL, arousal);
+        }
+        return;
+    }
+
     switch (det.state) {
     case OD_STATE_IDLE: {
         if (episode) _track_idle_trough(pressure, now);
@@ -500,8 +698,8 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             }
         }
 
-        // Sustained-only fallback (AUTO or SUSTAINED mode)
-        if (mode != OD_MODE_RHYTHMIC) {
+        // Sustained-only fallback (AUTO or SUSTAINED mode; series mode reports only a series)
+        if (mode != OD_MODE_RHYTHMIC && mode != OD_MODE_SERIES) {
             unsigned long sustained_ms = now - (episode ? det.held_start_ms : det.sustained_start_ms);
             if (sustained_ms >= (unsigned long)Config.od_sustained_fallback_ms) {
                 // Check arousal gate is still met
@@ -560,8 +758,8 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             }
         }
 
-        // Check for confirmed rhythmic orgasm
-        if (det.peak_count >= (uint8_t)Config.od_rhythmic_min_peaks) {
+        // Check for confirmed rhythmic orgasm (series mode reports only a series)
+        if (mode != OD_MODE_SERIES && det.peak_count >= (uint8_t)Config.od_rhythmic_min_peaks) {
             if (_check_rhythmic(Config.od_rhythmic_min_peaks)) {
                 // Halved arousal gate for rhythmic detection — we're more confident
                 bool rhythmic_gate_met = true;

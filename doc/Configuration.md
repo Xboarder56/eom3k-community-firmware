@@ -268,7 +268,7 @@ works". The keys:
 | Setting | Default | Meaning |
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
-| `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only. |
+| `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
 | `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
 | `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
@@ -286,6 +286,9 @@ works". The keys:
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
 | `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. |
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
+| `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Settings: "Series Min Rise". |
+| `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Settings: "Series Max Width". |
+| `od_series_context_gate` | false | Series mode only: report only while automatic mode has had the motor on within the last 15 s. Orgasm Settings: "Series Context Gate". |
 
 ### Raising `od_sustained_dropout_ms`
 
@@ -344,6 +347,67 @@ Costs, in simulation of one person's recordings (S8 and S7; not tested on a devi
   reported 1 s later than with it off, and not at all with `od_relax_gate` also on.
 - Denials did not change in either session. `od_clench_arousal_boost`, if on, applies for as long
   as the longer clench lasts.
+
+### Series mode (`od_mode` 3, experimental)
+
+Off unless selected (Orgasm Settings > Detection Mode > "Series (exp.)"). With any other mode the
+settings below are not read and the detector behaves exactly as before.
+
+A second detector that looks only for a **series of short contractions with relaxation in
+between**, the pattern published for orgasm (Bohlen 1980: contractions starting about 0.6 s apart,
+the intervals lengthening, complete relaxation between them). It needs no resting baseline, so a
+resting pressure that a slow rise or a held clench has moved does not hide the contractions. Per
+control step:
+
+- **Contraction:** a rise of at least `od_series_min_rise` (or `od_peak_min_amplitude`) above the
+  lowest reading of the last 2.5 s, which falls back to half its height while it is at most
+  `od_series_max_width_ms` wide at half height. Wider is a squeeze or a single firm clench and does
+  not count. A rise that stays up more than twice that long is a hold: its level becomes the new
+  low point, so contractions made on top of a held clench still count.
+- **Relaxed:** the low point before a contraction is at most `od_relax_gate_counts` above the low
+  point before the previous one.
+- **Series:** `od_rhythmic_min_peaks` relaxed contractions in a row, each
+  `od_rhythmic_interval_min_ms` to `od_rhythmic_interval_max_ms` after the one before. One report
+  (`orgasm_start`) per series; nothing more until the detector is back at rest for `od_recovery_ms`.
+- **Gates:** half of `od_arousal_gate_percent`, as for a report by rhythm; with
+  `od_series_context_gate`, also automatic mode with the motor on in the last 15 s.
+- Times are measured on the readings' own clock: a gap in the readings (a busy main loop) inside a
+  rise makes it at least as wide as the gap, so a gap longer than `od_series_max_width_ms` cannot
+  turn a hold into a contraction.
+
+In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
+recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost works on
+them as in Auto. Its own two orgasm reports, the long-clench fallback and the rhythm
+confirmation, are left out: only a series is reported.
+
+**What it changes.** Only the reports: the recording's events, the WebSocket `orgasm_start`
+event and plugins. It never stops or starts the motor; denials are arousal against the limit as in
+every mode. The one indirect path is the same as in every mode: with Clench Arousal Boost on,
+arousal rises while the detector's state is "clench" or "rhythm", and a report ends that state
+(as a report in Auto does), so arousal can differ after a report. In replays of the recordings it
+was tested on, the motor and every stop were the same as in Auto.
+
+**Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
+relaxation level are the existing rhythm settings; the width limit is from published measurements
+(Shafik 1998: a contraction of about 0.8 s); the rise defaults to `od_peak_min_amplitude`. A
+person whose contractions are slower than Bohlen's (more than 1.2 s apart) needs a higher
+`od_rhythmic_interval_max_ms`; small movements counting as contractions need a higher
+`od_series_min_rise`. Set them from your own recordings (`tools/replay`, `--od-mode series`).
+
+**Known limits:**
+
+- **A deliberate run of quick squeezes about 1 s apart is reported**, as it is by every other
+  mode. `od_series_context_gate` stops that for squeezes made at rest or in manual mode, but also
+  stops a report of a real orgasm in manual mode. A plugin acting on `orgasm_start` must expect
+  such reports.
+- Contractions made as one held clench without relaxation between them are not found; such
+  patterns are published (Bohlen 1982, Carmichael 1994).
+- With the default rise (`od_peak_min_amplitude`, 40) it reports more often than at a rise fitted
+  to a person; tested on one person's recordings only.
+- `od_series_max_width_ms` is measured on the last 96 readings (2.7 s at the default rate). At a
+  high `update_frequency_hz` a rise wider than that window never counts.
+- Firmware before 2.1.1-dev.17 does not know mode 3: its config check turns it into 2 (sustained
+  only).
 
 ### A stuck detector and `od_auto_rezero_ms`
 

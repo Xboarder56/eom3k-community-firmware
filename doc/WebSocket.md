@@ -270,8 +270,8 @@ again after changing those. `configSet` corrects an out-of-range value instead o
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
         {"key": "motor_max_speed", "type": "int", "default": 128, "min": 0, "max": 255, "help": "…"},
         {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 1, "max": 100, "unit": "Hz", "help": "…"},
-        {"key": "od_mode", "type": "enum", "default": 0, "min": 0, "max": 2,
-         "values": ["auto", "rhythmic", "sustained"], "help": "…"},
+        {"key": "od_mode", "type": "enum", "default": 0, "min": 0, "max": 3,
+         "values": ["auto", "rhythmic", "sustained", "series"], "help": "…"},
         {"key": "od_auto_rezero_ms", "type": "int", "default": 0, "min": 0, "minNonZero": 30000, "unit": "ms", "help": "…"}
     ]
 }
@@ -1299,7 +1299,9 @@ a lower `hz`.
 ### `event`
 Since 2.1.0-rc.3, sent to clients subscribed with `streamEvents`. Event names match the plugin
 event names. `edge_start` (since 2.1.0-rc.5) fires when orgasm detection starts tracking a
-sustained clench; it and `orgasm_start` are only sent while orgasm detection is armed.
+sustained clench; it and `orgasm_start` are only sent while orgasm detection is armed. With
+`od_mode` 3 (series, experimental, since 2.1.1-dev.17) `orgasm_start` comes only from the
+contraction-series detector; see [Configuration.md](Configuration.md#series-mode-od_mode-3-experimental).
 
 **Parameters:**
 

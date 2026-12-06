@@ -142,7 +142,7 @@ reads). Short forms for the common ones:
 | `--limit N` | `sensitivity_threshold` (Arousal Limit) |
 | `--gate N` | `arousal_peak_min_amplitude` |
 | `--boost on` / `off` | `od_clench_arousal_boost` |
-| `--od-mode auto` / `rhythmic` / `sustained` | `od_mode` |
+| `--od-mode auto` / `rhythmic` / `sustained` / `series` | `od_mode` |
 | `--vibration-mode ramp_stop` / `depletion` / `enhancement` / `pattern` | `vibration_mode` |
 
 Other options:

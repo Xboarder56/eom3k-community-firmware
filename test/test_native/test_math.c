@@ -363,6 +363,17 @@ void test_detection_episode_switched_off_mid_episode_reports_no_orgasm(void);
 void test_detection_counts_are_exact_at_scale_one(void);
 void test_detection_counts_scale_rounded_and_held(void);
 void test_detection_threshold_follows_the_scale(void);
+void test_detection_series_reports_a_contraction_series_once(void);
+void test_detection_series_three_contractions_are_not_enough(void);
+void test_detection_series_ignores_a_hold(void);
+void test_detection_series_ignores_single_clenches(void);
+void test_detection_series_reports_a_deliberate_train(void);
+void test_detection_series_counts_contractions_on_a_held_clench(void);
+void test_detection_series_needs_relaxing_between_contractions(void);
+void test_detection_series_gap_inside_a_pulse(void);
+void test_detection_series_off_in_other_modes(void);
+void test_detection_series_switch_mid_series_starts_over(void);
+void test_detection_series_min_rise_and_scale(void);
 
 // test_relax_gate.c
 void test_relax_gate_off_never_skips(void);
@@ -707,6 +718,17 @@ int main(void) {
     RUN_TEST(test_detection_counts_are_exact_at_scale_one);
     RUN_TEST(test_detection_counts_scale_rounded_and_held);
     RUN_TEST(test_detection_threshold_follows_the_scale);
+    RUN_TEST(test_detection_series_reports_a_contraction_series_once);
+    RUN_TEST(test_detection_series_three_contractions_are_not_enough);
+    RUN_TEST(test_detection_series_ignores_a_hold);
+    RUN_TEST(test_detection_series_ignores_single_clenches);
+    RUN_TEST(test_detection_series_reports_a_deliberate_train);
+    RUN_TEST(test_detection_series_counts_contractions_on_a_held_clench);
+    RUN_TEST(test_detection_series_needs_relaxing_between_contractions);
+    RUN_TEST(test_detection_series_gap_inside_a_pulse);
+    RUN_TEST(test_detection_series_off_in_other_modes);
+    RUN_TEST(test_detection_series_switch_mid_series_starts_over);
+    RUN_TEST(test_detection_series_min_rise_and_scale);
     RUN_TEST(test_relax_gate_off_never_skips);
     RUN_TEST(test_relax_gate_counts_only_after_relaxing);
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);

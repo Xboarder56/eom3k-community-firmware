@@ -198,6 +198,7 @@ static int cmd_info(void) {
     printf("enum od_mode auto %d\n", OD_MODE_AUTO);
     printf("enum od_mode rhythmic %d\n", OD_MODE_RHYTHMIC);
     printf("enum od_mode sustained %d\n", OD_MODE_SUSTAINED);
+    printf("enum od_mode series %d\n", OD_MODE_SERIES);
     printf("enum vibration_mode ramp_stop %d\n", RampStop);
     printf("enum vibration_mode depletion %d\n", Depletion);
     printf("enum vibration_mode enhancement %d\n", Enhancement);

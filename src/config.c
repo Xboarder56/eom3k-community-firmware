@@ -89,6 +89,9 @@ CONFIG_DEFS {
     CFG_BOOL(od_clench_arousal_boost, false);
     CFG_NUMBER(od_clench_arousal_boost_amount, 5);
     CFG_BOOL(od_detection_armed, true);
+    CFG_NUMBER(od_series_min_rise, 0);
+    CFG_NUMBER(od_series_max_width_ms, 1000);
+    CFG_BOOL(od_series_context_gate, false);
 
     // Vibration Settings
     CFG_ENUM(vibration_mode, vibration_mode_t, RampStop);

@@ -291,6 +291,18 @@ wakes the screen, and its click or hold is used up as well), and it no longer en
 a client. The next press counts as usual however soon it comes. The motor stop (middle button on
 the main screen) still stops the motor with the screen dark. Turning the knob is unchanged.
 
+Orgasm detection, experimental. **New Detection Mode "Series (exp.)" (`od_mode` 3), off unless
+selected**: reports an orgasm only for a series of short contractions with relaxation between
+them, and never for a held clench, a long hold or single firm clenches; contractions on top of a
+held clench still count. It needs no resting baseline. It only changes the orgasm report
+(recordings, WebSocket `orgasm_start`, plugins), never the motor. Its values come from the
+existing rhythm settings and published measurements, not from anyone's recordings; three new
+settings apply to it only: `od_series_min_rise` (0: `od_peak_min_amplitude`),
+`od_series_max_width_ms` (1000) and `od_series_context_gate` (off). A quick run of deliberate
+squeezes about 1 s apart is still reported. With any other mode nothing changes (replays of real
+recordings are identical row for row). An older firmware turns mode 3 into 2 (sustained only).
+See doc/Configuration.md, "Series mode". `tools/replay` accepts `--od-mode series`.
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device
