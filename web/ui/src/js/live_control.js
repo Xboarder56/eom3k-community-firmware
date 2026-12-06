@@ -1,11 +1,13 @@
 // live_control.js: the controls of the Live page: run mode (the switch also says what the mode is
 // doing), motor speed, the Orgasm button, the stop count's reset and quick settings. Built by
 // page_live.js into its card. While the device's buttons are locked (setLock) all of them are
-// off: the lock is for the wearer, on the page as on the device. STOP is not one of them, and the
-// notice with Unlock is a banner on every page (ui.js).
+// off: the lock is for the wearer, on the page as on the device. STOP is not one of them; Unlock
+// is on the Device page (the lock pill in the top bar opens it), and each group of controls that
+// is off says so once (ui.js lockHint).
 
-// How long Orgasm must be held. style.css (.orgasm.holding::before) fills the button in this time.
-const ORGASM_HOLD_MS = 800;
+// Clicks on Orgasm this soon after the one before are the same press (a double click, a key held
+// down): they send nothing.
+const ORGASM_REPEAT_MS = 1000;
 const MOTOR_STEP = 5;
 
 const liveCtl = {
@@ -35,13 +37,12 @@ const liveCtl = {
     this.motorVal = h('b', { text: '-' });
     const step = (d, text, label) => h('button.step', { type: 'button', text, 'aria-label': label, onclick: () => this.motorPreset(Math.max(0, Math.min(255, Number(this.slider.value) + d))) });
     this.steps = [step(-MOTOR_STEP, '−', 'Motor speed down'), step(MOTOR_STEP, '+', 'Motor speed up')];
-    this.orgasmSub = h('span', { text: 'hold' });
-    this.orgasmBtn = h('button.orgasm', { type: 'button', disabled: true }, h('b', { text: 'Orgasm' }), this.orgasmSub);
-    this.bindOrgasm(this.orgasmBtn);
+    this.orgasmSub = h('span', { text: 'motor to -' });
+    this.orgasmBtn = h('button.orgasm', { type: 'button', disabled: true, onclick: () => this.orgasmClick() }, h('b', { text: 'Orgasm' }), this.orgasmSub);
     this.note = h('p.small.lc-note', { hidden: true });
     this.quick = h('fieldset.plain', null, h('p.muted', { text: 'Waiting for the device...' }));
     this.quickBox = h('details.group', { open: !!store_get('liveQuick', false) }, h('summary', { text: 'Quick settings' }),
-      h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), this.quick));
+      h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), lockHint(), this.quick));
     this.quickBox.addEventListener('toggle', () => store_put('liveQuick', this.quickBox.open));
     // The speed is the user's only in manual mode: its row is not there in the others. It is the
     // last of the three, so Orgasm keeps its place whatever the mode: under the switch on a
@@ -49,13 +50,23 @@ const liveCtl = {
     this.motorRow = h('div.lc-motor', { hidden: true },
       h('div.lc-cap', null, 'Motor speed ', this.motorVal),
       h('div.lc-row', null, this.steps[0], this.slider, this.steps[1]));
-    this.el = h('div.lc', null, seg, this.orgasmBtn, this.motorRow);
+    this.el = h('div.lc', null, lockHint(), seg, this.orgasmBtn, this.motorRow);
     store.on('reading', (r) => this.reading(r));
     store.on('state', (s) => {
       this.lockState(s);
       this.setMax(s.motorMax);
     });
-    store.on('event', (e) => (e.name === 'lock_changed' || e.name === 'mode_set' || e.name === 'plugin_installed') && refreshState());
+    // The state again soon after these, for the lock and the plugin's name. At most one getState
+    // per 0.5 s however many come: a plugin that asks for the motor on every tick sends a mode_set
+    // each time.
+    store.on('event', (e) => {
+      if ((e.name === 'lock_changed' || e.name === 'mode_set' || e.name === 'plugin_installed') && !this.refreshT) {
+        this.refreshT = setTimeout(() => {
+          this.refreshT = 0;
+          refreshState();
+        }, 500);
+      }
+    });
     store.on('schema', () => this.renderQuick());
     store.on('config', (c) => {
       this.fillQuick(c);
@@ -66,6 +77,7 @@ const liveCtl = {
 
   // ---- mode and motor ----
   async setMode(arg) {
+    if (isLocked()) return;
     stopCtl.userAt = performance.now();
     const r = await conn.request('setMode', arg, { timeout: 4000 });
     toast('Mode: ' + modeName(r.mode), 'ok', 2000);
@@ -134,76 +146,40 @@ const liveCtl = {
       this.pump();
     }
   },
-  // STOP (and Orgasm): forget what the slider still wanted to send.
+  // STOP (and Orgasm, and the lock): forget what the slider still wanted to send.
   cancelMotor() {
     this.gen++;
     this.want = null;
     clearTimeout(this.pumpTimer);
     this.touchedAt = 0;
-    this.holdEnd();
   },
 
   // ---- Orgasm: manual mode and the motor at Motor Max Speed (255 if that is 0) ----
   //
-  // One command: setMotor enters manual mode by itself. It is not STOP's opposite in how it is
-  // pressed: STOP acts on touch, Orgasm only after it has been held for ORGASM_HOLD_MS (a tap,
-  // or a key, asks first), so a stray touch never starts the motor. A speed above 0 ends a
-  // STOP's hold, as the slider does: that is the user's choice.
+  // One command: setMotor enters manual mode by itself. One click (or Enter or Space) sends it,
+  // at once and without asking: the owner's choice. A second click within ORGASM_REPEAT_MS is the
+  // same press and sends nothing. A speed above 0 ends a STOP's hold, as the slider does: that is
+  // the user's choice.
   setMax(v) {
     if (typeof v !== 'number') return;
     this.max = v > 0 ? Math.min(255, v) : 255;
     this.sync();
     const what = 'motor to ' + this.max + ' (' + Math.round(this.max / 2.55) + '%)';
-    setText(this.orgasmSub, 'hold \u00b7 ' + what);
-    this.orgasmBtn.setAttribute('aria-label', 'Orgasm: Manual, ' + what + '. Hold, or press and confirm.');
+    setText(this.orgasmSub, what);
+    this.orgasmBtn.setAttribute('aria-label', 'Orgasm: Manual, ' + what);
   },
-  bindOrgasm(b) {
-    b.addEventListener('pointerdown', (e) => {
-      if (b.disabled || this.hold || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      this.held = false;
-      this.hold = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now() };
-      b.classList.add('holding');
-      this.holdTimer = setTimeout(() => {
-        this.holdEnd();
-        this.held = true;
-        if (navigator.vibrate) navigator.vibrate(40);
-        this.orgasm();
-      }, ORGASM_HOLD_MS);
-    });
-    // A finger that slides off, or a scroll (pointercancel), is not a hold.
-    b.addEventListener('pointermove', (e) => {
-      const d = this.hold;
-      if (d && e.pointerId === d.id && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 24) this.holdEnd();
-    });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-      b.addEventListener(ev, () => {
-        this.holdEnd();
-        // The click that follows a completed hold is not a tap; it comes before this runs out.
-        if (this.held) setTimeout(() => (this.held = false), 400);
-      });
-    }
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    // A tap, or Enter or Space: ask first.
-    b.addEventListener('click', () => {
-      if (!this.held) this.askOrgasm();
-    });
-  },
-  holdEnd() {
-    clearTimeout(this.holdTimer);
-    this.hold = null;
-    if (this.orgasmBtn) this.orgasmBtn.classList.remove('holding');
-  },
-  async askOrgasm() {
-    if (this.asking || this.locked) return;
-    this.asking = true;
-    const ok = await confirmDialog('Orgasm?', 'Switches to Manual and runs the motor at ' + this.max + ' (' + Math.round(this.max / 2.55) + '%), your Motor Max Speed' +
-      ', until you press STOP or set another speed. Holding the button for a second does the same without asking.', 'Run at ' + this.max);
-    this.asking = false;
-    if (ok) this.orgasm();
+  // Timed from the last click, not the one that fired: a key held down repeats its click for as
+  // long as it is held, and only the first is sent.
+  orgasmClick() {
+    const t = performance.now();
+    const last = this.clickAt;
+    this.clickAt = t;
+    if (last != null && t - last < ORGASM_REPEAT_MS) return;
+    this.orgasm();
   },
   async orgasm() {
     const v = this.max;
-    if (v == null || this.locked) return;
+    if (v == null || this.locked || isLocked()) return;
     if (!conn.open) {
       toast('Not connected: nothing was sent.', 'error');
       return;
@@ -271,6 +247,10 @@ const liveCtl = {
   },
   async applyQuick(f) {
     if (!f.dirty()) return;
+    if (isLocked()) {
+      f.set(f.base);
+      return;
+    }
     if (!f.valid()) {
       f.set(f.base);
       return;
@@ -290,11 +270,13 @@ const liveCtl = {
 
   // ---- the stop count (denials) and the lock ----
   async askReset() {
+    if (isLocked()) return;
     const r = store.reading;
     const n = r ? r.denials : 0;
     const ok = await confirmDialog('Reset the stop count?', 'The device has counted ' + n + (n === 1 ? ' stop' : ' stops') +
       ' (denials) since it started or the count was last reset: the number on its screen. Reset sets it to 0. A session\'s own figures on this page stay.', 'Reset to 0');
-    if (!ok) return;
+    // The lock can have come while the question was open.
+    if (!ok || isLocked()) return;
     try {
       await conn.request('resetDenials');
       toast('Stop count reset.', 'ok');
@@ -302,8 +284,8 @@ const liveCtl = {
       toastError(e, 'Reset');
     }
   },
-  // Locked: nothing here changes the device. What the slider still wanted to send, and a hold
-  // under way, are dropped at that moment.
+  // Locked: nothing here changes the device. What the slider still wanted to send is dropped at
+  // that moment.
   lockState(s) {
     const locked = !!(s.lock && s.lock.locked);
     if (locked && !this.locked) this.cancelMotor();

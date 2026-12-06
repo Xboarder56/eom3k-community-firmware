@@ -194,6 +194,7 @@ const pageSettings = {
     this.updateBar();
   },
   async save() {
+    if (isLocked()) throw new Error(LOCKED_TEXT);
     const d = this.dirty();
     const out = {};
     for (const f of d) {

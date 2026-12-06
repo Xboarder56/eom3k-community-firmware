@@ -48,6 +48,8 @@ const pagePlugins = {
   },
   async remove(name) {
     if (!(await confirmDialog('Remove ' + name + '?', 'Its file is renamed to .off: it is not loaded from the next restart. Nothing is deleted, and its settings stay. It keeps running until the device restarts.', 'Remove', true))) return;
+    // The lock can have come while the question was open.
+    if (isLocked()) throw new Error(LOCKED_TEXT);
     const r = await conn.request('pluginRemove', { name });
     if (r.restartNeeded) markRestart(['plugin:' + name]);
     toast('Removed ' + name + (r.restartNeeded ? '. It runs until the device restarts.' : '.'), 'ok');
@@ -72,6 +74,7 @@ const pagePlugins = {
     }
     const loaded = (this.plugins || []).some((p) => p.name.toLowerCase() === name.toLowerCase());
     if (loaded && !(await confirmDialog('Replace ' + name + '?', 'A plugin with this name is installed. The new file replaces it: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
+    if (isLocked()) throw new Error(LOCKED_TEXT);
     this.uploading = true;
     try {
       const r = await uploadPlugin(name, bytes, this.upCard);

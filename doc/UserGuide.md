@@ -144,8 +144,8 @@ uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good c
 **Set Reference** (below Limit Scaling) makes your last clench the reference, so the scale is x1
 again: use it after you set a new Arousal Limit. The scale is kept across restarts.
 
-**From the web page:** the Control page's Limit Scaling card runs the same calibration. It lists
-what has to hold first (Limit Scaling on, manual mode, motor off, the buttons unlocked), and while
+**From the web page:** the Live page's Limit Scaling section (folded, under the chart) runs the
+same calibration. It lists what has to hold first (Limit Scaling on, manual mode, motor off, the buttons unlocked), and while
 it measures it shows the step, the device's prompt ("Clench now", "Relax", "Too fast") and a bar
 with your clench against the rise that counts. The device shows it on its screen at the same time,
 and any button there stops it. The result shows the same values as the device's screen, with the
@@ -502,7 +502,9 @@ crashes later, while it runs, is not turned off. Details: [WebSocket.md](WebSock
 The device has its own control page: open `http://<device address>/` (for example
 `http://eom3k.local/`) in a browser on the same network. It shows the live readings, sets the
 mode, the motor and every setting, starts recordings and downloads them, installs plugins, and has
-a STOP button on every page. No password: anyone on your network can open it. See
+a STOP button on every page. Its Orgasm button (Live page) switches to manual mode and runs the
+motor at Motor Max Speed with one click. While the device's buttons are locked, the page's
+controls that change the device are off too, except STOP; Unlock is on its Device page. No password: anyone on your network can open it. See
 [WebUI.md](WebUI.md).
 
 **STOP on the page (or an app's `stop` command)** switches to manual mode, turns the motor off and

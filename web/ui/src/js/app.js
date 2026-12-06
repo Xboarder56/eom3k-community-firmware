@@ -299,6 +299,8 @@ function init() {
     pageLive.chart.reset();
   });
   $('#conn-pill').addEventListener('click', () => conn.now());
+  // The lock pill opens the Device page, where Unlock is.
+  $('#lock-pill').addEventListener('click', () => (location.hash = '#device'));
   document.addEventListener('visibilitychange', onVisibility);
   setInterval(tick, 1000);
   tabs.init();

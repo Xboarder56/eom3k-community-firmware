@@ -1,5 +1,6 @@
-// page_device.js: firmware, diagnostics (getState), connections (clientList), Wi-Fi, SD card, the
-// clock (time, setTime), saving the settings file, restart.
+// page_device.js: firmware, the device buttons' lock (setLock), diagnostics (getState),
+// connections (clientList), Wi-Fi, SD card, the clock (time, setTime), saving the settings file,
+// restart. Not off while the device's buttons are locked: Unlock is here.
 
 const RESET_REASONS = {
   poweron: 'switched on',
@@ -34,8 +35,10 @@ const pageDevice = {
     this.clients = h('div.table-wrap');
     this.net = h('div');
     this.clock = h('div');
+    this.lockBox = h('div');
     add(fs,
       h('div.card', null, h('h2', { text: 'Firmware' }), this.infoBox),
+      h('div.card', { id: 'device-lock' }, h('h2', { text: 'Device buttons' }), this.lockBox),
       h('div.card', null,
         h('div.row', null, h('h2.grow', { text: 'Diagnostics' }),
           h('button.small', { type: 'button', text: 'Reset control gap', title: 'Start measuring the longest control-loop gap afresh', onclick: (e) => busy(e.currentTarget, () => this.resetGap(), 'Reset') })),
@@ -52,7 +55,10 @@ const pageDevice = {
           h('button', { type: 'button', text: 'Save settings to the card now', onclick: (e) => busy(e.currentTarget, () => this.configSave(), 'Save') }),
           h('button.danger', { type: 'button', text: 'Restart the device', onclick: (e) => busy(e.currentTarget, restartDevice, 'Restart') }))));
     store.on('info', () => this.renderInfo());
-    store.on('state', (s) => onPage('device') && this.renderDiag(s));
+    store.on('state', (s) => {
+      this.renderLock(s);
+      if (onPage('device')) this.renderDiag(s);
+    });
   },
   show() {
     this.renderInfo();
@@ -75,6 +81,23 @@ const pageDevice = {
       ['API level', i.apiLevel],
       ['Connected to', conn.url],
     ]));
+  },
+  // From getState's lock, at every state: also a lock set by an app, or undone with BACK+OK.
+  renderLock(s) {
+    const l = s.lock || {};
+    const k = (l.locked ? 'L' : 'U') + (l.reason || '');
+    if (k === this.lockKey) return;
+    this.lockKey = k;
+    clear(this.lockBox, l.locked
+      ? [h('p', null, h('b', { text: 'Locked' + (l.reason ? ': ' + l.reason : '') + '.' }),
+        ' The device\'s buttons and knob do nothing, its STOP button included. STOP on this page works. This page\'s controls that change the device are off until you unlock.'),
+        h('button.primary', { type: 'button', text: 'Unlock', onclick: (e) => busy(e.currentTarget, () => setDeviceLock(false), 'Unlock') })]
+      : [h('p', null, h('b', { text: 'Unlocked.' }), ' The device\'s buttons and knob work.'),
+        h('button', { type: 'button', text: 'Lock', onclick: (e) => busy(e.currentTarget, () => this.lock(), 'Lock') })]);
+  },
+  async lock() {
+    const ok = await confirmDialog('Lock the device buttons?', 'The buttons and the knob on the device then do nothing, its STOP button included, and this page\'s controls that change the device are off. STOP on this page keeps working. To undo: Unlock here, or hold BACK and OK on the device for 5 seconds.', 'Lock');
+    if (ok) await setDeviceLock(true);
   },
   renderDiag(s) {
     const st = s.stacks || {};

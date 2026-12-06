@@ -375,6 +375,30 @@ Reference, each with a confirm. Stop works at any time; the device shows the sam
 buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
 clenches are measured. The Settings page's hint points there (or to Calibrate Limit on the device).
 
+Web page: Live and Control are one page (five tabs: Live, Settings, Recordings, Plugins, Device;
+an old `#control` link opens Live). Under the ring and its figures are Manual / Automatic, whose
+pressed half says what the mode is doing (running, cooldown and the seconds left, stopped and
+held, or which plugin has the motor), the new **Orgasm** button, and in manual mode the motor speed
+(slider with − and +). Quick settings and Limit Scaling are folded sections of Live. **Orgasm**
+switches to manual and runs the motor at Motor Max Speed (255 if that is 0) with **one click**: one
+`setMotor`, no `setMode`; a double click or a key held down sends once (doc/WebUI.md, "Orgasm").
+**Stops** is now always the device's count (the number on its screen), with the reset behind a tap;
+the round is that count plus one, and the session's own count is in "Last session". The highest
+arousal of a session is a tick on the ring. **Locked buttons:** while the device's buttons are
+locked, the page's controls that change the device are off, except STOP; each group says
+"Locked · unlock on the Device page" once. No banner: the lock pill in the top bar opens the Device
+page, whose new "Device buttons" card has Lock (with a confirm) and Unlock (`setLock`). Recordings
+and Device stay usable. Page-side only: the firmware still accepts `setMotor` and `setMode` while
+locked. STOP's label no longer stays on "STOPPED" (or "STOPPED, HOLD ENDED") when a speed or mode
+is set from the page just after a STOP; what STOP sends is unchanged.
+
+`getState` gains `plugins` (the names of the plugins loaded, in load order, at most 16, each cut
+to 32 bytes) and `pluginControlBy` (the plugin that took the motor with `request_motor_control`,
+or `null`), feature `statePlugins`. The page names the plugin on the mode switch and counts the
+plugins on the Plugins tab. The name is copied when the plugin takes the motor and forgotten at
+the next change of mode; nothing runs on the control loop. `tools/ws-stress/ws_contract.py --check`
+compares them with `pluginList`.
+
 Orgasm detection, experimental. **New Detection Mode "Series (exp.)" (`od_mode` 3), off unless
 selected**: reports an orgasm only for a series of short contractions with relaxation between
 them, and never for a held clench, a long hold or single firm clenches; contractions on top of a
