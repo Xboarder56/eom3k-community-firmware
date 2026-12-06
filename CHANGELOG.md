@@ -303,6 +303,16 @@ squeezes about 1 s apart is still reported. With any other mode nothing changes 
 recordings are identical row for row). An older firmware turns mode 3 into 2 (sustained only).
 See doc/Configuration.md, "Series mode". `tools/replay` accepts `--od-mode series`.
 
+Vibration mode Pattern. **Pattern (`vibration_mode` 4) now runs the motor**: a smooth wave from
+Motor Min Speed to Motor Max Speed and back, one wave every 10 s, starting at the minimum; it stops
+at the limit like Ramp/Stop and starts again at the minimum after the cooldown. Before, selecting it
+(possible over the WebSocket or in config.json) left the motor off in automatic mode. It is now
+also in the Vibration Mode menu (Edging Settings).
+
+Settings that do nothing. `store_command_history` and `console_basic_mode` only affect the serial
+console, which this firmware never starts. They are left out of `configSchema` and so of the web
+settings page; config.json, `configList` and `configSet` keep them.
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device

@@ -210,7 +210,10 @@ Settings from a card edited on a computer are read at power-on.
 Describes every setting: its key, type, default, limits, unit and help text, so a client can
 build a settings form without a list of its own (check `info.features` for `configSchema`). The
 descriptions are generated from the same definitions the firmware loads and saves settings with.
-Current values are not included; `configList` has those.
+Current values are not included; `configList` has those. Two settings that do nothing in this
+firmware, `store_command_history` and `console_basic_mode` (read only by the serial console, which
+it never starts), are left out since 2.1.1-dev.17; `configList` still lists them and `configSet`
+still accepts them.
 
 The whole description is about 11 KB, more than the device should hold in memory at once, so
 it comes in pages of at most 3 KB. Ask for the first page, then for the page at `next` until a
@@ -255,7 +258,7 @@ Each item:
 |secret|Boolean|`true` for the Wi-Fi password: do not display its value|
 |localOnly|Boolean|`true` for a setting `configSet` refuses to change (`remote_console_enabled`): show it read-only|
 |restart|Boolean|`true` for a setting that takes effect only after a restart (see `configSet`)|
-|help|String|Help text, as shown on the device. Six settings have none|
+|help|String|Help text, as shown on the device. A few settings have none|
 
 `min`, `max` and `minNonZero` are what the firmware would correct a value to **now**: a few
 depend on another setting (`motor_min_speed` cannot exceed `motor_max_speed`,

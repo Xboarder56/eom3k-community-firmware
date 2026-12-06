@@ -97,6 +97,14 @@ bool config_schema_is_secret(const char* key);
 bool config_schema_is_local_only(const char* key);
 
 /**
+ * True for settings left out of the schema (configSchema, the web settings page) because they do
+ * nothing in this firmware: store_command_history and console_basic_mode, which only the serial
+ * console reads, and this firmware never starts it. They still load from and save to config.json
+ * and are still listed by configList and accepted by configSet, so a config file keeps them.
+ */
+bool config_schema_is_hidden(const char* key);
+
+/**
  * Names of an enum setting's values, as one comma-separated string in value order starting at 0,
  * or NULL. `count` receives the number of names.
  */

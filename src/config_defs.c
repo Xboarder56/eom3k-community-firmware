@@ -418,6 +418,8 @@ typedef struct {
 
 static void schema_visit(cfg_visitor_t* self, const config_schema_item_t* item) {
     schema_visitor_t* v = (schema_visitor_t*)self;
+    // Hidden settings are not counted: the schema's indexes run over the visible ones only.
+    if (config_schema_is_hidden(item->key)) return;
     if (v->count++ == v->wanted && v->item != NULL) {
         *v->item = *item;
         v->found = true;

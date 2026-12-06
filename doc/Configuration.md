@@ -56,7 +56,7 @@ time and are unchanged.
 | `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. |
 | `cooldown_random_ms` | 1000 | Up to this much random time added to each cooldown. 0 for none. |
 | `arousal_holdoff_ms` | 1000 | After the motor restarts, arousal is not checked against the limit for this long. |
-| `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement, 4 Pattern. |
+| `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement, 4 Pattern (since 2.1.1-dev.17: a smooth wave from `motor_min_speed` to `motor_max_speed` and back, one wave every 10 s, starting at the minimum; it stops at the limit like Ramp/Stop and starts again at the minimum after the cooldown; before, the motor stayed off). 0 (`global_sync`) is accepted but has no controller of its own: it runs as Depletion. |
 | `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, from a plugin or the console applies on the next control tick, without a restart. |
 | `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). |
 | `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
@@ -533,6 +533,8 @@ plugin is stored and saved, but does nothing until the device restarts. `configS
 `bt_on` turned on while Wi-Fi is on is put back to off unless `force_bt_coex` is set; that is no
 change, so no restart is asked for. `store_command_history` and `console_basic_mode` are read when
 the serial console starts, which this firmware does not do, so they have no effect either way.
+Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
+load from and save to config.json, `configList` lists them and `configSet` accepts them.
 
 ## Remote Console
 
