@@ -13,7 +13,7 @@ typedef struct {
     size_t at; // offset of window[0]
     size_t got;
     bool failed;
-    bool key_escaped; // the last key read had a backslash escape
+    bool key_escaped; // the last key read had a backslash escape or a raw control byte
     unsigned char window[WINDOW];
 } scan_t;
 
@@ -48,6 +48,13 @@ static size_t skip_string(scan_t* s, size_t pos, char* key) {
         int c = byte_at(s, pos++);
         if (c < 0) return 0;
         if (c == '"') break;
+        if (key && c < 0x20) {
+            // A raw control byte (NUL too): the loader's key is a C string, so "functions\0zz"
+            // is "functions" to it, but not to a compare of the bytes here.
+            s->key_escaped = true;
+            key[0] = '\0', key = NULL;
+            continue;
+        }
         if (c == '\\') {
             if (byte_at(s, pos++) < 0) return 0;
             if (key) {
@@ -95,8 +102,9 @@ static size_t skip_value(scan_t* s, size_t pos) {
 // its value, or, with split, the largest part inside "functions" and "events". 0 if malformed.
 // As the loader (mta_stream.c): only the first member of each section name (case ignored) is
 // read part by part; a later one with the same name is parsed whole, so it counts whole here.
-// With split, a key with a backslash escape gives 0: the loader decodes it before it compares
-// names, this scan does not, and real plugins never escape their keys.
+// With split, a key with a backslash escape or a raw byte below 0x20 gives 0: the loader decodes
+// escapes before it compares names and stops a name at a NUL, this scan does neither, and real
+// plugins have neither in their keys.
 static size_t walk_object(scan_t* s, size_t pos, bool split, size_t* largest) {
     bool seen_functions = false, seen_events = false;
     if (byte_at(s, pos) != '{') return 0;

@@ -22,6 +22,12 @@ static size_t largest(const char* text) {
     return plugin_largest_part(mem_read, &m, strlen(text));
 }
 
+// The same for a text with NUL bytes in it.
+static size_t largest_n(const char* text, size_t size) {
+    mem_t m = { text, 0 };
+    return plugin_largest_part(mem_read, &m, size);
+}
+
 void test_plugin_parts_members_and_split_sections(void) {
     // A part is a member's key and value; "functions" and "events" give one per member.
     TEST_ASSERT_EQUAL(strlen("\"name\":\"abc\""), largest("{\"name\":\"abc\",\"v\":1}"));
@@ -92,6 +98,25 @@ void test_plugin_parts_duplicate_sections(void) {
         TEST_ASSERT_TRUE_MESSAGE(dup_size > 4000, names[k]);
         TEST_ASSERT_EQUAL_MESSAGE(dup_size, largest(dup_buf), names[k]);
     }
+    // A raw NUL in a top-level key: cJSON's key is a C string, so the loader takes
+    // "functions\0zz" for the first functions section and parses a later plain "functions"
+    // whole. Counted as read whole (0), never split.
+    {
+        static char nul_buf[8192];
+        size_t n = 0;
+        memcpy(nul_buf, "{\"functions\0zz\":{\"a\":1},\"functions\":{", 37);
+        n = 37;
+        for (int i = 0; i < 400; i++) n += (size_t)sprintf(nul_buf + n, "%s\"f%d\":[1,2,3,4,5,6,7,8,9]", i ? "," : "", i);
+        n += (size_t)sprintf(nul_buf + n, "}}");
+        TEST_ASSERT_EQUAL(0, largest_n(nul_buf, n));
+    }
+    // A raw 0x01 (or any byte below 0x20) in a top-level key: 0 too; inside a section it is
+    // followed as usual.
+    TEST_ASSERT_EQUAL(0, largest("{\"a\x01\":1,\"events\":{\"b\":22}}"));
+    TEST_ASSERT_EQUAL(0, largest("{\"\x1f\":1}"));
+    TEST_ASSERT_EQUAL(strlen("\"a\x01\":22"), largest("{\"events\":{\"b\":1,\"a\x01\":22}}"));
+    // A long ordinary key still counts as an ordinary member.
+    TEST_ASSERT_EQUAL(strlen("\"a_rather_long_ordinary_key\":[1,2,3]"), largest("{\"a_rather_long_ordinary_key\":[1,2,3],\"events\":{\"b\":2}}"));
     // A section first and an escaped duplicate of its name second: 0 too.
     TEST_ASSERT_EQUAL(0, largest("{\"functions\":{\"a\":1},\"function\\u0073\":{\"b\":[1,2,3]}}"));
     // The first one still splits when the duplicate is small.
