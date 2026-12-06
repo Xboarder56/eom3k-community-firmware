@@ -257,8 +257,8 @@ void ui_init(void) {
     UI.force_rerender = 0;
     UI.last_input_ms = esp_timer_get_time() / 1000UL;
     UI.idle_state = UI_ACTIVE;
-    // The lit level from the start: u8g2's init leaves contrast 0xCF, and every wake sets full
-    // contrast, so the screen used to get brighter after its first dim.
+    // The lit level from the start, as every wake sets it (util/oled_level.h): stock firmware
+    // woke to full contrast, so the screen got brighter after its first dim.
     set_level(OLED_LEVEL_LIT);
 
     for (int i = 0; i < UI_MENU_HISTORY_DEPTH; i++) {

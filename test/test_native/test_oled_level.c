@@ -6,7 +6,7 @@
 void test_oled_level_lit_restores_u8g2_init_values(void) {
     uint8_t c[OLED_LEVEL_CMD_BYTES];
     TEST_ASSERT_EQUAL(6, oled_level_commands(OLED_LEVEL_LIT, c));
-    const uint8_t want[] = { 0x81, 0xFF, 0xD9, 0xF1, 0xDB, 0x40 };
+    const uint8_t want[] = { 0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40 };
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c, 6);
 }
 
