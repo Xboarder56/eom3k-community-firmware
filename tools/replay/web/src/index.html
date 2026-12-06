@@ -57,7 +57,7 @@
 
   <section class="banner repairs" id="repairs" hidden aria-live="polite">
     <div class="repairs-head">
-      <span id="repairs-text"></span>
+      <span><span id="repairs-version"></span> <span id="repairs-repaired"><span id="repairs-text"></span></span></span>
       <button type="button" class="small" id="repairs-close" aria-label="Dismiss the note on repairs">Dismiss</button>
     </div>
     <details id="repairs-details">
@@ -126,7 +126,7 @@
 </main>
 
 <footer class="small muted">
-  <p>This page is the replay tool of the firmware's source tree (tools/replay, doc/Replay.md), with the control code compiled to WebAssembly. Control code id <code id="control-id"></code>: a replay only answers for a device running that control code.</p>
+  <p>This page is the replay tool of the firmware's source tree (tools/replay, doc/Replay.md), with the control code compiled to WebAssembly. Built from firmware <code id="built-from"></code>, control code id <code id="control-id"></code>: a replay only answers for a device running that control code. The page of each firmware build is published with its update feed: /replay/ for the stable release, /replay/test/ for the newest test build.</p>
 </footer>
 
 <script id="replay-meta" type="application/json">/*@meta*/</script>

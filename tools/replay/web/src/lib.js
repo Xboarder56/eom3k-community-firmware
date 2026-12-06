@@ -12,6 +12,28 @@ var ReplayLib = (function () {
     var EVENTS = ["edge", "orgasm", "denial", "permit"];
     var DETECTOR_EVENTS = ["edge", "orgasm"];
     var MODES = ["mode_manual", "mode_auto", "mode_plugin"];
+    // The first row's "recording_start=<version>" (2.1.1-dev.17 and later): the firmware that wrote
+    // the recording. Not an event: never given to the control code, never "unknown".
+    var START_PREFIX = "recording_start=";
+    // Events of later firmware left out without a note: "series" marks a report of the series rule.
+    var QUIET_EVENTS = ["series"];
+
+    /** The known events of an events column, and the version a recording_start token names. */
+    function eventNames(text, markers, unknown) {
+        var names = [], version = null;
+        text.split("|").forEach(function (event) {
+            if (event.indexOf(START_PREFIX) === 0) version = event.slice(START_PREFIX.length);
+            else if (markers.indexOf(event) >= 0) names.push(event);
+            else if (QUIET_EVENTS.indexOf(event) < 0) unknown[event] = (unknown[event] || 0) + 1;
+        });
+        return { names: names, version: version };
+    }
+
+    /** One line when the recording names another firmware than the replay's; null otherwise. */
+    function versionNote(rec, own) {
+        if (rec.recordedVersion === null || !own || rec.recordedVersion === own) return null;
+        return "Recorded with firmware " + rec.recordedVersion + "; this replay runs " + own + ". Results may differ.";
+    }
     // As in replay.py: see compare().
     var SETTLE_MAX_MS = 30000;
     var SHIFT_ROWS = 2;
@@ -105,6 +127,7 @@ var ReplayLib = (function () {
     function Recording() {
         this.name = "";
         this.kind = "full"; // full, or "no events column", "readings only"
+        this.recordedVersion = null; // recording_start=<version> of the first row, if it has one
         this.count = 0;
         this.ms = null;
         this.pressure = null;
@@ -320,12 +343,9 @@ var ReplayLib = (function () {
             }
             var names = NONE;
             if (width === 13 && fields[12].trim()) {
-                names = [];
-                fields[12].trim().split("|").forEach(function (event) {
-                    if (info.markers.indexOf(event) >= 0) names.push(event);
-                    else unknown[event] = true;
-                });
-                if (!names.length) names = NONE;
+                var found = eventNames(fields[12].trim(), info.markers, unknown);
+                names = found.names.length ? found.names : NONE;
+                if (found.version !== null && rec.recordedVersion === null) rec.recordedVersion = found.version;
             }
             ms[count] = t;
             pressure[count] = values[0];
@@ -876,12 +896,9 @@ var ReplayLib = (function () {
             partRows.forEach(function (row) {
                 var names = NONE;
                 if (row.events) {
-                    names = [];
-                    row.events.split("|").forEach(function (event) {
-                        if (info.markers.indexOf(event) >= 0) names.push(event);
-                        else unknown[event] = (unknown[event] || 0) + 1;
-                    });
-                    if (!names.length) names = NONE;
+                    var found = eventNames(row.events, info.markers, unknown);
+                    names = found.names.length ? found.names : NONE;
+                    if (found.version !== null && rec.recordedVersion === null) rec.recordedVersion = found.version;
                 }
                 rec.ms[n] = row.ms + offset;
                 rec.pressure[n] = row.values[0];
@@ -1741,7 +1758,7 @@ var ReplayLib = (function () {
         ReplayError: ReplayError, EVENTS: EVENTS, MODES: MODES, SHIFT_ROWS: SHIFT_ROWS,
         OPEN_LOOP: OPEN_LOOP, NOT_ADVICE: NOT_ADVICE,
         fixed1: fixed1, round: round, clock: clock,
-        parseInfo: parseInfo, loadRecording: loadRecording, repairSummary: repairSummary, nearBreaks: nearBreaks,
+        parseInfo: parseInfo, loadRecording: loadRecording, repairSummary: repairSummary, nearBreaks: nearBreaks, versionNote: versionNote,
         replayRecording: replayRecording, MAX_FILE_BYTES: MAX_FILE_BYTES,
         Settings: Settings, loadSettings: loadSettings,
         changeOptions: changeOptions, hostArgs: hostArgs, parseResult: parseResult,

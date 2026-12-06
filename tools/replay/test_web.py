@@ -325,6 +325,23 @@ class WebTest(unittest.TestCase):
         self.assert_same(os.path.join(self.dir, "damaged-combined.csv"), config, "combined, limit 400",
                          sets=["sensitivity_threshold=400"], at=[(100, "motor_max_speed=180")], tolerant=True)
 
+    def test_the_page_reads_the_firmware_named_in_the_first_row_as_replay_py_does(self):
+        csv, config = self.files["session"]
+        lines = self.lines()
+        own = replay.firmware_version()
+        for version in ("2.1.1-dev.17+core", own):
+            marked = list(lines)
+            marked[1] += "|recording_start=" + version
+            path = self.write("versioned.csv", "\n".join(marked) + "\n")
+            for options in ((), ("--tolerant",)):
+                ours = self.page_code(path, config, "--firmware", own, *options)
+                rec = replay.load_recording(path, self.info, strict=not options)
+                self.assertEqual(ours["recordedVersion"], version)
+                self.assertEqual(ours["versionNote"], replay.version_note(rec, own))
+                self.assertEqual(ours["textSha"], self.page_code(csv, config, *options)["textSha"])
+                self.assertEqual(len(ours["notes"]), len(self.page_code(csv, config, *options)["notes"]))
+        self.assertIsNone(self.page_code(csv, config, "--firmware", own)["versionNote"])
+
     def test_the_page_refuses_what_replay_py_refuses(self):
         config = self.files["session"][1]
         lines = self.lines()
@@ -408,6 +425,9 @@ class WebTest(unittest.TestCase):
             "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
             "speedChange": self.files["speed-change"], "speedAt": "70:motor_max_speed=250", "old": old,
             "damaged": damaged, "damagedSays": "Read with repairs: 56 damaged lines skipped, 2 rows repaired, 2 restarts, 1 gap.",
+            "versioned": self.write("browser-versioned.csv", "\n".join(
+                [lines[0], lines[1] + "|recording_start=0.0.1-elsewhere"] + lines[2:]) + "\n"),
+            "firmware": replay.firmware_version(),
         }))
         folders = [os.environ.get("REPLAY_PLAYWRIGHT")] if os.environ.get("REPLAY_PLAYWRIGHT") else [""]
         folders += sorted(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules")), reverse=True)

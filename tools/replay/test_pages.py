@@ -106,11 +106,37 @@ class PagesTest(unittest.TestCase):
         self.assertIn(b"page two", files["replay/index.html"])
         self.assertEqual(sorted(files), [".nojekyll", "index.html", "replay/index.html", "version.txt"])
 
+    def test_the_release_page_and_the_test_page_live_side_by_side(self):
+        self.feed("stable", "2.1.0")
+        self.feed("test", "2.1.1-dev.3")
+        self.assertEqual(self.publish(self.page, "replay").returncode, 0)
+        test_page = self.write("test-page.html", "<!DOCTYPE html><meta content=\"connect-src 'none'\">test page\n")
+        done = self.publish(test_page, "replay/test")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        before, _ = self.site()
+        self.assertIn(b"page one", before["replay/index.html"])
+        self.assertIn(b"test page", before["replay/test/index.html"])
+        # A new release page keeps the test page, and the other way round; feeds keep both.
+        newer = self.write("newer.html", "<!DOCTYPE html><meta content=\"connect-src 'none'\">page two\n")
+        self.assertEqual(self.publish(newer, "replay").returncode, 0)
+        self.feed("test", "2.1.1-dev.4")
+        self.feed("stable", "2.1.1")
+        files, _ = self.site()
+        self.assertIn(b"page two", files["replay/index.html"])
+        self.assertEqual(files["replay/test/index.html"], before["replay/test/index.html"])
+        test_two = self.write("test-two.html", "<!DOCTYPE html><meta content=\"connect-src 'none'\">test two\n")
+        self.assertEqual(self.publish(test_two, "replay/test").returncode, 0)
+        after, _ = self.site()
+        self.assertIn(b"test two", after.pop("replay/test/index.html"))
+        files.pop("replay/test/index.html")
+        self.assertEqual(after, files)  # every other file byte for byte
+
     def test_it_refuses_what_could_touch_a_feed(self):
         self.feed("stable", "2.1.0")
         self.feed("test", "2.1.1-dev.3")
         before, _ = self.site()
-        for folder in ("test", "", ".", "..", "../x", "a/b", "test/replay", "Replay", ".git"):
+        for folder in ("test", "", ".", "..", "../x", "a/b/c", "/replay", "replay/", "replay//test", "replay/.git",
+                       "replay/../test", "test/replay", "Replay", ".git"):
             done = self.publish(self.page, folder)
             self.assertEqual(done.returncode, 1, folder)
             self.assertIn("Folder", done.stderr, folder)

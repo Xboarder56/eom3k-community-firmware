@@ -167,6 +167,10 @@ def build_page(wasm_path, out_dir, with_example=True, quiet=False):
         raise BuildError("%s is not a WebAssembly file" % wasm_path)
     meta = {
         "version": os.environ.get("REPLAY_VERSION") or replay.source_version() or "unknown",
+        # The firmware this page matches, as that firmware names itself (and its recordings'
+        # recording_start), and the commit it was built from.
+        "firmware": replay.firmware_version() or "unknown",
+        "commit": os.environ.get("REPLAY_COMMIT") or replay.source_commit() or "unknown",
         "controlId": replay.control_id(),
         "controlKeys": control_keys(),
     }
@@ -202,7 +206,8 @@ def build_page(wasm_path, out_dir, with_example=True, quiet=False):
         handle.write(page)
     if not quiet:
         print("%s: %d KB (control code %d KB, id %s, %s)" % (
-            out_path, os.path.getsize(out_path) // 1024, len(wasm) // 1024, meta["controlId"], meta["version"]))
+            out_path, os.path.getsize(out_path) // 1024, len(wasm) // 1024, meta["controlId"],
+            "firmware %s (%s)" % (meta["firmware"], meta["commit"])))
     return out_path
 
 

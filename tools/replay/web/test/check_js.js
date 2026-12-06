@@ -6,6 +6,7 @@
 //   --changes TEXT           the page's "Changed during the recording" box
 //   --follow, --all-auto     as the page's switches
 //   --tolerant               read the file as the page does (with repairs), not strictly
+//   --firmware VERSION       the page's own firmware version, for the note on a recording of another
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");
@@ -15,7 +16,7 @@ const L = require(path.join(__dirname, "..", "src", "lib.js"));
 
 const argv = process.argv.slice(2);
 const [wasm, keysFile, recordingFile, configFile] = argv.splice(0, 4);
-const opts = { set: [], changes: "", assume: null, follow: false, allAuto: false, tolerant: false };
+const opts = { set: [], changes: "", assume: null, follow: false, allAuto: false, tolerant: false, firmware: null };
 while (argv.length) {
     const flag = argv.shift();
     if (flag === "--set") opts.set.push(argv.shift());
@@ -24,6 +25,7 @@ while (argv.length) {
     else if (flag === "--follow") opts.follow = true;
     else if (flag === "--all-auto") opts.allAuto = true;
     else if (flag === "--tolerant") opts.tolerant = true;
+    else if (flag === "--firmware") opts.firmware = argv.shift();
     else throw new Error("unknown option " + flag);
 }
 
@@ -54,6 +56,8 @@ ReplayCore.load(fs.readFileSync(wasm)).then(function (core) {
         const summary = L.repairSummary(rec);
         out.summary = summary ? summary.lines : [];
         out.nearBreaks = L.nearBreaks(rec);
+        out.recordedVersion = rec.recordedVersion;
+        out.versionNote = L.versionNote(rec, opts.firmware);
         out.values = base.values;
         const changes = L.changeOptions(opts.changes, base);
         out.changeOptions = changes;

@@ -112,7 +112,8 @@
 
     function start() {
         state.meta = JSON.parse($("replay-meta").textContent);
-        $("version").textContent = "Control code of " + state.meta.version + ".";
+        $("version").textContent = "Built from firmware " + state.meta.firmware + " (" + state.meta.commit + ").";
+        $("built-from").textContent = state.meta.firmware + " (" + state.meta.commit + ")";
         $("control-id").textContent = state.meta.controlId;
         $("open-loop").textContent = L.OPEN_LOOP;
         $("not-advice").textContent = L.NOT_ADVICE;
@@ -343,8 +344,13 @@
     function repairs() {
         var rec = state.rec;
         var summary = L.repairSummary(rec);
+        var version = L.versionNote(rec, state.meta.firmware === "unknown" ? null : state.meta.firmware);
         var box = $("repairs");
-        box.hidden = !summary;
+        box.hidden = !summary && !version;
+        $("repairs-version").hidden = !version;
+        $("repairs-version").textContent = version || "";
+        $("repairs-repaired").hidden = !summary;
+        $("repairs-details").hidden = !summary;
         if (!summary) return;
         var parts = [];
         if (summary.skipped) parts.push(summary.skipped + " damaged line" + (summary.skipped > 1 ? "s" : "") + " skipped");
@@ -443,7 +449,8 @@
             points.push("Usual cause: the config.json is not the one the recording was made with (a setting was " +
                 "changed since, or during the recording: see \"Changed during the recording\").");
             points.push("Or the recording was made by a firmware version whose control code differs from this " +
-                "page's (" + state.meta.version + "): use the page built from that version.");
+                "page's (built from firmware " + state.meta.firmware + "): use the page built from that version." +
+                (state.rec.recordedVersion ? " The recording names firmware " + state.rec.recordedVersion + "." : ""));
             points.push("Or rows are missing from the file.");
         }
         if (points.length) {

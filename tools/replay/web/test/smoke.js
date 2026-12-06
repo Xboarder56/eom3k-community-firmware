@@ -214,6 +214,19 @@ const check = function (good, what) {
         check(await page.locator("#repairs").isHidden(), "the repairs banner cannot be dismissed");
     }
 
+    // The page names the firmware it was built from; a recording of another firmware is noted.
+    check((await page.locator("#version").innerText()).indexOf("Built from firmware " + expect.firmware + " (") === 0,
+        "the page does not name its firmware: " + await page.locator("#version").innerText());
+    if (expect.versioned) {
+        await afterRun(() => page.setInputFiles("#file-recording", expect.versioned));
+        check(await page.locator("#repairs").isVisible(), "a recording of another firmware is not noted");
+        check((await page.locator("#repairs-version").innerText()) === "Recorded with firmware 0.0.1-elsewhere; this replay runs " +
+            expect.firmware + ". Results may differ.", "the firmware note says: " + await page.locator("#repairs-version").innerText());
+        check(await page.locator("#repairs-details").isHidden(), "repair details are shown for an undamaged file");
+        await afterRun(() => page.setInputFiles("#file-recording", recording));
+        check(await page.locator("#repairs").isHidden(), "the firmware note stays for a recording without one");
+    }
+
     // Something that is not a recording is refused with a reason.
     await page.setInputFiles("#file-recording", config);
     await page.waitForFunction(() => !document.getElementById("error").hidden);

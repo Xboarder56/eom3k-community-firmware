@@ -269,29 +269,50 @@ version's source.
 
 ### On GitHub Pages
 
-A fork that publishes update feeds on GitHub Pages (see the README, "Test builds") can carry the
-page on the same site, in its own folder: `https://<owner>.github.io/<repo>/replay/`.
+A fork that publishes update feeds on GitHub Pages (see the README, "Test builds") carries the
+page on the same site, next to each feed, built from the same commit as that feed's firmware:
 
-- The workflow **Replay page** (`.github/workflows/replay-page.yml`) does it, and only when
-  started by hand: Actions, "Replay page", "Run workflow", choose the branch or tag to build from
-  (after a release, its tag), and tick "publish". Unticked, it builds and tests the page and
-  keeps it as a file of the run that you can download.
-- It cannot change the update feeds. `tools/publish_replay_page.sh` replaces the `replay/` folder
-  of the `gh-pages` branch and nothing else; it compares every other file of the site before and
-  after and publishes nothing if one differs. Feeds published later keep the folder.
-  `python3 tools/replay/test_pages.py` tests this against a stand-in repository.
-- The page stays as published until the workflow is run again. To take it away, delete the
-  `replay` folder from the `gh-pages` branch.
+| Page | Matches | Published by |
+|---|---|---|
+| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest release tag | `release.yml`, after the feeds |
+| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build | `test-build.yml`, after the test feed |
+
+- Each is a job of its own that runs after the feed is published, so it never holds up or changes
+  the feed: if it fails, the feed is published all the same. It runs the replay's tests first.
+- The workflow **Replay page** (`.github/workflows/replay-page.yml`) is the fallback, by hand:
+  Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
+  "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
+  of the run that you can download.
+- It cannot change the update feeds. `tools/publish_replay_page.sh` writes `replay/index.html`
+  or `replay/test/index.html` of the `gh-pages` branch and nothing else; it compares every other
+  file of the site before and after and publishes nothing if one differs. Feeds published later
+  keep both pages, and each page keeps the other. `python3 tools/replay/test_pages.py` tests this
+  against a stand-in repository.
+- Every push to `main` and every pull request also runs the replay's and the page's tests
+  (`build.yml`), so a firmware change that breaks them fails there.
+- To take a page away, delete its `index.html` from the `gh-pages` branch.
 - For visitors nothing changes about their files: they are read in the browser and go nowhere.
   As with any web page, GitHub's servers see that the page was fetched. To avoid that as well,
   save the page once (or build it) and open it from your disk.
 
 ## Which firmware it matches
 
-The tool always runs the control code of the source tree it sits in. `replay.py version` names it:
-the git version, and an id that changes whenever one of the compiled firmware files changes.
+The tool always runs the control code of the source tree it sits in: it compiles it on every
+run, so it cannot drift from it. `replay.py version` names it: the git version, the firmware
+version as that tree's firmware names itself, and an id that changes whenever one of the compiled
+firmware files changes.
 
-A recording does not say which firmware made it. The check is the test: if it passes, this
+The web page is built once, so it matches one firmware: it says which in its header, "Built from
+firmware <version> (<commit>)". The published pages are rebuilt with each feed (see
+[On GitHub Pages](#on-github-pages)): `/replay/` matches the stable release, `/replay/test/` the
+newest test build. For any other version, build the page from that version's source.
+
+Recordings from 2.1.1-dev.17 on name the firmware that made them, in their first row
+(`recording_start=<version>` in the events column; it is not an event and is never replayed).
+When it differs from the tool's or the page's own version, they say so once: "Recorded with
+firmware X; this replay runs Y. Results may differ." (the page in its banner above the work
+area). When they match, or for older recordings, nothing is said. Older recordings do not say
+which firmware made them. Either way the check is the test: if it passes, this
 control code behaves as your device did for that recording. If it fails and your device runs
 another version, check out that version's source and run the tool from there, if that version
 has it. A recording from an older version often still passes, because most releases do not

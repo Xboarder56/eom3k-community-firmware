@@ -5,10 +5,14 @@
 # Usage (CI): GH_TOKEN=... GITHUB_REPOSITORY=owner/repo \
 #   tools/publish_replay_page.sh "<commit message>" <the built index.html> [folder, default: replay]
 #
+# The folder is one or two names (replay, replay/test): the stable release's page is replay/, the
+# test channel's replay/test/. Only <folder>/index.html is written, so publishing replay/ keeps
+# replay/test/ and the other way round.
+#
 # The update feeds are the site's root (version.txt, index.html) and test/ (tools/make_feed.py).
-# This script changes one other folder and nothing else:
-#   - the folder may not be "test" (the test channel; make_feed.py empties it) nor contain a "/";
-#   - every file outside the folder is compared before and after, and nothing is published if any
+# This script changes one file and nothing else:
+#   - the folder may not be in "test" (the test channel; make_feed.py empties it);
+#   - every other file of the site is compared before and after, and nothing is published if any
 #     of them differs;
 #   - gh-pages must exist already: the first feed creates the site, not this script.
 #
@@ -27,8 +31,8 @@ page="$2"
 folder="${3-replay}"
 
 case "$folder" in
-    "" | test | .* | *[!a-z0-9-]*)
-        echo "Folder \"$folder\": use lower-case letters, digits and \"-\"; not \"test\" (the test update channel)." >&2
+    "" | /* | test | test/* | .* | */ | */.* | *//* | */*/* | *[!a-z0-9/-]*)
+        echo "Folder \"$folder\": one or two names of lower-case letters, digits and \"-\" (replay, replay/test); not in \"test\" (the test update channel)." >&2
         exit 1
         ;;
 esac
@@ -42,9 +46,9 @@ page="$(cd "$(dirname "$page")" && pwd)/$(basename "$page")"
 remote="${PAGES_REMOTE:-https://x-access-token:${GH_TOKEN:-}@github.com/${GITHUB_REPOSITORY:-}.git}"
 attempts=10
 
-# Every file outside the folder, with a checksum: must read the same before and after.
+# Every other file of the site, with a checksum: must read the same before and after.
 others() {
-    (cd "$1" && find . -type f ! -path "./$folder/*" -exec cksum {} + | sort -k 3)
+    (cd "$1" && find . -type f ! -path "./$folder/index.html" -exec cksum {} + | sort -k 3)
 }
 
 attempt=1
@@ -65,17 +69,19 @@ while :; do
     rm -rf "$work/pages/.git"
 
     before=$(others "$work/pages")
-    if [ -f "$work/pages/$folder/index.html" ] && cmp -s "$page" "$work/pages/$folder/index.html" &&
-        [ "$(find "$work/pages/$folder" -type f | wc -l)" -eq 1 ]; then
+    if [ -f "$work/pages/$folder/index.html" ] && cmp -s "$page" "$work/pages/$folder/index.html"; then
         echo "$folder/ already holds this page; nothing to publish."
         exit 0
     fi
-    rm -rf "$work/pages/$folder"
-    mkdir "$work/pages/$folder"
+    if [ -e "$work/pages/$folder" ] && [ ! -d "$work/pages/$folder" ]; then
+        echo "$folder exists on the site and is not a folder; nothing published." >&2
+        exit 1
+    fi
+    mkdir -p "$work/pages/$folder"
     cp "$page" "$work/pages/$folder/index.html"
     after=$(others "$work/pages")
     if [ "$before" != "$after" ] || [ -z "$before" ]; then
-        echo "Files outside $folder/ would change, or the site has no update feed; nothing published." >&2
+        echo "Files other than $folder/index.html would change, or the site has no update feed; nothing published." >&2
         exit 1
     fi
 

@@ -533,6 +533,40 @@ class TolerantTest(unittest.TestCase):
             self.assertEqual(code, 2, name)
             self.assertNotIn("Traceback", err)
 
+    def test_the_firmware_named_in_the_first_row_is_not_an_event(self):
+        clean = replay.load_recording(self.csv, self.info)
+        with open(self.csv) as handle:
+            lines = handle.read().splitlines()
+        own = replay.firmware_version()
+        for version, noted in (("2.1.1-dev.17+core", True), (own, False)):
+            marked = list(lines)
+            marked[1] += "|recording_start=" + version
+            marked[40] += "series" if marked[40].endswith(",") else "|series"  # a later firmware's event
+            path = os.path.join(self.dir, "versioned.csv")
+            with open(path, "w") as handle:
+                handle.write("\n".join(marked) + "\n")
+            for strict in (True, False):
+                with self.subTest(version=version, strict=strict):
+                    rec = replay.load_recording(path, self.info, strict=strict)
+                    self.assertEqual(rec.recorded_version, version)
+                    self.assertEqual(rec.text, clean.text)
+                    self.assertEqual(rec.events, clean.events)
+                    self.assertEqual(rec.notes, clean.notes)  # neither "unknown" nor "newer firmware"
+                    note = replay.version_note(rec, own)
+                    if noted:
+                        self.assertEqual(note, "Recorded with firmware %s; this replay runs %s. Results may "
+                                               "differ." % (version, own))
+                    else:
+                        self.assertIsNone(note)
+            code, out, err = run("run", path, self.config)
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual("Recorded with firmware" in out, noted)
+            self.assertNotIn("does not know", out)
+        self.assertIsNone(clean.recorded_version)
+        self.assertIsNone(replay.version_note(clean, own))
+        code, out, _ = run("run", self.csv, self.config)
+        self.assertNotIn("Recorded with firmware", out)
+
     def test_an_older_format_with_damage_still_asks_for_the_mode(self):
         code, _, err = run("run", self.paths["stock21"], self.config)
         self.assertEqual(code, 2)

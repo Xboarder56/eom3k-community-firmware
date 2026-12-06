@@ -127,6 +127,28 @@ def _is_repeated_header(fields, info):
     return _is_header(fields) and sum(1 for name in fields if name.lower() in info.columns) >= 3
 
 
+# The first row's "recording_start=<version>" (2.1.1-dev.17 and later): the firmware that wrote the
+# recording. Not an event: never given to the control code, never "unknown".
+START_PREFIX = "recording_start="
+# Events of later firmware that this tool knows to leave out without a note (the control code of an
+# older tree has no marker for them): "series" marks an orgasm report of the series rule.
+QUIET_EVENTS = ("series",)
+
+
+def event_names(text, known, unknown_events):
+    """The events of a row's events column that the control code knows, and the firmware version a
+    recording_start token names (or None). Others are counted in unknown_events."""
+    names, version = [], None
+    for name in text.split("|"):
+        if name.startswith(START_PREFIX):
+            version = name[len(START_PREFIX):]
+        elif name in known:
+            names.append(name)
+        elif name not in QUIET_EVENTS:
+            unknown_events[name] = unknown_events.get(name, 0) + 1
+    return tuple(names), version
+
+
 def _layout(fields, info):
     """{column: index} of the known columns of a header, and the names of the others."""
     index, other = {}, []
@@ -294,6 +316,7 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
     rows = []  # (line, ms, values, names, raw events, new recording)
     known = set(info.markers)
     unknown_events = {}
+    versions = []
     wrapped = 0
     appended = False
     last_line = len(lines)
@@ -443,11 +466,9 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
         for number, ms, values, state, mode_used, rest, event_text, _ in part_rows:
             names = ()
             if event_text:
-                names = tuple(event_text.split("|"))
-                for name in names:
-                    if name not in known:
-                        unknown_events[name] = unknown_events.get(name, 0) + 1
-                names = tuple(name for name in names if name in known)
+                names, version = event_names(event_text, known, unknown_events)
+                if version is not None:
+                    versions.append(version)
             pressure, avg, arousal, motor, threshold = values
             rec.ms.append(ms + offset)
             rec.pressure.append(pressure)
@@ -503,6 +524,7 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
             "%d row(s) at the start had a time just below 2^32 (an older test build): read as a time "
             "before 0." % wrapped
         )
+    rec.recorded_version = versions[0] if versions else None
     if unknown_events:
         rec.notes.append(
             "Events this firmware version does not know were left out: %s. The recording may "

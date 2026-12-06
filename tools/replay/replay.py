@@ -82,6 +82,50 @@ def _digest(files):
     return sha.hexdigest()
 
 
+_FIRMWARE_VERSION = []
+
+
+def firmware_version():
+    """The version the firmware built from this tree names itself, as its recordings write it in
+    recording_start: EOM_VERSION (test builds) or bin/pio/build_flags.py's (git describe). None
+    without git."""
+    if not _FIRMWARE_VERSION:
+        version = os.environ.get("EOM_VERSION", "").strip()
+        if not version:
+            try:
+                out = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "pio", "build_flags.py")],
+                                     cwd=ROOT, capture_output=True, text=True, timeout=20)
+                found = re.match(r"""^-DPROJECT_VER='"(.*)"'$""", out.stdout.strip())
+                version = found.group(1) if out.returncode == 0 and found else ""
+            except (OSError, subprocess.SubprocessError):
+                version = ""
+        # As src/util/recording_csv.c writes it: other characters become "_", cut to its room.
+        version = re.sub(r"[^A-Za-z0-9.+_-]", "_", version)[:64 - 1 - len(START_PREFIX)]
+        _FIRMWARE_VERSION.append(version or None)
+    return _FIRMWARE_VERSION[0]
+
+
+def source_commit():
+    """The commit of the source tree (short), "+ local changes" if it has any; None without git."""
+    try:
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=8", "HEAD"],
+                              capture_output=True, text=True, timeout=10)
+        dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if head.returncode != 0 or not head.stdout.strip():
+        return None
+    return head.stdout.strip() + (" + local changes" if dirty.returncode == 0 and dirty.stdout.strip() else "")
+
+
+def version_note(rec, own):
+    """One line when the recording names another firmware than the replay's; None otherwise."""
+    if rec.recorded_version is None or own is None or rec.recorded_version == own:
+        return None
+    return "Recorded with firmware %s; this replay runs %s. Results may differ." % (rec.recorded_version, own)
+
+
 def control_id():
     """Names the control code this tool runs: a hash of the firmware files it compiles."""
     return _digest([os.path.join(ROOT, name) for name in WRAPPED + COMPILED])[:12]
@@ -210,6 +254,7 @@ class Recording:
         # Parts replayed one at a time, each from a fresh start (a restart or a long gap in the
         # file ends one). A file read strictly is one part.
         self.segments = []
+        self.recorded_version = None  # recording_start=<version> of the first row, if it has one
         self.repairs = {}  # what a tolerant reading repaired or skipped: key -> [count, [lines]]
         self.read_lines = 0
 
@@ -319,6 +364,7 @@ def load_recording(path, info, assume_mode=None, strict=True):
     width = len(found)
     known = set(info.markers)
     unknown_events = {}
+    versions = []
     wrapped = 0
     previous = None
     body = lines[1:]
@@ -369,11 +415,9 @@ def load_recording(path, info, assume_mode=None, strict=True):
             )
         names = ()
         if width == 13 and fields[12].strip():
-            names = tuple(fields[12].strip().split("|"))
-            for name in names:
-                if name not in known:
-                    unknown_events[name] = unknown_events.get(name, 0) + 1
-            names = tuple(name for name in names if name in known)
+            names, version = event_names(fields[12].strip(), known, unknown_events)
+            if version is not None:
+                versions.append(version)
         rec.ms.append(ms)
         rec.pressure.append(pressure)
         rec.avg.append(avg)
@@ -389,6 +433,7 @@ def load_recording(path, info, assume_mode=None, strict=True):
         rec.events.append(names)
     if len(rec) < 2:
         raise ReplayError("%s: the recording has fewer than two rows" % path)
+    rec.recorded_version = versions[0] if versions else None
     if rec.kind != "full":
         rec.events[0] = ("mode_" + assume_mode,)
     elif not any(name in MODES for name in rec.events[0]):
@@ -431,7 +476,7 @@ def load_recording(path, info, assume_mode=None, strict=True):
     return rec
 
 
-from tolerant import Segment, load_tolerant, repair_summary, SKIP_KEYS, MAX_FILE_BYTES  # noqa: E402,F401
+from tolerant import Segment, load_tolerant, repair_summary, SKIP_KEYS, MAX_FILE_BYTES, START_PREFIX, event_names  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------------------------
@@ -929,6 +974,9 @@ def describe(rec, settings, info, short=False):
         " (%s)" % version if version else "", control_id()))
     for note in rec.notes + settings.notes:
         lines.append("Note: " + note)
+    note = version_note(rec, firmware_version())
+    if note:
+        lines.append("Note: " + note)
     lines += repair_summary(rec, clock)
     return lines
 
@@ -1346,6 +1394,7 @@ def cmd_version(args, info):
     version = source_version()
     print("Replay tool for the control code of this source tree")
     print("  source: %s" % (version or "unknown (no git)"))
+    print("  firmware version (as its recordings name it): %s" % (firmware_version() or "unknown (no git)"))
     print("  control code id: %s (a hash of the firmware files compiled; it changes when they do)"
           % control_id())
     print("  recording columns: %s" % info.header)

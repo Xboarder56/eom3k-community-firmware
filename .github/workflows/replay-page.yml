@@ -9,6 +9,8 @@ name: Replay page
 # tools/publish_replay_page.sh, which replaces the replay/ folder only, compares every other file
 # of the site before and after, and publishes nothing if one of them differs.
 #
+# The pages are published with each feed (release.yml: /replay/, test-build.yml: /replay/test/);
+# this workflow is the fallback.
 # It runs only by hand: Actions > Replay page > Run workflow, on the branch or tag the page should
 # be built from (the page names that version and its control code id). With "publish" unticked it
 # builds and tests, and the page is an artifact of the run to download and look at.
