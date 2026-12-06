@@ -6,9 +6,11 @@ Upstream history is in the git log.
 ## 2.1.1 (in development; test builds 2.1.1-dev.N)
 
 Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
-now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). A device whose `config.json` still
-holds the old `https://xboarder56.github.io/edge-o-matic-3000` address no longer finds updates; change the setting or
-remove the line. Older entries below keep the address as it was then.
+now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). GitHub Pages does
+not redirect the old `https://xboarder56.github.io/edge-o-matic-3000` address, so config file version 6
+(`migrate_to_6`) moves a `config.json` that holds it, or its `/test`, to the new address on the first start (also
+with one trailing slash); any other value is kept. A device still on 2.1.0 cannot find this version through its
+old feed: install it by hand once. Older entries below keep the address as it was then.
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).

@@ -22,6 +22,7 @@
 
 #include "config.h"
 #include "config_defs.h"
+#include <stdio.h>
 #include <string.h>
 
 migration_result_t migrate_to_1(cJSON* root) {
@@ -83,6 +84,36 @@ migration_result_t migrate_to_5(cJSON* root) {
     return MIGRATION_COMPLETE;
 }
 
+/**
+ * Point devices at this fork's feed under its new address: the repository was renamed, and GitHub
+ * Pages does not redirect, so 2.1.0's default (and its test channel) no longer serve updates.
+ * Only those two exact strings are replaced, with or without one trailing slash; any other value,
+ * an empty one (update checks off) included, is left alone.
+ */
+migration_result_t migrate_to_6(cJSON* root) {
+    static const struct {
+        const char* from;
+        const char* suffix;
+    } map[] = {
+        { FORMER_REMOTE_UPDATE_URL, "" },
+        { FORMER_REMOTE_UPDATE_URL "/", "" },
+        { FORMER_REMOTE_UPDATE_URL "/test", "/test" },
+        { FORMER_REMOTE_UPDATE_URL "/test/", "/test" },
+    };
+    cJSON* url = cJSON_GetObjectItem(root, "remote_update_url");
+
+    if (!cJSON_IsString(url) || url->valuestring == NULL) return MIGRATION_COMPLETE;
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        if (strcmp(url->valuestring, map[i].from) != 0) continue;
+        char next[128];
+        snprintf(next, sizeof(next), "%s%s", REMOTE_UPDATE_URL, map[i].suffix);
+        cJSON_ReplaceItemInObject(root, "remote_update_url", cJSON_CreateString(next));
+        break;
+    }
+
+    return MIGRATION_COMPLETE;
+}
+
 migration_result_t config_system_migrate(cJSON* root) {
     START_MIGRATION();
 
@@ -92,6 +123,7 @@ migration_result_t config_system_migrate(cJSON* root) {
     MIGRATE(3);
     MIGRATE(4);
     MIGRATE(5);
+    MIGRATE(6);
 
     END_MIGRATION();
 }

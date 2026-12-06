@@ -59,6 +59,10 @@ command):
 - Go back to stable:
   `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware"`, or remove the line.
 
+Before 2.1.1 the address was `https://xboarder56.github.io/edge-o-matic-3000` (and `.../test`). The
+firmware changes a `config.json` that still holds either to the new address, on the same channel,
+when it first starts.
+
 Then use Check for Updates as usual. A device that is running a test build is not offered an
 older stable release after going back to the stable channel; it is offered the next release when
 it comes out. Channels only move forward: you will not be offered a version older than the one

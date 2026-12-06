@@ -1,5 +1,5 @@
 {
-  "$version": 5,
+  "$version": 6,
   "wifi_ssid": "",
   "wifi_key": "",
   "wifi_on": false,

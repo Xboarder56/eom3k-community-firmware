@@ -314,6 +314,9 @@ void test_rename_false_and_out_of_range_values_are_carried_as_they_are(void);
 void test_rename_new_key_wins_when_both_are_present(void);
 void test_rename_current_file_is_left_alone(void);
 void test_rename_ignores_anything_but_an_object(void);
+void test_migrate_6_moves_the_former_feed_addresses(void);
+void test_migrate_6_leaves_other_values_alone(void);
+void test_migrate_chain_to_6(void);
 
 // test_ws_backpressure.c
 void test_ws_readings_sent_when_heap_and_socket_allow(void);
@@ -545,6 +548,9 @@ int main(void) {
     RUN_TEST(test_rename_new_key_wins_when_both_are_present);
     RUN_TEST(test_rename_current_file_is_left_alone);
     RUN_TEST(test_rename_ignores_anything_but_an_object);
+    RUN_TEST(test_migrate_6_moves_the_former_feed_addresses);
+    RUN_TEST(test_migrate_6_leaves_other_values_alone);
+    RUN_TEST(test_migrate_chain_to_6);
     // end of test_config_rename.c
     // test_redact.c
     RUN_TEST(test_redact_config_get_prints_stars);

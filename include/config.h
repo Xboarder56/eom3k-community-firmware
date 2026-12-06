@@ -33,6 +33,11 @@ static const char* REMOTE_UPDATE_URL = "https://xboarder56.github.io/eom3k-commu
 static const char* LEGACY_REMOTE_UPDATE_URL =
     "http://us-central1-maustec-io.cloudfunctions.net/gh-release-embedded-bridge";
 
+// This fork's feed before the repository was renamed (2.1.0's default, and its test channel).
+// GitHub Pages does not redirect after a rename, so config migration 6 rewrites them to
+// REMOTE_UPDATE_URL and REMOTE_UPDATE_URL "/test".
+#define FORMER_REMOTE_UPDATE_URL "https://xboarder56.github.io/edge-o-matic-3000"
+
 // Vibration Modes
 // See vibration_mode_controller.h for more.
 
@@ -66,7 +71,7 @@ typedef enum orgasm_detect_mode orgasm_detect_mode_t;
 
 // Increment this if you need to trigger a migration on the system config file.
 // Your migration should be defined in config_migrations.c
-#define SYSTEM_CONFIG_FILE_VERSION 5
+#define SYSTEM_CONFIG_FILE_VERSION 6
 
 struct config {
     // Private Things, do not erase!

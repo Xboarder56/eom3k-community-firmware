@@ -28,11 +28,22 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay  # noqa: E402
+
+
+def config_file_version():
+    """$version of a config.json saved by this firmware (SYSTEM_CONFIG_FILE_VERSION)."""
+    with open(os.path.join(replay.ROOT, "include", "config.h")) as handle:
+        found = re.search(r"^#define SYSTEM_CONFIG_FILE_VERSION (\d+)", handle.read(), re.M)
+    if not found:
+        raise replay.ReplayError("SYSTEM_CONFIG_FILE_VERSION not found in include/config.h")
+    return int(found.group(1))
+
 
 REST = 1200
 VARIANTS = ("session", "late-start", "late-detected", "limit-change", "speed-change", "example")
@@ -174,7 +185,7 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
         raise replay.ReplayError("making the recording failed: " + done.stderr.strip())
 
     # The config.json of the pretend device: every setting, as the device saves it.
-    config = {"$version": 5}
+    config = {"$version": config_file_version()}
     for key, (kind, default, _, _) in info.settings.items():
         if kind == "string":
             config[key] = ""
