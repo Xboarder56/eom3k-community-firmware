@@ -738,6 +738,34 @@ int orgasm_control_get_arousal_threshold_in_force(void) {
     return arousal_scale_apply(Config.sensitivity_threshold, orgasm_control_get_cal_scale_permille());
 }
 
+// A plugin sets the limit in the counts it reads (get_arousal_threshold): with Limit Scaling on,
+// those are the saved limit times the scale, so the value is converted back before it is saved.
+// A plugin that writes back what it read then changes nothing, instead of multiplying the saved
+// limit by the scale each time. At x1 (or cal_enabled off) these are the plain calls.
+void orgasm_control_set_arousal_threshold_in_force(int threshold) {
+    int permille = orgasm_control_get_cal_scale_permille();
+    orgasm_control_set_arousal_threshold(
+        arousal_scale_saved_for(threshold, permille, Config.sensitivity_threshold)
+    );
+}
+
+void orgasm_control_increment_arousal_threshold_in_force(int amount) {
+    int permille = orgasm_control_get_cal_scale_permille();
+    if (permille == AROUSAL_SCALE_ONE) {
+        orgasm_control_increment_arousal_threshold(amount);
+        return;
+    }
+    int current = Config.sensitivity_threshold;
+    int64_t target = (int64_t)arousal_scale_apply(current, permille) + amount;
+    if (target < 1) target = 1; // saved as 1 at least, then held at 10 as any limit
+    if (target > INT32_MAX) target = INT32_MAX;
+    int64_t saved = arousal_scale_saved_for((int)target, permille, current);
+    // The difference in saved counts, through the plain call for its lower and upper ends.
+    int64_t delta = saved - current;
+    if (delta < INT32_MIN) delta = INT32_MIN;
+    orgasm_control_increment_arousal_threshold((int)delta);
+}
+
 // Written by the plugin task, read by the main task; an aligned int store is atomic here.
 static volatile int threshold_offset;
 

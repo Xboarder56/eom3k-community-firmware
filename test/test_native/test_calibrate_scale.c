@@ -88,6 +88,46 @@ void test_scale_with_offset_and_floor(void) {
     }
 }
 
+// A plugin sets the limit in the counts it reads (arousal_scale_saved_for).
+void test_scale_saved_for_is_the_value_at_scale_one(void) {
+    for (int v = -10; v <= 70000; v += 7) {
+        TEST_ASSERT_EQUAL_INT(v, arousal_scale_saved_for(v, 1000, 600));
+    }
+    // 0 or less is passed on at any scale: the setter holds it at its lowest value.
+    TEST_ASSERT_EQUAL_INT(0, arousal_scale_saved_for(0, 1500, 600));
+    TEST_ASSERT_EQUAL_INT(-20, arousal_scale_saved_for(-20, 500, 600));
+}
+
+void test_scale_writing_back_what_was_read_changes_nothing(void) {
+    static const int SCALES[] = { 500, 667, 800, 999, 1001, 1120, 1319, 1500, 2000 };
+    for (size_t i = 0; i < sizeof(SCALES) / sizeof(SCALES[0]); i++) {
+        for (int saved = 10; saved <= 4100; saved++) {
+            int read = arousal_scale_apply(saved, SCALES[i]);
+            TEST_ASSERT_EQUAL_INT(saved, arousal_scale_saved_for(read, SCALES[i], saved));
+        }
+    }
+}
+
+void test_scale_saved_for_gives_back_the_value_set(void) {
+    // Scaling up: every saved value has its own scaled value, so the way back is exact whatever
+    // the limit was before. Scaling down: several saved values share one scaled value; the one
+    // chosen reads back as the value set.
+    TEST_ASSERT_EQUAL_INT(300, arousal_scale_saved_for(450, 1500, 10));
+    TEST_ASSERT_EQUAL_INT(300, arousal_scale_saved_for(336, 1120, 10));
+    TEST_ASSERT_EQUAL_INT(600, arousal_scale_saved_for(300, 500, 10));
+    static const int SCALES[] = { 500, 667, 800, 999, 1001, 1120, 1500, 2000 };
+    for (size_t i = 0; i < sizeof(SCALES) / sizeof(SCALES[0]); i++) {
+        for (int want = 10; want <= 4100; want++) {
+            int saved = arousal_scale_saved_for(want, SCALES[i], 10);
+            int back = arousal_scale_apply(saved, SCALES[i]);
+            // Scaling up, the limit in force moves in steps of up to 2: the nearest one.
+            TEST_ASSERT_INT_WITHIN(SCALES[i] > 1000 ? 1 : 0, want, back);
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(INT_MAX, arousal_scale_saved_for(INT_MAX, 500, 10));
+    TEST_ASSERT_EQUAL_INT(1, arousal_scale_saved_for(1, 2000, 600)); // never 0
+}
+
 // ---------------------------------------------------------------------------------------------
 // The rules for using a result
 

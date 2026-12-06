@@ -1,4 +1,5 @@
 #include "util/arousal_limit.h"
+#include <limits.h>
 #include <stdint.h>
 
 int arousal_limit_floor(int limit, int floor_percent) {
@@ -28,6 +29,17 @@ int arousal_scale_apply(int value, int permille) {
     if (scaled < 1) return 1;
     if (scaled > AROUSAL_SCALED_MAX) return AROUSAL_SCALED_MAX;
     return (int)scaled;
+}
+
+int arousal_scale_saved_for(int in_force, int permille, int current) {
+    if (permille == AROUSAL_SCALE_ONE || in_force <= 0) return in_force;
+    if (arousal_scale_apply(current, permille) == in_force) return current;
+    if (permille < AROUSAL_SCALE_MIN) permille = AROUSAL_SCALE_MIN;
+    if (permille > AROUSAL_SCALE_MAX) permille = AROUSAL_SCALE_MAX;
+    int64_t saved = ((int64_t)in_force * AROUSAL_SCALE_ONE + permille / 2) / permille;
+    if (saved < 1) return 1;
+    if (saved > INT_MAX) return INT_MAX;
+    return (int)saved;
 }
 
 int arousal_limit_effective(int limit, int offset, int floor_percent) {

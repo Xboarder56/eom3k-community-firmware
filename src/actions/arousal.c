@@ -104,7 +104,10 @@ static int host_get_arousal_threshold(
 }
 
 /**
- * Set the arousal (sensitivity) threshold.
+ * Set the arousal (sensitivity) threshold, in the counts get_arousal_threshold() returns. The
+ * setting is saved. With Limit Scaling (cal_enabled) on, the saved setting becomes the value
+ * divided by the calibration scale, so that get_arousal_threshold() then returns the value set
+ * (to within rounding); with it off, or at x1, the value is saved as it is.
  *
  * @plugin set_arousal_threshold
  * @module arousal
@@ -124,12 +127,13 @@ static int host_set_arousal_threshold(
 
     ESP_LOGD(TAG, "Setting new arousal (sensitivity) threshold: %d", v[0].val.i);
 
-    orgasm_control_set_arousal_threshold(v[0].val.i);
+    orgasm_control_set_arousal_threshold_in_force(v[0].val.i);
     return mta_return_void(plugin, scope);
 }
 
 /**
- * Increment the arousal (sensitivity) threshold by a relative amount.
+ * Increment the arousal (sensitivity) threshold by a relative amount, in the counts
+ * get_arousal_threshold() returns (see set_arousal_threshold). The setting is saved.
  *
  * @plugin increment_arousal_threshold
  * @module arousal
@@ -150,7 +154,7 @@ static int host_increment_arousal_threshold(
 
     ESP_LOGD(TAG, "Incrementing arousal (sensitivity) threshold by: %d", v[0].val.i);
 
-    orgasm_control_increment_arousal_threshold(v[0].val.i);
+    orgasm_control_increment_arousal_threshold_in_force(v[0].val.i);
     return mta_return_void(plugin, scope);
 }
 

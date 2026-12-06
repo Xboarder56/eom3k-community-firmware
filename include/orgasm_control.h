@@ -107,6 +107,13 @@ int orgasm_control_get_arousal_threshold(void);
  */
 int orgasm_control_get_arousal_threshold_in_force(void);
 /**
+ * Set or change the Arousal Limit in the counts of the limit in force (above), for plugins
+ * (set_arousal_threshold, increment_arousal_threshold): the saved setting becomes the value
+ * divided by the calibration scale. Exactly the plain calls at x1 or with cal_enabled off.
+ */
+void orgasm_control_set_arousal_threshold_in_force(int threshold);
+void orgasm_control_increment_arousal_threshold_in_force(int amount);
+/**
  * Threshold used for edging decisions: the limit in force (above) plus the session offset,
  * held at the floor (arousal_limit_floor_percent). With cal_enabled the offset is in the same
  * scaled counts as the limit in force.

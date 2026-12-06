@@ -51,6 +51,16 @@ int arousal_scale_permille(int clench, int ref_clench);
  */
 int arousal_scale_apply(int value, int permille);
 
+/**
+ * The saved value that makes the scaled value `in_force`: the way back from
+ * arousal_scale_apply(), for a plugin that sets the limit in the counts it reads
+ * (get_arousal_threshold). Exactly `in_force` at AROUSAL_SCALE_ONE, and for 0 or less (the caller
+ * holds it to its own lowest value). `current` is the saved value now: if it already scales to
+ * `in_force` it is returned, so that writing back what was read changes nothing at any scale.
+ * Otherwise in_force * 1000 / permille, rounded, at most INT_MAX.
+ */
+int arousal_scale_saved_for(int in_force, int permille, int current);
+
 #ifdef __cplusplus
 }
 #endif
