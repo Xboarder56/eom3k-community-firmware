@@ -195,6 +195,74 @@ motor over the whole recording, the replay in colour and the recording in grey, 
 reports and marks drawn through all three, and the table of stops. Without a what-if option it
 shows the check instead. The page contains your recording; keep it as private as the recording.
 
+## In a browser: change a setting and watch
+
+The same replay as a web page: open your recording and `config.json`, move a slider, and the
+charts and the list of stops follow at once. It is the same control code, compiled for the browser
+(WebAssembly) from the same files as the command line tool, and it gives the same rows: the tests
+compare the two byte for byte.
+
+```
+python3 tools/replay/web/build.py
+```
+
+writes one file, `tools/replay/build/web/index.html`. Building it needs, besides the above, LLVM's
+`clang` and its linker `wasm-ld` (Debian or Ubuntu: `sudo apt install clang lld`; macOS:
+`brew install llvm lld`), and no other tools or downloads. Using it needs only a browser from the
+last few years.
+
+**Your files stay in the browser.** The page reads the two files you choose from your disk and
+never sends them anywhere: it has no server, and its first lines tell the browser to refuse every
+network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
+tab forgets everything. You can check this: your browser's developer tools show no request after
+the page itself, and the page works with the network switched off. The file holds no recording
+except a made-up example ("Open the example").
+
+To use it, either
+
+- open `index.html` from your disk (double-click it), or
+- serve the folder with any web server, for instance to use it from a phone on your own network:
+  `python3 -m http.server --directory tools/replay/build/web 8000`, then open
+  `http://<that computer>:8000/`. The folder is plain static files: copy `index.html` to any web
+  space you have and it works there too. Whoever opens it there still only reads their own files
+  in their own browser.
+
+What is on the page:
+
+- **Recording:** the two files (or drop them on the page). Without a `config.json` the firmware's
+  defaults are used. For a recording in an older format the page asks for the mode.
+- **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
+  with the recorded limit, or FAIL with the usual causes. "What was compared" lists the same
+  lines `replay.py check` prints. The check is always of the recording as it is, whatever you
+  change further down.
+- **Charts:** pressure (with the detector's resting baseline), arousal against the limit, and the
+  motor; the replay in colour over the recording in grey. Above them a lane of events: stops (S),
+  orgasm reports (O), clench starts and your marks, the replay's on the upper line and the
+  recording's on the lower. Drag across to zoom in, double-click for the whole recording; on a
+  touch screen use two fingers. The line under the charts gives the values at the pointer.
+- **What if:** sliders and switches for the settings the control code reads, in groups (arousal
+  and the limit, Limit Scaling, the orgasm detector, motor and cooldown, and the rest). Every
+  change replays the whole recording. A changed setting shows a button that puts it back.
+  - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
+    is not the one in the settings (you turned the knob); turn it off to try one limit for the
+    whole recording.
+  - "Automatic mode for the whole recording" is `--all-auto`.
+  - "Changed during the recording" takes what `--at` takes, one `seconds:setting=value` a line.
+    These describe the recording, so the check uses them too.
+- **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
+  button to save the replayed rows as a CSV file (made in the page; it contains your recording).
+
+The page has no `sweep`; use the command line for a table over many values. A made-up recording
+of five hours was tried on a computer, where each change replays it in under a second; a
+recording that long may be too much for a phone's memory. Everything under
+[What a replay cannot tell you](#what-a-replay-cannot-tell-you) applies to the page as it does
+to the command line: it shows what these settings do with one recording, and is not advice on
+what anybody's settings should be.
+
+A page is built for one firmware version, named at its top and bottom (the version and the control
+code id, as `replay.py version` prints them). For another version, build the page from that
+version's source.
+
 ## Which firmware it matches
 
 The tool always runs the control code of the source tree it sits in. `replay.py version` names it:
@@ -253,3 +321,18 @@ runs the tool on synthetic recordings: the check on a whole session, on recordin
 on recordings made with other settings (other vibration modes, Limit Scaling, Early Stop and so
 on), with a limit or motor setting changed during the recording, what-if runs, a sweep, the
 report, older formats, and the files it must refuse.
+
+```
+python3 tools/replay/test_web.py
+```
+
+tests the web page: that the control code compiled for the browser gives byte for byte the rows
+of the command line tool, on every one of those recordings and with a range of settings; that the
+page's own code reads files, checks and lists stops as `replay.py` does; that the built page is
+one file with nothing in it that could reach the network; and, in a real browser, that it opens
+files, replays on a change and asks the network for nothing. It needs Node.js and the compiler
+above, and for the browser part Playwright with its Chromium; a part whose tools are missing is
+skipped and says so.
+
+The replay computes `expf`, `logf` and `powf` itself (`tools/replay/replay_math.c`) instead of
+with the C library, so that every computer and every browser gives the same rows.

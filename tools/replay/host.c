@@ -619,8 +619,9 @@ static int cmd_record(int argc, char** argv) {
     if (!in) die("cannot open %s", trace_path);
     size_t capacity = 1 << 18, length = 0;
     uint16_t* trace = malloc(capacity * sizeof(uint16_t));
-    int value;
-    while (fscanf(in, "%d", &value) == 1) {
+    char number[32];
+    while (fgets(number, sizeof(number), in)) { // one value a line
+        int value = atoi(number);
         if (length == capacity) trace = realloc(trace, (capacity *= 2) * sizeof(uint16_t));
         if (!trace) die("out of memory");
         trace[length++] = (uint16_t)(value < 0 ? 0 : value > 4095 ? 4095 : value);

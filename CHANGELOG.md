@@ -265,6 +265,13 @@ would have stopped and what the orgasm detector would have reported with other s
 and a C compiler; macOS and Linux. See doc/Replay.md, which also says what a replay cannot tell
 you.
 
+Replay web page: `tools/replay/web/build.py` builds the same replay as one HTML file. Open a
+recording and its `config.json` from your disk, change a setting with a slider, and the charts
+and the list of stops follow. The control code is the same C files compiled to WebAssembly, and
+gives byte for byte the rows of the command line tool. The files you open never leave the
+browser: the page has no server and forbids itself every network connection. It can be opened
+from a disk or served by any web server. See doc/Replay.md, "In a browser".
+
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the

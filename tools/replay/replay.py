@@ -36,8 +36,12 @@ COMPILED = [
     "src/util/stop_latch.c",
     "src/util/recording_csv.c",
 ]
-HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c"]
+HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c", "replay_math.c"]
+HOST_HEADERS = ["replay.h", "replay_math.h"]
 INCLUDES = ["tools/replay/stubs", "test/test_native/stubs", "include"]
+# For every build, the web page's too. -ffp-contract=off and replay_math.h (the replay's own expf,
+# logf and powf) make the arithmetic the same on every computer and in a browser.
+CFLAGS = ["-g0", "-std=gnu11", "-w", "-ffp-contract=off"]
 
 EVENTS = ("edge", "orgasm", "denial", "permit")
 DETECTOR_EVENTS = ("edge", "orgasm")
@@ -61,7 +65,7 @@ class ReplayError(Exception):
 
 
 def _files_for_digest():
-    files = [os.path.join(HERE, name) for name in HOST + ["replay.h"]]
+    files = [os.path.join(HERE, name) for name in HOST + HOST_HEADERS]
     files += [os.path.join(ROOT, name) for name in WRAPPED + COMPILED]
     for include in INCLUDES:
         for folder, _, names in sorted(os.walk(os.path.join(ROOT, include))):
@@ -116,7 +120,7 @@ def build(quiet=False):
     os.makedirs(build_dir, exist_ok=True)
     if not quiet:
         print("Compiling the control code (first run, or the sources changed)...", file=sys.stderr)
-    command = [compiler, "-O1", "-g0", "-std=gnu11", "-fcommon", "-w"]
+    command = [compiler, "-O1"] + CFLAGS + ["-include", os.path.join(HERE, "replay_math.h")]
     command += ["-I" + os.path.join(ROOT, include) for include in INCLUDES]
     command += [os.path.join(HERE, name) for name in HOST]
     command += [os.path.join(ROOT, name) for name in COMPILED]
