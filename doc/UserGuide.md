@@ -55,9 +55,9 @@ The channel is the `remote_update_url` setting. There is no menu item for it. To
 command):
 
 - Join the test channel:
-  `"remote_update_url": "https://xboarder56.github.io/edge-o-matic-3000/test"`
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`
 - Go back to stable:
-  `"remote_update_url": "https://xboarder56.github.io/edge-o-matic-3000"`, or remove the line.
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware"`, or remove the line.
 
 Then use Check for Updates as usual. A device that is running a test build is not offered an
 older stable release after going back to the stable channel; it is offered the next release when

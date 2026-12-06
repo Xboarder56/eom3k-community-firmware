@@ -1,6 +1,8 @@
-# Edge-o-Matic 3000
+# EOM3000 Community Firmware
 
-Firmware for the Edge-o-Matic 3000 automated edging device.
+Unofficial community firmware for the Maus-Tec Edge-o-Matic 3000 (EOM3000) automated edging
+device. Not affiliated with or endorsed by Maus-Tec. This repository was called
+`Xboarder56/edge-o-matic-3000` until 2026-12-06; old links redirect here.
 
 ## About this fork
 
@@ -76,8 +78,8 @@ Devices check the address in `remote_update_url` (in `config.json`) for updates:
 
 | Channel | `remote_update_url` | What it offers |
 |---|---|---|
-| Stable (default) | `https://xboarder56.github.io/edge-o-matic-3000` | Releases (`v*` tags) only |
-| Test | `https://xboarder56.github.io/edge-o-matic-3000/test` | Every test build, and each release |
+| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Releases (`v*` tags) only |
+| Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build, and each release |
 
 Test builds come from the `Test build` workflow: automatically on every push to a `feature/**`
 branch, or on demand from the Actions tab for any branch. Each is numbered by its workflow run
@@ -102,8 +104,8 @@ and **a checkout path without spaces** (ESP-IDF 4.4 refuses to build from one, e
 symlink).
 
 ```sh
-git clone --recurse-submodules https://github.com/Xboarder56/edge-o-matic-3000.git
-cd edge-o-matic-3000
+git clone --recurse-submodules https://github.com/Xboarder56/eom3k-community-firmware.git
+cd eom3k-community-firmware
 python3.11 -m venv .venv
 .venv/bin/pip install platformio
 .venv/bin/pio run -e eom3k                 # -> .pio/build/eom3k/firmware.bin
