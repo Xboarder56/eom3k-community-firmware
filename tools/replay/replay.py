@@ -395,7 +395,14 @@ def load_recording(path, info, assume_mode=None, strict=True):
                     "while it was writing?)."
                 )
                 break
-            raise ReplayError("%s line %d: %s" % (path, number, error))
+            if fields and fields[0].strip() == lines[0].split(",")[0].strip():
+                reason = ("a second header line (more than one recording in the file, or the device "
+                          "restarted while recording)")
+            elif str(error).startswith("invalid literal"):
+                reason = "a value that is not a whole number (%s)" % str(error).split(": ", 1)[-1]
+            else:
+                reason = str(error)
+            raise ReplayError("%s line %d: %s" % (path, number, reason))
         if ms >= 2 ** 31:
             # Some 2.1.1 test builds wrote the first row's time as a number just below 2^32 (a
             # time before the start).
