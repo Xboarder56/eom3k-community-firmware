@@ -381,6 +381,19 @@ void action_http_poll(bool driver_task) {
     unlock();
 }
 
+void action_http_forget_plugin(mta_plugin_t* plugin) {
+    if (_lock == NULL || plugin == NULL) return;
+    lock();
+    // A driver instance's request goes to the instance; only a feature plugin's is answered to
+    // the plugin itself. The worker never reads .plugin, so a running request may finish.
+    if (_req.state != REQ_IDLE && _req.instance == NULL && _req.plugin == plugin) _req.plugin = NULL;
+    if (_staged_plugin == plugin) {
+        _staged_plugin = NULL;
+        _staged_count = 0;
+    }
+    unlock();
+}
+
 static http_req_t* delivering_for(mta_plugin_t* plugin) {
     return (_delivering != NULL && _delivering_plugin == plugin) ? _delivering : NULL;
 }

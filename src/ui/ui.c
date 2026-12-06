@@ -363,6 +363,17 @@ void ui_close_all(void) {
     ui_close_all_menu();
 }
 
+bool ui_menu_is_open(const ui_menu_t* menu) {
+    for (size_t i = 0; i < UI_MENU_HISTORY_DEPTH; i++) {
+        if (UI.menu_history[i] == menu) return true;
+    }
+    return false;
+}
+
+bool ui_input_is_open(const ui_input_t* input) {
+    return input != NULL && UI.current_input == input;
+}
+
 /**
  * Mersenne prime hash calculation to quickly detect if the buffer ever changed.
  */

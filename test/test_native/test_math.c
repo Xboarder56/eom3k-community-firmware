@@ -380,6 +380,12 @@ void test_wake_press_stop_is_never_swallowed(void);
 void test_wake_press_other_buttons_are_not_swallowed(void);
 void test_wake_press_lost_end_is_forgotten_once_up(void);
 void test_wake_press_tick_is_right_across_the_clock_wrap(void);
+void test_plugin_live_heap_floor(void);
+void test_plugin_live_codes(void);
+void test_plugin_live_box_normal_round(void);
+void test_plugin_live_box_withdrawn_before_taken(void);
+void test_plugin_live_box_abandoned_while_running(void);
+void test_plugin_live_box_abandon_after_finish_or_before_take(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -715,5 +721,11 @@ int main(void) {
     RUN_TEST(test_wake_press_other_buttons_are_not_swallowed);
     RUN_TEST(test_wake_press_lost_end_is_forgotten_once_up);
     RUN_TEST(test_wake_press_tick_is_right_across_the_clock_wrap);
+    RUN_TEST(test_plugin_live_heap_floor);
+    RUN_TEST(test_plugin_live_codes);
+    RUN_TEST(test_plugin_live_box_normal_round);
+    RUN_TEST(test_plugin_live_box_withdrawn_before_taken);
+    RUN_TEST(test_plugin_live_box_abandoned_while_running);
+    RUN_TEST(test_plugin_live_box_abandon_after_finish_or_before_take);
     return UNITY_END();
 }

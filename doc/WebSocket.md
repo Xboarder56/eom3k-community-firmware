@@ -964,9 +964,9 @@ Otherwise it has `errno: 1`, `code` `invalid_argument` and an `error`: `plugin n
 
 ### `pluginInstall`
 Since 2.1.1 (`info.features` has `pluginInstall`). Puts a plugin's JSON file on the SD card, in
-pieces. The plugin is loaded at the next restart, like one copied to the card by hand; nothing
-changes in the plugins that are running. `tools/plugin_install.py <device-ip> plugin.json` does
-all of the following.
+pieces, and then loads it without a restart (since 2.1.1-dev.17; before, and whenever it cannot be
+loaded now, it loads at the next restart, like one copied to the card by hand).
+`tools/plugin_install.py <device-ip> plugin.json` does all of the following.
 
 1. **Begin:** `{"name", "size", "crc32"}`. `name` is the plugin's `"name"` (1 to 32 letters,
    digits, `-` and `_`). `size` is the file's length in bytes, at most 49152. `crc32` is
@@ -978,9 +978,33 @@ all of the following.
    in base64 (standard alphabet, padded, no line breaks) and `offset` is where they go, which
    must be the reply's last `next`. Each reply has the new `next`.
 3. The reply to the piece that completes the file has `installed: true`, the plugin's
-   `version`, the `path` on the card, `replaced` and `restartNeeded: true`. The device shows a
-   message and sends a `plugin_installed` event. Send `restart` when it suits (it is refused while
-   a session runs; see `restart`).
+   `version`, the `path` on the card, `replaced`, `loaded` and `restartNeeded`; it comes once the
+   load below has ended (usually well under a second; up to about 25 s at worst). The device shows
+   a message ("Loaded and running", "Replaced and running" or "Loads at next restart") and sends a
+   `plugin_installed` event. If `restartNeeded` is `true`, send `restart` when it suits (it is
+   refused while a session runs; see `restart`).
+
+**Loading without a restart.** Once the file is in place the device's main task loads it, between
+two screen updates (the web server only waits for it). A new plugin is added; a running plugin of
+the same name is replaced: the new one is loaded completely first, and only then takes the old
+one's place, so a file the loader refuses, or a load cut short by the card or by memory, leaves the
+old one running. On a replace the old plugin's settings menus on the device close, its variables
+start again from the file's values (its saved settings in `/plugincfg` are applied as at start-up),
+and a `pluginEvent` that is running finishes on the old plugin first. With `loaded: true` the reply
+also has `unloaded` (a running plugin was replaced). With `loaded: false` the file is installed all
+the same and loads at the next restart; `restartNeeded` is `true` and `loadError` says why:
+
+|`loadError`|Why it was not loaded now|
+|---|---|
+|`low_memory`|Free heap below the floor: 20 KB (kept for Wi-Fi, replies and a recording) + twice the file's size + 4 KB, with a free block of at least 4 KB. The reply has `freeHeap` and `heapNeeded` (bytes). A 8 KB plugin needs about 40 KB free; with Wi-Fi, a client and a recording running about 45 KB is typical, so large plugins (above about 10 KB) usually load at the restart. Nothing was read.|
+|`in_use`|The running plugin cannot be unloaded safely now: it is a driver plugin with an accessory connected, or it holds the controls lock. Disconnect the accessory or unlock, then install again, or restart.|
+|`load_failed`|The loader refused the file (the device log says why), the card failed, or memory ran out while loading. A plugin that was running stays.|
+|`session_active`, `updating`|A session or a firmware update started before the load could run.|
+|`busy`|The main task did not take the load within 3 s (it is stuck in something else). Nothing was loaded.|
+|`pending`|The load had not ended 23 s after it was asked for. It may still end: its result is shown on the device and sent as the `plugin_installed` event (`loaded`). Until it has ended, `pluginInstall` and `pluginRemove` are refused with `busy`.|
+
+The start-up guard (see `pluginList`) also watches a load without a restart: if the device crashes
+or is switched off while loading the plugin, it counts as at start-up.
 
 `{"name", "abort": true}` gives up an upload (`aborted` says whether there was one).
 
@@ -1006,6 +1030,7 @@ Refused with `code`:
 |`write_failed`|The card could not be written, or did not hold what was sent. The upload has ended.|
 |`failed`|At the begin: the plugin is loaded from a file whose name does not end in `.json`, which cannot be replaced this way.|
 |`no_memory`|The device ran short of memory. An upload being begun has ended.|
+|`busy`|A plugin is still being loaded after a reply that said `loadError` `pending`. Try again shortly. (Also for `pluginRemove`.)|
 
 Installing over a plugin that was removed (`pluginRemove`) and then installed again deletes the old
 `plugin.off`. After an error that ends the upload the plugin that was installed before is still in place.
@@ -1018,7 +1043,11 @@ with the permissions it asks for, as one copied to the card does.
 ```json
 "pluginInstall": {"name": "smart-lock", "next": 28713, "version": "0.2.0",
                   "path": "/plugins/smart-lock/plugin.json", "replaced": true,
-                  "restartNeeded": true, "installed": true}
+                  "restartNeeded": true, "installed": true, "loaded": false,
+                  "loadError": "low_memory", "freeHeap": 46120, "heapNeeded": 82002}
+"pluginInstall": {"name": "sensitivity-per-denial", "next": 7922, "version": "0.1.0",
+                  "path": "/plugins/sensitivity-per-denial/plugin.json", "replaced": true,
+                  "restartNeeded": false, "installed": true, "loaded": true, "unloaded": true}
 ```
 
 ### `pluginRemove`
@@ -1038,7 +1067,7 @@ The reply has `removed: true`, `paths` (the `.off` files on the card) and `resta
 plugin is loaded now, so it runs until a restart). Removing again before the restart answers the
 same; nothing more is renamed.
 
-Refused with `code`, like `pluginInstall`: `session_active`, `updating`, `no_sd`,
+Refused with `code`, like `pluginInstall`: `session_active`, `updating`, `no_sd`, `busy`,
 `invalid_argument` (the name), `not_found` (no `.json` or `.off` file of this name; `removed` is
 `false`), `write_failed` (a rename failed; sending the command again finishes the job), `no_memory`
 (nothing was renamed), `path_too_long` (the file the plugin was loaded from has a path longer than
@@ -1283,7 +1312,7 @@ sustained clench; it and `orgasm_start` are only sent while orgasm detection is 
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
-|plugin, version|String|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). The plugin is loaded at the next restart. Not a plugin event.|
+|plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|
 |recording|Boolean|`mark` only (2.1.1+): the mark was written into an SD-card recording. Sent for marks from the knob and from the `mark` command; a mark is not a plugin event.|
 
 **Example:**

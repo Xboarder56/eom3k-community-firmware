@@ -28,6 +28,10 @@ void ui_open_input(const ui_input_t* input, void* arg);
 void ui_close_input(void);
 
 void ui_close_all(void);
+/** The menu is open, or under the open one (in the menu history). */
+bool ui_menu_is_open(const ui_menu_t* menu);
+/** The input is open. */
+bool ui_input_is_open(const ui_input_t* input);
 void ui_reset_idle_timer(void);
 /** Fade the screen out over 400 ms, waiting meanwhile. Not for the control loop: boot only. */
 void ui_fade_to(uint8_t color);

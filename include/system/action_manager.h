@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 #include "mt_actions.h"
+#include "util/plugin_live.h"
+#include <stdbool.h>
 #include <stddef.h>
 
 void action_manager_init(void);
@@ -21,7 +23,9 @@ mta_plugin_t* action_manager_find_plugin(const char* name);
  *
  * The name is compared ignoring case, as FAT compares file names: "Foo" finds plugin "foo".
  *
- * @return NULL if no plugin of that name is loaded. Valid until restart: plugins are never unloaded.
+ * @return NULL if no plugin of that name is loaded. Valid until the plugin is replaced
+ * (action_manager_live_load): on a task other than the main task, use it between
+ * action_manager_read_begin() and _end().
  */
 const char* action_manager_get_plugin_path(const char* name);
 
@@ -35,6 +39,35 @@ const char* action_manager_get_plugin_path(const char* name);
  * @return NULL if none.
  */
 const char* action_manager_get_skipped_plugin(const char** reason, bool* turned_off);
+
+/**
+ * @brief Around every walk of the loaded plugins, and every use of a plugin pointer got from
+ * here, on a task other than the main task. A plugin replaced by action_manager_live_load() is
+ * freed only once no task is between the two. They nest; they never wait.
+ */
+void action_manager_read_begin(void);
+void action_manager_read_end(void);
+
+/**
+ * @brief Loads a plugin that pluginInstall has put on the card, without a restart: added, or
+ * replacing the running plugin of that name once the new one has loaded (one that does not load
+ * leaves the old one running). The main task loads it (action_manager_poll); this waits for that,
+ * so call it from the web server task, never from the main task.
+ *
+ * Refused, and left for the next restart, when the free heap is below the floor
+ * (util/plugin_live.h), a session or a firmware update started meanwhile, or the running plugin
+ * cannot be unloaded now (it drives a connected device, or it has locked the controls).
+ *
+ * @param job    the file, and what to call once the load has ended (job->announce)
+ * @param report what happened
+ */
+void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report);
+
+/** @brief A live load is under way: the plugin files must not be changed. */
+bool action_manager_live_busy(void);
+
+/** @brief Main loop: runs a live load that was asked for, and frees a replaced plugin. */
+void action_manager_poll(void);
 
 /**
  * @brief Invoke one event on one loaded feature plugin, with that plugin's own scope.

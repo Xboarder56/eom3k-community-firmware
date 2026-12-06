@@ -35,8 +35,10 @@ with the new contract test against reply shapes recorded from 2.1.0).
   (`tools/plugin_install.py <device-ip> plugin.json`). The file takes the old one's place only
   when it is complete and checked (size up to 48 KB, checksum, well-formed JSON nested at most 24
   deep, the right `"name"`, and a read-back from the card); until then, and after any error, the
-  plugin installed before stays. The device shows a message and sends a `plugin_installed`
-  event; the plugin loads at the next restart. Refused while automatic or plugin mode is
+  plugin installed before stays. The device then loads the plugin at once (a running plugin of
+  the same name is replaced once the new one has loaded), shows a message and sends a
+  `plugin_installed` event; if it cannot load it now (short of memory, the plugin in use, the file
+  refused) it loads at the next restart, and the reply's `loadError` says why. Refused while automatic or plugin mode is
   running or the motor is on, and during a firmware update. There is no prompt on the device.
 - **New commands `logList` and `logGet`**: list the recordings on the SD card and download
   them over the WebSocket, 2 KB at a time with a checksum on every piece, so a recording can be
@@ -265,8 +267,21 @@ loading drops from about 3.7 times the file's size to the plugin itself plus its
 (smart-lock, a 28.7 KB file: 105 KB before, 37 KB now; measured on a computer with the device's
 heap model, not yet on a device). A file that is not taken this way (not one JSON object,
 malformed, nested deeper than 24 levels, larger than 48 KB) is read whole as before, so what
-loaded before still loads and the error messages are the same. Plugins still load at start-up
-only.
+loaded before still loads and the error messages are the same.
+
+Plugins load without a restart. A plugin installed over the WebSocket (`pluginInstall`) is loaded
+straight after it is put on the card, by the main task between two screen updates: added, or in
+place of the running plugin of that name once the new one has loaded completely (a file the loader
+refuses, a card pulled or memory running out mid-load leaves the old plugin running). The old one
+is freed only after no other task is using it (the web server, the Bluetooth scan and the plugin
+task each mark when they walk the plugin list); its settings menus close. It is not unloaded, and
+the reply says `in_use`, if it is a driver with an accessory connected or holds the controls lock.
+A load is only tried with at least 20 KB + twice the file's size + 4 KB of free heap (`low_memory`
+otherwise): large plugins usually still load at the restart with Wi-Fi on. Whatever happens the
+file stays installed and loads at the next restart. The start-up crash guard also watches these
+loads. Copying a plugin to the card by hand still needs a restart; `pluginRemove` still takes
+effect at the restart. Tested on a computer only (the swap under ASan with every read and every
+allocation failing in turn, and the hand-off between the tasks), not yet on a device.
 
 Waking the screen. A press of any button while the screen was dimmed, off or showing the
 screensaver woke it and then also did what the press does on a lit screen: with Knob Marks on and

@@ -1,9 +1,13 @@
 /**
  * Plugin management over the WebSocket (2.1.1): "pluginInstall" puts a plugin's JSON on the SD
- * card, in chunks. The plugin is loaded at the next restart, like one copied to the card by hand.
- * "pluginRemove" renames a plugin's file to .off, so that it is not loaded at the next restart.
+ * card, in chunks, and then has the main task load it (action_manager_live_load): added, or in
+ * place of the running plugin of that name. If it cannot be loaded now it loads at the next
+ * restart, like one copied to the card by hand. "pluginRemove" renames a plugin's file to .off, so
+ * that it is not loaded at the next restart.
  *
  * All commands run on the HTTP server task, one at a time, so the upload state needs no lock.
+ * Plugins are replaced only while this task waits in action_manager_live_load, so a plugin path
+ * got here (action_manager_get_plugin_path) stays valid while a command runs.
  */
 #include "api/broadcast.h"
 #include "api/index.h"
@@ -18,6 +22,7 @@
 #include "util/base64.h"
 #include "util/i18n.h"
 #include "util/plugin_files.h"
+#include "util/plugin_live.h"
 #include "util/transfer.h"
 #include <errno.h>
 #include <stdio.h>
@@ -108,6 +113,12 @@ static bool _refused(cJSON* response) {
     }
     if (eom_hal_get_sd_size_bytes() <= 0) {
         websocket_add_error(response, "No SD card", "no_sd");
+        return true;
+    }
+    // The main task may still be reading a plugin file it was asked to load (only after a reply
+    // that said "pending"): the files stay as they are until it has finished.
+    if (action_manager_live_busy()) {
+        websocket_add_error(response, "A plugin is still being loaded: try again shortly", "busy");
         return true;
     }
     return false;
@@ -261,6 +272,43 @@ static bool _put_in_place(void) {
     return true;
 }
 
+/** The message on the device and the plugin_installed event, once the load has ended. */
+static void _announce(const plugin_live_job_t* job, const plugin_live_report_t* report) {
+    bool loaded = report->result == PLUGIN_LIVE_LOADED;
+    const char* how = !loaded                 ? _("Loads at next restart.")
+                      : report->unloaded_old ? _("Replaced and running.")
+                                              : _("Loaded and running.");
+    ui_toast("%s\n%s\n%s", _("Plugin installed:"), job->name, how);
+    api_broadcast_plugin_installed(job->name, job->version, job->size, loaded);
+}
+
+/** cJSON has no setter for a bool's value in this version: its type is its value. */
+static void _set_bool(cJSON* item, bool value) {
+    if (item == NULL) return;
+    item->type = (item->type & ~0xFF) | (value ? cJSON_True : cJSON_False);
+}
+
+/**
+ * The load's outcome in the reply: loaded and restartNeeded were added (as false and true) before
+ * the file was put in place. Short of memory, loadError and the heap figures are left out; loaded
+ * and restartNeeded are always right.
+ */
+static void _add_load_result(
+    cJSON* response, const plugin_live_report_t* report, cJSON* restart_needed, cJSON* loaded
+) {
+    if (report->result == PLUGIN_LIVE_LOADED) {
+        _set_bool(loaded, true);
+        _set_bool(restart_needed, false);
+        cJSON_AddBoolToObject(response, "unloaded", report->unloaded_old);
+        return;
+    }
+    cJSON_AddStringToObject(response, "loadError", plugin_live_code(report->result));
+    if (report->result == PLUGIN_LIVE_LOW_MEMORY) {
+        cJSON_AddNumberToObject(response, "freeHeap", report->free_heap);
+        cJSON_AddNumberToObject(response, "heapNeeded", report->heap_needed);
+    }
+}
+
 static command_err_t _finish(cJSON* response) {
     transfer_err_t err = transfer_upload_finish(&install.upload, install.name);
 
@@ -278,14 +326,27 @@ static command_err_t _finish(cJSON* response) {
     }
 
     // The reply is written before the file is put in place: once it is there, nothing that can
-    // fail for lack of memory stands between it and a reply that says so.
-    static const char* const said[] = { "version", "path", "replaced", "restartNeeded", "installed" };
+    // fail for lack of memory stands between it and a reply that says so. It says "not loaded,
+    // restart needed" until the load below says otherwise.
+    static const char* const said[] = { "version", "path", "replaced", "restartNeeded", "installed",
+                                        "loaded" };
     const char* shown = install.target + strlen(eom_hal_get_sd_mount_point());
+    cJSON* restart_needed = NULL;
+    cJSON* loaded = NULL;
     bool ready = cJSON_AddStringToObject(response, said[0], install.upload.version) != NULL &&
                  cJSON_AddStringToObject(response, said[1], shown) != NULL &&
                  cJSON_AddBoolToObject(response, said[2], install.replaces) != NULL &&
-                 cJSON_AddBoolToObject(response, said[3], true) != NULL &&
-                 cJSON_AddBoolToObject(response, said[4], true) != NULL;
+                 (restart_needed = cJSON_AddBoolToObject(response, said[3], true)) != NULL &&
+                 cJSON_AddBoolToObject(response, said[4], true) != NULL &&
+                 (loaded = cJSON_AddBoolToObject(response, said[5], false)) != NULL;
+    // The request for the main task, also built before: a path that does not fit is a file that
+    // loads at the next restart, not one written to a shortened path.
+    static plugin_live_job_t job;
+    bool job_ok = strlcpy(job.path, install.target, sizeof(job.path)) < sizeof(job.path);
+    strlcpy(job.name, install.name, sizeof(job.name));
+    strlcpy(job.version, install.upload.version, sizeof(job.version));
+    job.size = install.upload.size;
+    job.announce = _announce;
     bool placed = ready && _verify_file() && _put_in_place();
 
     if (!placed) {
@@ -303,8 +364,13 @@ static command_err_t _finish(cJSON* response) {
         (unsigned)install.upload.size, shown
     );
 
-    ui_toast("%s\n%s\n%s", _("Plugin installed:"), install.name, _("Restart to load it."));
-    api_broadcast_plugin_installed(install.name, install.upload.version, install.upload.size);
+    plugin_live_report_t report = { .result = PLUGIN_LIVE_LOAD_FAILED };
+    if (job_ok) {
+        action_manager_live_load(&job, &report);
+    } else {
+        _announce(&job, &report);
+    }
+    _add_load_result(response, &report, restart_needed, loaded);
     return CMD_OK;
 }
 

@@ -269,3 +269,12 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 }
 
 DYNAMIC_MENU(PLUGIN_SETTINGS_MENU, "Plugin Settings", on_open);
+
+bool plugin_settings_menu_close(void) {
+    if (!ui_menu_is_open(&PLUGIN_SETTINGS_MENU) && !ui_menu_is_open(&PLUGIN_CONFIG_MENU) &&
+        !ui_input_is_open(&_plugin_config_input.base)) {
+        return false;
+    }
+    ui_close_all();
+    return true;
+}

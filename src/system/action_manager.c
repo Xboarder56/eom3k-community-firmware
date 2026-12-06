@@ -1,5 +1,14 @@
 #include "system/action_manager.h"
 #include "update_mode.h"
+#include "actions/http.h"
+#include "assets/icons.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "menus/index.h"
+#include "orgasm_control.h"
+#include "ui/control_lock.h"
+#include "ui/graphics.h"
+#include "util/plugin_live.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
 #include "cJSON.h"
@@ -277,6 +286,12 @@ void action_manager_load_all_plugins(void) {
     free(path);
 }
 
+// Live loading (action_manager_live_load): what holds a running plugin outside this file. Defined
+// after the loading code; a host test supplies its own.
+static bool live_in_use(mta_plugin_t* plugin, const char* name);
+static void live_release(mta_plugin_t* plugin);
+static void live_forget(mta_plugin_t* plugin);
+
 // 0: every plugin file is read whole and parsed as one tree, as before 2.1.1-dev.17.
 #ifndef PLUGIN_LOAD_IN_PARTS
 #define PLUGIN_LOAD_IN_PARTS 1
@@ -465,7 +480,20 @@ cleanup:
     return plugin;
 }
 
-void action_manager_load_plugin(const char* path) {
+static void entry_free(plugin_entry_t* entry) {
+    if (entry->scope) mta_scope_destroy(entry->scope);
+    mta_plugin_free(entry->plugin);
+    free(entry->plugin);
+    free(entry->path);
+    free(entry);
+}
+
+/**
+ * Loads the plugin in `path` with its saved settings and scope, as an entry that is not in the
+ * list yet. NULL if it did not load. On the paths that drop the plugin, mta_plugin_free releases
+ * what it holds and free() the struct itself, as mt-actions does when a load fails (load_abandon).
+ */
+static plugin_entry_t* load_entry(const char* path) {
     ESP_LOGI(TAG, "Loading plugin: %s", path);
     mta_plugin_t* plugin = NULL;
     bool whole = true;
@@ -477,7 +505,7 @@ void action_manager_load_plugin(const char* path) {
 
     if (plugin == NULL) {
         ESP_LOGE(TAG, "Failed to load plugin: %s", path);
-        return;
+        return NULL;
     }
 
     // Load user config from /plugincfg/<name>.json
@@ -519,16 +547,6 @@ void action_manager_load_plugin(const char* path) {
     mta_plugin_set_config(plugin, user_config);
     if (user_config) cJSON_Delete(user_config);
 
-    // Reject duplicate plugin names (e.g. both flat file and subfolder present). On the paths
-    // that drop the plugin, mta_plugin_free releases what it holds and free() the struct itself,
-    // as mt-actions does when a load fails (load_abandon).
-    if (plugin_name && action_manager_find_plugin(plugin_name)) {
-        ESP_LOGW(TAG, "Plugin '%s' already loaded, skipping duplicate from: %s", plugin_name, path);
-        mta_plugin_free(plugin);
-        free(plugin);
-        return;
-    }
-
     plugin_entry_t* entry = malloc(sizeof(plugin_entry_t));
 
     if (!entry) {
@@ -544,7 +562,7 @@ void action_manager_load_plugin(const char* path) {
         );
         mta_plugin_free(plugin);
         free(plugin);
-        return;
+        return NULL;
     }
 
     entry->plugin = plugin;
@@ -556,7 +574,7 @@ void action_manager_load_plugin(const char* path) {
         mta_plugin_free(plugin);
         free(plugin);
         free(entry);
-        return;
+        return NULL;
     }
 
     const char* plugin_type = mta_plugin_get_type(plugin);
@@ -568,8 +586,12 @@ void action_manager_load_plugin(const char* path) {
         }
     }
 
-    list_add(&_plugins, (void*)entry);
-    ESP_LOGI(TAG, "Plugin '%s' loaded successfully from: %s", plugin_name, path);
+    return entry;
+}
+
+static void log_loaded(const plugin_entry_t* entry) {
+    const char* plugin_name = mta_plugin_get_name(entry->plugin);
+    ESP_LOGI(TAG, "Plugin '%s' loaded successfully from: %s", plugin_name, entry->path);
     ESP_LOGI(
         TAG,
         "Heap after loading '%s': free %u, lowest since boot %u",
@@ -577,6 +599,158 @@ void action_manager_load_plugin(const char* path) {
         esp_get_free_heap_size(),
         esp_get_minimum_free_heap_size()
     );
+}
+
+void action_manager_load_plugin(const char* path) {
+    plugin_entry_t* entry = load_entry(path);
+    if (entry == NULL) return;
+
+    // Reject duplicate plugin names (e.g. both flat file and subfolder present).
+    const char* plugin_name = mta_plugin_get_name(entry->plugin);
+    if (plugin_name && action_manager_find_plugin(plugin_name)) {
+        ESP_LOGW(TAG, "Plugin '%s' already loaded, skipping duplicate from: %s", plugin_name, path);
+        entry_free(entry);
+        return;
+    }
+
+    if (list_add(&_plugins, (void*)entry) == NULL) {
+        ESP_LOGE(TAG, "Out of memory for the list entry of plugin: %s", path);
+        entry_free(entry);
+        return;
+    }
+    log_loaded(entry);
+}
+
+/**
+ * Plugins are loaded, replaced and freed on the main task only. Other tasks walk the list too:
+ * the web server (pluginList, pluginEvent, an event such as mode_set dispatched there), the plugin
+ * task (an event a driver plugin causes is dispatched to the feature plugins there) and the
+ * Bluetooth host (scan results). They do so between action_manager_read_begin() and _end(), and a
+ * replaced entry is freed only once no task is between the two: until then it waits as _retired.
+ *
+ * A replace stores the new entry in the old one's list node with one pointer write, so a walk sees
+ * either the old plugin or the new one, never neither or both; a new plugin's node is complete
+ * before it is linked in.
+ */
+static volatile int _readers = 0;
+static plugin_entry_t* _retired = NULL; // main task only
+
+void action_manager_read_begin(void) {
+    __atomic_add_fetch(&_readers, 1, __ATOMIC_SEQ_CST);
+}
+
+void action_manager_read_end(void) {
+    __atomic_sub_fetch(&_readers, 1, __ATOMIC_SEQ_CST);
+}
+
+static void free_retired(void) {
+    if (_retired == NULL || __atomic_load_n(&_readers, __ATOMIC_SEQ_CST) != 0) return;
+    // A request the old plugin started on another task after it was replaced: its response
+    // goes nowhere, not to whatever is allocated at this address next.
+    live_forget(_retired->plugin);
+    ESP_LOGI(TAG, "Freed the replaced plugin from: %s", _retired->path);
+    entry_free(_retired);
+    _retired = NULL;
+}
+
+// The node of plugin `name`, ignoring case as FAT does (action_manager_get_plugin_path).
+static list_node_t* find_node(const char* name) {
+    for (list_node_t* node = _plugins._first; node != NULL; node = node->next) {
+        plugin_entry_t* entry = (plugin_entry_t*)node->data;
+        const char* n = entry ? mta_plugin_get_name(entry->plugin) : NULL;
+        if (n && strcasecmp(n, name) == 0) return node;
+    }
+    return NULL;
+}
+
+static bool list_append(plugin_entry_t* entry) {
+    list_node_t* node = (list_node_t*)malloc(sizeof(list_node_t));
+    if (node == NULL) return false;
+    node->data = entry;
+    node->next = NULL;
+    // The node is complete before another task can reach it.
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (_plugins._last != NULL) {
+        _plugins._last->next = node;
+    } else {
+        _plugins._first = node;
+    }
+    _plugins._last = node;
+    return true;
+}
+
+/**
+ * Loads plugin `name` from `path` while the device runs, next to a running plugin of that name if
+ * there is one, which it then replaces: a plugin that does not load leaves the old one running.
+ * Main task, outside every read section.
+ */
+static void live_swap(const char* path, const char* name, plugin_live_report_t* report) {
+    struct stat st;
+
+    free_retired();
+    if (_retired != NULL) {
+        // Another task is still walking the list since the last replace.
+        report->result = PLUGIN_LIVE_BUSY;
+        return;
+    }
+    if (stat(path, &st) != 0 || st.st_size <= 0) {
+        ESP_LOGE(TAG, "Live load: cannot read %s", path);
+        report->result = PLUGIN_LIVE_LOAD_FAILED;
+        return;
+    }
+
+    uint32_t size = (uint32_t)st.st_size;
+    uint32_t largest = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
+    report->free_heap = (uint32_t)esp_get_free_heap_size();
+    report->heap_needed = plugin_live_heap_needed(size);
+    if (!plugin_live_heap_ok(report->free_heap, largest, size)) {
+        ESP_LOGW(
+            TAG, "Live load of %s refused: free heap %u (largest block %u), needs %u", path,
+            (unsigned)report->free_heap, (unsigned)largest, (unsigned)report->heap_needed
+        );
+        report->result = PLUGIN_LIVE_LOW_MEMORY;
+        return;
+    }
+
+    list_node_t* node = find_node(name);
+    plugin_entry_t* old = node != NULL ? (plugin_entry_t*)node->data : NULL;
+
+    if (old != NULL && live_in_use(old->plugin, mta_plugin_get_name(old->plugin))) {
+        report->result = PLUGIN_LIVE_IN_USE;
+        return;
+    }
+
+    plugin_entry_t* entry = load_entry(path);
+    if (entry == NULL) {
+        report->result = PLUGIN_LIVE_LOAD_FAILED;
+        return;
+    }
+
+    // The upload checked the file's "name"; the loader must have read the same.
+    const char* loaded_name = mta_plugin_get_name(entry->plugin);
+    if (loaded_name == NULL || strcasecmp(loaded_name, name) != 0) {
+        ESP_LOGE(TAG, "Live load: %s gave plugin '%s', not '%s'", path, loaded_name ? loaded_name : "", name);
+        entry_free(entry);
+        report->result = PLUGIN_LIVE_LOAD_FAILED;
+        return;
+    }
+
+    if (old != NULL) {
+        live_release(old->plugin);
+        __atomic_store_n(&node->data, (void*)entry, __ATOMIC_SEQ_CST);
+        _retired = old;
+        report->unloaded_old = true;
+        ESP_LOGI(TAG, "Plugin '%s' replaced", loaded_name);
+        free_retired();
+    } else if (!list_append(entry)) {
+        ESP_LOGE(TAG, "Out of memory for the list entry of plugin: %s", path);
+        entry_free(entry);
+        report->result = PLUGIN_LIVE_LOAD_FAILED;
+        return;
+    }
+
+    log_loaded(entry);
+    report->result = PLUGIN_LIVE_LOADED;
 }
 
 void action_manager_dispatch_event(const char* event, int arg) {
@@ -603,6 +777,7 @@ void action_manager_dispatch_event(const char* event, int arg) {
 
     plugin_entry_t* entry = NULL;
 
+    action_manager_read_begin();
     list_foreach(_plugins, entry) {
         const char* type = mta_plugin_get_type(entry->plugin);
         if (type && strcmp(type, "ble_driver") == 0) continue;
@@ -624,6 +799,7 @@ void action_manager_dispatch_event(const char* event, int arg) {
             NULL
         );
     }
+    action_manager_read_end();
 
     if (evt_name != evt_name_buf) free(evt_name);
 }
@@ -716,12 +892,14 @@ const char* action_manager_get_plugin_path(const char* name) {
 
 int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, int arg) {
     plugin_entry_t* entry = NULL;
+    int result = -2;
 
+    action_manager_read_begin();
     list_foreach(_plugins, entry) {
         if (entry->plugin != plugin) continue;
-        if (entry->scope == NULL) return -2;
+        if (entry->scope == NULL) break;
 
-        return mta_event_invoke_with_args_scope(
+        result = mta_event_invoke_with_args_scope(
             plugin,
             event,
             (mta_arg_t[]){ { .type = MTA_ARG_INT, .val.i = arg } },
@@ -729,9 +907,11 @@ int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, 
             entry->scope,
             NULL
         );
+        break;
     }
+    action_manager_read_end();
 
-    return -2;
+    return result;
 }
 
 bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data) {
@@ -776,4 +956,180 @@ bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data) {
 
     cJSON_Delete(config_json);
     return success;
+}
+
+// ---- Live loading: the web server asks, the main task loads ----
+
+static bool driver_uses(mta_plugin_t* plugin);
+
+typedef struct {
+    mta_plugin_t* plugin;
+    bool found;
+} driver_find_t;
+
+static void driver_find_cb(mta_driver_instance_t* instance, void* arg) {
+    driver_find_t* f = (driver_find_t*)arg;
+    if (mta_driver_instance_get_plugin(instance) == f->plugin) f->found = true;
+}
+
+static bool driver_uses(mta_plugin_t* plugin) {
+    driver_find_t f = { .plugin = plugin, .found = false };
+    mta_driver_instance_foreach(driver_find_cb, &f);
+    return f.found;
+}
+
+/**
+ * A running plugin that cannot be replaced now. A driver plugin bound to a device: its driver
+ * instance holds the plugin and runs on the plugin task. A plugin that has locked the controls
+ * (lock_controls, reason "<name>: ..."): the new one would start without knowing it holds the
+ * lock, and only the escape hatch would undo it.
+ */
+static bool live_in_use(mta_plugin_t* plugin, const char* name) {
+    if (driver_uses(plugin)) {
+        ESP_LOGW(TAG, "Live load: plugin '%s' drives a connected device", name ? name : "?");
+        return true;
+    }
+    if (name != NULL && control_lock_is_locked()) {
+        const char* reason = control_lock_get_reason();
+        size_t len = strlen(name);
+        if (reason != NULL && strncmp(reason, name, len) == 0 && reason[len] == ':') {
+            ESP_LOGW(TAG, "Live load: plugin '%s' has locked the controls", name);
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Before the old plugin leaves the list: what holds it on the main task lets go. The plugin
+ * settings menus keep it in their items, so they close; its pending HTTP request (feature
+ * plugins) is answered to nobody. Events need nothing: they reach plugins through the list.
+ */
+static void live_release(mta_plugin_t* plugin) {
+    if (plugin_settings_menu_close()) ESP_LOGI(TAG, "Live load: closed the plugin settings menu");
+    action_http_forget_plugin(plugin);
+}
+
+static void live_forget(mta_plugin_t* plugin) {
+    action_http_forget_plugin(plugin);
+}
+
+// How long the web server waits for the main task to take a request, and then for the load.
+#define LIVE_TAKE_MS 3000
+#define LIVE_RUN_MS 20000
+#define LIVE_POLL_MS 10
+
+static portMUX_TYPE _live_lock = portMUX_INITIALIZER_UNLOCKED;
+static plugin_live_box_t _live_box = PLUGIN_LIVE_BOX_INIT;
+// The request. Written by the web server before it is posted; not changed until it is idle again.
+static plugin_live_job_t _live_job;
+static plugin_live_report_t _live_report; // under _live_lock
+
+bool action_manager_live_busy(void) {
+    portENTER_CRITICAL(&_live_lock);
+    bool busy = plugin_live_busy(&_live_box);
+    portEXIT_CRITICAL(&_live_lock);
+    return busy;
+}
+
+static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report) {
+    if (update_mode_active()) {
+        report->result = PLUGIN_LIVE_UPDATING;
+        return;
+    }
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
+        report->result = PLUGIN_LIVE_SESSION_ACTIVE;
+        return;
+    }
+
+    // The start-up guard, as for a load at start-up: if this crashes the device, the next start
+    // turns the plugin off instead of crashing again.
+    bool guarded = nvs_open(GUARD_NVS_NAMESPACE, NVS_READWRITE, &_guard_nvs) == ESP_OK;
+    if (!guarded) _guard_nvs = 0;
+    _guard_last.count = 0;
+    guard_set(job->path);
+
+    live_swap(job->path, job->name, report);
+
+    guard_clear();
+    if (guarded) nvs_close(_guard_nvs);
+    _guard_nvs = 0;
+
+    if (report->result == PLUGIN_LIVE_LOADED) ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
+}
+
+void action_manager_poll(void) {
+    free_retired();
+
+    portENTER_CRITICAL(&_live_lock);
+    bool taken = plugin_live_take(&_live_box);
+    portEXIT_CRITICAL(&_live_lock);
+    if (!taken) return;
+
+    plugin_live_report_t report = { .result = PLUGIN_LIVE_LOADED };
+    live_run(&_live_job, &report);
+    ESP_LOGI(
+        TAG, "Live load of '%s': %s", _live_job.name,
+        report.result == PLUGIN_LIVE_LOADED ? "loaded" : plugin_live_code(report.result)
+    );
+
+    // The message and the event go out before the web server is told, so they come first.
+    if (_live_job.announce != NULL) _live_job.announce(&_live_job, &report);
+
+    portENTER_CRITICAL(&_live_lock);
+    _live_report = report;
+    plugin_live_finish(&_live_box, report.result);
+    portEXIT_CRITICAL(&_live_lock);
+}
+
+void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report) {
+    *report = (plugin_live_report_t){ .result = PLUGIN_LIVE_BUSY };
+
+    portENTER_CRITICAL(&_live_lock);
+    bool posted = !plugin_live_busy(&_live_box);
+    if (posted) {
+        _live_job = *job;
+        plugin_live_post(&_live_box);
+    }
+    portEXIT_CRITICAL(&_live_lock);
+
+    if (!posted) {
+        if (job->announce != NULL) job->announce(job, report);
+        return;
+    }
+
+    TickType_t start = xTaskGetTickCount();
+
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(LIVE_POLL_MS));
+        TickType_t waited = xTaskGetTickCount() - start;
+        plugin_live_result_t result;
+        bool withdrawn = false, abandoned = false;
+
+        portENTER_CRITICAL(&_live_lock);
+        bool done = plugin_live_collect(&_live_box, &result);
+        if (done) {
+            *report = _live_report;
+        } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS) && plugin_live_withdraw(&_live_box)) {
+            withdrawn = true;
+        } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS + LIVE_RUN_MS)) {
+            plugin_live_abandon(&_live_box);
+            abandoned = true;
+        }
+        portEXIT_CRITICAL(&_live_lock);
+
+        if (done) return;
+        if (withdrawn) {
+            // The main task never saw it: the message and the event are this task's to send.
+            ESP_LOGW(TAG, "Live load of '%s': the main task did not take it", job->name);
+            report->result = PLUGIN_LIVE_BUSY;
+            if (job->announce != NULL) job->announce(job, report);
+            return;
+        }
+        if (abandoned) {
+            ESP_LOGW(TAG, "Live load of '%s': still running, not waiting any longer", job->name);
+            report->result = PLUGIN_LIVE_PENDING;
+            return;
+        }
+    }
 }

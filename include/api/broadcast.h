@@ -18,8 +18,13 @@ void api_add_network_status(cJSON* root);
 
 void api_broadcast_network_status(void);
 void api_broadcast_device_event(const char* name, const char* plugin, bool connected);
-/** A plugin file put on the card by "pluginInstall", as a "plugin_installed" event. */
-void api_broadcast_plugin_installed(const char* plugin, const char* version, uint32_t size);
+/**
+ * A plugin file put on the card by "pluginInstall", as a "plugin_installed" event, once the load
+ * that follows has ended. `loaded`: it runs now; false: it loads at the next restart.
+ */
+void api_broadcast_plugin_installed(
+    const char* plugin, const char* version, uint32_t size, bool loaded
+);
 /** A mark request (knob or "mark" command) as a "mark" event, for clients that record. */
 void api_broadcast_mark(int id, bool recording);
 

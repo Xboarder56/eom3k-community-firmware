@@ -267,6 +267,10 @@ static void main_task(void* args) {
         }
         // Before the update check: it also ends a motor check when an update starts.
         calibration_tick();
+        // A plugin installed over the WebSocket is loaded here, between main-loop passes
+        // (pluginInstall); a replaced plugin is freed once no other task is using it. It refuses
+        // during an update itself.
+        action_manager_poll();
         // A menu callback can enter update mode during ui_task.
         if (update_mode_active()) {
             // The control step does not run, but a recording stopped by the Update menu is still

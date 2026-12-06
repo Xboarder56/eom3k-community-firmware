@@ -666,9 +666,13 @@ void plugin_driver_enumerate(plugin_driver_enum_cb_t cb, void* arg) {
 bool plugin_driver_can_handle_name(const char* name) {
     if (!name) return false;
 
+    // Scan results come on the Bluetooth host task: a plugin replaced meanwhile by pluginInstall
+    // is not freed while this walks the list.
+    bool found = false;
+    action_manager_read_begin();
     size_t plugin_count = action_manager_get_plugin_count();
 
-    for (size_t i = 0; i < plugin_count; i++) {
+    for (size_t i = 0; i < plugin_count && !found; i++) {
         mta_plugin_t* plugin = action_manager_get_plugin(i);
         if (!plugin) continue;
 
@@ -678,11 +682,12 @@ bool plugin_driver_can_handle_name(const char* name) {
         const char* ble_name = mta_plugin_get_match_ble_name(plugin);
         const char* ble_prefix = mta_plugin_get_match_ble_name_prefix(plugin);
 
-        if (ble_name && strcmp(name, ble_name) == 0) return true;
-        if (ble_prefix && strncmp(name, ble_prefix, strlen(ble_prefix)) == 0) return true;
+        if (ble_name && strcmp(name, ble_name) == 0) found = true;
+        if (ble_prefix && strncmp(name, ble_prefix, strlen(ble_prefix)) == 0) found = true;
     }
+    action_manager_read_end();
 
-    return false;
+    return found;
 }
 
 // =============================================================================================

@@ -35,6 +35,12 @@ void action_http_init(void);
 void action_http_poll(bool driver_task);
 
 /**
+ * A feature plugin is being unloaded: its pending request is answered to nobody (the response is
+ * dropped) and the headers it staged go. Main task.
+ */
+void action_http_forget_plugin(mta_plugin_t* plugin);
+
+/**
  * @brief Keep HTTPS from starting while something else needs the memory (a BLE connection being
  * set up). Calls nest; pair each hold(true) with hold(false). Plain HTTP is not affected.
  */

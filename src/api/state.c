@@ -246,6 +246,8 @@ static const websocket_command_t cmd_set_lock_s = {
  */
 static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON* plugins = cJSON_AddArrayToObject(response, "plugins");
+    // The strings are copied into the reply before the read section ends.
+    action_manager_read_begin();
     size_t count = action_manager_get_plugin_count();
 
     for (size_t i = 0; i < count; i++) {
@@ -258,13 +260,17 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         const char* description = mta_plugin_get_description(plugin);
 
         cJSON* entry = cJSON_CreateObject();
-        if (entry == NULL) return CMD_FAIL;
+        if (entry == NULL) {
+            action_manager_read_end();
+            return CMD_FAIL;
+        }
         cJSON_AddStringToObject(entry, "name", name ? name : "");
         cJSON_AddStringToObject(entry, "displayName", display ? display : (name ? name : ""));
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
         cJSON_AddItemToArray(plugins, entry);
     }
+    action_manager_read_end();
 
     // The start-up guard's plugin, if it kept one from loading at this boot.
     const char* reason = NULL;
@@ -556,14 +562,18 @@ cmd_plugin_event(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON_AddStringToObject(response, "plugin", plugin_name->valuestring);
     cJSON_AddStringToObject(response, "event", handler);
 
+    int arg = cJSON_IsNumber(value) ? value->valueint : 0;
+    // The plugin found must not be freed (replaced by pluginInstall) before its event has run.
+    action_manager_read_begin();
     mta_plugin_t* plugin = action_manager_find_plugin(plugin_name->valuestring);
+    int rc = plugin != NULL ? action_manager_invoke_plugin_event(plugin, handler, arg) : 0;
+    action_manager_read_end();
+
     if (plugin == NULL) {
         cJSON_AddStringToObject(response, "error", "plugin not loaded");
         return CMD_ARG_ERR;
     }
 
-    int arg = cJSON_IsNumber(value) ? value->valueint : 0;
-    int rc = action_manager_invoke_plugin_event(plugin, handler, arg);
     ESP_LOGI(TAG, "pluginEvent %s.%s(%d) => %d", plugin_name->valuestring, handler, arg, rc);
 
     if (rc == -2) {

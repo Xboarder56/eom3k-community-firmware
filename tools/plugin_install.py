@@ -5,8 +5,10 @@ Install a plugin on a device over its WebSocket (firmware 2.1.1 with the "plugin
     python3 plugin_install.py <device-ip> path/to/plugin.json [--restart]
 
 The file is sent in pieces, checked on the device (size, checksum, well-formed JSON, the name) and
-only then put in place of the plugin of the same name, if there is one. The device loads plugins
-when it starts: pass --restart to restart it once the file is in place.
+only then put in place of the plugin of the same name, if there is one. Since 2.1.1-dev.17 the
+device then loads it at once (the reply's "loaded"); if it cannot (short of memory, the plugin in
+use, ...) it loads at the next restart: pass --restart to restart it in that case. Older firmware
+loads plugins only when it starts.
 
 The device refuses while automatic or plugin mode is running or the motor is on. Requires
 `pip install websockets`.
@@ -64,6 +66,11 @@ async def install(url, data, name, restart):
             print(f"not installed: {reply}")
             return False
         print(f"installed {name} {reply.get('version')} as {reply.get('path')}")
+        if reply.get("loaded"):
+            print("loaded and running" + (" (replaced the running one)" if reply.get("unloaded") else ""))
+            return True
+        if "loadError" in reply:
+            print(f"not loaded now ({reply['loadError']}): it loads at the next restart")
 
         if restart and "restartReply" in info.get("features", []):
             # 2.1.1-dev.15 and later reply first, and refuse while a session runs.

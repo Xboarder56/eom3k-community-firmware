@@ -195,7 +195,9 @@ void api_broadcast_mark(int id, bool recording) {
  * Straight to WebSocket clients as well: a file arriving on the card is nothing for plugins to
  * act on. Called from the httpd task.
  */
-void api_broadcast_plugin_installed(const char* plugin, const char* version, uint32_t size) {
+void api_broadcast_plugin_installed(
+    const char* plugin, const char* version, uint32_t size, bool loaded
+) {
     cJSON* payload = cJSON_CreateObject();
     if (payload == NULL) return;
     cJSON* root = cJSON_AddObjectToObject(payload, "event");
@@ -207,6 +209,7 @@ void api_broadcast_plugin_installed(const char* plugin, const char* version, uin
     ok = ok && _add_number(root, "millis", esp_timer_get_time() / 1000);
     ok = ok && _add_string(root, "plugin", plugin);
     ok = ok && _add_string(root, "version", version);
+    ok = ok && cJSON_AddBoolToObject(root, "loaded", loaded) != NULL;
 
     if (ok) websocket_broadcast(payload, WS_BROADCAST_EVENTS);
     cJSON_Delete(payload);

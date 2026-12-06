@@ -411,10 +411,29 @@ button (MENU on the main screen, BACK in menus) and the right button together fo
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock.
 
+## Installing a plugin without a restart
+
+A plugin installed from the control page or an app (`pluginInstall`) is loaded straight away: the
+device shows "Plugin installed:", the plugin's name and "Loaded and running" (a new plugin) or
+"Replaced and running" (a newer copy of a plugin that was running). Installing is only possible in
+manual mode with the motor off. When a running plugin is replaced, its settings menu closes if it
+was open, and it starts again from scratch: what it had counted or remembered since start-up is
+gone (its saved settings stay).
+
+The message says "Loads at next restart" instead, and the plugin is on the card all the same, when:
+
+- the device is short of memory. It keeps 20 KB free for Wi-Fi, the WebSocket and recordings, and
+  a load needs about twice the plugin file's size on top of that, so with Wi-Fi on, plugins larger
+  than about 10 KB usually wait for the restart;
+- the plugin being replaced is a driver with an accessory connected, or has locked the controls;
+- the file cannot be loaded (the plugin that was running stays) or the device was busy.
+
+Copying a plugin to the card by hand still needs a restart.
+
 ## A plugin that stops the device from starting
 
-If the device crashes while it loads a plugin at start-up, it turns that plugin off at the next
-start and shows "Boot failed in plugin:" with the plugin's file. The file on the SD card is
+If the device crashes while it loads a plugin at start-up (or while it loads one just installed),
+it turns that plugin off at the next start and shows "Boot failed in plugin:" with the plugin's file. The file on the SD card is
 renamed from `.json` to `.off`; nothing is deleted. It does the same if the device is switched off
 **twice in a row** while loading the same plugin (a plugin that hangs while loading). To have the
 plugin back, install it again or rename the file back. Only loading is watched: a plugin that

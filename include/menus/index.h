@@ -24,6 +24,11 @@ extern const ui_menu_t BLUETOOTH_SCAN_MENU;
 extern const ui_menu_t CONNECTED_ACCESSORIES_MENU;
 extern const ui_menu_t UI_LANGUAGE_MENU;
 extern const ui_menu_t PLUGIN_SETTINGS_MENU;
+/**
+ * Closes every menu and input if the plugin settings menus (whose items hold the plugins) are
+ * open, before a plugin is replaced. Main task. @return true if it closed them.
+ */
+bool plugin_settings_menu_close(void);
 
 extern const ui_menu_t EDGING_MODE_MENU;
 
