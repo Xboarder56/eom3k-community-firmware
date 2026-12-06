@@ -393,8 +393,9 @@ input:invalid { border-color: var(--danger); }
 button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: inherit; text-align: left; }
 .hs-btn u { color: var(--accent); }
 
-/* live controls (live_control.js): the mode, the motor speed, Finish. One column on a phone
-   (Finish lowest, nearest the thumb), one row from 700 px. */
+/* live controls (live_control.js): the mode, Finish, the motor speed. One column on a phone, with
+   Finish lowest (nearest the thumb) and kept away from the screen's edges, where the hand that
+   holds the phone rests; one row from 700 px, with Finish in the middle for the same reason. */
 .lc { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .seg.modes { display: flex; }
 .seg.modes button { flex: 1; min-width: 0; min-height: 48px; }
@@ -409,7 +410,7 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .lc-row .step:disabled { opacity: 0.3; }
 /* Finish: never STOP's look (red, solid, capitals). An outline in the chart's orgasm colour that
    fills from the left while it is held; the time is FINISH_HOLD_MS in live_control.js. */
-.finish { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 4px 14px; border: 2px solid var(--c-orgasm); background: transparent; color: var(--c-orgasm); line-height: 1.2; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.finish { order: 3; justify-self: center; width: 100%; max-width: 17em; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 4px 14px; border: 2px solid var(--c-orgasm); background: transparent; color: var(--c-orgasm); line-height: 1.2; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .finish b { font-size: 1.05rem; }
 .finish span { font-size: var(--fs-small); color: var(--text); }
 .finish > * { position: relative; }
@@ -423,9 +424,9 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .lc-lock .ic { width: 16px; height: 16px; vertical-align: -3px; color: var(--warn); }
 details.group > summary .tag { margin-left: 6px; font-weight: 400; }
 @media (min-width: 700px) {
-  .lc { grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 18px; }
+  .lc { grid-template-columns: auto auto minmax(0, 1fr); align-items: end; gap: 18px; }
   .seg.modes button { min-width: 6em; }
-  .finish { min-width: 14.5em; }
+  .finish { order: 0; width: auto; min-width: 14.5em; }
 }
 .meter.thin { height: 6px; margin-top: 4px; }
 .meter.thin .meter-fill { background: var(--c-motor); }

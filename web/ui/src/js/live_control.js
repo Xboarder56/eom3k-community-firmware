@@ -36,11 +36,11 @@ const liveCtl = {
     this.quickBox = h('details.group', { open: !!store_get('liveQuick', false) }, h('summary', { text: 'Quick settings' }),
       h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), this.quick));
     this.quickBox.addEventListener('toggle', () => store_put('liveQuick', this.quickBox.open));
-    this.el = h('div.lc', null, seg,
+    // Finish sits between the two (style.css puts it last, and narrower, on a phone).
+    this.el = h('div.lc', null, seg, this.finishBtn,
       h('div.lc-motor', null,
         h('div.lc-cap', null, h('span', null, 'Motor speed ', this.motorVal), this.motorNote),
-        h('div.lc-row', null, this.steps[0], this.slider, this.steps[1])),
-      this.finishBtn);
+        h('div.lc-row', null, this.steps[0], this.slider, this.steps[1])));
     store.on('reading', (r) => this.reading(r));
     store.on('state', (s) => {
       this.lockState(s);
