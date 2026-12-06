@@ -313,6 +313,16 @@ Settings that do nothing. `store_command_history` and `console_basic_mode` only 
 console, which this firmware never starts. They are left out of `configSchema` and so of the web
 settings page; config.json, `configList` and `configSet` keep them.
 
+SD-card writes off the control loop. **A plugin's settings saved from its menu and the MENU+BACK
+screenshot are now written by a task of their own (SDWRITE)**, like the settings file, so a slow
+or failing card no longer pauses the control loop during those writes. Up to 4 files wait; a full
+queue says "Save failed" or "Screenshot failed." at once, a write that fails later says so when it
+ends. A plugin's settings file is now written as `.tmp` and then put in place, so a power cut while
+saving no longer leaves it empty. Screenshots are 1-bit BMP files of about 1 KB, stored the right
+way up (the 24-bit ones before needed about 48 KB of memory and, going by the code, were stored
+upside down; not checked against a device). What still reads the card on the control loop is
+listed in doc/Configuration.md, "Writing to the SD card".
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device

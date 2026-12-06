@@ -375,6 +375,9 @@ control step:
   rise makes it at least as wide as the gap, so a gap longer than `od_series_max_width_ms` cannot
   turn a hold into a contraction.
 
+A series report is marked as a report by rhythm (`R` in the recording's `detect_mode_used` column
+and in the WebSocket `detectMode`).
+
 In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
 recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost works on
 them as in Auto. Its own two orgasm reports, the long-clench fallback and the rhythm
@@ -390,8 +393,8 @@ was tested on, the motor and every stop were the same as in Auto.
 **Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
 relaxation level are the existing rhythm settings; the width limit is from published measurements
 (Shafik 1998: a contraction of about 0.8 s); the rise defaults to `od_peak_min_amplitude`. A
-person whose contractions are slower than Bohlen's (more than 1.2 s apart) needs a higher
-`od_rhythmic_interval_max_ms`; small movements counting as contractions need a higher
+person whose contractions come more than `od_rhythmic_interval_max_ms` apart (default 1200 ms)
+needs a higher value there; small movements counting as contractions need a higher
 `od_series_min_rise`. Set them from your own recordings (`tools/replay`, `--od-mode series`).
 
 **Known limits:**
@@ -401,7 +404,8 @@ person whose contractions are slower than Bohlen's (more than 1.2 s apart) needs
   stops a report of a real orgasm in manual mode. A plugin acting on `orgasm_start` must expect
   such reports.
 - Contractions made as one held clench without relaxation between them are not found; such
-  patterns are published (Bohlen 1982, Carmichael 1994).
+  patterns are published (Carmichael 1994: orgasms with and without a quiet period between the
+  contractions).
 - With the default rise (`od_peak_min_amplitude`, 40) it reports more often than at a rise fitted
   to a person; tested on one person's recordings only.
 - `od_series_max_width_ms` is measured on the last 96 readings (2.7 s at the default rate). At a
@@ -535,6 +539,59 @@ change, so no restart is asked for. `store_command_history` and `console_basic_m
 the serial console starts, which this firmware does not do, so they have no effect either way.
 Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
 load from and save to config.json, `configList` lists them and `configSet` accepts them.
+
+## Writing to the SD card
+
+The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
+card itself. Each kind of write has a task of its own at the lowest priority, which runs while the
+loop sleeps and then mostly waits for the card:
+
+| What | Task |
+|---|---|
+| `config.json` (menus, the knob, `configSet`, plugins) | CFGSAVE |
+| Recordings | RECWRITER |
+| A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot (since 2.1.1-dev.17) | SDWRITE |
+
+The card shares its SPI bus with the screen. While one of these tasks uses the card it holds the
+bus, and the screen skips its updates (and catches up afterwards) instead of the loop waiting.
+
+**A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
+to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is
+several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
+screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
+waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
+"Screenshot failed." A write that fails later is shown when it ends.
+
+**Saving again while a save runs.** A newer version of a file that is still waiting replaces it
+(the latest settings are written once). A file being written is never changed under the writer:
+the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
+`configSet` and a menu change both queue a save of the whole settings), `/plugincfg` only SDWRITE;
+no WebSocket command writes `/plugincfg`.
+
+**A power cut during a save.** `config.json` is renamed to `config.json.bak` first and the start
+falls back to it (as before). A plugin's settings file is written as `<name>.json.tmp` and then put
+in place; loading reads `<name>.json`, or `<name>.json.tmp` if the cut came between the two. Before
+2.1.1-dev.17 a cut while it was written left the file empty and the plugin on its defaults. A
+screenshot cut short is just a broken picture.
+
+**Screenshots** (MENU+BACK) are now 1-bit BMP files of about 1 KB (128 x 64), saved the right
+way up. The 24-bit files before took about 48 KB of memory to make and, going by the code, were
+stored upside down.
+
+**What still uses the card on the control loop** (all reads, none periodic):
+
+- loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
+  time, and its `/plugincfg` file;
+- choosing a language in the menu (the language file);
+- the Applications menu, only in the `eom3k-wasm` test build (lists and loads apps);
+- installing an update from the card (the Update menu; the device does nothing else then);
+- a restart from the Update menu waits up to 3 s for saves still running;
+- every settings change from a menu asks the HAL whether a card is there
+  (`eom_hal_get_sd_size_bytes`); whether that touches the card was not checked.
+
+How long these take was not measured on a device. A settings save on the control loop, before it
+moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make
+any of them take up to the timeouts above.
 
 ## Remote Console
 

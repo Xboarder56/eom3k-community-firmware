@@ -8,11 +8,14 @@ extern "C" {
 #endif
 
 /**
- * @brief Save a screenshot to a file as an BMP file.
+ * @brief Save a screenshot as a 1-bit BMP file (util/bmp_mono.h).
  *
- * @param filename Path to the resulting file, absolute, plz. This can be NULL, btw, in which case a
- * filename will be generated.
- * @return size_t Size of the data written to the file. If this is 0 you may have an issue.
+ * @param filename Absolute path of the file, written now on the calling task (not the control
+ * loop). NULL: a name with the date and time is made, and the file is written later by the SD
+ * writer's task (system/sd_writer.h), which shows "Screenshot saved." or "Screenshot failed."
+ * when done; for the control loop.
+ * @return size_t Bytes written (with NULL: the size it will have once written); 0 if nothing was
+ * written or queued (no card, no memory, queue full, write error).
  */
 size_t ui_screenshot_save(const char* filename);
 
@@ -21,7 +24,7 @@ size_t ui_screenshot_save(const char* filename);
  *
  * @param filename Destination pointer to filename buffer
  * @param len maximum write size of the buffer
- * @return size_t Nothing right now.
+ * @return size_t As ui_screenshot_save.
  */
 size_t ui_screenshot_save_p(char* filename, size_t len);
 

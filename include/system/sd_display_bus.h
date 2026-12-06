@@ -16,7 +16,8 @@ extern "C" {
  * while the writer has it.
  *
  * Settings saves take it too: every save runs on the settings saver's task (CFGSAVE,
- * system/config_saver.h; config_save_to_sd), never on the main loop.
+ * system/config_saver.h; config_save_to_sd), never on the main loop. So does the SD writer
+ * (SDWRITE, system/sd_writer.h: plugin settings from their menu, MENU+BACK screenshots).
  *
  * Other users of the card do not take it, because they are not periodic: menus run on the main
  * loop itself, and on the HTTP server task the WebSocket file commands (logList, logGet,
