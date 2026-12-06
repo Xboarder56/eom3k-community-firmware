@@ -22,7 +22,8 @@ function setReadingsHz(hz, byUser) {
 
 function subscribe() {
   if (!conn.open) return Promise.resolve();
-  if (document.hidden) {
+  // Hidden, or a recording being downloaded: no readings (the download's pieces go faster).
+  if (document.hidden || pageRecordings.job) {
     conn.send({ streamReadings: false });
     return Promise.resolve();
   }

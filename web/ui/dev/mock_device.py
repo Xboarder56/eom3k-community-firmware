@@ -15,7 +15,12 @@ each answering JSON:
 
     /_mock/state                     the simulated device
     /_mock/set?mode=auto&sd=0&...    mode, motor, sd, lock, slowcard, race, retake, corrupt, slowlog
-                                     (ms per download or upload piece),
+                                     (ms per download or upload piece), rtt (ms: every frame to
+                                     the page arrives this much later, as over Wi-Fi; commands
+                                     still run one at a time), biglog=rows (adds
+                                     log-20261205-200000.csv with that many rows; 48000 is 2.1 MB),
+                                     noload=<code> (pluginInstall does not load the plugin now:
+                                     loaded false with that loadError; empty: loads again),
                                      time_valid, synced, fail_next (a code),
                                      nostop=1 (firmware before the "stop" command),
                                      button=1 (a press of a device button: ends a stop's hold)
@@ -128,6 +133,15 @@ def synthetic_csv(rows, seed):
     return "".join(out).encode()
 
 
+class StampedQueue(asyncio.Queue):
+    """Notes when each frame was queued, for the rtt hook (writer)."""
+
+    def put_nowait(self, item):
+        if isinstance(item, dict):
+            item = dict(item, _queued=time.monotonic())
+        super().put_nowait(item)
+
+
 class Client:
     def __init__(self, ws, cid):
         self.ws = ws
@@ -139,7 +153,7 @@ class Client:
         self.connected = time.monotonic()
         self.last_cmd = None
         self.dropped = 0
-        self.queue = asyncio.Queue()
+        self.queue = StampedQueue()
         self.pending_readings = 0
 
 
@@ -162,7 +176,7 @@ class Device:
              "description": "Locks the device buttons during a session"},
         ]
         self.skipped = [{"path": "/plugins/broken/plugin.json", "reason": "crash", "turnedOff": True}]
-        self.plugin_files = {}  # installed, loaded at the next restart
+        self.plugin_files = {}  # installed, loaded at the next restart (the noload hook)
         self.removed = set()
         self.clients = []
         self.next_id = 1
@@ -171,7 +185,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False}
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None}
         self.busy_until = 0.0
         self.time_offset = None  # wall clock - monotonic, once set
         self.boot()
@@ -774,11 +788,25 @@ class Device:
         if doc.get("name") != name:
             raise Refused("name_mismatch", pluginName=doc.get("name"))
         replaced = any(p["name"] == name for p in self.plugins) or name in self.plugin_files
-        self.plugin_files[name] = data
         self.removed.discard(name.lower())
-        self.emit_event("plugin_installed", len(data), plugin=name, version=str(doc.get("version", "")))
-        return {"next": len(data), "version": str(doc.get("version", "")), "path": "/plugins/%s/plugin.json" % name,
-                "replaced": replaced, "restartNeeded": True, "installed": True}
+        # Loaded at once (2.1.1-dev.17), unless the noload hook names why not: then at the restart.
+        why = self.hooks["noload"]
+        out = {"next": len(data), "version": str(doc.get("version", "")), "path": "/plugins/%s/plugin.json" % name,
+               "replaced": replaced, "restartNeeded": bool(why), "installed": True, "loaded": not why}
+        if why:
+            self.plugin_files[name] = data
+            out["loadError"] = why
+            if why == "low_memory":
+                out.update(freeHeap=46120, heapNeeded=20480 + 2 * len(data) + 4096)
+        else:
+            unloaded = any(p["name"] == name for p in self.plugins)
+            self.plugins = [p for p in self.plugins if p["name"] != name]
+            self.plugins.append({"name": name, "displayName": doc.get("displayName", name), "type": "feature",
+                                 "description": doc.get("description", "")})
+            self.plugin_files.pop(name, None)
+            out["unloaded"] = unloaded
+        self.emit_event("plugin_installed", len(data), plugin=name, version=str(doc.get("version", "")), loaded=not why)
+        return out
 
     def cmd_pluginRemove(self, arg, c):
         if not isinstance(arg, dict) or not isinstance(arg.get("name"), str) or not re.match(r"^[A-Za-z0-9_-]{1,32}$", arg["name"]):
@@ -926,8 +954,10 @@ def mock_hook(path, q):
                         d.motor_f = float(d.motor)
             elif k == "busy":
                 d.busy_until = time.monotonic() + int(v) / 1000
-            elif k in ("corrupt", "slowlog", "offset"):
+            elif k in ("corrupt", "slowlog", "offset", "rtt"):
                 d.hooks[k] = int(v)
+            elif k == "biglog":
+                d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)
             elif k == "denials":
                 d.denials = int(v)
             elif k.startswith("cfg_") and k[4:] in d.config:
@@ -936,6 +966,8 @@ def mock_hook(path, q):
                 d.config[k[4:]] = (v == "1") if isinstance(old, bool) else int(v) if isinstance(old, int) else v
             elif k == "fail_next":
                 d.hooks["fail_next"] = v
+            elif k == "noload":
+                d.hooks["noload"] = v or None
             elif k == "time_valid":
                 d.time_offset = (time.time() - time.monotonic()) if v == "1" else None
             elif k in ("reason", "delta"):
@@ -978,6 +1010,13 @@ def process_request(connection, request):
 async def writer(c):
     while True:
         msg = await c.queue.get()
+        # The rtt hook: each frame arrives rtt ms after it was queued (not after the one before),
+        # as on a network: frames in flight overlap, the order stays.
+        rtt = DEV.hooks["rtt"]
+        if rtt and isinstance(msg, dict) and "_queued" in msg:
+            await asyncio.sleep(max(0, msg.pop("_queued") + rtt / 1000 - time.monotonic()))
+        elif isinstance(msg, dict):
+            msg.pop("_queued", None)
         if msg is None:
             await c.ws.close()
             return

@@ -23,8 +23,8 @@ dark when there is no setting.
 | Live | Arousal against the limit in use (with a note when Limit Scaling or a plugin makes it differ from the Arousal Limit as set), mode, motor, denials, orgasm detection and pressure above rest, the session so far (see below), a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
 | Control | Manual or automatic mode, the motor speed (manual mode only), quick settings (Arousal Limit and Motor Max Speed; under "More quick settings" the other motor speeds and the ramp, Early Stop, Clench Arousal Boost, Detection Armed, Vibration Mode), what Limit Scaling does to the limit when it is on, denial reset, and unlocking the device's buttons |
 | Settings | **Basic** (the start): Arousal Limit, Motor Max Speed and Knob Marks. **Advanced**: every setting in eight groups, with a row of group buttons that stays at the top. The search box looks in all of them from either view. Each setting has one plain line under it; "more" opens the device's full help, the setting's key, range and default. Times in ms are also shown in seconds. Orgasm detection is one group that follows the detector's steps (a clench wakes it, the rhythm rule, the long-clench rule, then the rarely-changed extras folded away) and shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
-| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32), and for a recording its summary (length, time in a session, motor time, denials and how often, the longest stretch without one, when an orgasm was reported, highest arousal) and chart: all of it, or 30, 10 or 2 minutes with a slider to move along it. Denials close together are drawn as ticks under one label ("D ×12") |
-| Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB), remove one. Both take effect at the next restart |
+| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, time in a session, motor time, denials and how often, the longest stretch without one, when an orgasm was reported, highest arousal) and chart: all of it, or 30, 10 or 2 minutes with a slider to move along it. Denials close together are drawn as ticks under one label ("D ×12") |
+| Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart) |
 | Device | Firmware, memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the clock (set it from the browser when the device has no time server), save the settings file now, restart |
 
 The big **STOP** button stays at the bottom of every page.
@@ -54,7 +54,8 @@ Older firmware gets `{"setMotor": 0}`, the same as the device's own stop button.
 knows which firmware it talks to (just after connecting), it sends both in one frame.
 
 The page sends it at once, on its open connection, even while a download, an upload or a save is
-running; it does not wait for them. With `stop`, it sends it again (after 0.15 and 0.5 seconds)
+running; it does not wait for them. On the device it waits behind at most the two download pieces
+asked for ahead (tens of milliseconds); a download only runs in manual mode with the motor off. With `stop`, it sends it again (after 0.15 and 0.5 seconds)
 only while the device has not yet replied with the hold set (a busy device); once it has, the hold
 itself redoes the stop on every control pass. With `setMotor` it always sends it twice more. It
 never sends it again once you set the motor or the mode. Then it checks the readings: once the device reports manual
@@ -119,7 +120,10 @@ python3 web/ui/dev/mock_device.py --port 8080    # then open http://127.0.0.1:80
 ```
 
 Test hooks (plain GET, answering JSON) set its state: `/_mock/set?mode=auto`, `?sd=0` (no card),
-`?lock=1`, `?slowcard=1`, `?slowlog=30` (ms per download or upload piece), `?corrupt=2` (bad pieces),
+`?lock=1`, `?slowcard=1`, `?slowlog=30` (ms per download or upload piece), `?rtt=20` (every frame to
+the page arrives 20 ms late, as over Wi-Fi; commands still run one at a time), `?biglog=48000` (adds a
+2.1 MB recording), `?noload=low_memory` (`pluginInstall` does not load the plugin now; empty to undo),
+`?corrupt=2` (bad pieces),
 `?race=1` and `?retake=1` (the two `setMotor 0` STOP cases above; with `stop` neither happens, as on
 the device), `?nostop=1` (firmware before `stop`), `?button=1` (a device button press: ends a
 stop's hold), `?knob=1` (a turn of the knob: ends the hold and, in manual mode, moves the motor by

@@ -119,6 +119,9 @@ const pageRecordings = {
       const s = (performance.now() - job.t0) / 1000;
       setText(line, fmtBytes(job.offset) + ' of ' + fmtBytes(job.size) + (s > 1 ? ', ' + fmtBytes(Math.round(job.offset / s)) + '/s' : '') + (job.retries ? ', ' + job.retries + ' pieces read again' : ''));
     };
+    // The readings stream pauses while the download runs (subscribe() checks the job): the
+    // device then has the connection to itself for the pieces, as for tools/recording_download.py.
+    subscribe();
     try {
       await fetchLog(job, progress);
       const crcText = 'CRC-32 ' + hex8(job.crc) + ', every piece checked';
@@ -135,6 +138,7 @@ const pageRecordings = {
     } finally {
       this.job = null;
       this.renderList();
+      subscribe();
     }
   },
 
@@ -255,34 +259,63 @@ function concatBytes(parts) {
   return out;
 }
 
+// logGet requests a download keeps on their way. The device answers them one after the other on
+// the connection, so while it reads one piece the next reply is already travelling: the time per
+// piece drops from (device + network round trip) to about the device's time. A STOP sent during a
+// download waits behind at most LOG_AHEAD - 1 pieces on the device (a few tens of milliseconds);
+// downloads only run in manual mode with the motor off.
+const LOG_AHEAD = 3;
+
 /*
- * Reads a recording into job.parts, one logGet at a time (never more than one request waiting, so
- * a STOP is never queued behind a download). Each piece is checked against its CRC-32 and read
- * again if it does not match. A dropped connection or a missing answer waits for the connection
- * and goes on from the same offset: each logGet stands alone on the device.
+ * Reads a recording into job.parts, up to LOG_AHEAD logGets on their way at once. The pieces are
+ * taken strictly in order: each is checked against its CRC-32 and its offset, and only then added.
+ * Anything wrong with a piece (a bad CRC, a dropped connection, a missing answer) forgets every
+ * request still on its way (their replies are ignored when they come) and goes on from the same
+ * offset, one request first: each logGet stands alone on the device.
  */
 async function fetchLog(job, progress) {
   job.retries = 0;
   let fails = 0;
+  let ahead = []; // requests on their way, oldest first: { offset, reply }
+  let next = job.offset; // the offset the next request asks for
+  const ask = (offset) => ({
+    offset,
+    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
+  });
+  const restart = () => {
+    ahead = [];
+    next = job.offset;
+  };
   for (;;) {
     if (job.cancelled) throw new DeviceError('cancelled');
-    let r;
-    try {
-      r = await conn.request('logGet', { name: job.name, offset: job.offset, length: LOG_PIECE }, { timeout: 6000 });
-    } catch (e) {
+    // The first request alone; then more only up to the size the device last gave.
+    if (!ahead.length) {
+      ahead.push(ask(next));
+      next += LOG_PIECE;
+    }
+    while (ahead.length < LOG_AHEAD && fails === 0 && job.size > 0 && next < job.size) {
+      ahead.push(ask(next));
+      next += LOG_PIECE;
+    }
+    const want = ahead.shift();
+    const { r, e } = await want.reply;
+    if (job.cancelled) throw new DeviceError('cancelled');
+    if (e) {
       if (e.code === 'bad_offset' && job.offset === 0 && e.reply && e.reply.size === 0) return;
       const transient = e.code === 'disconnected' || e.code === 'no_answer' || e.code === 'no_memory';
       if (!transient || ++fails > 10) throw e;
       job.retries++;
+      restart();
       progress();
       for (let i = 0; i < 240 && !conn.open && !job.cancelled; i++) await sleep(250);
       await sleep(300);
       continue;
     }
     const bytes = b64decode(r.data || '');
-    if (r.offset !== job.offset || bytes.length !== r.length || crc32(bytes) !== r.crc32 >>> 0) {
+    if (want.offset !== job.offset || r.offset !== job.offset || bytes.length !== r.length || crc32(bytes) !== r.crc32 >>> 0) {
       if (++fails > 10) throw new DeviceError('crc_mismatch');
       job.retries++;
+      restart();
       continue;
     }
     fails = 0;
@@ -292,6 +325,9 @@ async function fetchLog(job, progress) {
     job.size = r.size;
     progress();
     if (r.eof || job.offset >= r.size || !bytes.length) return;
+    // A piece shorter than asked for (the device's choice) leaves the requests on their way at
+    // the wrong offsets: start again from here.
+    if (ahead.length && ahead[0].offset !== job.offset) restart();
   }
 }
 

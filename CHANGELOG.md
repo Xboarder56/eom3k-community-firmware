@@ -291,6 +291,16 @@ wakes the screen, and its click or hold is used up as well), and it no longer en
 a client. The next press counts as usual however soon it comes. The motor stop (middle button on
 the main screen) still stops the motor with the screen dark. Turning the knob is unchanged.
 
+Faster recording downloads on the control page. The page asked for one 2 KB piece at a time and
+waited for each before asking for the next, with the readings stream running alongside, so every
+piece cost the device's time plus a full network round trip. It now keeps three pieces asked for
+ahead (still taken strictly in order, each checked against its CRC-32; anything wrong forgets the
+ones on their way and goes on from the same place) and pauses the readings stream while a download
+runs, as `tools/recording_download.py` never had one. Against the development mock with 20 ms of
+network delay and 15 ms of device time per piece, a 2.1 MB recording took 39 s before and 17 s now
+(the device's own time, 15.5 s, is the floor). Not yet measured on a device. The Plugins page says
+whether an installed plugin runs now or waits for the restart, and why.
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device

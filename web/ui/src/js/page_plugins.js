@@ -1,5 +1,6 @@
 // page_plugins.js: the plugins loaded, those the start-up guard skipped, installing a plugin file
-// (pluginInstall, in pieces) and removing one (pluginRemove). Both take effect at the next restart.
+// (pluginInstall, in pieces; firmware 2.1.1-dev.17 and later load it at once when they can) and
+// removing one (pluginRemove, which takes effect at the next restart).
 
 const PLUGIN_NAME = /^[A-Za-z0-9_-]{1,32}$/;
 const PLUGIN_MAX = 49152;
@@ -19,7 +20,7 @@ const pagePlugins = {
         this.list, this.skipped),
       h('div.card', null,
         h('h2', { text: 'Install a plugin' }),
-        h('p.small.muted', { text: 'A plugin .json file, at most 48 KB. It is put on the SD card and loaded at the next restart. Needs manual mode with the motor off. The device checks only that it can read the file, not what the plugin does.' }),
+        h('p.small.muted', { text: 'A plugin .json file, at most 48 KB. It is put on the SD card and loaded at once if the device can (newer firmware), otherwise at the next restart. Needs manual mode with the motor off. The device checks only that it can read the file, not what the plugin does.' }),
         h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') }))));
     add(free, this.upCard);
   },
@@ -69,18 +70,33 @@ const pagePlugins = {
       throw new Error('The file has no valid "name" (1 to 32 letters, digits, - and _).');
     }
     const loaded = (this.plugins || []).some((p) => p.name.toLowerCase() === name.toLowerCase());
-    if (loaded && !(await confirmDialog('Replace ' + name + '?', 'A plugin with this name is installed. The new file replaces it at the next restart.', 'Replace'))) return;
+    if (loaded && !(await confirmDialog('Replace ' + name + '?', 'A plugin with this name is installed. The new file replaces it: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
     this.uploading = true;
     try {
-      await uploadPlugin(name, bytes, this.upCard);
+      const r = await uploadPlugin(name, bytes, this.upCard);
+      // Older firmware has no "loaded": it loads plugins only at a restart.
+      if (r.loaded !== true) markRestart(['plugin:' + name]);
     } finally {
       this.uploading = false;
     }
-    markRestart(['plugin:' + name]);
     this.file.value = '';
     await this.load();
   },
 };
+
+// What happens next, from the last piece's reply (doc/WebSocket.md, pluginInstall).
+function installNote(r) {
+  if (r.loaded === true) return r.unloaded ? 'It replaced the running one and runs now.' : 'It runs now.';
+  const why = {
+    low_memory: 'the device is short of memory now',
+    in_use: 'the running one is in use (an accessory connected, or the controls locked)',
+    load_failed: 'the device could not load it (its log says why); the plugin that was running stays',
+    session_active: 'a session started',
+    busy: 'the device was busy',
+    pending: 'the load was still running; the device shows how it ended',
+  }[r.loadError];
+  return 'It is loaded at the next restart' + (why ? ' (' + why + ').' : '.');
+}
 
 /*
  * pluginInstall: begin {name, size, crc32}, then the file in pieces of the size the device gives
@@ -108,7 +124,10 @@ async function uploadPlugin(name, bytes, card) {
       const piece = bytes.subarray(offset, offset + chunk);
       let r;
       try {
-        r = await conn.request('pluginInstall', { name, offset, data: b64encode(piece) }, { timeout: 10000 });
+        // The reply to the last piece comes once the device has tried to load the plugin: up to
+        // about 25 s if its main task is held up.
+        const last = offset + piece.length >= bytes.length;
+        r = await conn.request('pluginInstall', { name, offset, data: b64encode(piece) }, { timeout: last ? 30000 : 10000 });
       } catch (e) {
         if (e.code === 'bad_offset' && e.reply && typeof e.reply.next === 'number' && ++bad < 5) {
           offset = e.reply.next;
@@ -121,7 +140,7 @@ async function uploadPlugin(name, bytes, card) {
       setText(line, fmtBytes(offset) + ' of ' + fmtBytes(bytes.length));
       if (r.installed) {
         begun = false;
-        clear(card, h('p.ok-text', { text: 'Installed ' + name + (r.version ? ' ' + r.version : '') + ' at ' + (r.path || '') + (r.replaced ? ' (replaced the old one)' : '') + '. It is loaded at the next restart.' }));
+        clear(card, h('p.ok-text', { text: 'Installed ' + name + (r.version ? ' ' + r.version : '') + ' at ' + (r.path || '') + (r.replaced ? ' (replaced the old one)' : '') + '. ' + installNote(r) }));
         return r;
       }
     }

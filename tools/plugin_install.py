@@ -55,8 +55,11 @@ async def install(url, data, name, restart):
 
         while offset < len(data):
             piece = data[offset:offset + step]
+            # The last piece is answered once the device has tried to load the plugin (up to
+            # about 25 s if its main task is held up).
             reply = await ask(ws, "pluginInstall", {
-                "name": name, "offset": offset, "data": base64.b64encode(piece).decode()})
+                "name": name, "offset": offset, "data": base64.b64encode(piece).decode()},
+                timeout=30.0 if offset + len(piece) >= len(data) else 15.0)
             if failed(reply):
                 print(f"failed at byte {offset}: {reply.get('error')} ({reply.get('code')})")
                 return False
