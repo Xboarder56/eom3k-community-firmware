@@ -20,7 +20,7 @@
     'recordingState', 'mark', 'calibration', 'configSchema', 'readingsFull', 'denialReason',
     'pluginInstall', 'logGet', 'serialCmd', 'readingsDropped', 'recordingControl', 'clientList',
     'pluginRemove', 'setTime', 'configSave', 'timeQuery', 'restartReply', 'configRestart', 'stop',
-    'calibrate', 'inflation', 'knobLight'];
+    'calibrate', 'inflation', 'knobLight', 'statePlugins'];
   const CSV_HEADER = 'millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,' +
     'detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n';
   const MODES = ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'];
@@ -567,6 +567,8 @@
       stacks: { main: 1840, plugin: null, httpd: 1210 }, readingsDropped: 0, readingsSkipped: 0,
       clients: D.clients.length, readingsSubscribers: D.clients.filter((x) => x.readingsMs).length, fwVersion: FW,
       millis: millis(), stopLatched: D.stopLatched,
+      // The names of the plugins loaded; no plugin takes the motor in the demo.
+      plugins: D.plugins.map((p) => p.name).slice(0, 16), pluginControlBy: null,
     }),
     configList: () => Object.assign({}, D.config, { _filename: '/config.json', $version: 1 }),
     configSchema: (arg) => {

@@ -108,6 +108,18 @@ function buildPages() {
   }
 }
 
+// A small figure on a page's tab (the number of plugins loaded); on: a plugin has the motor.
+function tabBadge(id, text, on) {
+  const a = $('#nav a[data-page="' + id + '"]');
+  if (!a) return;
+  let b = a.querySelector('.tbadge');
+  // After the icon: the labels' rules (style.css) count on the label being the last child.
+  if (!b) b = a.insertBefore(h('span.tbadge', { 'aria-hidden': 'true' }), a.children[1] || null);
+  b.hidden = text === '';
+  setText(b, text);
+  b.dataset.on = String(!!on);
+}
+
 // From 900 px wide, or on a phone held sideways, the tabs go into a rail on the left (style.css,
 // "Layout"). STOP stays docked at the bottom, centred, except on a phone held sideways (600 px
 // high or less), where it goes into the top bar to keep the height for the page. STOP is moved,
@@ -233,7 +245,7 @@ function renderStatusPills() {
   lock.hidden = !locked;
   if (locked) {
     clear(lock, icon('lock'), h('span', { text: 'Buttons locked' }));
-    lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock on the Control page.';
+    lock.title = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Unlock on the Live page.';
   }
   fitBrand();
 }

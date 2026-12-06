@@ -1,7 +1,7 @@
 // calibrate.js: Calibrate Limit with Limit Scaling (the pressure calibration) from this page,
 // through the calibrate command. The device runs it and shows it on its own screen; this card
-// only shows the device's status and sends start, abort, apply and setReference. Part of the
-// Control page.
+// only shows the device's status and sends start, abort, apply and setReference. A section of the
+// Live page that folds away; the device is asked for its status only while it is open.
 
 const CAL_FAIL = {
   no_readings: 'The device got no pressure readings.',
@@ -53,10 +53,11 @@ const calib = {
     this.tag = h('span.tag', { 'data-on': 'true' });
     this.summary = h('p');
     this.body = h('div.cal');
-    this.el = h('div.card', { hidden: true, id: 'cal-card' },
-      h('div.row', null, h('h2.grow', { text: 'Limit Scaling' }), this.tag), this.summary, this.body);
+    this.el = h('details.group', { hidden: true, id: 'cal-card' },
+      h('summary', null, 'Limit Scaling ', this.tag), h('div.body', null, this.summary, this.body));
+    this.el.addEventListener('toggle', () => (this.el.open ? this.poll() : this.hide()));
     store.on('state', () => this.render());
-    store.on('reading', () => this.st && !this.measuring() && this.renderChecks());
+    store.on('reading', () => this.st && this.watching() && !this.measuring() && this.renderChecks());
     store.on('config', () => this.render());
     return this.el;
   },
@@ -68,8 +69,11 @@ const calib = {
     const p = this.st && this.st.phase;
     return p === 'rest' || p === 'squeeze' || !!(this.st && this.st.pending);
   },
-  // Polled while the Control page is open: fast while measuring, slowly otherwise (the device's
-  // buttons can start, stop or close it too).
+  // Polled while the section is open on the Live page: fast while measuring, slowly otherwise
+  // (the device's buttons can start, stop or close it too).
+  watching() {
+    return currentPage === pageLive && this.el.open;
+  },
   show() {
     this.poll();
   },
@@ -80,7 +84,7 @@ const calib = {
   async poll() {
     clearTimeout(this.timer);
     this.timer = 0;
-    if (currentPage !== pageControl) return;
+    if (!this.watching()) return;
     if (this.supported() && conn.open && !document.hidden && !this.inflight) {
       try {
         this.take(await conn.request('calibrate', { action: 'status' }, { timeout: 3000 }));
@@ -88,7 +92,7 @@ const calib = {
         // shown by the connection banner; try again at the next poll
       }
     }
-    if (currentPage === pageControl) this.timer = setTimeout(() => this.poll(), this.measuring() ? 250 : 2000);
+    if (this.watching()) this.timer = setTimeout(() => this.poll(), this.measuring() ? 250 : 2000);
   },
   take(st) {
     this.st = st;
@@ -116,9 +120,9 @@ const calib = {
     const s = store.state || {};
     return [
       ['Limit Scaling on', !!(this.st && this.st.enabled), 'Settings, Advanced, Limit calibration'],
-      ['Manual mode', r.runMode === 'MANUAL_CONTROL', 'on the Mode card above'],
-      ['Motor off', r.motor === 0, 'set the motor to Off'],
-      ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock them below'],
+      ['Manual mode', r.runMode === 'MANUAL_CONTROL', 'choose Manual at the top, or press STOP'],
+      ['Motor off', r.motor === 0, 'set the speed to 0, or press STOP'],
+      ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock them at the top of this page'],
     ];
   },
   renderChecks() {

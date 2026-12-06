@@ -108,7 +108,7 @@ async function refreshSchemaLimits() {
         else old[k] = it[k];
       }
     }
-    const fields = Object.values(pageSettings.fields).concat(Object.values(pageControl.qf || {}));
+    const fields = Object.values(pageSettings.fields).concat(Object.values(liveCtl.qf || {}));
     for (const f of fields) {
       if (!f.input || f.item.type !== 'int') continue;
       for (const k of ['min', 'max']) {

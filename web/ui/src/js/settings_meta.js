@@ -197,10 +197,10 @@ const LOCAL_HINT = {
   remote_console_enabled: 'Change it on the device: Networking > Remote Console.',
 };
 
-// Settings on the Control page, applied as soon as they change. Steps for the - and + buttons.
+// The Live page's quick settings, applied as soon as they change. Steps for the - and + buttons.
 // The Basic view of the Settings page: the few settings most people ever change. Everything is
-// under Advanced (these too, in their groups). On the Control page the first two are the quick
-// settings shown; the rest of QUICK folds away.
+// under Advanced (these too, in their groups). Among the quick settings the first two are shown;
+// the rest of QUICK folds away.
 const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'inflation_target_percent', 'record_knob_marks'];
 
 const QUICK = {

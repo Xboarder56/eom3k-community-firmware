@@ -1,0 +1,303 @@
+// live_control.js: the controls of the Live page: run mode, motor speed, Finish, the stop count's
+// reset, quick settings, and the buttons lock. Built by page_live.js into its card for now.
+
+// How long Finish must be held. style.css (.finish.holding::before) fills the button in this time.
+const FINISH_HOLD_MS = 800;
+const MOTOR_STEP = 5;
+
+const liveCtl = {
+  gen: 0,
+  want: null,
+  inflight: false,
+  lastSent: 0,
+  touchedAt: 0,
+  max: null, // Motor Max Speed as last heard (settings, or getState motorMax)
+  mode: null,
+  build() {
+    this.modeBtns = {};
+    const modes = [['manual', 'Manual', 'MANUAL_CONTROL'], ['automatic', 'Automatic', 'AUTOMAITC_CONTROL']];
+    // A plugin takes the motor itself, so "Plugin" is shown (only while one has it), not chosen.
+    this.pluginSeg = h('span.seg-on', { hidden: true, text: 'Plugin' });
+    const seg = h('div.seg.modes', { role: 'group', 'aria-label': 'Run mode' }, modes.map((m) => {
+      this.modeBtns[m[2]] = h('button', { type: 'button', text: m[1], 'aria-pressed': 'false', onclick: (e) => busy(e.currentTarget, () => this.setMode(m[0]), 'Mode') });
+      return this.modeBtns[m[2]];
+    }), this.pluginSeg);
+    this.slider = h('input', { type: 'range', min: 0, max: 255, step: 1, value: 0, 'aria-label': 'Motor speed', oninput: () => this.motorInput() });
+    this.motorVal = h('b', { text: '-' });
+    this.motorNote = h('span.muted');
+    const step = (d, text, label) => h('button.step', { type: 'button', text, 'aria-label': label, onclick: () => this.motorPreset(Math.max(0, Math.min(255, Number(this.slider.value) + d))) });
+    this.steps = [step(-MOTOR_STEP, '−', 'Motor speed down'), step(MOTOR_STEP, '+', 'Motor speed up')];
+    this.finishSub = h('span', { text: 'hold' });
+    this.finishBtn = h('button.finish', { type: 'button', disabled: true }, h('b', { text: 'Finish' }), this.finishSub);
+    this.bindFinish(this.finishBtn);
+    this.note = h('p.small.lc-note', { hidden: true });
+    this.lock = h('div.lc-lock', { hidden: true });
+    this.quick = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
+    this.quickBox = h('details.group', { open: !!store_get('liveQuick', false) }, h('summary', { text: 'Quick settings' }),
+      h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), this.quick));
+    this.quickBox.addEventListener('toggle', () => store_put('liveQuick', this.quickBox.open));
+    this.el = h('div.lc', null, seg,
+      h('div.lc-motor', null,
+        h('div.lc-cap', null, h('span', null, 'Motor speed ', this.motorVal), this.motorNote),
+        h('div.lc-row', null, this.steps[0], this.slider, this.steps[1])),
+      this.finishBtn);
+    store.on('reading', (r) => this.reading(r));
+    store.on('state', (s) => {
+      this.lockState(s);
+      this.setMax(s.motorMax);
+    });
+    store.on('event', (e) => (e.name === 'lock_changed' || e.name === 'mode_set' || e.name === 'plugin_installed') && refreshState());
+    store.on('schema', () => this.renderQuick());
+    store.on('config', (c) => {
+      this.fillQuick(c);
+      this.setMax(c.motor_max_speed);
+    });
+    store.on('stop', () => this.cancelMotor());
+  },
+
+  // ---- mode and motor ----
+  async setMode(arg) {
+    stopCtl.userAt = performance.now();
+    const r = await conn.request('setMode', arg, { timeout: 4000 });
+    toast('Mode: ' + modeName(r.mode), 'ok', 2000);
+  },
+  reading(r) {
+    const manual = r.runMode === 'MANUAL_CONTROL';
+    const key = r.runMode + (r.stopLatched ? '!' : '');
+    if (key !== this.mode) {
+      this.mode = key;
+      for (const k in this.modeBtns) this.modeBtns[k].setAttribute('aria-pressed', String(r.runMode === k));
+      const plugin = r.runMode === 'PLUGIN_CONTROL';
+      this.pluginSeg.hidden = !plugin;
+      this.slider.disabled = !manual;
+      for (const b of this.steps) b.disabled = !manual;
+      setText(this.motorNote, manual ? '' : plugin ? 'a plugin sets it' : 'Automatic sets it');
+      // Said only when it matters: a stop that holds, a plugin with the motor.
+      const note = r.stopLatched
+        ? 'Stopped, and held: plugins cannot start the motor until you choose Automatic, set a speed, or use a button or the knob on the device.'
+        : plugin ? 'A plugin has control of the motor. Manual or STOP takes it back.' : '';
+      setText(this.note, note);
+      this.note.hidden = !note;
+    }
+    const idle = performance.now() - this.touchedAt > 1500 && !this.inflight && this.want == null;
+    if (idle && Number(this.slider.value) !== r.motor) this.slider.value = r.motor;
+    if (idle) setText(this.motorVal, r.motor);
+  },
+  motorInput() {
+    this.touchedAt = performance.now();
+    setText(this.motorVal, this.slider.value);
+    this.want = Number(this.slider.value);
+    this.pump();
+  },
+  motorPreset(v) {
+    this.slider.value = v;
+    this.motorInput();
+  },
+  // At most one setMotor in flight and one every 100 ms; the newest value wins.
+  async pump() {
+    if (this.inflight || this.want == null) return;
+    const wait = 100 - (performance.now() - this.lastSent);
+    if (wait > 0) {
+      clearTimeout(this.pumpTimer);
+      this.pumpTimer = setTimeout(() => this.pump(), wait);
+      return;
+    }
+    const v = this.want;
+    const gen = this.gen;
+    this.want = null;
+    this.inflight = true;
+    this.lastSent = performance.now();
+    stopCtl.userAt = this.lastSent;
+    try {
+      await conn.request('setMotor', v, { timeout: 4000 });
+    } catch (e) {
+      if (gen === this.gen) toastError(e, 'Motor');
+    } finally {
+      this.inflight = false;
+      this.pump();
+    }
+  },
+  // STOP (and Finish): forget what the slider still wanted to send.
+  cancelMotor() {
+    this.gen++;
+    this.want = null;
+    clearTimeout(this.pumpTimer);
+    this.touchedAt = 0;
+    this.holdEnd();
+  },
+
+  // ---- Finish: manual mode and the motor at Motor Max Speed (255 if that is 0) ----
+  //
+  // One command: setMotor enters manual mode by itself. It is not STOP's opposite in how it is
+  // pressed: STOP acts on touch, Finish only after it has been held for FINISH_HOLD_MS (a tap,
+  // or a key, asks first), so a stray touch never starts the motor. A speed above 0 ends a
+  // STOP's hold, as the slider does: that is the user's choice.
+  setMax(v) {
+    if (typeof v !== 'number') return;
+    this.max = v > 0 ? Math.min(255, v) : 255;
+    this.finishBtn.disabled = false;
+    const what = 'Manual, motor ' + this.max + ' (' + Math.round(this.max / 2.55) + '%)';
+    setText(this.finishSub, 'hold: ' + what);
+    this.finishBtn.setAttribute('aria-label', 'Finish: ' + what + '. Hold, or press and confirm.');
+  },
+  bindFinish(b) {
+    b.addEventListener('pointerdown', (e) => {
+      if (b.disabled || this.hold || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      this.held = false;
+      this.hold = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now() };
+      b.classList.add('holding');
+      this.holdTimer = setTimeout(() => {
+        this.holdEnd();
+        this.held = true;
+        if (navigator.vibrate) navigator.vibrate(40);
+        this.finish();
+      }, FINISH_HOLD_MS);
+    });
+    // A finger that slides off, or a scroll (pointercancel), is not a hold.
+    b.addEventListener('pointermove', (e) => {
+      const d = this.hold;
+      if (d && e.pointerId === d.id && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 24) this.holdEnd();
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+      b.addEventListener(ev, () => {
+        this.holdEnd();
+        // The click that follows a completed hold is not a tap; it comes before this runs out.
+        if (this.held) setTimeout(() => (this.held = false), 400);
+      });
+    }
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A tap, or Enter or Space: ask first.
+    b.addEventListener('click', () => {
+      if (!this.held) this.askFinish();
+    });
+  },
+  holdEnd() {
+    clearTimeout(this.holdTimer);
+    this.hold = null;
+    if (this.finishBtn) this.finishBtn.classList.remove('holding');
+  },
+  async askFinish() {
+    if (this.asking) return;
+    this.asking = true;
+    const ok = await confirmDialog('Finish?', 'Switches to Manual and runs the motor at ' + this.max + ' (' + Math.round(this.max / 2.55) + '%), your Motor Max Speed' +
+      ', until you press STOP or set another speed. Holding the button for a second does the same without asking.', 'Run at ' + this.max);
+    this.asking = false;
+    if (ok) this.finish();
+  },
+  async finish() {
+    const v = this.max;
+    if (v == null) return;
+    if (!conn.open) {
+      toast('Not connected: nothing was sent.', 'error');
+      return;
+    }
+    this.cancelMotor();
+    const gen = this.gen;
+    const t = performance.now();
+    stopCtl.userAt = t;
+    this.touchedAt = t;
+    this.slider.value = v;
+    setText(this.motorVal, v);
+    this.finishBtn.classList.add('fired');
+    setTimeout(() => this.finishBtn.classList.remove('fired'), 1500);
+    try {
+      await conn.request('setMotor', v, { timeout: 4000 });
+    } catch (e) {
+      toastError(e, 'Finish');
+      return;
+    }
+    toast('Manual, motor at ' + v + '. STOP stops it.', 'ok', 3000);
+    setTimeout(() => this.finishCheck(gen, t, v, 0), 500);
+  },
+  // The readings then show whether it took. A step of automatic mode already under way can write
+  // its own speed just after the command (manual then keeps that speed): sent once more. Never
+  // after a STOP or another speed from this page (gen), and never against a plugin that took the
+  // motor back: that is said, not fought.
+  finishCheck(gen, t, v, tries) {
+    if (gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== t || stopCtl.at > t || !conn.open) return;
+    const r = store.reading;
+    if (!r || r.at < t + 250) {
+      if (tries < 4) setTimeout(() => this.finishCheck(gen, t, v, tries + 1), 300);
+      return;
+    }
+    if (r.runMode === 'MANUAL_CONTROL' && r.motor === v) return;
+    if (r.runMode === 'MANUAL_CONTROL' && !r.stopLatched && !this.resent) {
+      this.resent = true;
+      conn.request('setMotor', v, { timeout: 4000 }).catch(() => undefined).then(() => {
+        this.resent = false;
+        setTimeout(() => this.finishCheck(gen, t, v, 4), 500);
+      });
+      return;
+    }
+    toast(r.runMode === 'PLUGIN_CONTROL' ? 'A plugin took the motor back: Finish did not hold.'
+      : 'The device reports ' + modeName(r.runMode) + ' mode with the motor at ' + r.motor + ', not ' + v + '.', 'warn', 8000);
+  },
+
+  // ---- quick settings ----
+  renderQuick() {
+    this.qf = {};
+    const list = Object.keys(QUICK).filter((k) => store.schema[k]);
+    const row = (k) => {
+      const f = makeField(store.schema[k], (x) => this.applyQuick(x), { event: 'change', step: QUICK[k] });
+      this.qf[k] = f;
+      return f.el;
+    };
+    // The Basic ones in view, the others one tap away.
+    const more = h('details.sub', { open: !!store_get('quickMore', false) }, h('summary', { text: 'More quick settings' }),
+      list.filter((k) => !BASIC.includes(k)).map(row));
+    more.addEventListener('toggle', () => store_put('quickMore', more.open));
+    clear(this.quick, list.filter((k) => BASIC.includes(k)).map(row), more);
+    if (store.config) this.fillQuick(store.config);
+  },
+  fillQuick(c) {
+    for (const k in this.qf || {}) if (k in c && this.qf[k].input !== document.activeElement) this.qf[k].set(c[k]);
+  },
+  async applyQuick(f) {
+    if (!f.dirty()) return;
+    if (!f.valid()) {
+      f.set(f.base);
+      return;
+    }
+    const v = f.get();
+    try {
+      await conn.request('configSet', { [f.key]: v });
+      const c = await conn.request('configList');
+      ingestConfig(c);
+      if (store.config[f.key] !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, store.config[f.key]) + ' (its limits)', 'warn');
+      else toast(labelOf(f.key) + ': ' + valueText(f.item, v), 'ok', 2000);
+    } catch (e) {
+      toastError(e, labelOf(f.key));
+      f.set(f.base);
+    }
+  },
+
+  // ---- the stop count (denials) and the lock ----
+  async askReset() {
+    const r = store.reading;
+    const n = r ? r.denials : 0;
+    const ok = await confirmDialog('Reset the stop count?', 'The device has counted ' + n + (n === 1 ? ' stop' : ' stops') +
+      ' (denials) since it started or the count was last reset: the number on its screen. Reset sets it to 0. A session\'s own figures on this page stay.', 'Reset to 0');
+    if (!ok) return;
+    try {
+      await conn.request('resetDenials');
+      toast('Stop count reset.', 'ok');
+    } catch (e) {
+      toastError(e, 'Reset');
+    }
+  },
+  lockState(s) {
+    const l = s.lock || {};
+    const was = !this.lock.hidden;
+    if (!!l.locked === was && l.reason === this.lockReason) return;
+    this.lockReason = l.reason;
+    this.lock.hidden = !l.locked;
+    clear(this.lock, l.locked
+      ? [h('p.small.grow', null, icon('lock'), ' Device buttons locked' + (l.reason ? ': ' + l.reason : '') + '. The buttons and knob do nothing, the STOP button on the device included. This page still works.'),
+        h('button', { type: 'button', text: 'Unlock', onclick: (e) => busy(e.currentTarget, () => this.unlock(), 'Unlock') })]
+      : null);
+  },
+  async unlock() {
+    await conn.request('setLock', { locked: false });
+    await refreshState();
+  },
+};

@@ -25,6 +25,9 @@ each answering JSON:
                                      nothing is sent meanwhile, as on the device),
                                      time_valid, synced, fail_next (a code),
                                      nostop=1 (firmware before the "stop" command),
+                                     nostateplugins=1 (firmware before getState's plugins and
+                                     pluginControlBy), owner=<name> (with mode=plugin: the plugin
+                                     that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
                                      knob=1 (a turn of the knob: ends the hold, and in manual
                                      mode moves the motor by delta, default 10)
@@ -78,7 +81,7 @@ FEATURES = [
     "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
-    "calibrate", "inflation", "knobLight",
+    "calibrate", "inflation", "knobLight", "statePlugins",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -258,7 +261,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
@@ -270,6 +273,7 @@ class Device:
         self.t0 = time.monotonic()
         self.boots = getattr(self, "boots", 0) + 1
         self.mode = 0
+        self.plugin_owner = None  # the plugin that took the motor (getState pluginControlBy)
         self.motor = 0
         self.motor_f = 0.0
         self.stop_latched = False  # RAM only, as on the device: a restart clears it
@@ -692,7 +696,8 @@ class Device:
     def cmd_info(self, arg, c):
         return {"device": "Edge-o-Matic 3000", "serial": "MOCK0001", "hwVersion": "2.4.1",
                 "fwVersion": "2.1.1-dev.15+mock", "apiLevel": 1,
-                "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])], "readingsMaxHz": 50,
+                "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
+                             and not (f == "statePlugins" and self.hooks["nostateplugins"])], "readingsMaxHz": 50,
                 "maxFrame": 4096, "maxDepth": 8}
 
     def cmd_getState(self, arg, c):
@@ -718,6 +723,10 @@ class Device:
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
             "clients": len(self.clients), "readingsSubscribers": sum(1 for x in self.clients if x.readings_ms),
             "fwVersion": "2.1.1-dev.15+mock", "millis": self.millis(),
+            **({} if self.hooks["nostateplugins"] else {
+                # The names of the plugins loaded, and which of them took the motor (statePlugins).
+                "plugins": [p["name"] for p in self.plugins][:16],
+                "pluginControlBy": self.plugin_owner if self.mode == 2 else None}),
         }
         if not self.hooks["nostop"]:
             s["stopLatched"] = self.stop_latched
@@ -835,7 +844,10 @@ class Device:
         self.knob_sent = (self.knob, now)
         self.emit_event("knob_light", self.knob, knobLight="#%06x" % self.knob)
 
-    def set_mode(self, m):
+    def set_mode(self, m, owner=None):
+        # owner: the plugin that asked for the motor (request_motor_control); None when plugin
+        # control was set any other way, and in every other mode.
+        self.plugin_owner = owner if m == 2 else None
         if m != self.mode:
             self.mode = m
             # The mode colour: (mode + 1) as red, green, blue bits.
@@ -869,20 +881,23 @@ class Device:
             out["mode"] = MODES[0]
         self.motor = speed
         loop = asyncio.get_running_loop()
-        if speed == 0 and was == 1 and self.hooks["race"]:
-            # An automatic step already under way writes its speed just after the stop; manual mode
-            # then keeps it (doc/WebUI.md, "STOP").
+        if was == 1 and self.hooks["race"]:
+            # An automatic step already under way writes its speed just after the command; manual
+            # mode then keeps it (doc/WebUI.md, "STOP"; the same for a speed, as Finish sends).
             loop.call_later(0.05, lambda: setattr(self, "motor", max(before, 60)))
-        if speed == 0 and was == 2 and self.hooks["retake"]:
+        if was == 2 and self.hooks["retake"]:
             loop.call_later(0.3, self.plugin_retake)
         out["speed"] = speed
         return out
+
+    def first_plugin(self):
+        return self.plugins[0]["name"] if self.plugins else None
 
     def plugin_retake(self):
         # A plugin asks for the motor again. The device refuses it while a stop holds.
         if self.stop_latched:
             return
-        self.set_mode(2)
+        self.set_mode(2, self.first_plugin())
         self.motor = 100
 
     def cmd_stop(self, arg, c):
@@ -1244,7 +1259,8 @@ def mock_hook(path, q):
             if v == "" and k != "noload":
                 continue  # as before blank values were kept: only "noload=" means something
             if k == "mode":
-                d.set_mode({"manual": 0, "auto": 1, "plugin": 2}[v])
+                m = {"manual": 0, "auto": 1, "plugin": 2}[v]
+                d.set_mode(m, one.get("owner") or d.first_plugin() if m == 2 else None)
             elif k == "motor":
                 d.motor = int(v)
                 d.motor_f = float(v)
@@ -1253,7 +1269,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):
@@ -1291,7 +1307,7 @@ def mock_hook(path, q):
                 d.hooks["noload"] = v or None
             elif k == "time_valid":
                 d.time_offset = (time.time() - time.monotonic()) if v == "1" else None
-            elif k in ("reason", "delta"):
+            elif k in ("reason", "delta", "owner"):
                 pass
             else:
                 return {"error": "unknown hook " + k}
