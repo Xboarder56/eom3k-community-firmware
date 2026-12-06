@@ -291,6 +291,14 @@ wakes the screen, and its click or hold is used up as well), and it no longer en
 a client. The next press counts as usual however soon it comes. The motor stop (middle button on
 the main screen) still stops the motor with the screen dark. Turning the knob is unchanged.
 
+Screen dim. Screen Dim Delay only set the panel's contrast to 0, which on this OLED makes the
+screen barely darker; it now also shortens the pre-charge time and lowers the VCOMH level (SSD1306
+commands 0xD9 and 0xDB), so the dim is plain to see, and a press puts back u8g2's values for both
+and full contrast. The screen now starts at full contrast too (it was at u8g2's 0xCF until its
+first wake). Fixed: after 49.7 days on, the dim and the timeout were counted from a 64-bit time
+against a 32-bit clock, so the screen dimmed (or went off) again at once after every press.
+Checked on a computer (the commands that reach the panel); not yet looked at on a device.
+
 Faster recording downloads on the control page. The page asked for one 2 KB piece at a time and
 waited for each before asking for the next, with the readings stream running alongside, so every
 piece cost the device's time plus a full network round trip. It now keeps three pieces asked for

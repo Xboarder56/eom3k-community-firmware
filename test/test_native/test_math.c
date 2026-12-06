@@ -386,6 +386,8 @@ void test_plugin_live_box_normal_round(void);
 void test_plugin_live_box_withdrawn_before_taken(void);
 void test_plugin_live_box_abandoned_while_running(void);
 void test_plugin_live_box_abandon_after_finish_or_before_take(void);
+void test_oled_level_lit_restores_u8g2_init_values(void);
+void test_oled_level_dim_lowers_contrast_precharge_and_vcomh(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -727,5 +729,7 @@ int main(void) {
     RUN_TEST(test_plugin_live_box_withdrawn_before_taken);
     RUN_TEST(test_plugin_live_box_abandoned_while_running);
     RUN_TEST(test_plugin_live_box_abandon_after_finish_or_before_take);
+    RUN_TEST(test_oled_level_lit_restores_u8g2_init_values);
+    RUN_TEST(test_oled_level_dim_lowers_contrast_precharge_and_vcomh);
     return UNITY_END();
 }

@@ -12,6 +12,7 @@
 #include "ui/screenshot.h"
 #include "ui/toast.h"
 #include "util/i18n.h"
+#include "util/oled_level.h"
 #include "util/wake_press.h"
 #include <string.h>
 
@@ -42,22 +43,33 @@ static volatile struct ui_state {
 static uint8_t _initialized = 0;
 
 /**
- * A contrast change goes over the bus the SD card shares, like a frame: while the recording's
- * writer has the bus it is kept and sent by ui_tick as soon as the bus is free, so the main loop
- * never waits for the card (system/sd_display_bus.h). -1: none waiting.
+ * A brightness change (lit or dimmed, util/oled_level.h) goes over the bus the SD card shares,
+ * like a frame: while the recording's writer has the bus it is kept and sent by ui_tick as soon as
+ * the bus is free, so the main loop never waits for the card (system/sd_display_bus.h). The last
+ * one asked for wins. -1: none waiting.
  */
-static int16_t contrast_pending = -1;
+static int8_t level_pending = -1;
 
-static void send_contrast(void) {
-    if (contrast_pending < 0 || !sd_display_bus_try_lock_for_display()) return;
-    u8g2_SetContrast(eom_hal_get_display_ptr(), (uint8_t)contrast_pending);
+static void send_level(void) {
+    if (level_pending < 0 || !sd_display_bus_try_lock_for_display()) return;
+    uint8_t cmds[OLED_LEVEL_CMD_BYTES];
+    size_t n = oled_level_commands((oled_level_t)level_pending, cmds);
+    u8x8_t* u8x8 = u8g2_GetU8x8(eom_hal_get_display_ptr());
+    // As u8x8's own contrast message does: each command, then its argument (SSD1306 takes both
+    // in command mode).
+    u8x8_cad_StartTransfer(u8x8);
+    for (size_t i = 0; i + 1 < n; i += 2) {
+        u8x8_cad_SendCmd(u8x8, cmds[i]);
+        u8x8_cad_SendArg(u8x8, cmds[i + 1]);
+    }
+    u8x8_cad_EndTransfer(u8x8);
     sd_display_bus_unlock_display();
-    contrast_pending = -1;
+    level_pending = -1;
 }
 
-static void set_contrast(uint8_t value) {
-    contrast_pending = value;
-    send_contrast();
+static void set_level(oled_level_t level) {
+    level_pending = (int8_t)level;
+    send_level();
 }
 
 static void fade_cancel(void);
@@ -69,7 +81,7 @@ void ui_reset_idle_timer(void) {
         // The buffer holds the fade, the black screen or the screensaver: draw the screen anew.
         if (UI.idle_state == UI_SCREENSAVER) UI.force_rerender = RENDER;
         fade_cancel();
-        set_contrast(255);
+        set_level(OLED_LEVEL_LIT);
         UI.idle_state = UI_ACTIVE;
         ui_tick();
     }
@@ -245,6 +257,9 @@ void ui_init(void) {
     UI.force_rerender = 0;
     UI.last_input_ms = esp_timer_get_time() / 1000UL;
     UI.idle_state = UI_ACTIVE;
+    // The lit level from the start: u8g2's init leaves contrast 0xCF, and every wake sets full
+    // contrast, so the screen used to get brighter after its first dim.
+    set_level(OLED_LEVEL_LIT);
 
     for (int i = 0; i < UI_MENU_HISTORY_DEPTH; i++) {
         UI.menu_history[i] = NULL;
@@ -538,7 +553,7 @@ void ui_tick(void) {
     // A frame held back while the SD card had the bus. The buffer still holds it: drawing only
     // happens below, and always ends with ui_send_buffer.
     if (send_pending) send_frame(display);
-    send_contrast();
+    send_level();
 
     // Runs unconditionally (locked or not) so the escape hatch can never
     // itself be locked out.
@@ -547,17 +562,19 @@ void ui_tick(void) {
     // A waking press whose PRESS or HOLD never came must not swallow the next press.
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);
 
-    // Check idle
+    // Check idle. In 32 bits like millis: in 64 bits (last_input_ms) the difference became huge
+    // once millis wrapped (after 49.7 days on), and the screen dimmed again at once after every wake.
+    uint32_t idle_ms = millis - (uint32_t)UI.last_input_ms;
     if (UI.idle_state == UI_ACTIVE && Config.screen_dim_seconds != 0 &&
-        millis - UI.last_input_ms > ((uint32_t)Config.screen_dim_seconds * 1000UL)) {
+        idle_ms > ((uint32_t)Config.screen_dim_seconds * 1000UL)) {
         UI.idle_state = UI_IDLE;
-        set_contrast(0);
+        set_level(OLED_LEVEL_DIM);
     }
 
     if (UI.idle_state != UI_SCREENSAVER && Config.screen_timeout_seconds != 0 &&
-        millis - UI.last_input_ms > ((uint32_t)Config.screen_timeout_seconds * 1000UL)) {
+        idle_ms > ((uint32_t)Config.screen_timeout_seconds * 1000UL)) {
         UI.idle_state = UI_SCREENSAVER;
-        set_contrast(0);
+        set_level(OLED_LEVEL_DIM);
         fade_start(millis);
     }
 

@@ -471,6 +471,19 @@ restarting and the internal I2C commands are all refused.
   HTTPS key file and non-text files are never sent.
 - Leave it off unless you need it. Details: [Configuration.md](Configuration.md), "Remote Console".
 
+## Screen dim and timeout
+
+In UI Settings, **Screen Dim Delay** (`screen_dim_seconds`) dims the screen after that many seconds
+without a button press or knob turn, and **Screen Timeout** (`screen_timeout_seconds`) then turns it
+off, or shows the screensaver if that is on. 0 turns either off. If the timeout is shorter than the
+dim delay, the screen goes straight to off or the screensaver. The screensaver runs at the dim
+level. The first press of any button brings full brightness back (and does nothing else; see Knob
+Marks).
+
+Dimming lowers the panel's contrast, its pre-charge time and its drive voltage together: the
+contrast alone, as before 2.1.1-dev.17, made the screen only slightly darker, hard to tell apart
+from lit.
+
 ## Settings only in config.json
 
 Some settings have no menu item. Change them in `config.json` on the SD card (then restart), or
