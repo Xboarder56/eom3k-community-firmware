@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
 
+# Every job reads only unless it says otherwise: write access only for the jobs that publish. No
+# checkout keeps the token in .git/config (persist-credentials: false); the publishing scripts and gh
+# get GH_TOKEN in their own step only. npm (Playwright, pinned) runs only in read-only jobs.
+permissions:
+  contents: read
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,6 +21,7 @@ jobs:
       - name: Checkout (with submodules)
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           submodules: recursive
           fetch-depth: 0
 
@@ -79,6 +86,7 @@ jobs:
       - name: Checkout (feed scripts)
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: tools
 
       - name: Publish stable and test feeds
@@ -109,12 +117,13 @@ jobs:
     needs: update-feed
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0   # tags, for the version
 
       # No EOM_VERSION: as the release job's firmware, the version comes from the tag (git describe,
@@ -135,7 +144,7 @@ jobs:
 
       - name: Browser for the page's test (Playwright with Chromium, on the runner only)
         run: |
-          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright
+          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright@1.65.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
 
       # REPLAY_WEB_REQUIRE: a missing compiler or browser fails the run instead of skipping a test.
@@ -153,6 +162,34 @@ jobs:
           REPLAY_COMMIT="${GITHUB_SHA:0:8}" python3 tools/replay/web/build.py --out "$RUNNER_TEMP/replay-page"
           echo "Replay page for firmware ${EOM_VERSION:-of $GITHUB_REF_NAME} ($GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Upload the page
+        uses: actions/upload-artifact@v7
+        with:
+          name: replay-page-release
+          path: ${{ runner.temp }}/replay-page/index.html
+          if-no-files-found: error
+
+  # Separate from the build and tests above (as in replay-page.yml): the only replay job with write
+  # access, and it installs and runs nothing but the publishing script on the page they built.
+  replay-page-publish:
+    needs: replay-page
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout (the publishing script)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+
+      - name: Download the page
+        uses: actions/download-artifact@v8
+        with:
+          name: replay-page-release
+          path: page
+
       - name: Publish to /replay/
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -160,6 +197,6 @@ jobs:
           REPO: ${{ github.event.repository.name }}
         run: |
           tools/publish_replay_page.sh "Replay page (release): ${GITHUB_REF_NAME} (${GITHUB_SHA})" \
-            "$RUNNER_TEMP/replay-page/index.html" replay
+            page/index.html replay
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "Published: https://${owner}.github.io/${REPO}/replay/" >> "$GITHUB_STEP_SUMMARY"

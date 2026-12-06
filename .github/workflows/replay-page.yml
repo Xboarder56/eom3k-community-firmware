@@ -23,6 +23,12 @@ on:
         type: boolean
         default: false
 
+# Every job reads only unless it says otherwise: write access only for the jobs that publish. No
+# checkout keeps the token in .git/config (persist-credentials: false); the publishing scripts and gh
+# get GH_TOKEN in their own step only. npm (Playwright, pinned) runs only in read-only jobs.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,6 +40,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0   # tags, for the version the page names
 
       - name: Setup Python
@@ -51,7 +58,7 @@ jobs:
 
       - name: Browser for the page's test (Playwright with Chromium, on the runner only)
         run: |
-          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright
+          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright@1.65.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
 
       # REPLAY_WEB_REQUIRE: a missing compiler or browser fails the run instead of skipping a test.
@@ -88,6 +95,7 @@ jobs:
       - name: Checkout (the publishing script)
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: tools
 
       - name: Download the page

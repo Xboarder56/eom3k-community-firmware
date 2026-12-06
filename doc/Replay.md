@@ -280,6 +280,9 @@ page on the same site, next to each feed, built from the same commit as that fee
 
 - Each is a job of its own that runs after the feed is published, so it never holds up or changes
   the feed: if it fails, the feed is published all the same. It runs the replay's tests first.
+  The build and tests (with npm and Playwright, pinned to one version) run with read access only;
+  a second job, the only one with write access, downloads the page they built and runs
+  `tools/publish_replay_page.sh` on it and nothing else. No checkout keeps the token on disk.
 - The workflow **Replay page** (`.github/workflows/replay-page.yml`) is the fallback, by hand:
   Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
   "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
