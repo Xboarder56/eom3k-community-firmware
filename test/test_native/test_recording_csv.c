@@ -166,3 +166,44 @@ void test_row_series_marker(void) {
         row(REC_MARK_ORGASM | REC_MARK_SERIES)
     );
 }
+
+// The first row of a recording names the firmware: "recording_start=<version>" after the markers.
+static const char* row_with(uint32_t markers, const char* extra) {
+    static char buf[256];
+    recording_sample_t sample = SAMPLE;
+    sample.markers = markers;
+    FILE* f = fmemopen(buf, sizeof(buf), "w");
+    TEST_ASSERT_NOT_NULL(f);
+    TEST_ASSERT_EQUAL_INT(0, recording_csv_write_row_with(f, &sample, extra));
+    fclose(f);
+    return buf;
+}
+
+void test_row_recording_start_event(void) {
+    char event[REC_START_EVENT_SIZE];
+    recording_csv_start_event(event, sizeof(event), "2.1.1-dev.17+core");
+    TEST_ASSERT_EQUAL_STRING("recording_start=2.1.1-dev.17+core", event);
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,mode_auto|recording_start=2.1.1-dev.17+core\n",
+        row_with(REC_MARK_MODE_AUTO, event)
+    );
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,recording_start=2.1.1-dev.17+core\n",
+        row_with(0, event)
+    );
+    // No extra event: the row is the plain row.
+    TEST_ASSERT_EQUAL_STRING(row(REC_MARK_EDGE), row_with(REC_MARK_EDGE, NULL));
+    TEST_ASSERT_EQUAL_STRING(row(REC_MARK_EDGE), row_with(REC_MARK_EDGE, ""));
+
+    // Characters that would break the column become "_"; a long version is cut to fit.
+    recording_csv_start_event(event, sizeof(event), "1.0,x|y z\n");
+    TEST_ASSERT_EQUAL_STRING("recording_start=1.0_x_y_z_", event);
+    char small[20];
+    recording_csv_start_event(small, sizeof(small), "2.1.1-dev.17");
+    TEST_ASSERT_EQUAL_STRING("recording_start=2.1", small);
+    recording_csv_start_event(small, sizeof(small), NULL);
+    TEST_ASSERT_EQUAL_STRING("recording_start=", small);
+    // The longest version the build allows (31 characters) fits.
+    recording_csv_start_event(event, sizeof(event), "1234567890123456789012345678901");
+    TEST_ASSERT_EQUAL_STRING("recording_start=1234567890123456789012345678901", event);
+}

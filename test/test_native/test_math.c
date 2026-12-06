@@ -164,6 +164,8 @@ void test_header_is_unchanged(void);
 void test_row_without_events(void);
 void test_row_calibration_marker(void);
 void test_row_series_marker(void);
+void test_row_recording_start_event(void);
+void test_ring_write_csv_first_tags_only_the_first_row(void);
 void test_detection_reports_its_source(void);
 void test_scale_is_one_without_a_calibration(void);
 void test_scale_is_clench_over_reference_rounded(void);
@@ -565,6 +567,8 @@ int main(void) {
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);
     RUN_TEST(test_row_series_marker);
+    RUN_TEST(test_row_recording_start_event);
+    RUN_TEST(test_ring_write_csv_first_tags_only_the_first_row);
     RUN_TEST(test_detection_reports_its_source);
     RUN_TEST(test_scale_is_one_without_a_calibration);
     RUN_TEST(test_scale_is_clench_over_reference_rounded);

@@ -69,6 +69,22 @@ int recording_csv_write_readings(FILE* file, const recording_sample_t* sample);
 int recording_csv_write_row(FILE* file, const recording_sample_t* sample);
 
 /**
+ * The same row with one more name in the events column, `extra`, after the marker names (none if
+ * NULL or ""). Used for the recording_start event of a recording's first row.
+ */
+int recording_csv_write_row_with(FILE* file, const recording_sample_t* sample, const char* extra);
+
+// Room for recording_csv_start_event's text, its terminator included.
+#define REC_START_EVENT_SIZE 64
+
+/**
+ * The event of a recording's first row: "recording_start=" and the firmware version. Characters
+ * that could break the column (anything but letters, digits and . + - _) become "_"; a version
+ * longer than the room left is cut. `size` is at least 1; REC_START_EVENT_SIZE always has room.
+ */
+void recording_csv_start_event(char* out, size_t size, const char* version);
+
+/**
  * The millis column of a row whose control step ran at tick_ms, in a recording that started at
  * *start_ms. A step can be older than the start: a recording started on request is opened at the
  * top of a step whose time was taken before. The start then moves back to that step, so the first

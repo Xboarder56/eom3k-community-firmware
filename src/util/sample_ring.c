@@ -35,12 +35,22 @@ uint32_t sample_ring_dropped(const sample_ring_t* ring) {
     return __atomic_load_n(&ring->dropped, __ATOMIC_RELAXED);
 }
 
-uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok) {
+uint32_t
+sample_ring_write_csv_first(sample_ring_t* ring, FILE* file, bool* ok, const char** first_event) {
     recording_sample_t row;
     uint32_t taken = 0;
     while (sample_ring_pop(ring, &row)) {
         ++taken;
-        if (*ok && recording_csv_write_row(file, &row) < 0) *ok = false;
+        const char* extra = NULL;
+        if (first_event != NULL) {
+            extra = *first_event;
+            *first_event = NULL;
+        }
+        if (*ok && recording_csv_write_row_with(file, &row, extra) < 0) *ok = false;
     }
     return taken;
+}
+
+uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok) {
+    return sample_ring_write_csv_first(ring, file, ok, NULL);
 }

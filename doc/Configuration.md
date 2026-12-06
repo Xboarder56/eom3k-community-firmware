@@ -504,8 +504,16 @@ With `record_auto_sessions` on:
 
 A recording has one row per control step (about 35 a second). Its last column, `events`, names
 what happened in that step, joined with `|`: `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
-`mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, and `calibration` (a pressure
-calibration was applied; see "Pressure calibration").
+`mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, `calibration` (a pressure
+calibration was applied; see "Pressure calibration") and `series` (with `orgasm`: reported by
+Series mode).
+
+The first row of a recording also names the firmware that wrote it:
+`recording_start=<version>`, for instance `mode_auto|recording_start=2.1.1-dev.17`, after the
+other names of that row. It is the only name with a value (after `=`); the version keeps letters,
+digits and `. + - _`, any other character is written as `_`. Recordings from firmware before
+2.1.1-dev.17 do not have it. A tool that reads the column should skip names it does not know, and
+can compare the version with its own to warn about a recording from another firmware.
 
 ### Marks
 

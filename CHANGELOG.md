@@ -306,6 +306,11 @@ the recording's `events` column, and the WebSocket `orgasm_start` event now has 
 (`rhythm`, `sustained` or `series`). `getState` `detection` adds `mode` and `source`.
 See doc/Configuration.md, "Series mode". `tools/replay` accepts `--od-mode series`.
 
+Recordings name the firmware that wrote them: the first row's `events` column has
+`recording_start=<version>` after its other names (for instance
+`mode_auto|recording_start=2.1.1-dev.17`). No column or line is added; the header is unchanged.
+See doc/Configuration.md, "Recording".
+
 Vibration mode Pattern. **Pattern (`vibration_mode` 4) now runs the motor**: a smooth wave from
 Motor Min Speed to Motor Max Speed and back, one wave every 10 s, starting at the minimum; it stops
 at the limit like Ramp/Stop and starts again at the minimum after the cooldown. Before, selecting it

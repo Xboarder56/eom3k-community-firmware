@@ -1,5 +1,7 @@
 #include "util/recording_csv.h"
+
 #include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 #if ULONG_MAX == 0xFFFFFFFFUL
@@ -45,12 +47,32 @@ static int write_markers(FILE* file, uint32_t markers) {
     return 0;
 }
 
-int recording_csv_write_row(FILE* file, const recording_sample_t* sample) {
+int recording_csv_write_row_with(FILE* file, const recording_sample_t* sample, const char* extra) {
     if (fprintf(file, "%lu,%u,", sample->elapsed_ms, (unsigned)sample->pressure) < 0 ||
         recording_csv_write_readings(file, sample) < 0 || fputc(',', file) == EOF ||
         write_markers(file, sample->markers) < 0)
         return -1;
+    if (extra != NULL && extra[0] != '\0' &&
+        fprintf(file, "%s%s", sample->markers != 0 ? "|" : "", extra) < 0)
+        return -1;
     return fputc('\n', file) == EOF ? -1 : 0;
+}
+
+int recording_csv_write_row(FILE* file, const recording_sample_t* sample) {
+    return recording_csv_write_row_with(file, sample, NULL);
+}
+
+void recording_csv_start_event(char* out, size_t size, const char* version) {
+    static const char NAME[] = "recording_start=";
+    size_t n = 0;
+    for (const char* c = NAME; *c && n + 1 < size; c++) out[n++] = *c;
+    for (const char* c = version != NULL ? version : ""; *c && n + 1 < size; c++) {
+        char ch = *c;
+        bool keep = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                    ch == '.' || ch == '+' || ch == '-' || ch == '_';
+        out[n++] = keep ? ch : '_';
+    }
+    out[n] = '\0';
 }
 
 unsigned long recording_csv_elapsed_ms(unsigned long* start_ms, unsigned long tick_ms) {
