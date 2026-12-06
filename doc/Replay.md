@@ -196,12 +196,124 @@ motor over the whole recording, the replay in colour and the recording in grey, 
 reports and marks drawn through all three, and the table of stops. Without a what-if option it
 shows the check instead. The page contains your recording; keep it as private as the recording.
 
+## In a browser: change a setting and watch
+
+The same replay as a web page: open your recording and `config.json`, move a slider, and the
+charts and the list of stops follow at once. It is the same control code, compiled for the browser
+(WebAssembly) from the same files as the command line tool, and it gives the same rows: the tests
+compare the two byte for byte.
+
+```
+python3 tools/replay/web/build.py
+```
+
+writes one file, `tools/replay/build/web/index.html`. Building it needs, besides the above, LLVM's
+`clang` and its linker `wasm-ld` (Debian or Ubuntu: `sudo apt install clang lld`; macOS:
+`brew install llvm lld`), and no other tools or downloads. Using it needs only a browser from the
+last few years.
+
+**Your files stay in the browser.** The page reads the two files you choose from your disk and
+never sends them anywhere: it has no server, and its first lines tell the browser to refuse every
+network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
+tab forgets everything. You can check this: your browser's developer tools show no request after
+the page itself, and the page works with the network switched off. The file holds no recording
+except a made-up example ("Open the example").
+
+To use it, either
+
+- open `index.html` from your disk (double-click it), or
+- serve the folder with any web server, for instance to use it from a phone on your own network:
+  `python3 -m http.server --directory tools/replay/build/web 8000`, then open
+  `http://<that computer>:8000/`. The folder is plain static files: copy `index.html` to any web
+  space you have and it works there too. Whoever opens it there still only reads their own files
+  in their own browser.
+
+What is on the page:
+
+- **Recording:** the two files (or drop them on the page). Without a `config.json` the firmware's
+  defaults are used. For a recording in an older format the page asks for the mode. A damaged
+  recording is read with repairs, as `replay.py run` reads it (see
+  [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
+  lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
+  a damaged file the same way; `replay.py check` refuses it.
+- **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
+  with the recorded limit, or FAIL with the usual causes. "What was compared" lists the same
+  lines `replay.py check` prints. The check is always of the recording as it is, whatever you
+  change further down.
+- **Charts:** pressure (with the detector's resting baseline), arousal against the limit, and the
+  motor; the replay in colour over the recording in grey. Above them a lane of events: stops (S),
+  orgasm reports (O), clench starts and your marks, the replay's on the upper line and the
+  recording's on the lower. Drag across to zoom in, double-click for the whole recording; on a
+  touch screen use two fingers. The line under the charts gives the values at the pointer.
+- **What if:** sliders and switches for the settings the control code reads, in groups (arousal
+  and the limit, Limit Scaling, the orgasm detector, motor and cooldown, and the rest). Every
+  change replays the whole recording. A changed setting shows a button that puts it back.
+  - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
+    is not the one in the settings (you turned the knob); turn it off to try one limit for the
+    whole recording.
+  - "Automatic mode for the whole recording" is `--all-auto`.
+  - "Changed during the recording" takes what `--at` takes, one `seconds:setting=value` a line.
+    These describe the recording, so the check uses them too.
+- **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
+  button to save the replayed rows as a CSV file (made in the page; it contains your recording).
+
+The page has no `sweep`; use the command line for a table over many values. A made-up recording
+of five hours was tried on a computer, where each change replays it in under a second; a
+recording that long may be too much for a phone's memory. Everything under
+[What a replay cannot tell you](#what-a-replay-cannot-tell-you) applies to the page as it does
+to the command line: it shows what these settings do with one recording, and is not advice on
+what anybody's settings should be.
+
+A page is built for one firmware version, named at its top and bottom (the version and the control
+code id, as `replay.py version` prints them). For another version, build the page from that
+version's source.
+
+### On GitHub Pages
+
+A fork that publishes update feeds on GitHub Pages (see the README, "Test builds") carries the
+page on the same site, next to each feed, built from the same commit as that feed's firmware:
+
+| Page | Matches | Published by |
+|---|---|---|
+| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest release tag | `release.yml`, after the feeds |
+| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build | `test-build.yml`, after the test feed |
+
+- Each is a job of its own that runs after the feed is published, so it never holds up or changes
+  the feed: if it fails, the feed is published all the same. It runs the replay's tests first.
+- The workflow **Replay page** (`.github/workflows/replay-page.yml`) is the fallback, by hand:
+  Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
+  "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
+  of the run that you can download.
+- It cannot change the update feeds. `tools/publish_replay_page.sh` writes `replay/index.html`
+  or `replay/test/index.html` of the `gh-pages` branch and nothing else; it compares every other
+  file of the site before and after and publishes nothing if one differs. Feeds published later
+  keep both pages, and each page keeps the other. `python3 tools/replay/test_pages.py` tests this
+  against a stand-in repository.
+- Every push to `main` and every pull request also runs the replay's and the page's tests
+  (`build.yml`), so a firmware change that breaks them fails there.
+- To take a page away, delete its `index.html` from the `gh-pages` branch.
+- For visitors nothing changes about their files: they are read in the browser and go nowhere.
+  As with any web page, GitHub's servers see that the page was fetched. To avoid that as well,
+  save the page once (or build it) and open it from your disk.
+
 ## Which firmware it matches
 
-The tool always runs the control code of the source tree it sits in. `replay.py version` names it:
-the git version, and an id that changes whenever one of the compiled firmware files changes.
+The tool always runs the control code of the source tree it sits in: it compiles it on every
+run, so it cannot drift from it. `replay.py version` names it: the git version, the firmware
+version as that tree's firmware names itself, and an id that changes whenever one of the compiled
+firmware files changes.
 
-A recording does not say which firmware made it. The check is the test: if it passes, this
+The web page is built once, so it matches one firmware: it says which in its header, "Built from
+firmware <version> (<commit>)". The published pages are rebuilt with each feed (see
+[On GitHub Pages](#on-github-pages)): `/replay/` matches the stable release, `/replay/test/` the
+newest test build. For any other version, build the page from that version's source.
+
+Recordings from 2.1.1-dev.17 on name the firmware that made them, in their first row
+(`recording_start=<version>` in the events column; it is not an event and is never replayed).
+When it differs from the tool's or the page's own version, they say so once: "Recorded with
+firmware X; this replay runs Y. Results may differ." (the page in its banner above the work
+area). When they match, or for older recordings, nothing is said. Older recordings do not say
+which firmware made them. Either way the check is the test: if it passes, this
 control code behaves as your device did for that recording. If it fails and your device runs
 another version, check out that version's source and run the tool from there, if that version
 has it. A recording from an older version often still passes, because most releases do not
@@ -220,8 +332,44 @@ it does not know (a newer firmware) are listed and left out.
   2.1.0-rc.6, and upstream firmware): the file does not say when automatic mode was on. The tool
   refuses it unless you say `--assume-mode auto` or `--assume-mode manual` for the whole file, and
   then checks the columns the file has. This has been tried on made-up files only.
-- A last line cut short (power removed while writing) is left out with a note. Any other damaged
-  line is an error that names the line.
+- A last line cut short (power removed while writing) is left out with a note.
+
+### Damaged recordings
+
+A card that lost power, a file copied twice into one, a device that restarted during the
+recording: `run`, `sweep`, `report` and the web page read such a file **with repairs** instead of
+refusing it, and say what they did ("Read with repairs": rows read, lines skipped by reason with
+the first line numbers, restarts and gaps). `check` and anything with `--strict` read the file as
+before and stop at the first damaged line, naming it.
+
+| Found in the file | What is done |
+|---|---|
+| Empty lines; a header written again where the time carries on | skipped |
+| The last line cut short | skipped |
+| A row with too few or too many fields, a field that is not a whole number, a value outside what the device writes, an unknown `detect_mode_used` letter | the row is skipped |
+| NUL or 0xFF bytes (a card's unwritten space) | stripped at the ends of a line; a line with them in the middle, or only them, is skipped |
+| A row written twice (one row or a block) | the repeat is skipped |
+| A single row whose time is far off, between rows that carry on | skipped |
+| CRLF line ends, a byte order mark, commas at the end of a line, spaces around fields | repaired |
+| The time going backwards (the device restarted) | a new part begins, drawn 2 s after the last one |
+| The time jumping ahead by more than 5 s | a new part begins, at its real time |
+| A header written again where the time starts over (another recording appended) | a new part begins |
+| A header of another format mid-file | the rest of the file is skipped |
+| The header's columns in another order or case, or extra columns | read by name; extra columns are ignored with a note |
+| No header, rows of 6, 12 or 13 numbers | read as the device's first 6, 12 or 13 columns, with a warning |
+
+Each part is replayed **from a fresh start**, as if it were its own file: the replay does not
+carry the detector's or the motor's state across a break, so the rows after a break are less
+reliable (on a real recording with a restart made by hand: arousal for 2 s, the motor's ramp for
+about a minute), and so are rows next to skipped lines. The results say so. The
+chart and the report draw each break as a hatched band with what it was ("device restarted",
+"gap 12 s", "another recording appended"). A part that names no mode at its first row takes the
+mode in force before it, with a note.
+
+Refused, with a reason: a file larger than 32 MB (about six hours of recording); a file that is not
+text; a CSV from the monitor or an app that lacks the recording's column names (the message names
+the missing ones; the tool does not guess other names); a file in which fewer than two rows can be
+read. A file without damage reads exactly as with `--strict`.
 
 ## What a replay cannot tell you
 
@@ -253,4 +401,20 @@ python3 tools/replay/test_replay.py
 runs the tool on synthetic recordings: the check on a whole session, on recordings started late,
 on recordings made with other settings (other vibration modes, Limit Scaling, Early Stop and so
 on), with a limit or motor setting changed during the recording, what-if runs, a sweep, the
-report, older formats, and the files it must refuse.
+report, older formats, the files it must refuse, and each kind of damage the reading with repairs
+handles (`make_damaged.py` makes the damaged copies of a synthetic recording).
+
+```
+python3 tools/replay/test_web.py
+```
+
+tests the web page: that the control code compiled for the browser gives byte for byte the rows
+of the command line tool, on every one of those recordings and with a range of settings; that the
+page's own code reads files, checks and lists stops as `replay.py` does; that the built page is
+one file with nothing in it that could reach the network; and, in a real browser, that it opens
+files, replays on a change and asks the network for nothing. It needs Node.js and the compiler
+above, and for the browser part Playwright with its Chromium; a part whose tools are missing is
+skipped and says so.
+
+The replay computes `expf`, `logf` and `powf` itself (`tools/replay/replay_math.c`) instead of
+with the C library, so that every computer and every browser gives the same rows.

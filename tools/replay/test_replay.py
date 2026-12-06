@@ -18,6 +18,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_damaged  # noqa: E402
 import make_fixture  # noqa: E402
 import replay  # noqa: E402
 
@@ -372,6 +373,213 @@ class ReplayTest(unittest.TestCase):
         code, out, _ = run("version")
         self.assertEqual(code, 0)
         self.assertIn("control code id: " + replay.control_id(), out)
+
+
+class TolerantTest(unittest.TestCase):
+    """The reading with repairs (tolerant.py): run, sweep, report and the page read a damaged file."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="replay-tolerant-test-")
+        cls.info = replay.Info(replay.build(quiet=True))
+        cls.csv = os.path.join(cls.dir, "session.csv")
+        cls.config = os.path.join(cls.dir, "session.json")
+        make_fixture.make(cls.csv, cls.config, "session")
+        with open(cls.csv) as handle:
+            cls.cases = make_damaged.cases(handle.read())
+        cls.paths = {}
+        for name, (data, _) in cls.cases.items():
+            cls.paths[name] = os.path.join(cls.dir, name + ".csv")
+            with open(cls.paths[name], "wb") as handle:
+                handle.write(data)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir)
+
+    def load(self, name, strict=False):
+        return replay.load_recording(self.paths[name], self.info, self.cases[name][1].get("assume"), strict=strict)
+
+    def rows(self, rec, first, end):
+        return [(rec.ms[i], rec.pressure[i], rec.avg[i], rec.arousal[i], rec.motor[i], rec.threshold[i])
+                for i in range(first, end)]
+
+    def test_each_kind_of_damage_is_repaired_skipped_or_refused_as_expected(self):
+        for name, (_, expected) in sorted(self.cases.items()):
+            with self.subTest(name):
+                if "error" in expected:
+                    with self.assertRaises(replay.ReplayError) as caught:
+                        self.load(name)
+                    self.assertIn(expected["error"], str(caught.exception))
+                    continue
+                rec = self.load(name)
+                self.assertEqual(len(rec), expected["rows"])
+                self.assertEqual([seg.why for seg in rec.segments], expected["segments"])
+                self.assertEqual({key: value[0] for key, value in rec.repairs.items()}, expected["repairs"])
+                if expected.get("note"):
+                    self.assertIn(expected["note"], " ".join(rec.notes))
+                self.assertEqual(rec.segments[0].first, 0)
+                self.assertEqual(rec.segments[-1].end, len(rec))
+                self.assertTrue(all(a.end == b.first for a, b in zip(rec.segments, rec.segments[1:])))
+                self.assertTrue(all(a < b for a, b in zip(rec.ms, rec.ms[1:])), "the shown time is not rising")
+
+    def test_a_clean_file_reads_the_same_with_and_without_repairs(self):
+        for variant in make_fixture.VARIANTS:
+            with self.subTest(variant):
+                csv = os.path.join(self.dir, "clean-" + variant + ".csv")
+                config = os.path.join(self.dir, "clean-" + variant + ".json")
+                make_fixture.make(csv, config, variant)
+                strict = replay.load_recording(csv, self.info)
+                tolerant = replay.load_recording(csv, self.info, strict=False)
+                self.assertEqual(tolerant.text, strict.text)
+                self.assertEqual(tolerant.ms, strict.ms)
+                self.assertEqual(tolerant.events, strict.events)
+                self.assertEqual(tolerant.notes, strict.notes)
+                self.assertEqual(tolerant.repairs, {})
+                self.assertEqual(len(tolerant.segments), 1)
+                settings = replay.load_settings(config, self.info)
+                for rec in (strict, tolerant):
+                    rec.result = replay.run_host(self.info, rec, settings)
+                    rec.check = replay.compare(rec, rec.result, settings).lines
+                self.assertEqual(tolerant.result.events, strict.result.events)
+                self.assertEqual(tolerant.result.arousal, strict.result.arousal)
+                self.assertEqual(tolerant.check, strict.check)
+                code_strict, out_strict, _ = run("run", csv, config, "--strict")
+                code, out, _ = run("run", csv, config)
+                self.assertEqual((code, out), (code_strict, out_strict))
+                self.assertNotIn("Read with repairs", out)
+
+    def test_the_rows_kept_are_the_rows_of_the_undamaged_file(self):
+        clean = replay.load_recording(self.csv, self.info)
+        for name in ("empty", "crlf_bom", "duplicate", "header_only", "cut"):
+            with self.subTest(name):
+                rec = self.load(name)
+                self.assertEqual(self.rows(rec, 0, len(rec)), self.rows(clean, 0, len(rec)))
+
+    def test_each_part_after_a_restart_is_replayed_from_a_fresh_start(self):
+        settings = replay.load_settings(self.config, self.info)
+        rec = self.load("restart")
+        self.assertEqual(rec.segments[1].label(), "device restarted")
+        res = replay.run_host(self.info, rec, settings)
+        self.assertEqual(len(res.arousal), len(rec))
+        # The second part replayed alone, as its own file: the same rows.
+        cut = rec.segments[1].first
+        with open(self.paths["restart"]) as handle:
+            lines = handle.read().splitlines()
+        alone = os.path.join(self.dir, "second-part.csv")
+        first = lines[cut + 1].split(",")
+        first[-1] = "mode_auto"
+        with open(alone, "w") as handle:
+            handle.write("\n".join([lines[0], ",".join(first)] + lines[cut + 2:]) + "\n")
+        part = replay.load_recording(alone, self.info)
+        own = replay.run_host(self.info, part, settings)
+        self.assertEqual(res.arousal[cut:], own.arousal)
+        self.assertEqual(res.events[cut:], own.events)
+        self.assertEqual(res.motor[cut:], own.motor)
+        # And the first part as the undamaged file gives it.
+        whole = replay.run_host(self.info, replay.load_recording(self.csv, self.info), settings)
+        self.assertEqual(res.arousal[:cut], whole.arousal[:cut])
+        self.assertEqual(res.events[:cut], whole.events[:cut])
+
+    def test_the_check_holds_on_a_damaged_file_read_with_repairs(self):
+        settings = replay.load_settings(self.config, self.info)
+        for name in ("empty", "cut", "nul", "duplicate", "restart", "gap", "appended", "combined", "crlf_bom"):
+            with self.subTest(name):
+                rec = self.load(name)
+                check = replay.compare(rec, replay.run_host(self.info, rec, settings), settings)
+                self.assertTrue(check.ok, "\n".join(check.lines))
+
+    def test_run_says_what_was_repaired_and_strict_refuses(self):
+        code, out, err = run("run", self.paths["combined"], self.config)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Read with repairs: %d rows read" % self.cases["combined"][1]["rows"], out)
+        self.assertIn("skipped 50: a repeat of an earlier row (lines 1054, 1055", out)
+        self.assertIn("lines ", out)
+        self.assertIn("device restarted", out)
+        self.assertIn("gap 20 s", out)
+        self.assertIn("another recording appended", out)
+        self.assertIn("Less reliable near a break", out)
+        code, out, err = run("run", self.paths["fields"], self.config, "--strict")
+        self.assertEqual(code, 2)
+        self.assertIn("line 52", err)
+        code, out, err = run("check", self.paths["fields"], self.config)
+        self.assertEqual(code, 2)
+        self.assertIn("reads a file strictly", err)
+        for command in (("sweep", "--vary", "sensitivity_threshold=400:600:100"), ("run", "--limit", "400")):
+            code, out, err = run(command[0], self.paths["restart"], self.config, *command[1:])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("Read with repairs", out)
+
+    def test_the_report_draws_the_breaks(self):
+        page = os.path.join(self.dir, "report.html")
+        code, out, err = run("report", self.paths["combined"], self.config, "-o", page)
+        self.assertEqual(code, 0, out + err)
+        with open(page) as handle:
+            text = handle.read()
+        self.assertIn('fill="url(#hatch)"', text)
+        self.assertIn("device restarted", text)
+        self.assertIn("Less reliable near a break", text)
+
+    def test_hostile_files_are_refused_quickly(self):
+        big = os.path.join(self.dir, "big.csv")
+        with open(big, "wb") as handle:
+            handle.truncate(replay.MAX_FILE_BYTES + 1)
+        code, _, err = run("run", big, self.config)
+        self.assertEqual(code, 2)
+        self.assertIn("larger than any recording", err)
+        self.assertNotIn("Traceback", err)
+        for name in ("binary", "commas", "one_line", "header_then_line", "nul_only", "json", "empty_file"):
+            code, _, err = run("run", self.paths[name], self.config)
+            self.assertEqual(code, 2, name)
+            self.assertNotIn("Traceback", err)
+
+    def test_the_firmware_named_in_the_first_row_is_not_an_event(self):
+        clean = replay.load_recording(self.csv, self.info)
+        with open(self.csv) as handle:
+            lines = handle.read().splitlines()
+        own = replay.firmware_version()
+        for version, noted in (("2.1.1-dev.17+core", True), (own, False)):
+            marked = list(lines)
+            marked[1] += "|recording_start=" + version
+            path = os.path.join(self.dir, "versioned.csv")
+            with open(path, "w") as handle:
+                handle.write("\n".join(marked) + "\n")
+            for strict in (True, False):
+                with self.subTest(version=version, strict=strict):
+                    rec = replay.load_recording(path, self.info, strict=strict)
+                    self.assertEqual(rec.recorded_version, version)
+                    self.assertEqual(rec.text, clean.text)
+                    self.assertEqual(rec.events, clean.events)
+                    self.assertEqual(rec.notes, clean.notes)  # neither "unknown" nor "newer firmware"
+                    note = replay.version_note(rec, own)
+                    if noted:
+                        self.assertEqual(note, "Recorded with firmware %s; this replay runs %s. Results may "
+                                               "differ." % (version, own))
+                    else:
+                        self.assertIsNone(note)
+            code, out, err = run("run", path, self.config)
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual("Recorded with firmware" in out, noted)
+            self.assertNotIn("does not know", out)
+        # "series" (2.1.1-dev.17: a report of the series rule) is a known name, never "unknown".
+        marked = list(lines)
+        marked[40] += "series" if marked[40].endswith(",") else "|series"
+        path = os.path.join(self.dir, "series.csv")
+        with open(path, "w") as handle:
+            handle.write("\n".join(marked) + "\n")
+        for strict in (True, False):
+            self.assertEqual(replay.load_recording(path, self.info, strict=strict).notes, clean.notes)
+        self.assertIsNone(clean.recorded_version)
+        self.assertIsNone(replay.version_note(clean, own))
+        code, out, _ = run("run", self.csv, self.config)
+        self.assertNotIn("Recorded with firmware", out)
+
+    def test_an_older_format_with_damage_still_asks_for_the_mode(self):
+        code, _, err = run("run", self.paths["stock21"], self.config)
+        self.assertEqual(code, 2)
+        self.assertIn("--assume-mode", err)
+        code, out, err = run("run", self.paths["stock21"], self.config, "--assume-mode", "auto")
+        self.assertEqual(code, 0, out + err)
 
 
 if __name__ == "__main__":
