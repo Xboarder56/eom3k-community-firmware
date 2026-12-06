@@ -390,6 +390,27 @@ async def limits(url):
     return check.ok
 
 
+def scaled_limit(config):
+    """The Arousal Limit in use: sensitivity_threshold, scaled when Limit Scaling is on.
+
+    As the firmware does it (src/util/arousal_limit.c, orgasm_control_get_cal_scale_permille):
+    the scale is cal_clench / cal_ref_clench in thousandths, rounded, held to 500..2000, and
+    1000 when Limit Scaling is off or either clench is unset; the limit is scaled, rounded, and
+    held to 1..65535.
+    """
+    limit = config.get("sensitivity_threshold")
+    clench = config.get("cal_clench") or 0
+    ref = config.get("cal_ref_clench") or 0
+    if not isinstance(limit, int) or not config.get("cal_enabled") or clench <= 0 or ref <= 0:
+        return limit
+    permille = min(2000, max(500, (clench * 1000 + ref // 2) // ref))
+    if permille == 1000:
+        return limit
+    if limit <= 0:
+        return 0
+    return min(65535, max(1, (limit * permille + 500) // 1000))
+
+
 async def readings(url, seconds=5.0):
     check = Checks()
     async with websockets.connect(url, open_timeout=5, max_size=2**20) as ws:
@@ -479,10 +500,13 @@ async def readings(url, seconds=5.0):
     manual = [r for r in frames if r["runMode"] == "MANUAL_CONTROL"]
     if manual:
         # No plugin offset applies in manual mode. The knob can change the limit meanwhile.
-        want = config.get("sensitivity_threshold")
+        # With Limit Scaling on, the limit in use is the one set, scaled (scaled_limit()).
+        want = scaled_limit(config)
         same = sum(1 for r in manual if r["threshold"] == want)
-        check("threshold is sensitivity_threshold in manual mode", same >= len(manual) * 0.8,
-              f"{same} of {len(manual)} frames equal {want}")
+        check("threshold is sensitivity_threshold (scaled by Limit Scaling) in manual mode",
+              same >= len(manual) * 0.8,
+              f"{same} of {len(manual)} frames equal {want}"
+              f" (set {config.get('sensitivity_threshold')})")
     denials = [e for e in events if e.get("name") == "orgasm_denial"]
     if denials:
         wrong = [e for e in denials if e.get("reason") not in ("limit", "earlyStop")]
