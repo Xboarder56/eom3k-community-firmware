@@ -43,6 +43,7 @@
   "cal_clench": 0,
   "cal_rest": 0,
   "cal_noise": 0,
+  "inflation_target_percent": 0,
   "arousal_limit_floor_percent": 0,
   "od_mode": 0,
   "od_sustained_threshold": 200,

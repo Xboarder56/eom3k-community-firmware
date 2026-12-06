@@ -141,6 +141,33 @@ uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good c
 again: use it after you set a new Arousal Limit. The scale is kept across restarts. Details,
 including what plugins see: [Configuration.md](Configuration.md), "Pressure calibration".
 
+### Inflation check
+
+Main Menu > Edging Settings > **Inflation Target** (just below Set Reference). Off by default.
+
+How hard a squeeze looks to the device depends on how far the plug is inflated, so the same
+Arousal Limit means something different on a day you pump it more. The inflation check helps you
+inflate to the same level each time. Pick a target (50 % to 95 %, or "Off"); the main screen then
+shows, next to the icons at the top, your **resting pressure** as a percentage of the sensor's
+range and a mark:
+
+- a check: within 2 points of the target (78 % for a target of 80 % is fine);
+- an arrow up: below it, inflate a little;
+- an arrow down: above it, let a little air out.
+
+It is read only while the motor is off: in manual mode with the motor off, in automatic mode
+before the motor starts, and in the pause after a stop. While the motor runs (and for a second
+after it stops) the reading and the mark are hidden, because the vibration raises the pressure a
+little. Sit still and relaxed when you read it: a squeeze raises it like any pressure. The
+reading is smoothed over about two seconds. To find your target, inflate as you like it, read the
+percentage (any target shows it), and set that.
+
+It only shows; it changes nothing about edging. If Limit Scaling is on, run **Calibrate Limit**
+and press **APPLY** after you change the target or the inflation, so the scale matches the new
+inflation. The control page shows the same reading on its Live page. A target that is not one of
+the choices (set in `config.json` or from the control page, 78 say) shows as an extra row "Keep
+78%".
+
 ### Early Stop
 
 Main Menu > Edging Settings > **Early Stop** (off by default)

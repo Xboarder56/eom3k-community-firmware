@@ -13,6 +13,7 @@ const LABELS = {
   arousal_early_stop: 'Early Stop',
   arousal_limit_floor_percent: 'Limit Floor',
   calibrate_limit_percent: 'Calibrate Limit Percent',
+  inflation_target_percent: 'Inflation Target',
   cal_enabled: 'Limit Scaling',
   cal_ref_clench: 'Reference Clench',
   cal_clench: 'Calibrated Clench',
@@ -97,6 +98,7 @@ const HINTS = {
   cooldown_random_ms: 'Up to this much extra, picked at random, is added to each cooldown.',
   arousal_limit_floor_percent: 'A plugin cannot lower the limit below this share of it. 0 is off.',
   calibrate_limit_percent: 'Calibrate Limit suggests this share of your measured squeeze as the limit.',
+  inflation_target_percent: 'The resting pressure you inflate to. The device shows a check when it is within 2 points, an arrow to pump or let out air. 0 is off.',
   cal_enabled: 'Scale the limit by today\'s clench against a reference clench. Calibrate on the device.',
   cal_ref_clench: 'The clench the Arousal Limit was set for. 0: the next calibration becomes it.',
   cal_clench: 'Measured by the last calibration applied.',
@@ -148,7 +150,7 @@ const GROUPS = [
     title: 'Limit calibration',
     short: 'Calibration',
     intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps the limit you have and scales it to today\'s clench.',
-    parts: [{ keys: ['calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
+    parts: [{ keys: ['inflation_target_percent', 'calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
   },
   {
     title: 'Arousal and sensor',
@@ -199,7 +201,7 @@ const LOCAL_HINT = {
 // The Basic view of the Settings page: the few settings most people ever change. Everything is
 // under Advanced (these too, in their groups). On the Control page the first two are the quick
 // settings shown; the rest of QUICK folds away.
-const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'record_knob_marks'];
+const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'inflation_target_percent', 'record_knob_marks'];
 
 const QUICK = {
   sensitivity_threshold: 10,

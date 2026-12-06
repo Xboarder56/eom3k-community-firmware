@@ -35,6 +35,8 @@ void ui_draw_button_labels(
 );
 void ui_draw_button_disable(u8g2_t* d, uint8_t btnmsk);
 void ui_draw_status(u8g2_t* d, const char* status);
+/** Left edge of the status icons as last drawn by ui_draw_status() (the width: none shown). */
+uint8_t ui_status_icons_left(void);
 void ui_set_icon(ui_icon_t icon, int8_t state);
 /** The icon is shown (set to a state other than -1). */
 bool ui_icon_is_set(ui_icon_t icon);

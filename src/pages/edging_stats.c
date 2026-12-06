@@ -10,6 +10,7 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
+#include "util/inflation.h"
 #include <math.h>
 #include <string.h>
 
@@ -136,16 +137,63 @@ static void _draw_buttons(u8g2_t* d, orgasm_output_mode_t mode) {
     }
 }
 
-static void _draw_status(u8g2_t* d, orgasm_output_mode_t mode) {
-    if (mode == OC_AUTOMAITC_CONTROL) {
-        ui_draw_status(d, _("Auto Edging"));
-    } else if (mode == OC_MANUAL_CONTROL) {
-        ui_draw_status(d, _("Manual"));
-    } else if (mode == OC_PLUGIN_CONTROL) {
-        ui_draw_status(d, _("Plugin Control"));
-    } else {
-        ui_draw_status(d, "---");
+// Inflation check (util/inflation.h), in the status line between the title and the icons: the
+// at-rest pressure ("78%") and a 5-pixel mark, a check within the tolerance, an arrow up to inflate
+// a little, down to let some air out. Only with a target set, and not while the motor runs. With
+// too little room the percent goes first, then the mark.
+static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
+    if (Config.inflation_target_percent <= 0) return;
+    inflation_status_t status = (inflation_status_t)orgasm_control_get_inflation_status();
+    int percent = orgasm_control_get_inflation_percent();
+    if (status != INFLATION_OK && status != INFLATION_LOW && status != INFLATION_HIGH) return;
+    if (percent < 0) return;
+
+    char text[12];
+    snprintf(text, sizeof(text), "%d%%", percent);
+    u8g2_SetFont(d, UI_FONT_SMALL);
+    u8g2_SetFontPosTop(d);
+    int mark_w = 5;
+    int text_w = u8g2_GetStrWidth(d, text);
+    int right = (int)ui_status_icons_left() - 3; // last column that may be drawn, plus 1
+    int left_limit = (int)title_right + 3;
+    bool with_text = right - (text_w + 1 + mark_w) >= left_limit;
+    if (!with_text && right - mark_w < left_limit) return;
+
+    int x = right - mark_w;
+    u8g2_SetDrawColor(d, 1);
+    if (with_text) u8g2_DrawStr(d, x - 1 - text_w, 0, text);
+    switch (status) {
+    case INFLATION_OK: // a check
+        u8g2_DrawLine(d, x, 3, x + 1, 5);
+        u8g2_DrawLine(d, x + 1, 5, x + 4, 0);
+        break;
+    case INFLATION_LOW: // up: inflate a little
+        u8g2_DrawVLine(d, x + 2, 0, 7);
+        u8g2_DrawLine(d, x, 2, x + 2, 0);
+        u8g2_DrawLine(d, x + 2, 0, x + 4, 2);
+        break;
+    default: // down: let some air out
+        u8g2_DrawVLine(d, x + 2, 0, 7);
+        u8g2_DrawLine(d, x, 4, x + 2, 6);
+        u8g2_DrawLine(d, x + 2, 6, x + 4, 4);
+        break;
     }
+}
+
+static void _draw_status(u8g2_t* d, orgasm_output_mode_t mode) {
+    const char* title;
+    if (mode == OC_AUTOMAITC_CONTROL) {
+        title = _("Auto Edging");
+    } else if (mode == OC_MANUAL_CONTROL) {
+        title = _("Manual");
+    } else if (mode == OC_PLUGIN_CONTROL) {
+        title = _("Plugin Control");
+    } else {
+        title = "---";
+    }
+    ui_draw_status(d, title);
+    u8g2_SetFont(d, UI_FONT_SMALL);
+    _draw_inflation(d, (uint8_t)u8g2_GetUTF8Width(d, title));
 }
 
 float _get_arousal_bar_max(void) {

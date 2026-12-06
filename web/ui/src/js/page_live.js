@@ -42,6 +42,7 @@ const pageLive = {
     this.events = h('ul.events');
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
+    this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
     this.sessionCard = h('div.card', { hidden: true });
     this.rateSel = choose(rates, readingsHz(), (x) => setReadingsHz(x, true));
     const key = (c, t) => h('span', null, h('i', { style: 'background:var(' + c + ')' }), t);
@@ -50,6 +51,7 @@ const pageLive = {
         h('div.row', null, h('div.stat-l.grow', { text: 'Arousal' }), (v.mode = h('span.tag', { text: '-' }))),
         h('div.big', null, (v.arousal = h('span', { text: '-' })), h('span.of', null, ' / ', (v.limit = h('span', { text: '-' })), ' limit')),
         h('div.meter', null, this.meter),
+        this.infl,
         this.limitNote),
       h('div.grid.stats', null, stat('motor', 'Motor'), stat('denials', 'Denials'), stat('detect', 'Orgasm detection'), stat('pressure', 'Pressure')),
       this.sessionCard,
@@ -151,7 +153,25 @@ const pageLive = {
     });
     clear(this.events, list.length ? list : h('li.muted', { text: 'None yet.' }));
   },
+  // Inflation check (getState inflation, firmware 2.1.1-dev.17): the at-rest pressure against the
+  // target. Absent on older firmware: nothing shown.
+  renderInflation(f) {
+    const el = this.infl;
+    el.hidden = !f || (f.percent == null && !f.target);
+    if (el.hidden) return;
+    const pc = f.percent == null ? '-' : f.percent + '%';
+    const t = ' (target ' + f.target + '%)';
+    const txt = {
+      ok: '\u2713 Inflation ' + pc + ': on target' + t,
+      low: '\u2191 Inflation ' + pc + ': inflate a little' + t,
+      high: '\u2193 Inflation ' + pc + ': let a little air out' + t,
+      motor: 'Inflation ' + (f.percent == null ? 'not read yet' : pc + ' before the motor ran') + ': read with the motor off' + (f.target ? t : ''),
+    }[f.status] || 'Inflation ' + pc + ' at rest (no target set)';
+    setText(el, txt);
+    el.dataset.status = f.status || 'off';
+  },
   stateNote(s) {
+    this.renderInflation(s.inflation);
     // Why the limit in use is not the Arousal Limit as set: Limit Scaling, or a plugin's offset.
     // Both figures come from the device (getState and the reading just before it).
     const r = store.reading;

@@ -318,6 +318,15 @@ reproduced off the device; pausing the readings aims at the one difference on th
 whether an installed plugin runs now or waits for the restart, and why, and does not give up the
 connection while the device loads the plugin.
 
+Inflation check (`inflation_target_percent`, off by default; Edging Settings > Inflation Target).
+With a target of 50 to 95 % set, the main screen shows the resting pressure as a percentage of the
+sensor's range next to the status icons, with a check within 2 points of the target, an arrow up
+to inflate a little or down to let some air out. It is read only with the motor off (and 1 s after
+it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` reports `inflation`
+`{percent, target, status}` (feature `inflation`), and the control page shows it on the Live page.
+Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
+screen in the host renderer); not yet on a device.
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device

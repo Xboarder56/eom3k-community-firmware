@@ -62,6 +62,7 @@ extern "C" {
 #define CAL_CLENCH_HELP _HELPSTR("Limit Scaling: clench size of the last calibration applied, in sensor counts above rest. The scale is this divided by the reference clench, 0.5 to 2.")
 #define CAL_REST_HELP _HELPSTR("Limit Scaling: resting pressure of the last calibration applied, for information.")
 #define CAL_NOISE_HELP _HELPSTR("Limit Scaling: sensor noise at rest of the last calibration applied, for information.")
+#define INFLATION_TARGET_PERCENT_HELP _HELPSTR("Inflation check, off at 0. Set the resting pressure you want, as a percentage of the sensor's range (50 to 95): the main screen then shows the pressure at rest with a check when it is within 2 points, an up arrow to inflate a little, a down arrow to let some air out. Shown only while the motor is off. With Limit Scaling on, run Calibrate Limit and APPLY after you change it.")
 #define AROUSAL_LIMIT_FLOOR_PERCENT_HELP _HELPSTR("How far a plugin may lower the Arousal Limit for a session: never below this percentage of it. 50: down to half. 0 is off (down to 10). Does not hold back the knob or this menu.")
 #define AROUSAL_DRIFT_FOLLOW_S_HELP _HELPSTR("Seconds over which the low point that rises are measured from follows the pressure upward, so a slow drift is not counted as arousal. 0 is off; otherwise 5 or more.")
 #define OD_MODE_HELP _HELPSTR("Orgasm detection mode. Auto tries rhythmic detection first, then falls back to sustained duration. Rhythmic only detects orgasmic contractions. Sustained uses duration-gated threshold.")

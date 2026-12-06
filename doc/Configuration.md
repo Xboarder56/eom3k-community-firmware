@@ -67,6 +67,7 @@ time and are unchanged.
 | `cal_clench` | 0 | The clench size of the last applied pressure calibration, sensor counts. Kept across restarts. 0-4095. |
 | `cal_rest` | 0 | Resting pressure of the last applied pressure calibration (for information). 0-4095. |
 | `cal_noise` | 0 | Resting noise (peak to peak) of the last applied pressure calibration (for information). 0-4095. |
+| `inflation_target_percent` | 0 | Inflation check (Edging Settings: "Inflation Target"). The resting pressure you want, as a percentage of the sensor's full scale; the main screen shows the at-rest pressure with a check (within 2 points), an arrow up (inflate a little) or down (let some out). 0 off; otherwise 50-95. Display only. See "Inflation check" below. |
 | `calibrate_limit_percent` | 100 | "Calibrate Limit" (Edging Settings) suggests an Arousal Limit of this percentage of your measured squeeze. 25-300. Config file and API only, not in the menu. See "Calibrating your limit" below. |
 | `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
 | `arousal_drift_follow_s` | 0 | Optional. The low point squeezes are measured from slowly follows the pressure upward over this many seconds, so a slow drift (a plug settling) is not counted as a squeeze. 0 off; otherwise 5 or more. |
@@ -231,6 +232,27 @@ by how today's clench compares with a reference clench.
   the calibration with `calibrate` (doc/WebSocket.md).
 - The rejection limits are fixed engineering margins, not measurements of anyone's body: no
   defaults were set from a recording.
+
+### Inflation check (`inflation_target_percent`)
+
+Off by default (0). With a target of 50 to 95 set, the main screen shows the resting pressure as a
+percentage of full scale and a mark against the target; `getState` reports it as `inflation`
+(doc/WebSocket.md). It changes nothing else.
+
+- **Percent** = resting pressure x 100 / 4095, rounded. The resting pressure is the control loop's
+  averaged reading (`pressure_smoothing`), smoothed again with a 2 s time constant, taken only
+  while the motor is off and has been off for 1 s: manual mode with the motor off, automatic
+  mode before the motor starts, and the cooldown after a stop. Each new rest starts from the
+  reading, not from the last one (the plug may have been pumped meanwhile).
+- **Status**: within 2 points of the target (inclusive) ok, below low ("inflate a little"), above
+  high. The 2-point margin is fixed; it is not taken from anyone's data.
+- While the motor runs, and for 1 s after it stops, the main screen hides it and `getState` says
+  `motor` with the last at-rest percent. Only the device's own motor counts; an accessory driven
+  by a plugin is not seen.
+- A squeeze at rest raises the reading like any pressure; a clench of a third of a second moves
+  it by less than the margin.
+- With Limit Scaling on, calibrate and APPLY again after changing the target or the inflation:
+  the scale compares clenches, which depend on the inflation.
 
 ### Limit Floor (`arousal_limit_floor_percent`)
 

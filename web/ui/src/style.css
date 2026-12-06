@@ -300,6 +300,10 @@ input:invalid { border-color: var(--danger); }
 .meter { position: relative; height: 14px; border-radius: 7px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
 .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--c-arousal); }
 .meter-fill.over { background: var(--c-limit); }
+.infl { margin: 8px 0 0; font-weight: 600; }
+.infl[data-status="ok"] { color: var(--ok); }
+.infl[data-status="low"], .infl[data-status="high"] { color: var(--warn); }
+.infl[data-status="motor"], .infl[data-status="off"] { color: var(--muted); font-weight: 400; }
 .stat .stat-l, .label { color: var(--muted); font-size: var(--fs-small); }
 .stat .stat-v { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stat .stat-s { color: var(--muted); font-size: var(--fs-small); }

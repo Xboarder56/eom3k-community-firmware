@@ -66,6 +66,7 @@ CONFIG_DEFS {
     CFG_NUMBER(cal_clench, 0);
     CFG_NUMBER(cal_rest, 0);
     CFG_NUMBER(cal_noise, 0);
+    CFG_NUMBER(inflation_target_percent, 0);
     CFG_NUMBER(arousal_limit_floor_percent, 0);
 
     // Orgasm Detection Settings

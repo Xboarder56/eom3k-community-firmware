@@ -182,8 +182,15 @@ uint8_t ui_draw_record_tag(u8g2_t* d, uint8_t x, uint8_t y, bool filled) {
  * symbol (owner, 2026-12-04). Screens that redraw only on input (menus) show it in whichever form it
  * had when drawn.
  */
+static uint8_t icons_left = EOM_DISPLAY_WIDTH;
+
+uint8_t ui_status_icons_left(void) {
+    return icons_left;
+}
+
 void ui_draw_icons(u8g2_t* d) {
     int right = EOM_DISPLAY_WIDTH; // right edge of the next icon
+    icons_left = EOM_DISPLAY_WIDTH;
 
     for (size_t i = 0; i < _UI_ICON_MAX; i++) {
         struct status_icon* icon = &icon_states[i];
@@ -192,12 +199,14 @@ void ui_draw_icons(u8g2_t* d) {
             right -= UI_RECORD_TAG_WIDTH;
             if (right < 0) break;
             ui_draw_record_tag(d, (uint8_t)right, 0, ui_record_blink_on());
+            icons_left = (uint8_t)right;
             right -= 2;
         } else {
             right -= 8;
             if (right < 0) break;
             u8g2_SetDrawColor(d, 1);
             u8g2_DrawBitmap(d, right, 0, 1, 8, icon->icon->icon_data[icon->index]);
+            icons_left = (uint8_t)right;
             right -= 2;
         }
     }

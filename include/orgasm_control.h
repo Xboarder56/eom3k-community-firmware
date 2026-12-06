@@ -51,6 +51,10 @@ uint8_t orgasm_control_get_motor_speed(void);
 float orgasm_control_get_motor_speed_percent(void);
 uint16_t orgasm_control_get_last_pressure(void);
 uint16_t orgasm_control_get_average_pressure(void);
+// Inflation check (util/inflation.h): the last at-rest pressure as a percentage of full scale (-1:
+// none yet), and its inflation_status_t against inflation_target_percent. Any task.
+int orgasm_control_get_inflation_percent(void);
+int orgasm_control_get_inflation_status(void);
 oc_bool_t orgasm_control_updated(void);
 // esp_timer ms of the last control-loop sample; changes once per tick.
 unsigned long orgasm_control_get_last_update_ms(void);

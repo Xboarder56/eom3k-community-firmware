@@ -15,6 +15,7 @@
 #include "util/arousal_limit.h"
 #include "util/control_report.h"
 #include "util/i18n.h"
+#include "util/inflation.h"
 #include "util/running_average.h"
 #include "util/stop_latch.h"
 #include <math.h>
@@ -70,6 +71,9 @@ static struct {
     // peak_start with its fraction, for the optional slow creep (arousal_drift_follow_s).
     float trough_exact;
 } arousal_state;
+
+// Inflation check: written by the control task, read by the UI and the WebSocket (single words).
+static inflation_t inflation_state;
 
 typedef enum {
     OC_STATE_RUNNING,
@@ -343,6 +347,11 @@ static void orgasm_control_updateArousal() {
     }
     running_average_add_value(arousal_state.average, arousal_state.pressure_value);
     arousal_state.pressure_average = running_avergae_get_average(arousal_state.average);
+    // Inflation check: shown only, changes nothing here (util/inflation.h).
+    inflation_update(
+        &inflation_state, (uint32_t)(esp_timer_get_time() / 1000), arousal_state.pressure_average,
+        eom_hal_get_motor_speed() > 0
+    );
     long p_avg = arousal_state.pressure_average;
     long p_check = Config.use_average_values ? p_avg : arousal_state.pressure_value;
 
@@ -821,6 +830,14 @@ bool orgasm_control_start_automatic_control(void) {
 
 uint16_t orgasm_control_get_last_pressure() {
     return arousal_state.pressure_value;
+}
+
+int orgasm_control_get_inflation_percent(void) {
+    return inflation_get_percent(&inflation_state);
+}
+
+int orgasm_control_get_inflation_status(void) {
+    return (int)inflation_get_status(&inflation_state, Config.inflation_target_percent);
 }
 
 uint16_t orgasm_control_get_average_pressure() {

@@ -17,6 +17,7 @@
 #include "system/diagnostics.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
+#include "util/inflation.h"
 #include "util/wall_clock.h"
 #include "version.h"
 #include "wifi_manager.h"
@@ -106,6 +107,21 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(scale, "ref", Config.cal_ref_clench);
     cJSON_AddNumberToObject(scale, "rest", Config.cal_rest);
     cJSON_AddNumberToObject(scale, "noise", Config.cal_noise);
+
+    // Inflation check (util/inflation.h): always present. percent is the last at-rest value (null
+    // before the first); status "motor" while the motor runs or has just stopped.
+    cJSON* inflation = cJSON_AddObjectToObject(response, "inflation");
+    int inflation_percent = orgasm_control_get_inflation_percent();
+    if (inflation_percent >= 0) {
+        cJSON_AddNumberToObject(inflation, "percent", inflation_percent);
+    } else {
+        cJSON_AddNullToObject(inflation, "percent");
+    }
+    cJSON_AddNumberToObject(inflation, "target", Config.inflation_target_percent);
+    cJSON_AddStringToObject(
+        inflation, "status",
+        inflation_status_name((inflation_status_t)orgasm_control_get_inflation_status())
+    );
 
     cJSON_AddBoolToObject(response, "wifiOn", Config.wifi_on);
     cJSON_AddBoolToObject(response, "btOn", Config.bt_on);

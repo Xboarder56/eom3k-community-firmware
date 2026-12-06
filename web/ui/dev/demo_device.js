@@ -20,13 +20,14 @@
     'recordingState', 'mark', 'calibration', 'configSchema', 'readingsFull', 'denialReason',
     'pluginInstall', 'logGet', 'serialCmd', 'readingsDropped', 'recordingControl', 'clientList',
     'pluginRemove', 'setTime', 'configSave', 'timeQuery', 'restartReply', 'configRestart', 'stop',
-    'calibrate'];
+    'calibrate', 'inflation'];
   const CSV_HEADER = 'millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,' +
     'detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n';
   const MODES = ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'];
   const DETECT = ['IDLE', 'SUSTAINED', 'RHYTHMIC', 'DETECTED'];
   const PLUGIN_MAX = 49152;
   const STEP_MS = 1000 / 35;
+  const REST = 3150; // resting pressure, 77 % of the sensor's range
   const FW = '2.1.1-dev.17+demo';
   // The pretend session: this many denials, then the orgasm.
   const DENIALS_BEFORE_ORGASM = 4;
@@ -82,13 +83,13 @@
     let arousal = 0;
     let motor = 20;
     const limit = 600;
-    let lastP = 1000;
+    let lastP = REST;
     let sq = null;
     let t = 0;
     for (let i = 0; i < rows; i++) {
       t += 29;
       if (sq === null && r() < 0.02) sq = [t, 500 + Math.floor(r() * 700), 80 + Math.floor(r() * 320)];
-      let p = 1000 + gauss(r, 3);
+      let p = REST + gauss(r, 3);
       if (sq) {
         const k = (t - sq[0]) / sq[1];
         if (k >= 1) sq = null;
@@ -112,7 +113,7 @@
       }
       if (i % 2000 === 1000) ev.push('mark' + (1 + (Math.floor(i / 2000) % 9)));
       if (i === 400 && rows > 2000) ev.push('calibration');
-      out.push(row(t, p, p, arousal, motor, limit, 0, 1000, 0, ev.join('|')));
+      out.push(row(t, p, p, arousal, motor, limit, 0, REST, 0, ev.join('|')));
     }
     return out.join('');
   }
@@ -147,7 +148,9 @@
   D.config = Object.assign({}, FIXTURE.configList, {
     wifi_on: true, wifi_ssid: 'DemoNet', wifi_key: '',
     // Limit Scaling on and calibrated, so the calibration and the scale can be tried.
-    cal_enabled: true, cal_ref_clench: 285, cal_clench: 285, cal_rest: 1000, cal_noise: 6,
+    cal_enabled: true, cal_ref_clench: 285, cal_clench: 285, cal_rest: REST, cal_noise: 6,
+    // Inflation check on: the pretend plug rests at 77 %, a point under the target.
+    inflation_target_percent: 78,
   });
   (function () {
     const now = Date.now();
@@ -163,8 +166,8 @@
     D.t0 = performance.now();
     D.boots++;
     Object.assign(D, {
-      mode: 0, motor: 0, motorF: 0, stopLatched: false, arousal: 0, pressure: 1000, pavg: 1000,
-      baseline: 1000, lastP: 1000, trough: 1000, denials: 0, seq: 0, ctl: 'running', cooldownUntil: 0,
+      mode: 0, motor: 0, motorF: 0, stopLatched: false, arousal: 0, pressure: REST, pavg: REST,
+      baseline: REST, lastP: REST, trough: REST, inflLevel: null, inflStill: 0, inflResting: false, denials: 0, seq: 0, ctl: 'running', cooldownUntil: 0,
       holdoffUntil: 0, ctlLeft: 0, detect: 0, sustainedMs: 0, squeeze: null, nextSqueeze: 2000,
       recording: null, savingUntil: 0, savingName: null, lock: { locked: false, reason: '' },
       upload: null, restarting: false, orgasmAt: 0, sessionDenials: 0, gapMax: 31,
@@ -289,6 +292,14 @@
   }
 
   // ---- the simulation, 35 steps a second ----
+  function inflation() {
+    const pct = D.inflLevel == null ? null : Math.min(100, Math.max(0, Math.floor((Math.max(0, D.inflLevel) * 100 + 2047) / 4095)));
+    const target = D.config.inflation_target_percent || 0;
+    let status = 'off';
+    if (target) status = !D.inflResting || pct == null ? 'motor' : pct < target - 2 ? 'low' : pct > target + 2 ? 'high' : 'ok';
+    return { percent: pct, target, status };
+  }
+
   function step() {
     D.seq++;
     const now = millis();
@@ -319,6 +330,14 @@
     if (D.orgasmAt && now - D.orgasmAt < 6000) p += 260 * Math.max(0, Math.sin(((now - D.orgasmAt) / 800) * 2 * Math.PI));
     D.pressure = p;
     D.pavg = D.pavg * 0.8 + p * 0.2;
+    // Inflation check, as util/inflation.c: motor off for 1 s, then smoothed over 2 s.
+    if (D.motor > 0) {
+      D.inflResting = false;
+      D.inflStill = now;
+    } else if (now - D.inflStill >= 1000) {
+      D.inflLevel = !D.inflResting || D.inflLevel == null ? D.pavg : D.inflLevel + (1 - Math.exp(-STEP_MS / 2000)) * (D.pavg - D.inflLevel);
+      D.inflResting = true;
+    } else D.inflResting = false;
     const rise = p - D.lastP;
     D.lastP = p;
     D.trough = Math.min(D.trough + 0.2, p);
@@ -516,6 +535,7 @@
       recordingName: D.recording ? D.recording.name : performance.now() < D.savingUntil ? D.savingName : null,
       recordingElapsedMs: D.recording ? millis() - D.recording.t0 : null, timeValid: true, timeSynced: true,
       lock: Object.assign({}, D.lock), detection: { armed: D.config.od_detection_armed !== false, state: DETECT[D.detect] },
+      inflation: inflation(),
       calScale: { enabled: !!D.config.cal_enabled, scalePermille: scalePermille(), clench: D.config.cal_clench || 0, ref: D.config.cal_ref_clench || 0, rest: D.config.cal_rest || 0, noise: D.config.cal_noise || 0 },
       wifiOn: true, btOn: false, freeHeap: 61234, minFreeHeap: 38211, largestFreeBlock: 30708, wifiRssi: -58,
       resetReason: D.boots > 1 ? 'sw' : 'poweron', controlGapMaxMs: D.gapMax, controlGapMaxAt: 0,

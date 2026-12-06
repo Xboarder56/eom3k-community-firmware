@@ -186,6 +186,9 @@ struct config {
     int cal_clench;
     int cal_rest;
     int cal_noise;
+    // Inflation check (util/inflation.h): the resting pressure wanted, as a percentage of the
+    // sensor's full scale. 0 (default): off; otherwise 50 to 95. Shown only; changes nothing else.
+    int inflation_target_percent;
     // How far a plugin's session offset (set_arousal_threshold_offset) may lower the limit in use:
     // never below this percentage of the Arousal Limit. 0 to 100, default 0: off, the offset may
     // lower it to 10 as before. Changes to the Arousal Limit itself are not held back.

@@ -10,8 +10,10 @@
 #include "ui/ui.h"
 #include "util/arousal_limit.h"
 #include "util/i18n.h"
+#include "util/inflation.h"
 #include "util/unit_str.h"
 #include <math.h>
+#include <stdio.h>
 
 static const char* TAG = "eding_settings_menu";
 
@@ -123,6 +125,63 @@ static const ui_input_toggle_t CAL_ENABLED_INPUT = {
     .input.help = CAL_ENABLED_HELP,
 };
 
+// ---- Inflation Target Select
+//
+// inflation_target_percent as a choice: Off, or 50 % to 95 % in steps of 5. The config file and the
+// API accept any value from 50 to 95 (78, say); such a value gets a row of its own, "Keep 78%",
+// shown when the input opens, and saving that row writes nothing (as Auto Re-zero in Orgasm
+// Settings). The input works on inflation_choice, never on the setting itself.
+
+#define INFLATION_PRESETS 11
+#define INFLATION_KEEP (-1)
+
+static char inflation_keep_label[16];
+static int inflation_choice;
+
+static ui_input_select_option_t inflation_options[INFLATION_PRESETS + 1] = {
+    { .label = "Off", .ival = 0, .value = NULL },  { .label = "50%", .ival = 50, .value = NULL },
+    { .label = "55%", .ival = 55, .value = NULL },  { .label = "60%", .ival = 60, .value = NULL },
+    { .label = "65%", .ival = 65, .value = NULL },  { .label = "70%", .ival = 70, .value = NULL },
+    { .label = "75%", .ival = 75, .value = NULL },  { .label = "80%", .ival = 80, .value = NULL },
+    { .label = "85%", .ival = 85, .value = NULL },  { .label = "90%", .ival = 90, .value = NULL },
+    { .label = "95%", .ival = 95, .value = NULL },  { .label = inflation_keep_label, .ival = INFLATION_KEEP, .value = NULL },
+};
+
+static void on_inflation_select(
+    const ui_input_select_option_t* option, int final, UI_INPUT_ARG_TYPE arg
+) {
+    if (!final || option->ival == INFLATION_KEEP) return;
+    Config.inflation_target_percent = option->ival;
+    on_config_save(option->ival, final, arg);
+}
+
+static ui_input_select_t INFLATION_TARGET_INPUT = {
+    SelectInputValues(
+        "Inflation Target", &inflation_choice, &inflation_options, INFLATION_PRESETS,
+        on_inflation_select
+    ),
+    .input.help = INFLATION_TARGET_PERCENT_HELP,
+};
+
+// Bring the rows in line with the setting as it is now; a client can change it meanwhile.
+static void inflation_refresh(void) {
+    int target = Config.inflation_target_percent;
+    INFLATION_TARGET_INPUT.option_count = INFLATION_PRESETS;
+    inflation_choice = target;
+    for (int i = 0; i < INFLATION_PRESETS; i++) {
+        if (inflation_options[i].ival == target) return;
+    }
+    snprintf(inflation_keep_label, sizeof(inflation_keep_label), "Keep %d%%", target);
+    inflation_choice = INFLATION_KEEP;
+    INFLATION_TARGET_INPUT.option_count = INFLATION_PRESETS + 1;
+}
+
+static void
+on_inflation_open(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    inflation_refresh();
+    ui_menu_cb_open_input(m, item, arg);
+}
+
 // Make the last calibration the reference: the scale is 1 from here on.
 static void
 on_cal_reference(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
@@ -204,6 +263,8 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_item(m, _("Calibrate Limit"), on_calibrate, (void*)&PAGE_CALIBRATE);
     ui_menu_add_input(m, (ui_input_t*)&CAL_ENABLED_INPUT);
     ui_menu_add_item(m, _("Set Reference"), on_cal_reference, NULL);
+    ui_menu_item_t* inflation_item = ui_menu_add_input(m, (ui_input_t*)&INFLATION_TARGET_INPUT);
+    if (inflation_item != NULL) inflation_item->on_select = on_inflation_open;
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_EARLY_STOP_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_LIMIT_FLOOR_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&SENSOR_SENSITIVITY_INPUT);

@@ -16,6 +16,7 @@
 #include "util/config_recovery.h"
 #include "util/config_rename.h"
 #include "util/i18n.h"
+#include "util/inflation.h"
 #include "util/wall_clock.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -340,6 +341,10 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     CLAMP(cal_clench, 0, 4095);
     CLAMP(cal_rest, 0, 4095);
     CLAMP(cal_noise, 0, 4095);
+    // 0 is off; a target below half the range is not a plug that is inflated.
+    CLAMP(inflation_target_percent, 0, INFLATION_TARGET_MAX);
+    if (cfg->inflation_target_percent != 0)
+        CLAMP(inflation_target_percent, INFLATION_TARGET_MIN, INFLATION_TARGET_MAX);
     CLAMP(arousal_limit_floor_percent, 0, AROUSAL_LIMIT_FLOOR_PERCENT_MAX);
     // 0 is off. Below 5 s the low point would follow a squeeze while it is still rising and the
     // squeeze would be counted short.

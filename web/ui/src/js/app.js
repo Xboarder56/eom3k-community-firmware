@@ -254,7 +254,9 @@ function tick() {
     conn.restart();
     return;
   }
-  const every = onPage('device') || onPage('recordings') ? 2000 : 5000;
+  // Faster on the Live page with an inflation target set: the reading is watched while pumping.
+  const infl = onPage('live') && store.state && store.state.inflation && store.state.inflation.target;
+  const every = onPage('device') || onPage('recordings') || infl ? 2000 : 5000;
   if (now - lastPoll >= every) {
     lastPoll = now;
     refreshState();

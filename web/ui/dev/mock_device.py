@@ -30,6 +30,8 @@ each answering JSON:
                                      mode moves the motor by delta, default 10)
                                      busy=ms (the device is busy for ms: every command waits,
                                      as behind a slow recordingStart)
+                                     rest=counts (the resting pressure, 0-4095; 3194 is 78 %:
+                                     getState's inflation follows it with the motor off)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -66,7 +68,7 @@ FEATURES = [
     "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
-    "calibrate",
+    "calibrate", "inflation",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -207,6 +209,9 @@ class Device:
         self.baseline = 1000
         self.last_p = 1000.0
         self.trough = 1000
+        self.infl_level = None  # inflation check (util/inflation.c): at-rest level, still since
+        self.infl_still = 0
+        self.infl_resting = False
         self.denials = 0
         self.seq = 0
         self.ctl = "running"
@@ -278,6 +283,7 @@ class Device:
                 p += self.squeeze[2] * math.sin(math.pi * k)
         self.pressure = p
         self.pavg = self.pavg * 0.8 + p * 0.2
+        self.track_inflation(now)
         rise = p - self.last_p
         self.last_p = p
         self.trough = min(self.trough + 0.2, p)
@@ -331,6 +337,31 @@ class Device:
                 now - r["t0"], self.pressure, self.pavg, self.arousal, self.motor, self.threshold(), self.detect, "S",
                 self.baseline, self.sustained_ms, 0, 0, ev))
         return now
+
+    def track_inflation(self, now):
+        # As util/inflation.c: motor off for 1 s, then a 2 s smoothing; a new rest starts afresh.
+        if self.motor > 0:
+            self.infl_resting = False
+            self.infl_still = now
+        elif now - self.infl_still >= 1000:
+            if not self.infl_resting or self.infl_level is None:
+                self.infl_level = self.pavg
+            else:
+                self.infl_level += (1 - math.exp(-29 / 2000)) * (self.pavg - self.infl_level)
+            self.infl_resting = True
+        else:
+            self.infl_resting = False
+
+    def inflation(self):
+        pct = None if self.infl_level is None else min(100, max(0, int((max(0, self.infl_level) * 100 + 2047) // 4095)))
+        target = self.config.get("inflation_target_percent", 0)
+        if not target:
+            status = "off"
+        elif not self.infl_resting or pct is None:
+            status = "motor"
+        else:
+            status = "low" if pct < target - 2 else "high" if pct > target + 2 else "ok"
+        return {"percent": pct, "target": target, "status": status}
 
     def reading(self, now):
         return {"readings": {
@@ -423,6 +454,7 @@ class Device:
             "calScale": {"enabled": bool(self.config.get("cal_enabled", False)), "scalePermille": self.scale_permille(),
                          "clench": self.config.get("cal_clench", 0), "ref": self.config.get("cal_ref_clench", 0),
                          "rest": self.config.get("cal_rest", 0), "noise": self.config.get("cal_noise", 0)},
+            "inflation": self.inflation(),
             "wifiOn": True, "btOn": False, "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
@@ -971,6 +1003,10 @@ def mock_hook(path, q):
                 d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)
             elif k == "denials":
                 d.denials = int(v)
+            elif k == "rest":
+                d.baseline = int(v)
+                d.pavg = d.last_p = float(v)
+                d.trough = int(v)
             elif k.startswith("cfg_") and k[4:] in d.config:
                 # A setting changed on the device itself (a menu), as "cfg_cal_enabled=1".
                 old = d.config[k[4:]]
