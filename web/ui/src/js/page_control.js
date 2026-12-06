@@ -1,4 +1,5 @@
-// page_control.js: run mode, motor speed, quick settings, denials, the buttons lock.
+// page_control.js: run mode, motor speed, quick settings, Limit Scaling and its calibration
+// (calibrate.js), denials, the buttons lock.
 
 const pageControl = {
   id: 'control',
@@ -25,48 +26,30 @@ const pageControl = {
     this.quick = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
     this.denials = h('div.stat-v', { text: '-' });
     this.lock = h('div');
-    this.scale = h('div.card', { hidden: true });
     add(fs,
       h('div.card', null, h('h2', { text: 'Mode' }), seg, this.modeNote),
       h('div.card', null, h('div.row', null, h('h2.grow', { text: 'Motor' }), this.motorVal), this.slider, this.presets, this.motorNote),
       h('div.card', null, h('h2', { text: 'Quick settings' }), h('p.small.muted', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), this.quick),
-      this.scale,
+      calib.build(),
       h('div.card', null, h('div.row', null,
         h('div.grow', null, h('div.label', { text: 'Denials' }), this.denials),
         h('button', { type: 'button', text: 'Reset denials', onclick: (e) => busy(e.currentTarget, () => this.resetDenials(), 'Reset denials') }))),
       h('div.card', null, h('h2', { text: 'Device buttons' }), this.lock));
     store.on('reading', (r) => this.reading(r));
-    store.on('state', (s) => {
-      this.lockState(s);
-      this.scaleState(s);
-    });
+    store.on('state', (s) => this.lockState(s));
     store.on('event', (e) => e.name === 'lock_changed' && refreshState());
     store.on('schema', () => this.renderQuick());
     store.on('config', (c) => this.fillQuick(c));
     store.on('stop', () => this.cancelMotor());
   },
   show() {
-    if (store.state) {
-      this.lockState(store.state);
-      this.scaleState(store.state);
-    }
+    if (store.state) this.lockState(store.state);
+    calib.render();
+    calib.show();
   },
-  // Limit Scaling (pressure calibration), when it is on: what it does to the limit now. The
-  // calibration itself is run on the device.
-  scaleState(s) {
-    const cs = s.calScale;
-    this.scale.hidden = !(cs && cs.enabled);
-    if (this.scale.hidden) return;
-    const x = 'x' + (cs.scalePermille / 1000).toFixed(2);
-    const saved = store.config && store.config.sensitivity_threshold;
-    clear(this.scale,
-      h('div.row', null, h('h2.grow', { text: 'Limit Scaling' }), h('span.tag', { 'data-on': 'true', text: cs.clench ? x : 'not calibrated' })),
-      h('p', { text: cs.clench
-        ? 'Your Arousal Limit' + (saved != null ? ' of ' + saved : '') + ' acts as ' + s.threshold + ': the last calibration measured a clench of ' + cs.clench + ' against the reference ' + cs.ref + '.'
-        : 'On, but nothing is calibrated yet, so the limit is used as set.' }),
-      h('p.small.muted', { text: 'To calibrate, choose Calibrate Limit in Edging Settings on the device (manual mode, motor off): 20 s at rest, then three clenches.' }));
+  hide() {
+    calib.hide();
   },
-
   // ---- mode and motor ----
   async setMode(arg) {
     stopCtl.userAt = performance.now();

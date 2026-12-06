@@ -32,6 +32,12 @@ each answering JSON:
                                      as behind a slow recordingStart)
                                      rest=counts (the resting pressure, 0-4095; 3194 is 78 %:
                                      getState's inflation follows it with the motor off)
+                                     calrest=ms (the rest step of a calibration: default 20000),
+                                     calfast=1 (the pretend user clenches every second during a
+                                     calibration: trains, then too_fast; default every 2.5 s),
+                                     calreject=<reason> (the next result is rejected with it:
+                                     clipped, small, noisy, uneven, out_of_range), calclench=0
+                                     (no clenches at all: no_squeeze after 15 s)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -189,7 +195,8 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None, "loadms": 0}
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
         self.time_offset = None  # wall clock - monotonic, once set
@@ -209,6 +216,7 @@ class Device:
         self.baseline = 1000
         self.last_p = 1000.0
         self.trough = 1000
+        self.cal = {"phase": "off", "scaleRun": False, "pending": False, "want": None}
         self.infl_level = None  # inflation check (util/inflation.c): at-rest level, still since
         self.infl_still = 0
         self.infl_resting = False
@@ -271,7 +279,15 @@ class Device:
         now = self.millis()
         cfg = self.config
         intensity = self.motor / 255
-        if self.squeeze is None and now >= self.next_squeeze:
+        cal = self.cal
+        if cal["phase"] in ("rest", "squeeze"):
+            # The pretend user keeps still, then clenches firmly every 2.5 s (every second: calfast).
+            if cal["phase"] == "rest":
+                self.squeeze = None
+            elif self.squeeze is None and now >= cal["next_clench"] and self.hooks["calclench"]:
+                self.squeeze = (now, 700 if self.hooks["calfast"] else 900, 270 + random.randint(0, 30))
+                cal["next_clench"] = now + (1000 if self.hooks["calfast"] else 2500)
+        elif self.squeeze is None and now >= self.next_squeeze:
             self.squeeze = (now, random.randint(500, 1300), random.randint(60, 350) * (0.6 + intensity))
             self.next_squeeze = now + random.randint(1500, 5000) / (0.6 + intensity)
         p = self.baseline + random.gauss(0, 3)
@@ -284,6 +300,7 @@ class Device:
         self.pressure = p
         self.pavg = self.pavg * 0.8 + p * 0.2
         self.track_inflation(now)
+        self.cal_step(now, p)
         rise = p - self.last_p
         self.last_p = p
         self.trough = min(self.trough + 0.2, p)
@@ -337,6 +354,175 @@ class Device:
                 now - r["t0"], self.pressure, self.pavg, self.arousal, self.motor, self.threshold(), self.detect, "S",
                 self.baseline, self.sustained_ms, 0, 0, ev))
         return now
+
+    # ---- the pressure calibration (calibration.c, util/calibrate.c in scale mode), simplified:
+    # a squeeze is a rise of at least rise_needed over rest; one that starts within 2 s of the
+    # last onset is a train (both dropped); three trains, or one at the 15 s timeout, is too_fast.
+    CAL_SQUEEZE_MS = 15000
+    CAL_GAP_MS = 2000
+
+    def cal_measuring(self):
+        return self.cal["phase"] in ("rest", "squeeze")
+
+    def cal_fail(self, why):
+        self.cal["phase"] = "failed"
+        self.cal["failure"] = why
+
+    def cal_step(self, now, p):
+        c = self.cal
+        if c["want"]:
+            w = c["want"]
+            c["want"] = None
+            c["pending"] = False
+            if w == "start":
+                c.update(phase="rest", scaleRun=True, squeezes=0, stepStart=now, result=None, failure="",
+                         sizes=[], peak=0, max=0, rest=[], rise=0, onset=None, last_onset=-10 ** 9,
+                         pending_h=None, in_train=False, trains=0, next_clench=0)
+                self.squeeze = None  # this reading may still carry an ordinary clench: not rest
+                return
+            elif w == "abort":
+                if self.cal_measuring():
+                    self.cal_fail("aborted")
+                else:
+                    c["phase"] = "off"
+            elif w == "apply" and c.get("result") and not c["result"]["reject"] and not c["result"]["applied"]:
+                r = c["result"]
+                self.config.update(cal_clench=r["squeeze"], cal_rest=r["rest"], cal_noise=r["noise"])
+                if not self.config.get("cal_ref_clench"):
+                    self.config["cal_ref_clench"] = r["squeeze"]
+                r["applied"] = True
+                self.mark_row("calibration")
+                asyncio.get_running_loop().call_later(0.3, self.saved)
+        if not self.cal_measuring():
+            return
+        if self.mode != 0:
+            return self.cal_fail("not_manual")
+        if self.motor > 0:
+            return self.cal_fail("motor_on")
+        if self.lock_state.get("locked"):
+            return self.cal_fail("locked")
+        if c["phase"] == "rest":
+            c["rest"].append(p)
+            if now - c["stepStart"] >= self.hooks["calrest"]:
+                rest = c["rest"]
+                c["restLevel"] = sum(rest) / len(rest)
+                c["noise"] = max(1, int(max(rest) - min(rest)))
+                c["need"] = max(50, 4 * c["noise"])
+                c.update(phase="squeeze", stepStart=now, next_clench=now + 1500)
+            return
+        rise = int(p - c["restLevel"])
+        c["rise"] = max(0, rise)
+        need = c["need"]
+        if rise >= need:
+            if c["onset"] is None:
+                c["onset"] = now
+                if c["pending_h"] is not None and now - c["last_onset"] < self.CAL_GAP_MS:
+                    # a train: the pending squeeze and this one are both dropped
+                    c["pending_h"] = None
+                    c["in_train"] = True
+                    c["trains"] += 1
+                elif now - c["last_onset"] < self.CAL_GAP_MS:
+                    c["in_train"] = True
+                else:
+                    c["in_train"] = False
+                c["last_onset"] = now
+            c["peak"] = max(c["peak"], rise)
+            c["max"] = max(c["max"], p)
+        elif c["onset"] is not None:
+            if not c["in_train"]:
+                c["pending_h"] = c["peak"]
+            c["onset"] = None
+            c["peak"] = 0
+        if c["pending_h"] is not None and c["onset"] is None and now - c["last_onset"] >= self.CAL_GAP_MS:
+            c["sizes"].append(int(c["pending_h"]))
+            c["pending_h"] = None
+            c["squeezes"] = len(c["sizes"])
+        if c["trains"] >= 3:
+            return self.cal_fail("too_fast")
+        if len(c["sizes"]) >= 3:
+            s = sorted(c["sizes"])
+            ref = self.config.get("cal_ref_clench") or s[1]
+            r = {"rest": int(c["restLevel"]), "noise": c["noise"], "squeeze": s[1], "smallest": s[0], "largest": s[2],
+                 "maxReading": int(c["max"]), "applied": False, "scalePermille": (s[1] * 1000 + ref // 2) // ref, "reject": ""}
+            if self.hooks["calreject"]:
+                r["reject"] = self.hooks["calreject"]
+                self.hooks["calreject"] = ""
+            elif s[2] > 2 * s[0]:
+                r["reject"] = "uneven"
+            elif not 500 <= r["scalePermille"] <= 2000:
+                r["reject"] = "out_of_range"
+            c["result"] = r
+            c["phase"] = "result"
+        elif now - c["stepStart"] >= self.CAL_SQUEEZE_MS:
+            self.cal_fail("too_fast" if c["in_train"] else "no_squeeze")
+
+    def cal_status(self):
+        c = self.cal
+        out = {"phase": c["phase"], "scaleRun": c["scaleRun"], "pending": c["pending"]}
+        now = self.millis()
+        if self.cal_measuring():
+            out["squeezes"] = c["squeezes"]
+            out["remainingMs"] = max(0, (self.hooks["calrest"] if c["phase"] == "rest" else self.CAL_SQUEEZE_MS) - (now - c["stepStart"]))
+        if c["phase"] == "squeeze":
+            out["rise"] = c["rise"]
+            out["riseNeeded"] = c["need"]
+            if c["onset"] is not None:
+                out["prompt"] = "hold"
+            elif c["in_train"] and now - c["last_onset"] < 2 * self.CAL_GAP_MS:
+                out["prompt"] = "tooFast"
+            elif now - c["last_onset"] < self.CAL_GAP_MS:
+                out["prompt"] = "relax"
+            else:
+                out["prompt"] = "clench"
+        if c["phase"] == "failed":
+            out["failure"] = c["failure"]
+        if c["phase"] == "result":
+            out["result"] = dict(c["result"])
+        out.update(enabled=bool(self.config.get("cal_enabled")), scalePermille=self.scale_permille())
+        return out
+
+    def cmd_calibrate(self, arg, c):
+        action = arg.get("action") if isinstance(arg, dict) else None
+        cal = self.cal
+        cfg = self.config
+        if action == "status":
+            return self.cal_status()
+        if action == "start":
+            if not cfg.get("cal_enabled"):
+                raise Refused("cal_disabled", "Limit Scaling (cal_enabled) is off")
+            if self.mode != 0:
+                raise Refused("not_manual", "Switch to manual mode first")
+            if self.motor > 0:
+                raise Refused("motor_on", "Turn the motor off first")
+            if self.lock_state.get("locked"):
+                raise Refused("locked", "The controls are locked")
+            if self.upload is not None:
+                raise Refused("installing", "A plugin is being installed")
+            if self.cal_measuring() or cal["want"]:
+                raise Refused("busy", "A calibration is running")
+        elif action == "apply":
+            if not cfg.get("cal_enabled"):
+                raise Refused("cal_disabled", "Limit Scaling (cal_enabled) is off")
+            r = cal.get("result")
+            if cal["phase"] != "result" or not r or r["reject"] or r["applied"]:
+                raise Refused("no_result", "No result to apply")
+        elif action == "setReference":
+            if not cfg.get("cal_enabled"):
+                raise Refused("cal_disabled", "Limit Scaling (cal_enabled) is off")
+            if not cfg.get("cal_clench"):
+                raise Refused("no_calibration", "No calibration stored")
+            cfg["cal_ref_clench"] = cfg["cal_clench"]
+            asyncio.get_running_loop().call_later(0.3, self.saved)
+            return self.cal_status()
+        elif action != "abort":
+            raise Refused("invalid_argument", "Unknown action", errno=1)
+        if cal["want"]:
+            raise Refused("busy", "An earlier request has not been taken yet")
+        before = self.cal_status()
+        cal["want"] = action
+        cal["pending"] = True
+        before["pending"] = True
+        return before
 
     def track_inflation(self, now):
         # As util/inflation.c: motor off for 1 s, then a 2 s smoothing; a new rest starts afresh.
@@ -997,7 +1183,11 @@ def mock_hook(path, q):
                         d.motor_f = float(d.motor)
             elif k == "busy":
                 d.busy_until = time.monotonic() + int(v) / 1000
-            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms"):
+            elif k in ("calfast", "calclench"):
+                d.hooks[k] = v == "1"
+            elif k == "calreject":
+                d.hooks[k] = v
+            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):
                 d.hooks[k] = int(v)
             elif k == "biglog":
                 d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)

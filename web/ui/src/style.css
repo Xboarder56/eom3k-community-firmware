@@ -301,6 +301,24 @@ input:invalid { border-color: var(--danger); }
 .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--c-arousal); }
 .meter-fill.over { background: var(--c-limit); }
 .infl { margin: 8px 0 0; font-weight: 600; }
+/* calibration (Control page) */
+.cal-checks { list-style: none; padding: 0; margin: 8px 0; }
+.cal-checks li { padding: 2px 0; color: var(--warn); }
+.cal-checks li[data-ok="true"] { color: var(--ok); }
+.cal-step { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-small); }
+.cal-prompt { margin: 4px 0; font-size: 1.35rem; font-weight: 700; }
+.cal-prompt[data-prompt="clench"] { color: var(--ok); }
+.cal-prompt[data-prompt="relax"], .cal-prompt[data-prompt="tooFast"] { color: var(--warn); }
+.cal-bar { height: 22px; border-radius: 6px; }
+.cal-bar .meter-fill { background: var(--c-pressure); transition: width .2s linear; }
+.cal-bar .meter-fill.on { background: var(--ok); }
+.cal-need { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.cal-result { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0; }
+.cal-result dt { color: var(--muted); }
+.cal-result dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cal-reject { color: var(--warn); font-weight: 600; }
+.cal-ok { color: var(--ok); font-weight: 600; }
+.cal-actions { flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .infl[data-status="ok"] { color: var(--ok); }
 .infl[data-status="low"], .infl[data-status="high"] { color: var(--warn); }
 .infl[data-status="motor"], .infl[data-status="off"] { color: var(--muted); font-weight: 400; }

@@ -127,6 +127,9 @@ typedef struct {
     bool request_pending;          // a client's request waits to be taken
     int squeezes;                  // squeezes seen so far
     unsigned long remaining_ms;    // of the timed step
+    int rise;                      // in SQUEEZE: the latest reading above rest
+    int rise_needed;               // in SQUEEZE: the rise that counts as a squeeze
+    int prompt;                    // in SQUEEZE of a scale run: calibrate_prompt_t; else -1
     calibrate_result_t result;     // in RESULT
     bool applied;                  // the result was applied
 } calibration_status_t;

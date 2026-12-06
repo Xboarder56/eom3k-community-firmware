@@ -138,7 +138,15 @@ becomes the reference. If the screen says "! Not used: ..." (sensor top, too sma
 uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good calibration stays.
 
 **Set Reference** (below Limit Scaling) makes your last clench the reference, so the scale is x1
-again: use it after you set a new Arousal Limit. The scale is kept across restarts. Details,
+again: use it after you set a new Arousal Limit. The scale is kept across restarts.
+
+**From the web page:** the Control page's Limit Scaling card runs the same calibration. It lists
+what has to hold first (Limit Scaling on, manual mode, motor off, the buttons unlocked), and while
+it measures it shows the step, the device's prompt ("Clench now", "Relax", "Too fast") and a bar
+with your clench against the rise that counts. The device shows it on its screen at the same time,
+and any button there stops it. The result shows the same values as the device's screen, with the
+reason if it is not used; **Apply** and **Set Reference** each ask before they change anything,
+and **Stop** ends the measurement at any time. Details,
 including what plugins see: [Configuration.md](Configuration.md), "Pressure calibration".
 
 ### Inflation check

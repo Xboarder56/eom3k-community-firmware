@@ -323,9 +323,18 @@ With a target of 50 to 95 % set, the main screen shows the resting pressure as a
 sensor's range next to the status icons, with a check within 2 points of the target, an arrow up
 to inflate a little or down to let some air out. It is read only with the motor off (and 1 s after
 it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` reports `inflation`
-`{percent, target, status}` (feature `inflation`), and the control page shows it on the Live page.
+`{percent, target, status}` (feature `inflation`), and the web page shows it on the Live page.
 Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
 screen in the host renderer); not yet on a device.
+
+Calibrate from the web page. The Control page's Limit Scaling card now runs the pressure
+calibration through the `calibrate` command: the preconditions (Limit Scaling on, manual mode,
+motor off, buttons unlocked), the rest step with its countdown, then the device's own prompt
+("Clench now", "Relax", "Too fast") and a live bar of the clench against the rise that counts, the
+result with the device screen's values and the reason a result is not used, and Apply and Set
+Reference, each with a confirm. Stop works at any time; the device shows the same run and its
+buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
+clenches are measured.
 
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether

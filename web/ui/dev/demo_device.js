@@ -225,7 +225,7 @@
       c.want = null;
       c.pending = false;
       if (w === 'start') {
-        Object.assign(c, { phase: 'rest', scaleRun: true, squeezes: 0, stepStart: now, result: null, failure: '', sizes: [], peak: 0, max: 0, restSum: 0, restSq: 0, restN: 0 });
+        Object.assign(c, { phase: 'rest', scaleRun: true, squeezes: 0, stepStart: now, result: null, failure: '', sizes: [], peak: 0, max: 0, restSum: 0, restSq: 0, restN: 0, rise: 0, lastEnd: 0 });
       } else if (w === 'abort') {
         if (calMeasuring()) calFail('aborted');
         else c.phase = 'off';
@@ -257,6 +257,7 @@
     // The squeezes: the pretend user clenches about every 2.5 s.
     const rest = c.restSum / c.restN;
     const above = p - rest;
+    c.rise = Math.max(0, Math.round(above));
     if (above > 50) {
       c.peak = Math.max(c.peak, above);
       c.max = Math.max(c.max, p);
@@ -264,6 +265,7 @@
       c.sizes.push(Math.round(c.peak));
       c.peak = 0;
       c.squeezes = c.sizes.length;
+      c.lastEnd = now;
     }
     if (c.sizes.length >= 3) {
       const s = c.sizes.slice().sort((a, b) => a - b);
@@ -285,6 +287,12 @@
     if (calMeasuring()) {
       out.squeezes = c.squeezes;
       out.remainingMs = Math.max(0, (c.phase === 'rest' ? CAL_REST_MS : CAL_SQUEEZE_MS) - (millis() - c.stepStart));
+    }
+    if (c.phase === 'squeeze') {
+      // As the device: the latest rise over rest, the rise that counts, and the screen's prompt.
+      out.rise = c.rise || 0;
+      out.riseNeeded = 50;
+      out.prompt = c.peak ? 'hold' : millis() - (c.lastEnd || 0) < 2000 ? 'relax' : 'clench';
     }
     if (c.phase === 'failed') out.failure = c.failure;
     if (c.phase === 'result') out.result = Object.assign({}, c.result);

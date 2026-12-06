@@ -818,7 +818,12 @@ not wait and shows the state from before, with `"pending": true`. Poll `"status"
 The reply has `phase` (`off`, `ready`, `rest`, `squeeze`, `result` or `failed`; `motorAsk` and
 `motorRun` only in a "Calibrate Limit" run without Limit Scaling), `scaleRun` (the run is, or was,
 a pressure calibration), `pending`, `enabled` (`cal_enabled`) and `scalePermille` (the scale in
-effect, as in `getState`). While measuring: `squeezes` (0 to 3) and `remainingMs` of the step. In
+effect, as in `getState`). While measuring: `squeezes` (0 to 3) and `remainingMs` of the step.
+In `squeeze` (since 2.1.1-dev.17): `rise` (the latest reading above rest, sensor counts),
+`riseNeeded` (the rise that counts as a squeeze) and, in a pressure calibration, `prompt`, what
+the device's screen says: `clench` ("Clench now"), `hold` (a squeeze is going on: let go),
+`relax` ("Relax and wait": too soon after the last one) or `tooFast` ("Too fast": the last
+squeezes came too close together). In
 `failed`: `failure`, one of `no_readings`, `no_squeeze`, `not_released`, `not_manual`, `motor_on`,
 `updating`, `no_memory`, `locked`, `installing`, `button`, `aborted` or `too_fast` (pressure calibration only: squeezes came closer than 2 s apart three separate times, or until the step's 15 s ran out). In `result`: `result` with
 `rest`, `noise`, `squeeze` (the median squeeze), `smallest`, `largest`, `maxReading` (the highest
@@ -843,7 +848,8 @@ When a result is applied while an SD-card recording runs, the next row gets `cal
 A later `status` during the squeezes:
 ```json
 "calibrate": { "phase": "squeeze", "scaleRun": true, "pending": false, "squeezes": 1,
-               "remainingMs": 12400, "enabled": true, "scalePermille": 1000 }
+               "remainingMs": 12400, "rise": 12, "riseNeeded": 50, "prompt": "clench",
+               "enabled": true, "scalePermille": 1000 }
 ```
 
 ### `recordingStart` and `recordingStop`

@@ -56,6 +56,7 @@ JS_FILES = [
     "ui.js",
     "settings_meta.js",
     "page_live.js",
+    "calibrate.js",
     "page_control.js",
     "page_settings.js",
     "page_recordings.js",

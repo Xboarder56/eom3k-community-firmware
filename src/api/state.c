@@ -353,6 +353,14 @@ static void add_calibrate_status(cJSON* response) {
         cJSON_AddNumberToObject(response, "squeezes", st.squeezes);
         cJSON_AddNumberToObject(response, "remainingMs", (double)st.remaining_ms);
     }
+    if (st.phase == CALIBRATE_SQUEEZE) {
+        cJSON_AddNumberToObject(response, "rise", st.rise);
+        cJSON_AddNumberToObject(response, "riseNeeded", st.rise_needed);
+        static const char* const prompts[] = { "clench", "hold", "relax", "tooFast" };
+        if (st.prompt >= 0 && st.prompt < (int)(sizeof(prompts) / sizeof(prompts[0]))) {
+            cJSON_AddStringToObject(response, "prompt", prompts[st.prompt]);
+        }
+    }
     if (st.phase == CALIBRATE_FAILED) {
         cJSON_AddStringToObject(response, "failure", calibration_failure_name(st.failure));
     }

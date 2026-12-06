@@ -55,7 +55,14 @@ static void publish_status(void) {
         .scale_run = scale_run,
         .squeezes = cal.squeeze_count,
         .remaining_ms = calibrate_remaining_ms(&cal, now_ms()),
+        .prompt = -1,
     };
+    if (cal.phase == CALIBRATE_SQUEEZE) {
+        next.rise = cal.rise_now;
+        next.rise_needed = cal.squeeze_rise;
+        // The device's own prompt, so that a client shows the same ("Clench now", "Relax").
+        if (scale_run) next.prompt = (int)calibrate_scale_prompt(&cal, now_ms());
+    }
     if (cal.phase == CALIBRATE_RESULT) next.result = cal.result;
     portENTER_CRITICAL(&summary_lock);
     next.applied = cal.phase == CALIBRATE_RESULT && status.applied;
