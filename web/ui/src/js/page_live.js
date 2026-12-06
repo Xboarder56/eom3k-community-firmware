@@ -67,7 +67,6 @@ const pageLive = {
     // The stop count is the device's (the number on its screen); a tap offers its reset.
     const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Stops: reset the count', onclick: () => liveCtl.askReset() },
       h('div.stat-l', { text: 'Stops' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, 'total \u00b7 ', h('u', { text: 'reset' })));
-    this.plugLine = h('p.small.muted', { hidden: true });
     liveCtl.build();
     add(fs,
       h('div.card.hero', null,
@@ -84,8 +83,7 @@ const pageLive = {
         this.facts,
         this.sessionNote,
         this.infl,
-        this.limitNote,
-        this.plugLine),
+        this.limitNote),
       liveCtl.quickBox,
       h('div.card', null,
         h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns),
@@ -251,11 +249,10 @@ const pageLive = {
   },
   stateNote(s) {
     this.renderInflation(s.inflation);
-    // The plugins loaded (getState plugins, firmware with the statePlugins feature).
+    // The plugins loaded (getState plugins, firmware with the statePlugins feature): how many, on
+    // the Plugins tab; which of them has the motor is in the mode tag (reading, above).
     const pl = Array.isArray(s.plugins) ? s.plugins : [];
-    this.plugLine.hidden = !pl.length;
-    setText(this.plugLine, 'Plugins loaded: ' + pl.join(', ') + '.');
-    tabBadge('plugins', pl.length || '', !!s.pluginControl);
+    tabBadge('plugins', pl.length || '', !!s.pluginControl, pl.length ? 'Plugins: ' + pl.join(', ') : 'Plugins');
     // Why the limit in use is not the Arousal Limit as set: Limit Scaling, or a plugin's offset.
     // Both figures come from the device (getState and the reading just before it).
     const r = store.reading;

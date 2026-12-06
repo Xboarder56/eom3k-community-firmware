@@ -109,9 +109,12 @@ function buildPages() {
 }
 
 // A small figure on a page's tab (the number of plugins loaded); on: a plugin has the motor.
-function tabBadge(id, text, on) {
+// label: what the tab then says to a screen reader, and on hover.
+function tabBadge(id, text, on, label) {
   const a = $('#nav a[data-page="' + id + '"]');
   if (!a) return;
+  a.title = label;
+  a.setAttribute('aria-label', label);
   let b = a.querySelector('.tbadge');
   // After the icon: the labels' rules (style.css) count on the label being the last child.
   if (!b) b = a.insertBefore(h('span.tbadge', { 'aria-hidden': 'true' }), a.children[1] || null);
