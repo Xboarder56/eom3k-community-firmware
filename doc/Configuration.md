@@ -405,16 +405,20 @@ told apart where that adds nothing old tools read: the recording's `events` colu
 series detection, `"source": "series"`.
 
 In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
-recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost works on
-them as in Auto. Its own two orgasm reports, the long-clench fallback and the rhythm
-confirmation, are left out: only a series is reported.
+recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost adds
+arousal while the state is clench or rhythm. Its own two orgasm reports, the long-clench fallback
+and the rhythm confirmation, are left out: only a series is reported. So a clench or rhythm can
+last longer than in Auto, which those reports would have ended, or end sooner, at a series report
+(see below).
 
 **What it changes.** Only the reports: the recording's events, the WebSocket `orgasm_start`
-event and plugins. It never stops or starts the motor; denials are arousal against the limit as in
-every mode. The one indirect path is the same as in every mode: with Clench Arousal Boost on,
-arousal rises while the detector's state is "clench" or "rhythm", and a report ends that state
-(as a report in Auto does), so arousal can differ after a report. In replays of the recordings it
-was tested on, the motor and every stop were the same as in Auto.
+event and plugins. It never stops or starts the motor itself; denials are arousal against the
+limit as in every mode. With Clench Arousal Boost off (the default) it does not affect the motor
+at all: the motor and every stop are the same as in Auto. With the boost on, arousal rises while
+the detector's state is "clench" or "rhythm", and series mode changes how long that state lasts:
+longer, because the long-clench fallback and the rhythm confirmation that end it in Auto are left
+out, and shorter, because a series report ends it. Arousal, and so when the motor stops, can then
+differ from Auto.
 
 **Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
 relaxation level are the existing rhythm settings; the width limit is from published measurements

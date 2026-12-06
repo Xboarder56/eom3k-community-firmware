@@ -376,8 +376,12 @@ clenches are measured.
 Orgasm detection, experimental. **New Detection Mode "Series (exp.)" (`od_mode` 3), off unless
 selected**: reports an orgasm only for a series of short contractions with relaxation between
 them, and never for a held clench, a long hold or single firm clenches; contractions on top of a
-held clench still count. It needs no resting baseline. It only changes the orgasm report
-(recordings, WebSocket `orgasm_start`, plugins), never the motor. Its values come from the
+held clench still count. It needs no resting baseline. It changes the orgasm report (recordings,
+WebSocket `orgasm_start`, plugins) and does not stop or start the motor itself. With Clench
+Arousal Boost off (the default) it never affects the motor. With the boost on, it can change how
+long the boost runs (a long clench or rhythm is not ended by the fallback or the rhythm
+confirmation, and a series report ends it), so arousal, and when the motor stops, can differ from
+Auto. Its values come from the
 existing rhythm settings and published measurements, not from anyone's recordings; three new
 settings apply to it only: `od_series_min_rise` (0: `od_peak_min_amplitude`),
 `od_series_max_width_ms` (1000) and `od_series_context_gate` (off). A quick run of deliberate
