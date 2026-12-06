@@ -216,7 +216,7 @@ never sends them anywhere: it has no server, and its first lines tell the browse
 network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
 tab forgets everything. You can check this: your browser's developer tools show no request after
 the page itself, and the page works with the network switched off. The file holds no recording
-except a made-up example ("Open the example").
+except a made-up example ("Load example", about nine minutes of automatic mode with six stops, one limit change and the contractions at the end; the page marks it "Example data" while it is open). The example is `tools/replay/web/example/` (a recording and its config.json), made by `make_fixture.py --variant example` with a fixed seed; `python3 tools/replay/web/build.py --make-example` makes it again, and `test_web.py` fails if the checked-in files differ from a fresh making.
 
 To use it, either
 

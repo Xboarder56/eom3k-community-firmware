@@ -163,8 +163,9 @@
         });
         $("assume").addEventListener("change", open);
         $("example").addEventListener("click", example);
-        if (!window.DecompressionStream || $("replay-example").textContent.trim() === "null") {
-            $("example").hidden = true;
+        if ($("replay-example").textContent.trim() === "null") {
+            $("example-box").hidden = true;
+            $("example-note").hidden = true;
         }
         var dragging = 0;
         document.addEventListener("dragenter", function (event) {
@@ -215,8 +216,17 @@
 
     /** Files chosen or dropped. as: "recording" or "config"; without it the name decides. */
     function take(files, as) {
+        var kindOf = function (file) {
+            return as || (/\.json$/i.test(file.name) ? "config" : "recording");
+        };
+        if (!$("example-badge").hidden && files.slice(0, 2).some(function (file) { return kindOf(file) === "recording"; })) {
+            // Your own recording replaces the example, and the example's settings go with it.
+            $("example-badge").hidden = true;
+            state.config = null;
+            $("file-config").value = "";
+        }
         var jobs = files.slice(0, 2).map(function (file) {
-            var kind = as || (/\.json$/i.test(file.name) ? "config" : "recording");
+            var kind = kindOf(file);
             return file.arrayBuffer().then(function (buffer) {
                 if (kind === "config") state.config = { name: file.name, text: new TextDecoder().decode(buffer) };
                 else {
@@ -233,6 +243,11 @@
     }
 
     function example() {
+        if (!window.DecompressionStream) {
+            fail("This browser is too old to unpack the built-in example (it needs Safari 16.4, or a recent Chrome, Edge or Firefox). " +
+                "Your own recording and config.json still work.");
+            return;
+        }
         var data = JSON.parse($("replay-example").textContent);
         var raw = atob(data.recording);
         var packed = new Uint8Array(raw.length);
@@ -241,6 +256,7 @@
         new Response(stream).arrayBuffer().then(function (buffer) {
             state.recording = { name: "example recording (made up, not a person's)", bytes: new Uint8Array(buffer) };
             state.config = { name: "the example's config.json", text: data.config };
+            $("example-badge").hidden = false;
             $("file-recording").value = "";
             $("file-config").value = "";
             $("changes").value = "";

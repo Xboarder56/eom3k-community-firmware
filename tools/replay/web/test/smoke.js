@@ -201,13 +201,47 @@ const check = function (good, what) {
     check((await page.locator("#error").innerText()).indexOf("JSON file, not a recording") >= 0, "a JSON file given as the recording is not explained");
     check(await page.locator("#work").isHidden(), "the old replay stays on show after a file was refused");
 
-    // The example that is built into the page.
-    if (await page.locator("#example").isVisible()) {
-        await afterRun(() => page.click("#example"));
-        check((await page.locator("#verdict-badge").innerText()) === "PASS", "the example does not pass its check");
-    } else {
-        check(false, "the example button is missing");
-    }
+    // The example that is built into the page: the button, the badge, the same rows as the
+    // command line tool gives for the same files, and the badge gone once a file of one's own is opened.
+    check(await page.locator("#example-badge").isHidden(), "the example badge shows before the example is loaded");
+    check((await page.locator("#example").innerText()) === "Load example", "the example button is not called Load example");
+    check((await page.locator("#example-note").innerText()).indexOf("Made-up example session; not from a person.") === 0, "the note about the example is missing");
+    await afterRun(() => page.click("#example"));
+    check(await page.locator("#example-badge").isVisible(), "the example badge does not show while the example is open");
+    check((await page.locator("#verdict-badge").innerText()) === "PASS with the recorded limit", "the example does not pass its check: " + await page.locator("#banner").innerText());
+    check(await page.isChecked("#special-follow"), "the example's limit is not taken from the recording");
+    check((await page.locator("#stops tbody tr").count()) === expect.example.stops, "the example's table of stops has another number of rows");
+    const [exampleDownload] = await Promise.all([page.waitForEvent("download"), page.click("#save-rows")]);
+    check(fs.readFileSync(await exampleDownload.path(), "utf8") === fs.readFileSync(expect.example.rows, "utf8"),
+        "the example's replayed rows are not those of replay.py run");
+    // A setting changed on the example works as on any recording.
+    await afterRun(() => page.fill("#set-motor_max_speed", "150"));
+    check((await page.locator("#changed").innerText()).indexOf("motor_max_speed") >= 0, "the example's settings cannot be changed");
+    // A file of one's own replaces it, and its settings go with it.
+    await afterRun(async function () {
+        await page.setInputFiles("#file-recording", recording);
+    });
+    check(await page.locator("#example-badge").isHidden(), "the example badge stays after a recording of one's own was opened");
+    check((await page.locator("#about").innerText()).indexOf("example") < 0, "the example is still named after a recording of one's own was opened: " + await page.locator("#about").innerText());
+    // The example again, then another file clears it as well.
+    await afterRun(() => page.click("#example"));
+    check(await page.locator("#example-badge").isVisible(), "the example badge does not come back");
+    await afterRun(async function () {
+        await page.setInputFiles("#file-config", config);
+        await page.setInputFiles("#file-recording", recording);
+    });
+    check(await page.locator("#example-badge").isHidden(), "the example badge stays after both files of one's own were opened");
+
+    // A browser that cannot unpack the example says so, and the rest still works.
+    const old = await context.newPage();
+    await old.addInitScript(() => { delete window.DecompressionStream; });
+    await old.goto(pageUrl);
+    await old.waitForFunction(() => document.body.dataset.ready === "1");
+    await old.click("#example");
+    await old.waitForFunction(() => !document.getElementById("error").hidden);
+    check((await old.locator("#error").innerText()).indexOf("too old to unpack the built-in example") >= 0, "a browser without DecompressionStream is not told why the example does not open");
+    check(await old.locator("#work").isHidden(), "the working area shows after the example failed to open");
+    await old.close();
 
     // Saving the rows gives a file made in the page.
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save-rows")]);
