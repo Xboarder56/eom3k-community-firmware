@@ -19,6 +19,9 @@ Variants (--variant):
                 detector has reported it
   limit-change  the Arousal Limit is lowered during the recording
   speed-change  motor_max_speed is raised during the recording
+  example       the recording the web page offers as its example (web/example/): about ten
+                minutes of automatic mode, five approaches that end in a stop, a cooldown after
+                each, the Arousal Limit lowered once, and the contractions at the end
 """
 import argparse
 import json
@@ -32,7 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay  # noqa: E402
 
 REST = 1200
-VARIANTS = ("session", "late-start", "late-detected", "limit-change", "speed-change")
+VARIANTS = ("session", "late-start", "late-detected", "limit-change", "speed-change", "example")
 
 # Settings of the pretend device, where they differ from the firmware's defaults.
 SETTINGS = {
@@ -61,12 +64,42 @@ def squeeze(trace, start_s, height, rise_ms, hold_ms, fall_ms):
             trace[start + k] += height * level
 
 
-def pressure_trace(seed):
+def contractions(trace, first, marks):
+    """The series of contractions, each a little later and a little weaker than the one before,
+    on a raised level that comes and goes with the series. `first` is when the level rises."""
+    marks.append(first - 4.0)
+    squeeze(trace, first - 0.5, 150, 800, 9500, 3000)
+    at, gap, height = first, 0.70, 320.0
+    for k in range(11):
+        squeeze(trace, at, height, 180, 80, 300)
+        at += gap
+        gap += 0.08
+        height *= 0.94
+    marks.append(first + 13.0)
+
+
+def example_events(trace, marks):
+    """Five approaches, each a build-up of squeezes that ends in a long hold, with quiet in
+    between, and the series of contractions at the end."""
+    for start in (30, 118, 214, 322, 410):
+        for k, (offset, height, hold) in enumerate(((0, 170, 150), (9, 190, 150), (18, 230, 5500), (34, 250, 4200))):
+            squeeze(trace, start + offset, height + 6 * k, 250, hold, 450)
+        for k in range(5 + start // 200):
+            squeeze(trace, start + 48 + k * 1.0, 215, 200, 100, 350)
+    marks.append(60.0)
+    marks.append(350.0)
+    contractions(trace, 480.0, marks)
+
+
+def pressure_trace(seed, variant="session"):
     """One value per millisecond, and the times (s) of the things in it."""
     rng = random.Random(seed)
-    seconds = 330
+    seconds = 560 if variant == "example" else 330
     trace = [0.0] * (seconds * 1000)
     marks = []
+    if variant == "example":
+        example_events(trace, marks)
+        return finish(trace, rng), marks
     # Single squeezes, well apart.
     for start in (32, 41, 50, 258, 266):
         squeeze(trace, start, 180, 250, 150, 400)
@@ -81,22 +114,17 @@ def pressure_trace(seed):
         squeeze(trace, start, 200, 250, 150, 400)
     for k in range(4):
         squeeze(trace, 168 + k * 1.1, 210, 200, 100, 350)
-    # A series of contractions: each a little later and a little weaker than the one before, on
-    # a raised level that comes and goes with the series.
-    marks.append(196.0)
-    squeeze(trace, 199.5, 150, 800, 9500, 3000)
-    at, gap, height = 200.0, 0.70, 320.0
-    for k in range(11):
-        squeeze(trace, at, height, 180, 80, 300)
-        at += gap
-        gap += 0.08
-        height *= 0.94
-    marks.append(213.0)
+    contractions(trace, 200.0, marks)
+    return finish(trace, rng), marks
+
+
+def finish(trace, rng):
+    """Add the resting level, a slow drift and a little noise."""
     out = []
     for ms, value in enumerate(trace):
         drift = 40.0 * ms / len(trace) + 6.0 * math.sin(2 * math.pi * ms / 47000.0)
         out.append(int(round(REST + drift + value + rng.uniform(-3, 3))))
-    return out, marks
+    return out
 
 
 def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides=None):
@@ -104,7 +132,7 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
     if variant not in VARIANTS:
         raise replay.ReplayError("unknown variant %s (one of: %s)" % (variant, ", ".join(VARIANTS)))
     info = replay.Info(replay.build(quiet=quiet))
-    trace, marks = pressure_trace(seed)
+    trace, marks = pressure_trace(seed, variant)
     trace_path = csv_path + ".trace.tmp"
     with open(trace_path, "w") as handle:
         handle.write("\n".join(str(value) for value in trace))
@@ -123,7 +151,11 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
         actions.append((120000, "set:sensitivity_threshold:380"))
     if variant == "speed-change":
         actions.append((90000, "set:motor_max_speed:250"))
-    actions += [(240000, "manual"), (300000, "stop")]
+    if variant == "example":
+        actions.append((250000, "set:sensitivity_threshold:420"))
+        actions += [(520000, "manual"), (550000, "stop")]
+    else:
+        actions += [(240000, "manual"), (300000, "stop")]
     actions.sort()
 
     settings = dict(SETTINGS)

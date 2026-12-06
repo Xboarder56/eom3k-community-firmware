@@ -406,6 +406,34 @@ class WebTest(unittest.TestCase):
         self.assertTrue(replay.control_id() in text)
         self.assertTrue("not advice on what the settings should" in text)
 
+    def test_the_checked_in_example_is_what_make_fixture_makes(self):
+        # web/example/ is a build input kept in the repository; it must stay reproducible from
+        # make_fixture.py (variant "example", fixed seed), and be synthetic.
+        csv = os.path.join(self.dir, "fresh.csv")
+        config = os.path.join(self.dir, "fresh.json")
+        web_build.make_example(csv, config)
+        for fresh, kept in ((csv, web_build.EXAMPLE_CSV), (config, web_build.EXAMPLE_CONFIG)):
+            with open(fresh, "rb") as a, open(kept, "rb") as b:
+                self.assertEqual(a.read(), b.read(), "%s is not what a fresh making gives: run `python3 tools/replay/web/build.py "
+                                 "--make-example`" % os.path.relpath(kept, HERE))
+        second = os.path.join(self.dir, "fresh2.csv")
+        web_build.make_example(second, os.path.join(self.dir, "fresh2.json"))
+        with open(csv, "rb") as a, open(second, "rb") as b:
+            self.assertEqual(a.read(), b.read(), "making the example twice gives two files")
+
+    def test_the_page_holds_the_checked_in_example_and_its_size_is_modest(self):
+        import base64
+        import gzip
+        with open(self.page(), encoding="utf-8") as handle:
+            text = handle.read()
+        start = text.index('<script id="replay-example" type="application/json">') + len('<script id="replay-example" type="application/json">')
+        data = json.loads(text[start:text.index("</script>", start)])
+        with open(web_build.EXAMPLE_CSV, "rb") as handle:
+            self.assertEqual(gzip.decompress(base64.b64decode(data["recording"])), handle.read())
+        with open(web_build.EXAMPLE_CONFIG, encoding="utf-8") as handle:
+            self.assertEqual(data["config"], handle.read())
+        self.assertLess(len(data["recording"]) + len(data["config"]), 250 * 1024)
+
     def test_the_page_works_in_a_browser(self):
         csv, config = self.files["session"]
         rec = replay.load_recording(csv, self.info)
@@ -421,7 +449,16 @@ class WebTest(unittest.TestCase):
             damaged = os.path.join(self.dir, "browser-damaged.csv")
             with open(damaged, "wb") as out:
                 out.write(make_damaged.cases(handle.read())["combined"][0])
+        example_rows = os.path.join(self.dir, "example-rows.csv")
+        done = subprocess.run([sys.executable, os.path.join(HERE, "replay.py"), "run", web_build.EXAMPLE_CSV,
+                               web_build.EXAMPLE_CONFIG, "--follow-limit", "--rows", example_rows],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(example_rows) as handle:
+            example_stops = sum("denial" in line.split(",")[12].split("|") for line in handle.read().splitlines()[1:])
+        self.assertGreaterEqual(example_stops, 4)  # several approaches that end in a stop
         expect = self.write("expect.json", json.dumps({
+            "example": {"rows": example_rows, "stops": example_stops},
             "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
             "speedChange": self.files["speed-change"], "speedAt": "70:motor_max_speed=250", "old": old,
             "damaged": damaged, "damagedSays": "Read with repairs: 56 damaged lines skipped, 2 rows repaired, 2 restarts, 1 gap.",

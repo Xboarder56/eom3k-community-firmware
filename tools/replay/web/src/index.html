@@ -21,7 +21,7 @@
 
 <main>
   <section class="card" id="files">
-    <h2>Recording</h2>
+    <h2>Recording <span class="tag" id="example-badge" hidden>Example data</span></h2>
     <p class="small muted">Files you open are read by this page only. Nothing is uploaded: the page cannot make network connections at all, and it remembers nothing when you close it.</p>
     <div class="row">
       <label class="pick">
@@ -40,8 +40,12 @@
           <option value="manual">manual</option>
         </select>
       </label>
-      <button type="button" id="example">Open the example</button>
+      <div class="pick" id="example-box">
+        <span>No recording at hand?</span>
+        <button type="button" id="example">Load example</button>
+      </div>
     </div>
+    <p class="small muted" id="example-note">Made-up example session; not from a person. It shows how the page works: try changing a setting once it has loaded.</p>
     <p class="small muted" id="drop-hint">Both files are on the SD card. You can also drop them anywhere on the page. Without a config.json the firmware's defaults are used.</p>
     <div class="error" id="error" role="alert" hidden></div>
     <div id="about" class="small"></div>

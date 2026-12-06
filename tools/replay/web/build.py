@@ -14,6 +14,8 @@ paths with --cc and --ld (or REPLAY_WASM_CC and REPLAY_WASM_LD) if they are not 
     --out DIR       where to write index.html (default tools/replay/build/web); the folder then
                     holds the whole page and can be served as it is
     --no-example    leave the example recording out
+    --make-example  make web/example/ again (the checked-in example recording and its
+                    config.json; synthetic, fixed seed) and stop
     --wasm-only     build only the control code, as DIR/replay.wasm
     --wasm FILE     use this replay.wasm, already built, and only put the page together
 """
@@ -136,18 +138,29 @@ def control_keys():
     return sorted(names)
 
 
-def example_files():
-    """The made-up recording of the tool's tests and its config.json, as bytes."""
+EXAMPLE = os.path.join(HERE, "example")
+EXAMPLE_CSV = os.path.join(EXAMPLE, "log-example.csv")
+EXAMPLE_CONFIG = os.path.join(EXAMPLE, "config.json")
+
+
+def make_example(csv_path, config_path):
+    """Generate the example (make_fixture.py, variant "example", its fixed seed) at these paths."""
     import make_fixture
 
-    with tempfile.TemporaryDirectory() as work:
-        csv_path = os.path.join(work, "log-example.csv")
-        config_path = os.path.join(work, "config.json")
-        make_fixture.make(csv_path, config_path)
-        with open(csv_path, "rb") as handle:
+    make_fixture.make(csv_path, config_path, "example", quiet=True)
+
+
+def example_files():
+    """The page's example recording and its config.json, as bytes: the checked-in files of
+    web/example/. They are made, not written by hand; `build.py --make-example` makes them
+    again, and test_web.py fails if they differ from a fresh making."""
+    try:
+        with open(EXAMPLE_CSV, "rb") as handle:
             recording = handle.read()
-        with open(config_path, "rb") as handle:
+        with open(EXAMPLE_CONFIG, "rb") as handle:
             config = handle.read()
+    except OSError as error:
+        raise BuildError("the example is missing (%s); `build.py --make-example` makes it" % error)
     return recording, config
 
 
@@ -219,9 +232,15 @@ def main(argv=None):
     parser.add_argument("--wasm", help="a replay.wasm built earlier: only put the page together")
     parser.add_argument("--wasm-only", action="store_true", help="only build replay.wasm")
     parser.add_argument("--no-example", action="store_true", help="leave the example recording out")
+    parser.add_argument("--make-example", action="store_true", help="make web/example/ again")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.make_example:
+            os.makedirs(EXAMPLE, exist_ok=True)
+            make_example(EXAMPLE_CSV, EXAMPLE_CONFIG)
+            print("Wrote %s and %s" % (EXAMPLE_CSV, EXAMPLE_CONFIG))
+            return 0
         if args.wasm_only:
             wasm_path = build_wasm(os.path.join(args.out, "replay.wasm"), args.cc, args.ld, args.quiet)
             if not args.quiet:
