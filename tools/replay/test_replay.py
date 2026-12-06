@@ -541,7 +541,6 @@ class TolerantTest(unittest.TestCase):
         for version, noted in (("2.1.1-dev.17+core", True), (own, False)):
             marked = list(lines)
             marked[1] += "|recording_start=" + version
-            marked[40] += "series" if marked[40].endswith(",") else "|series"  # a later firmware's event
             path = os.path.join(self.dir, "versioned.csv")
             with open(path, "w") as handle:
                 handle.write("\n".join(marked) + "\n")
@@ -562,6 +561,14 @@ class TolerantTest(unittest.TestCase):
             self.assertEqual(code, 0, out + err)
             self.assertEqual("Recorded with firmware" in out, noted)
             self.assertNotIn("does not know", out)
+        # "series" (2.1.1-dev.17: a report of the series rule) is a known name, never "unknown".
+        marked = list(lines)
+        marked[40] += "series" if marked[40].endswith(",") else "|series"
+        path = os.path.join(self.dir, "series.csv")
+        with open(path, "w") as handle:
+            handle.write("\n".join(marked) + "\n")
+        for strict in (True, False):
+            self.assertEqual(replay.load_recording(path, self.info, strict=strict).notes, clean.notes)
         self.assertIsNone(clean.recorded_version)
         self.assertIsNone(replay.version_note(clean, own))
         code, out, _ = run("run", self.csv, self.config)
