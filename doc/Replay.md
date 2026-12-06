@@ -167,7 +167,7 @@ python3 tools/replay/replay.py sweep demo.csv demo-config.json --vary sensitivit
 ```
 
 ```
-Recording: 2 stops, 1 orgasm reports, 2 marks
+In the recording: stops 2, orgasm reports 1, marks 2
 
 sensitivity_threshold  stops  as recorded  first stop  orgasm reports  at              clench starts  motor on
 ---------------------  -----  -----------  ----------  --------------  --------------  -------------  --------

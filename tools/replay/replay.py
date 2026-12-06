@@ -1148,7 +1148,7 @@ def cmd_sweep(args, info):
                                       relative(nearest(i, outcome.recorded_stops, rec), rec),
                                       relative(nearest(i, outcome.recorded_reports, rec), rec)])
     print()
-    print("Recording: %d stops, %d orgasm reports, %d marks" % (
+    print("In the recording: stops %d, orgasm reports %d, marks %d" % (
         len(rec.event_rows(("denial",))), len(rec.event_rows(("orgasm",))), len(rec.marks())))
     print()
     print("\n".join(table(
