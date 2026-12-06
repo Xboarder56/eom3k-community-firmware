@@ -920,6 +920,10 @@ async def schema(url):
         # configList also carries the file name and the config version, which are not settings.
         settings = {k: v for k, v in config.items()
                     if k not in ("_filename", "$version", "nonce")}
+        # Settings configSchema leaves out on purpose (2.1.1-dev.17: they only affect the serial
+        # console, which is never started); configList and configSet keep them.
+        hidden = ("store_command_history", "console_basic_mode")
+        settings = {k: v for k, v in settings.items() if k not in hidden}
 
         items, replies, largest = await read_schema(ws)
         print(f"  {len(items)} settings in {replies} replies, largest {largest} bytes")
@@ -930,6 +934,8 @@ async def schema(url):
               len(by_key) == len(items) and [k for k in by_key if k in settings] == list(settings)
               and all(by_key[k].get("type") == "string" for k in unset),
               sorted(set(settings) - set(by_key)) or f"same keys, {len(unset)} unset")
+        check("the console-only settings are left out of the schema",
+              not [k for k in hidden if k in by_key], [k for k in hidden if k in by_key] or "left out")
         check("replies fit a frame", largest <= info.get("maxFrame", 4096), largest)
 
         bad = []
@@ -970,7 +976,7 @@ async def schema(url):
         has("od_rhythmic_min_peaks", min=1, max=8)
         has("calibrate_limit_percent", min=25, max=300, unit="%")
         has("arousal_drift_follow_s", min=0, max=3600, minNonZero=5, unit="s")
-        has("od_mode", type="enum", min=0, max=2, values=["auto", "rhythmic", "sustained"])
+        has("od_mode", type="enum", min=0, max=3, values=["auto", "rhythmic", "sustained", "series"])
         has("wifi_on", type="bool")
         has("hostname", type="string", maxLen=63)
         has("wifi_key", type="string", secret=True)

@@ -1,5 +1,8 @@
 """2.1.0-rc.3 API checks: RFC 6455 ping/pong and close, streamReadings false, streamEvents,
-denial count in readings, setMode argument validation. Usage: python3 ws_rc3.py <device-ip>"""
+denial count in readings, setMode argument validation. Usage: python3 ws_rc3.py <device-ip>
+
+Switches to automatic mode for moments: run it with nothing attached to the motor. It ends in
+manual mode with the motor at 0 and stops a recording that its automatic switch started."""
 import asyncio, json, sys, time
 import websockets
 
@@ -92,12 +95,35 @@ async def set_mode_validation():
               json.dumps(replies[:1])[:120])
 
 
+async def get_state(ws):
+    await ws.send(json.dumps({"getState": {}}))
+    for m in await collect(ws, 2):
+        if "getState" in m:
+            return m["getState"]
+    return {}
+
+
 async def main():
+    # The mode checks switch to automatic and back. Leaving automatic keeps the motor's speed, and
+    # with Auto CSV Record an automatic session starts a recording: put both back afterwards.
+    async with websockets.connect(URL) as ws:
+        was_recording = bool((await get_state(ws)).get("recording"))
     for t in (ping_pong, stream_readings, stream_events, set_mode_validation):
         try:
             await t()
         except Exception as e:
             check(t.__name__, False, "%s: %s" % (type(e).__name__, e))
+    async with websockets.connect(URL) as ws:
+        await ws.send(json.dumps({"setMode": "manual"}))
+        await ws.send(json.dumps({"setMotor": 0}))
+        if not was_recording:
+            await ws.send(json.dumps({"recordingStop": {}}))
+        await collect(ws, 1)
+        st = await get_state(ws)
+        check("left in manual mode with the motor at 0", st.get("runMode") == "MANUAL_CONTROL"
+              and st.get("motor") == 0, "%s motor %s" % (st.get("runMode"), st.get("motor")))
+        check("no recording left running that the test started",
+              was_recording or not st.get("recording"), "recording %s" % st.get("recording"))
     print("\n%d/%d passed" % (sum(results), len(results)))
     sys.exit(0 if all(results) else 1)
 
