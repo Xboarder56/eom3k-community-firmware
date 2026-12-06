@@ -150,6 +150,9 @@ different stop: see [doc/Replay.md](doc/Replay.md).
 
 Built with ESP-IDF and PlatformIO. See [doc/](doc/) for technical documentation.
 
+`tools/ui-render/build.sh` draws every on-device menu as images on your computer, with the
+firmware's own UI code (C compiler and Python 3; see [tools/ui-render/README.md](tools/ui-render/README.md)).
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) and [RELICENSING.md](RELICENSING.md).

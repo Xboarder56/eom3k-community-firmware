@@ -1,0 +1,30 @@
+/* The control loop and the recording, as far as the screens read them. The state is set by
+ * render.c (host_*); the rest of orgasm_control.h, orgasm_detection.h, data_logger.h,
+ * update_mode.h is auto-stubbed (returns 0) if something calls it. */
+#include "config.h"
+#include "host.h"
+#define OC int /* orgasm_output_mode_t, an enum: the same size as int */
+WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
+WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
+WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
+WEAK uint16_t orgasm_control_get_last_pressure(void) { return host_pressure; }
+WEAK uint16_t orgasm_control_get_average_pressure(void) { return host_pressure; }
+WEAK uint16_t orgasm_control_get_arousal(void) { return (uint16_t)host_arousal; }
+WEAK unsigned long orgasm_control_get_last_update_ms(void) { return (unsigned long)(host_clock_us / 1000); }
+WEAK int orgasm_control_get_cal_scale_permille(void) { return 1000; }
+WEAK bool orgasm_control_updated(void) { return true; }
+WEAK void orgasm_control_start_recording(void) { host_recording = true; }
+WEAK void orgasm_control_stop_recording(void) { host_recording = false; }
+WEAK bool orgasm_control_is_recording(void) { return host_recording; }
+WEAK bool data_logger_is_recording(void) { return host_recording; }
+WEAK void data_logger_start_recording(void) { host_recording = true; }
+WEAK void data_logger_stop_recording(void) { host_recording = false; }
+WEAK bool update_mode_enter(void) { return true; }
+WEAK bool accessory_driver_halt(void) { return true; }
+WEAK bool config_flush_for_restart(uint32_t timeout_ms) { return true; }
+/* The limit the screens show: the setting itself, as with Limit Scaling off. */
+WEAK int orgasm_control_get_arousal_threshold(void) { return Config.sensitivity_threshold; }
+WEAK int orgasm_control_get_arousal_threshold_in_force(void) { return Config.sensitivity_threshold; }
+WEAK int orgasm_control_get_effective_threshold(void) { return Config.sensitivity_threshold; }
+WEAK void orgasm_control_set_arousal_threshold(int t) { Config.sensitivity_threshold = t; }
+WEAK void orgasm_control_increment_arousal_threshold(int d) { Config.sensitivity_threshold += d; }

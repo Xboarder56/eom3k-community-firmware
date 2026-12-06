@@ -1,0 +1,27 @@
+/* The EOM HAL calls the UI makes: a 128x64 u8g2 frame buffer, the button and knob handlers, and
+ * a few readings. Anything else in eom-hal.h is auto-stubbed (returns 0) if something calls it. */
+#include "host.h"
+#include <time.h>
+int64_t host_clock_us = 5000000;
+u8g2_t host_display;
+eom_hal_button_callback_t host_button_cb;
+eom_hal_encoder_callback_t host_encoder_cb;
+uint8_t host_motor;
+uint16_t host_pressure = 2870;
+int host_arousal, host_mode, host_plugins;
+bool host_recording, host_wifi_connected;
+int64_t esp_timer_get_time(void) { return host_clock_us; }
+/* The wall clock follows the pretend clock, so screens with a time are the same on every run. */
+time_t time(time_t* t) { time_t v = 1796300000 + (time_t)(host_clock_us / 1000000); if (t) *t = v; return v; }
+WEAK u8g2_t* eom_hal_get_display_ptr(void) { return &host_display; }
+WEAK int eom_hal_get_display_width(void) { return 128; }
+WEAK int eom_hal_get_display_height(void) { return 64; }
+WEAK eom_hal_err_t eom_hal_register_button_handler(eom_hal_button_callback_t cb) { host_button_cb = cb; return 0; }
+WEAK void eom_hal_register_encoder_handler(eom_hal_encoder_callback_t cb) { host_encoder_cb = cb; }
+WEAK uint8_t eom_hal_get_button_state(void) { return 0; }
+WEAK const char* eom_hal_get_device_serial_const(void) { return "HOST-RENDER"; }
+WEAK uint8_t eom_hal_get_motor_speed(void) { return host_motor; }
+WEAK void eom_hal_set_motor_speed(uint8_t s) { host_motor = s; }
+WEAK uint16_t eom_hal_get_pressure_reading(void) { return host_pressure; }
+WEAK const char* eom_hal_get_sd_mount_point(void) { return "/nonexistent-sd"; }
+WEAK long long int eom_hal_get_sd_size_bytes(void) { return 1000000; }

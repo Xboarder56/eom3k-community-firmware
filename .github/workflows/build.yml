@@ -51,6 +51,11 @@ jobs:
       - name: WebSocket.md matches the code
         run: python3 tools/ws-stress/doc_check.py
 
+      # Every on-device menu drawn on the host with the firmware's own UI code (tools/ui-render):
+      # a blank screen, a menu that no longer opens or a UI file that stops compiling fails here.
+      - name: Device menus render (tools/ui-render --check)
+        run: tools/ui-render/build.sh --check
+
       - name: Build firmware
         run: pio run -e eom3k
 

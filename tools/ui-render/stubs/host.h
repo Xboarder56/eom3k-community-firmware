@@ -1,0 +1,17 @@
+#pragma once
+/* What the stubs share with render.c: the pretend device's state. */
+#include "eom-hal.h"
+#include <stdbool.h>
+#include <stdint.h>
+#define WEAK __attribute__((weak))
+extern int64_t host_clock_us;
+extern u8g2_t host_display;
+extern eom_hal_button_callback_t host_button_cb;
+extern eom_hal_encoder_callback_t host_encoder_cb;
+extern uint8_t host_motor;
+extern uint16_t host_pressure;
+extern int host_arousal;
+extern int host_mode;          /* orgasm_output_mode_t */
+extern bool host_recording;
+extern bool host_wifi_connected;
+extern int host_plugins;       /* pretend plugins loaded (stubs/plugins.c) */

@@ -1,0 +1,449 @@
+/* ui-render: draws every on-device menu of the firmware, using the firmware's own UI code.
+ *
+ * build.sh compiles src/ui/*.c, src/menus/*.c, src/pages/*.c and helpers from the tree against
+ * a u8g2 frame buffer (128x64, the SSD1306 layout) and the stubs in stubs/. Buttons and the knob
+ * go in through the handlers ui.c registers with the HAL, so every screen is one the device
+ * draws for the same presses.
+ *
+ * Nothing here knows which menus exist. From the main screen it presses each button; any menu
+ * that opens is walked: the knob moves the cursor one row at a time (one screen per row), OK is
+ * pressed once on each row and the result recorded (an input screen, a submenu, which is walked
+ * in turn, a page, a message), then BACK. Inputs are left with BACK, so nothing is saved. Menus
+ * the walk never reaches (gen.py lists every DYNAMIC_MENU) are opened directly.
+ * Then the same walk runs in a few other device states (states[] below); a menu is drawn again
+ * only if its rows differ from the default state.
+ *
+ * Writes into <out>: shots/<sheet>-NN.pbm and shots/index.tsv, rows.tsv, roots.tsv, font.pbm.
+ * --check: the same walk, nothing written. Exit status: 0 ok, 1 a screen was blank or the walk
+ * lost its way, 3 the walk did not finish (timeout).
+ *
+ * Usage: render [--check] <out>
+ */
+#include "config.h"
+#include "eom-hal.h"
+#include "ui/input.h"
+#include "ui/menu.h"
+#include "ui/page.h"
+#include "ui/toast.h"
+#include "ui/ui.h"
+#include "host.h"
+#include <signal.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+config_t Config;
+#include "config_gen.inc"
+#include "menus_gen.inc"
+
+/* Other device states. Each entry: config keys (key=value, from src/config.c) and pretend-device
+ * state (host:recording, host:wifi, host:plugins). A key the tree does not have skips the state
+ * with a note; it is never an error. */
+static const struct { const char* name; const char* set; } states[] = {
+    { "recording", "host:recording=1" },
+    { "wifi-on", "wifi_on=1 wifi_ssid=HomeNetwork" },
+    { "wifi-connected", "wifi_on=1 wifi_ssid=HomeNetwork host:wifi=1" },
+    { "bt-on", "bt_on=1" },
+    { "plugins", "host:plugins=2" },
+};
+
+extern const ui_page_t PAGE_EDGING_STATS __attribute__((weak)); /* the main screen */
+void version_init(void) __attribute__((weak));
+/* ui_access.c */
+const ui_input_t* uitest_current_input(void);
+const ui_menu_t* uitest_current_menu(void);
+const ui_page_t* uitest_current_page(void);
+size_t uitest_menu_depth(void);
+
+static bool check_only;
+static const char* outdir = ".";
+static FILE *index_f, *rows_f, *roots_f;
+static int problems;
+static const char* state_name = "default";
+#define PROBLEM(...) do { problems++; fprintf(stderr, "ui-render: PROBLEM: "); fprintf(stderr, __VA_ARGS__); fprintf(stderr, "\n"); } while (0)
+
+/* ---- driving the UI ---- */
+static void pass(void) { host_clock_us += 10000; ui_tick(); }
+static void run_ms(unsigned long t) { for (unsigned long i = 0; i < t; i += 10) pass(); }
+static void click(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(b, EOM_HAL_BUTTON_PRESS); run_ms(60); }
+static void turn(int d) { host_encoder_cb(d); run_ms(40); }
+static void dismiss_toast(void) {
+    for (int i = 0; i < 4 && ui_toast_is_active(); i++) {
+        if (ui_toast_is_dismissable()) click(EOM_HAL_BUTTON_OK); else { ui_toast_clear(); run_ms(30); }
+    }
+}
+static void cursor_to(int r) {
+    for (int i = 0; i < 200 && (int)ui_menu_get_idx() < r; i++) turn(1);
+    for (int i = 0; i < 200 && (int)ui_menu_get_idx() > r; i++) turn(-1);
+}
+
+/* ---- screens ---- */
+static bool pixel(int x, int y) { return (u8g2_GetBufferPtr(&host_display)[(y / 8) * 128 + x] >> (y % 8)) & 1; }
+static int lit(void) { int n = 0; for (int y = 0; y < 64; y++) for (int x = 0; x < 128; x++) n += pixel(x, y); return n; }
+static void write_pbm(const char* path) {
+    FILE* f = fopen(path, "w");
+    if (!f) { PROBLEM("cannot write %s", path); return; }
+    fprintf(f, "P1\n128 64\n");
+    for (int y = 0; y < 64; y++) { for (int x = 0; x < 128; x++) fputc(pixel(x, y) ? '1' : '0', f); fputc('\n', f); }
+    fclose(f);
+}
+#define MAX_SHEETS 128
+static struct { char slug[64]; int n; } sheets[MAX_SHEETS]; static int sheets_n;
+static int shots_total;
+static void shot(const char* slug, const char* title, const char* fmt, ...) {
+    char caption[200], file[100], path[1200];
+    va_list a; va_start(a, fmt); vsnprintf(caption, sizeof caption, fmt, a); va_end(a);
+    int k; for (k = 0; k < sheets_n && strcmp(sheets[k].slug, slug); k++) {}
+    if (k == sheets_n && sheets_n < MAX_SHEETS) { snprintf(sheets[k].slug, sizeof sheets[k].slug, "%s", slug); sheets_n++; }
+    ui_redraw_all(); run_ms(20);
+    snprintf(file, sizeof file, "%s-%02d", slug, ++sheets[k].n);
+    shots_total++;
+    if (lit() < 20) PROBLEM("blank screen: %s (%s)", file, caption);
+    if (check_only) return;
+    snprintf(path, sizeof path, "%s/shots/%s.pbm", outdir, file);
+    write_pbm(path);
+    fprintf(index_f, "%s.pbm\t%s\t%s\t%s\n", file, slug, title, caption);
+}
+
+/* ---- describing rows ---- */
+static const char* key_of(const void* p) {
+    const char* base = (const char*)&Config;
+    const char* q = (const char*)p;
+    if (!p || q < base || q >= base + sizeof Config) return NULL;
+    for (size_t i = 0; i < sizeof cfg_fields / sizeof cfg_fields[0]; i++)
+        if ((size_t)(q - base) == cfg_fields[i].off) return cfg_fields[i].key;
+    return NULL;
+}
+static const void* input_value(const ui_input_t* in) {
+    switch (in->type) {
+    case INPUT_TYPE_NUMERIC: return ((const ui_input_numeric_t*)in)->value;
+    case INPUT_TYPE_BYTE: return ((const ui_input_byte_t*)in)->value;
+    case INPUT_TYPE_TOGGLE: return ((const ui_input_toggle_t*)in)->value;
+    case INPUT_TYPE_SELECT: return ((const ui_input_select_t*)in)->value;
+    default: return NULL;
+    }
+}
+static const char* type_name(const ui_input_t* in) {
+    static const char* n[] = { "numeric", "byte", "toggle", "select", "multiselect", "text" };
+    return (unsigned)in->type < sizeof n / sizeof n[0] ? n[in->type] : "input";
+}
+static const char* visible_label(const ui_menu_item_t* it, int* box) {
+    *box = (it->label[0] > 0 && it->label[0] < 0x10) ? it->label[0] : 0;
+    return *box ? it->label + 1 : it->label; /* as _render_menu_item draws it: the icon byte dropped */
+}
+static void slug_of(const char* title, char* out, size_t n) {
+    size_t j = 0;
+    for (size_t i = 0; title[i] && j + 1 < n; i++) {
+        char c = title[i];
+        if (c >= 'A' && c <= 'Z') c += 32;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[j++] = c;
+        else if (j && out[j - 1] != '-') out[j++] = '-';
+    }
+    while (j && out[j - 1] == '-') j--;
+    out[j] = 0;
+    if (!j) snprintf(out, n, "untitled");
+}
+static void clean(char* s) { for (; *s; s++) if (*s == '\n' || *s == '\t') *s = ' '; }
+
+/* ---- menus seen, their sheets and row signatures ---- */
+#define MAX_MENUS 128
+static struct { const ui_menu_t* m; char slug[64]; char sig[4096]; } known[MAX_MENUS]; static int known_n;
+static int menu_id(const ui_menu_t* m) {
+    for (int i = 0; i < known_n; i++) if (known[i].m == m) return i;
+    if (known_n == MAX_MENUS) return MAX_MENUS - 1;
+    known[known_n].m = m;
+    char s[48]; slug_of(m->title, s, sizeof s);
+    int dup = 0; for (int i = 0; i < known_n; i++) if (!strncmp(known[i].slug, s, strlen(s))) dup++;
+    if (dup) snprintf(known[known_n].slug, sizeof known[known_n].slug, "%s-%d", s, dup + 1);
+    else snprintf(known[known_n].slug, sizeof known[known_n].slug, "%s", s);
+    return known_n++;
+}
+static void signature(const ui_menu_t* m, char* out, size_t n) {
+    const ui_menu_item_t* it; out[0] = 0;
+    for (size_t r = 0; (it = ui_menu_get_nth_item(m, r)); r++) {
+        char row[160]; snprintf(row, sizeof row, "%s|%d|%s\n", it->label, it->on_select != NULL, it->select_str);
+        strlcat(out, row, n);
+    }
+    if (!out[0]) strlcpy(out, "(no rows)", n);
+}
+
+/* ---- the walk ---- */
+enum walk_mode { SURVEY, DRAW };
+static enum walk_mode mode;
+static bool focus[MAX_MENUS];                 /* DRAW: the menus to draw */
+static bool visited[MAX_MENUS];               /* this pass */
+static struct { int kind; eom_hal_button_t button; const ui_menu_t* menu; } root; /* how the walk began */
+static struct { const ui_menu_t* m; int row; } path[16]; static int path_n;
+static long steps;
+
+static void open_main_screen(void) {
+    dismiss_toast(); ui_close_all();
+    if (&PAGE_EDGING_STATS) ui_open_page(&PAGE_EDGING_STATS, NULL);
+    run_ms(100);
+}
+static void open_root(void) {
+    open_main_screen();
+    if (root.kind == 0) click(root.button); else { ui_open_menu(root.menu, NULL); run_ms(50); }
+}
+/* Back to the menu at path[0..n-1], the cursor on each row, the way a person gets there. */
+static bool reopen(int n) {
+    open_root();
+    for (int i = 0; i < n; i++) {
+        if (uitest_current_menu() != path[i].m) return false;
+        cursor_to(path[i].row);
+        if (i + 1 < n) { click(EOM_HAL_BUTTON_OK); dismiss_toast(); }
+    }
+    return true;
+}
+static void row_line(const char* sheet, const ui_menu_t* m, int r, size_t n, const ui_menu_item_t* it,
+                     const char* kind, const char* target, const char* key, const char* result) {
+    if (check_only) return;
+    int box; const char* l = visible_label(it, &box);
+    u8g2_SetFont(&host_display, UI_FONT_DEFAULT);
+    int x = box ? 8 : 1, w = u8g2_GetUTF8Width(&host_display, l);
+    fprintf(rows_f, "%s\t%s\t%s\t%d\t%zu\t%s\t%s\t%s\t%s\t%s\t%s\t%zu\t%d\t%d\t%s\t%s\t%s\n", state_name, sheet, m->title, r, n,
+            box ? (box == MENU_ICON_CHECKBOX_ON ? "[x]" : "[ ]") : "", l, kind, target ? target : "", key ? key : "",
+            it->on_select == NULL ? "DEAD" : "", strlen(l), w, x + w, it->select_str[0] ? it->select_str : "ENTER",
+            it->option_str, result ? result : "");
+}
+
+static void walk(void);
+static void enter_submenu(const ui_menu_t* m, int r) {
+    path[path_n].m = m; path[path_n].row = r; path_n++;
+    walk();
+    path_n--;
+    dismiss_toast();
+    if (uitest_current_menu() != m) { click(EOM_HAL_BUTTON_BACK); dismiss_toast(); }
+}
+static void walk(void) {
+    const ui_menu_t* m = uitest_current_menu();
+    if (!m) return;
+    int id = menu_id(m);
+    if (visited[id]) return;
+    visited[id] = true;
+    if (mode == SURVEY) signature(m, known[id].sig, sizeof known[id].sig);
+    bool draw = mode == DRAW && focus[id];
+    char sheet[100];
+    if (strcmp(state_name, "default")) snprintf(sheet, sizeof sheet, "%s-%s", state_name, known[id].slug);
+    else snprintf(sheet, sizeof sheet, "%s", known[id].slug);
+    size_t n = 0; while (ui_menu_get_nth_item(m, n)) n++;
+    if (draw && n == 0) {
+        shot(sheet, m->title, "%s  (no rows)", m->title);
+        if (!check_only) fprintf(rows_f, "%s\t%s\t%s\t-1\t0\t\t(no rows)\t\t\t\t\t0\t0\t0\t\t\t\n", state_name, sheet, m->title);
+    }
+    for (int r = 0; r < (int)n; r++) {
+        if (++steps > 20000) { PROBLEM("walk too long, stopped in %s", m->title); return; }
+        if (uitest_current_menu() != m) {
+            path[path_n].m = m; path[path_n].row = r;
+            if (!reopen(path_n + 1)) { PROBLEM("%s: lost the menu at row %d", m->title, r + 1); return; }
+        }
+        cursor_to(r);
+        if ((int)ui_menu_get_idx() != r) { PROBLEM("%s: cursor did not reach row %d", m->title, r + 1); return; }
+        n = 0; while (ui_menu_get_nth_item(m, n)) n++;
+        const ui_menu_item_t* p = ui_menu_get_nth_item(m, r);
+        if (!p) break;
+        ui_menu_item_t it = *p;
+        if (draw) shot(sheet, m->title, "%s  row %d/%zu", m->title, r + 1, n);
+        bool is_menu = it.on_select == ui_menu_cb_open_menu;
+        if (it.on_select == NULL) {
+            click(EOM_HAL_BUTTON_OK);
+            if (ui_toast_is_active()) shot(sheet, m->title, "%s  row %d: OK on a row with no handler", m->title, r + 1);
+            row_line(sheet, m, r, n, &it, "none", NULL, NULL, "no handler");
+            dismiss_toast();
+            continue;
+        }
+        size_t depth = uitest_menu_depth();
+        click(EOM_HAL_BUTTON_OK); run_ms(100);
+        const ui_input_t* in = uitest_current_input();
+        const ui_menu_t* now = uitest_current_menu();
+        char res[300] = "";
+        if (in) {
+            if (draw) {
+                shot(sheet, m->title, "%s  row %d: %s input", m->title, r + 1, type_name(in));
+                if (in->type == INPUT_TYPE_SELECT) {
+                    const ui_input_select_t* s = (const ui_input_select_t*)in;
+                    strlcat(res, "choices:", sizeof res);
+                    for (size_t i = 0; i < s->option_count; i++) { strlcat(res, i ? " | " : " ", sizeof res); strlcat(res, (*s->options)[i].label, sizeof res); }
+                } else if (in->type == INPUT_TYPE_NUMERIC) {
+                    const ui_input_numeric_t* nu = (const ui_input_numeric_t*)in;
+                    snprintf(res, sizeof res, "%d..%d step %d %s", nu->min, nu->max, nu->step, nu->unit ? nu->unit : "");
+                } else if (in->type == INPUT_TYPE_BYTE) {
+                    const ui_input_byte_t* b = (const ui_input_byte_t*)in;
+                    snprintf(res, sizeof res, "%d..%d step %d %s (byte)", b->min, b->max, b->step, b->unit ? b->unit : "");
+                }
+                if (!in->help || !in->help[0]) strlcat(res, res[0] ? "; no help" : "no help", sizeof res);
+                row_line(sheet, m, r, n, &it, type_name(in), in->title, key_of(input_value(in)), res);
+            }
+            click(EOM_HAL_BUTTON_BACK); /* leaves the input; nothing saved */
+        } else if (now && now != m && uitest_menu_depth() > depth) {
+            if (draw) row_line(sheet, m, r, n, &it, "submenu", now->title, NULL, visited[menu_id(now)] ? "drawn elsewhere" : "");
+            enter_submenu(m, r);
+        } else if (!now) {
+            const ui_page_t* pg = uitest_current_page();
+            if (draw) {
+                if (ui_toast_is_active()) { snprintf(res, sizeof res, "message \"%s\"", ui_toast_get_str()); clean(res); }
+                shot(sheet, m->title, "%s  row %d: OK -> %s", m->title, r + 1, pg && pg->title ? pg->title : "(no page)");
+                row_line(sheet, m, r, n, &it, "page", pg && pg->title ? pg->title : "", NULL, res[0] ? res : "closes the menus, shows the page");
+            }
+            dismiss_toast();
+            click(EOM_HAL_BUTTON_BACK); run_ms(100); /* most pages lead back; otherwise reopen() below */
+        } else {
+            bool changed = false;
+            const ui_menu_item_t* after = ui_menu_get_nth_item(m, r);
+            if (ui_toast_is_active()) {
+                snprintf(res, sizeof res, "%smessage \"%s\"", is_menu ? "opens, then " : "", ui_toast_get_str());
+                if (draw) shot(sheet, m->title, "%s  row %d: OK", m->title, r + 1);
+            } else if (after && strcmp(after->label, it.label)) {
+                int b; snprintf(res, sizeof res, "row becomes \"%s\"", visible_label(after, &b)); changed = true;
+                if (draw) shot(sheet, m->title, "%s  row %d: after OK", m->title, r + 1);
+            } else {
+                size_t n2 = 0; while (ui_menu_get_nth_item(m, n2)) n2++;
+                if (n2 != n) { snprintf(res, sizeof res, "menu now has %zu rows", n2); if (draw) shot(sheet, m->title, "%s  row %d: after OK", m->title, r + 1); }
+                else strlcpy(res, "no visible effect", sizeof res);
+            }
+            clean(res);
+            if (draw && is_menu) row_line(sheet, m, r, n, &it, "submenu", it.arg ? ((const ui_menu_t*)it.arg)->title : "", NULL, res);
+            if (draw && !is_menu) row_line(sheet, m, r, n, &it, "action", NULL, NULL, res);
+            dismiss_toast();
+            after = ui_menu_get_nth_item(m, r);
+            if (uitest_current_menu() == m && after && strcmp(after->label, it.label)) changed = true;
+            if (changed && uitest_current_menu() == m) { cursor_to(r); click(EOM_HAL_BUTTON_OK); dismiss_toast(); } /* undo a toggle-like action */
+        }
+        dismiss_toast();
+        if (uitest_current_menu() != m || (int)ui_menu_get_idx() != r) {
+            path[path_n].m = m; path[path_n].row = r;
+            if (!reopen(path_n + 1)) { PROBLEM("%s: could not get back after row %d", m->title, r + 1); return; }
+        }
+    }
+}
+
+/* ---- passes ---- */
+static void reset_device(void) {
+    dismiss_toast(); ui_close_all();
+    cfg_defaults(&Config);
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_plugins = 0;
+}
+static bool apply_state(const char* set) {
+    char buf[300]; strlcpy(buf, set, sizeof buf);
+    for (char* tok = strtok(buf, " "); tok; tok = strtok(NULL, " ")) {
+        char* eq = strchr(tok, '='); if (!eq) continue; *eq = 0; const char* v = eq + 1;
+        if (!strncmp(tok, "host:", 5)) {
+            if (!strcmp(tok + 5, "recording")) host_recording = atoi(v);
+            else if (!strcmp(tok + 5, "wifi")) host_wifi_connected = atoi(v);
+            else if (!strcmp(tok + 5, "plugins")) host_plugins = atoi(v);
+            continue;
+        }
+        size_t i; for (i = 0; i < sizeof cfg_fields / sizeof cfg_fields[0] && strcmp(cfg_fields[i].key, tok); i++) {}
+        if (i == sizeof cfg_fields / sizeof cfg_fields[0]) { printf("  (state skipped: no setting %s in this tree)\n", tok); return false; }
+        char* p = (char*)&Config + cfg_fields[i].off;
+        if (cfg_fields[i].kind == 's') strlcpy(p, v, cfg_fields[i].size);
+        else if (cfg_fields[i].kind == 'b') *(bool*)p = atoi(v);
+        else if (cfg_fields[i].size == 1) *(uint8_t*)p = (uint8_t)atoi(v);
+        else if (cfg_fields[i].size == 2) *(uint16_t*)p = (uint16_t)atoi(v);
+        else *(int*)p = atoi(v);
+    }
+    return true;
+}
+static const eom_hal_button_t root_buttons[] = { EOM_HAL_BUTTON_MENU, EOM_HAL_BUTTON_BACK };
+static const char* button_name(eom_hal_button_t b) { return b == EOM_HAL_BUTTON_MENU ? "MENU" : b == EOM_HAL_BUTTON_BACK ? "BACK" : "?"; }
+/* One pass over everything reachable: from each button of the main screen, then (DRAW in the
+ * default state) the menus nothing reached. set==NULL: default state. */
+static void pass_all(enum walk_mode md, const char* set) {
+    mode = md;
+    memset(visited, 0, sizeof visited);
+    for (size_t b = 0; b < sizeof root_buttons / sizeof root_buttons[0]; b++) {
+        reset_device(); if (set) apply_state(set);
+        root.kind = 0; root.button = root_buttons[b];
+        open_root();
+        if (!uitest_current_menu()) continue;
+        if (md == DRAW && !strcmp(state_name, "default")) {
+            printf("  %s on the main screen opens %s\n", button_name(root.button), uitest_current_menu()->title);
+            if (!check_only) fprintf(roots_f, "%s on the main screen\t%s\n", button_name(root.button), uitest_current_menu()->title);
+        }
+        path_n = 0; walk();
+    }
+    for (int i = 0; i < all_menus_n; i++) {
+        int id = menu_id(all_menus[i]);
+        if (visited[id]) continue;
+        reset_device(); if (set) apply_state(set);
+        root.kind = 1; root.menu = all_menus[i];
+        open_root();
+        if (uitest_current_menu() != all_menus[i]) continue;
+        if (md == DRAW && focus[id] && !strcmp(state_name, "default")) {
+            printf("  not reachable from the main screen: %s\n", all_menus[i]->title);
+            if (!check_only) fprintf(roots_f, "not reachable from the main screen at defaults (opened directly)\t%s\n", all_menus[i]->title);
+        }
+        path_n = 0; walk();
+    }
+}
+
+static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
+
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--check")) check_only = true; else outdir = argv[i];
+    }
+    signal(SIGALRM, on_alarm); alarm(120);
+    char p[1200];
+    if (!check_only) {
+        snprintf(p, sizeof p, "%s/shots/index.tsv", outdir); index_f = fopen(p, "w");
+        snprintf(p, sizeof p, "%s/rows.tsv", outdir); rows_f = fopen(p, "w");
+        snprintf(p, sizeof p, "%s/roots.tsv", outdir); roots_f = fopen(p, "w");
+        if (!index_f || !rows_f || !roots_f) { fprintf(stderr, "ui-render: cannot write to %s/shots\n", outdir); return 2; }
+        fprintf(rows_f, "state\tsheet\tmenu\trow\trows\tbox\tlabel\tkind\ttarget\tkey\tdead\tchars\twidth_px\tright_px\tselect\toption\tresult\n");
+    }
+    u8g2_Setup_ssd1306_i2c_128x64_noname_f(&host_display, U8G2_R0, u8x8_byte_empty, u8x8_dummy_cb);
+    u8g2_InitDisplay(&host_display);
+    cfg_defaults(&Config);
+    if (version_init) version_init();
+    ui_init();
+    run_ms(100);
+
+    if (!check_only) { /* the caption font, for sheet.py */
+        u8g2_ClearBuffer(&host_display); u8g2_SetFont(&host_display, u8g2_font_5x7_tf); u8g2_SetFontPosTop(&host_display); u8g2_SetDrawColor(&host_display, 1);
+        for (int c = 32; c < 127; c++) { char s[2] = { (char)c, 0 }; u8g2_DrawStr(&host_display, ((c - 32) % 16) * 8, ((c - 32) / 16) * 8, s); }
+        snprintf(p, sizeof p, "%s/font.pbm", outdir); write_pbm(p);
+    }
+
+    /* the main screen, and what the knob and the buttons that stay on it do */
+    if (&PAGE_EDGING_STATS) {
+        reset_device(); open_main_screen(); run_ms(200);
+        shot("main-screen", "Main screen", "Main screen");
+        for (int i = 0; i < 40; i++) turn(1);
+        host_pressure = 3100; host_arousal = 250; run_ms(600);
+        shot("main-screen", "Main screen", "Main screen  after turning the knob up");
+        click(EOM_HAL_BUTTON_OK); host_arousal = 380; run_ms(600);
+        shot("main-screen", "Main screen", "Main screen  after OK");
+        click(EOM_HAL_BUTTON_MID); run_ms(300);
+        shot("main-screen", "Main screen", "Main screen  after MID");
+        host_pressure = 2870;
+    } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
+
+    printf("ui-render: default state\n");
+    for (int i = 0; i < MAX_MENUS; i++) focus[i] = true;
+    pass_all(SURVEY, NULL);
+    static char base_sig[MAX_MENUS][4096];
+    int base_n = known_n;
+    for (int i = 0; i < known_n; i++) memcpy(base_sig[i], known[i].sig, sizeof base_sig[i]);
+    pass_all(DRAW, NULL);
+
+    for (size_t s = 0; s < sizeof states / sizeof states[0]; s++) {
+        state_name = states[s].name;
+        reset_device();
+        if (!apply_state(states[s].set)) continue;
+        for (int i = 0; i < known_n; i++) known[i].sig[0] = 0;
+        pass_all(SURVEY, states[s].set);
+        int differ = 0;
+        for (int i = 0; i < MAX_MENUS; i++) {
+            focus[i] = i < known_n && known[i].sig[0] && (i >= base_n || strcmp(known[i].sig, base_sig[i]));
+            differ += focus[i];
+        }
+        if (differ) { printf("ui-render: state %s: %d menus differ\n", state_name, differ); pass_all(DRAW, states[s].set); }
+    }
+    if (!check_only) { fclose(index_f); fclose(rows_f); fclose(roots_f); }
+    printf("ui-render: %d menus, %d screens, %d problems\n", known_n, shots_total, problems);
+    return problems ? 1 : 0;
+}

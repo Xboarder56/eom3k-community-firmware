@@ -351,6 +351,28 @@ gives byte for byte the rows of the command line tool. The files you open never 
 browser: the page has no server and forbids itself every network connection. It can be opened
 from a disk or served by any web server. See doc/Replay.md, "In a browser".
 
+The replay and its page read damaged and older recordings. Lines a power cut or a full card left
+broken (cut short, garbled, repeated, padded with NUL or 0xFF bytes) are skipped and counted;
+small faults (Windows line ends, a byte order mark, trailing commas, columns in another order) are
+repaired. A restart or a gap of more than 5 s inside one file starts a new part, replayed afresh
+and shaded on the charts. Recordings without the events column, from stock 2.1 firmware, and
+readings-only files are read too. Files over 32 MB, binary files and files missing a needed
+column are refused with the reason. `check` and the new `--strict` still refuse any damage.
+
+The page has a "Load example" button: a made-up 9-minute automatic session (not from a person),
+built with the firmware's own recording code, for trying the page without a recording.
+
+The page now says which firmware it was built from, and is published with the firmware: test
+builds put it at `/replay/test/`, releases at `/replay/`, from the same commit. A recording that
+names a different firmware (`recording_start=`) gets a note that results may differ. Every change
+to the firmware runs the replay and page tests.
+
+Menu renderer (a computer program, not part of the firmware image): `tools/ui-render/build.sh`
+draws every on-device menu and screen as images with the firmware's own UI code, for reviewing a
+menu change before flashing. It finds the menus itself. `--check` (about 2 s) runs on every build
+and fails on a blank screen, a menu that no longer opens or a UI file that stops compiling. See
+tools/ui-render/README.md.
+
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
