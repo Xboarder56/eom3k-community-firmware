@@ -154,7 +154,13 @@ orgasm_output_mode_t orgasm_control_str_to_output_mode(const char* str);
 
 // Plugin motor control (backs the mt-actions motor:* host functions)
 /** False, and nothing changes, while the user stop is latched. */
-bool orgasm_control_request_plugin_control(void);
+bool orgasm_control_request_plugin_control(const char* owner);
+/**
+ * The name of the plugin that took the motor (owner, above), cut to NAME_CUT_PLUGIN_MAX bytes;
+ * "" when no plugin has the motor, or when plugin control was set another way (setMode). Any
+ * task. Returns the length.
+ */
+size_t orgasm_control_get_plugin_owner(char* out, size_t out_size);
 void orgasm_control_release_plugin_control(void);
 oc_bool_t orgasm_control_is_plugin_control(void);
 /** False, and nothing changes, while the user stop is latched. */

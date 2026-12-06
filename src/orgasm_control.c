@@ -17,6 +17,7 @@
 #include "util/control_report.h"
 #include "util/i18n.h"
 #include "util/inflation.h"
+#include "util/name_cut.h"
 #include "util/running_average.h"
 #include "util/stop_latch.h"
 #include <math.h>
@@ -117,6 +118,25 @@ static stop_latch_t stop_latch = STOP_LATCH_INIT;
 static volatile bool stop_latched;
 // The last stop (stop_latch.seq) the control task has applied. Control task only.
 static uint32_t stop_applied_seq;
+
+/*
+ * The plugin that took the motor with request_motor_control (getState pluginControlBy). A copy of
+ * its name, never a pointer: a plugin replaced while it runs leaves nothing dangling. Cleared by
+ * every change of output mode except plugin control to plugin control, so a plugin mode set
+ * another way (setMode from manual or automatic) has no name. owner_lock
+ * guards the copy only; it is written by the plugin task and the tasks that set the mode, read by
+ * the web server task.
+ */
+static portMUX_TYPE owner_lock = portMUX_INITIALIZER_UNLOCKED;
+static char plugin_owner[NAME_CUT_PLUGIN_MAX + 1];
+
+static void plugin_owner_set(const char* name) {
+    char copy[sizeof(plugin_owner)];
+    name_cut(copy, sizeof(copy), name);
+    portENTER_CRITICAL(&owner_lock);
+    memcpy(plugin_owner, copy, sizeof(plugin_owner));
+    portEXIT_CRITICAL(&owner_lock);
+}
 
 #define update_check(variable, value)                                                              \
     {                                                                                              \
@@ -850,10 +870,24 @@ void orgasm_control_control_motor(orgasm_output_mode_t control) {
     orgasm_control_set_output_mode(control);
 }
 
-bool orgasm_control_request_plugin_control(void) {
+bool orgasm_control_request_plugin_control(const char* owner) {
     if (!orgasm_control_plugin_allowed("request_motor_control")) return false;
     orgasm_control_set_output_mode(OC_PLUGIN_CONTROL);
+    // Named only if the mode did change (not during a firmware update, when set_output_mode
+    // refuses it and leaves the mode and the name as they were).
+    if (output_state.output_mode == OC_PLUGIN_CONTROL && !update_mode_active()) plugin_owner_set(owner);
     return true;
+}
+
+size_t orgasm_control_get_plugin_owner(char* out, size_t out_size) {
+    if (out == NULL || out_size == 0) return 0;
+    char copy[sizeof(plugin_owner)];
+    portENTER_CRITICAL(&owner_lock);
+    memcpy(copy, plugin_owner, sizeof(copy));
+    portEXIT_CRITICAL(&owner_lock);
+    // Only while a plugin has the motor: a stop sets manual mode without set_output_mode.
+    if (output_state.output_mode != OC_PLUGIN_CONTROL) copy[0] = '\0';
+    return name_cut(out, out_size, copy);
 }
 
 void orgasm_control_release_plugin_control(void) {
@@ -885,6 +919,10 @@ bool orgasm_control_set_motor_speed_direct(uint8_t speed) {
 void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     if (mode != OC_MANUAL_CONTROL && update_mode_active()) return;
     orgasm_output_mode_t old = output_state.output_mode;
+    // Forget which plugin took the motor, except from plugin control to plugin control (a plugin
+    // that asks again on every tick: its name stays, no gap). request_plugin_control names it
+    // after this.
+    if (mode != OC_PLUGIN_CONTROL || old != OC_PLUGIN_CONTROL) plugin_owner_set(NULL);
     output_state.output_mode = mode;
     output_state.control_motor = mode != OC_MANUAL_CONTROL;
 

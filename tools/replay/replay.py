@@ -35,6 +35,7 @@ COMPILED = [
     "src/util/control_report.c",
     "src/util/stop_latch.c",
     "src/util/inflation.c",
+    "src/util/name_cut.c",
     "src/util/recording_csv.c",
 ]
 HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c", "replay_math.c"]

@@ -92,7 +92,8 @@ static int host_request_motor_control(
 
     // Refused quietly while the user stop holds: no error, so that a plugin that asks on every
     // tick puts no message on the screen. The first refusal is logged.
-    (void)orgasm_control_request_plugin_control();
+    // The name is copied (getState pluginControlBy).
+    (void)orgasm_control_request_plugin_control(mta_plugin_get_name(plugin));
     return mta_return_void(plugin, scope);
 }
 

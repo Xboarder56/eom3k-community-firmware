@@ -66,7 +66,7 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation", "knobLight"],
+                 "inflation", "knobLight", "statePlugins"],
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -698,6 +698,8 @@ by one client also resets it for every other.
 |pressure|Numeric|Last pressure reading|
 |denials|Numeric|Denials since boot or the last reset|
 |pluginControl|Boolean|A plugin holds motor control|
+|plugins|Array|Since 2.1.1 (feature `statePlugins`): the names of the plugins loaded, in load order, as `pluginList` gives them; at most 16, and a name longer than 32 bytes is cut to 32 (never inside a UTF-8 character). `[]` when none. `pluginList` has them all, whole, with their details. Always present|
+|pluginControlBy|String or null|Since 2.1.1 (feature `statePlugins`): the name of the plugin that took the motor with `request_motor_control`, cut as in `plugins`, while `pluginControl` is true. `null` when no plugin has the motor, and when plugin control was set another way (`setMode` `PLUGIN_CONTROL` from manual or automatic mode)|
 |stopLatched|Boolean|A `stop` holds: plugins cannot take the motor until a user action (2.1.1-dev.15; see `stop`)|
 |recording|Boolean|An SD-card recording (CSV) is running (since 2.1.1, feature `recordingState`)|
 |recordingDropped|Numeric|Since 2.1.1 (feature `recordingControl`): rows the running recording has lost, or else the last one since power-on, because the SD card fell more than about 1.3 s (at 100 Hz; 3.8 s at the usual 34 Hz) behind. Normally 0. A lost row's events and marks go into the next row, so the file shows a gap in `millis` but no lost event.|
@@ -930,6 +932,10 @@ on the device always unlocks. Responds with the resulting `locked` and `reason`;
 ### `pluginList`
 Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "type",
 "description"}]}`. `type` is `feature` or `ble_driver`.
+
+Their names alone, and which of them has the motor, are in `getState` (`plugins`,
+`pluginControlBy`; feature `statePlugins`), so a client that polls the state needs no
+`pluginList` for that.
 
 Since 2.1.1 the reply also has `skipped` when the start-up guard kept a plugin from loading at this
 boot: `[{"path": "/plugins/foo/plugin.json", "reason": "crash", "turnedOff": true}]`. Before each

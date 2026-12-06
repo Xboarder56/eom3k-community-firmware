@@ -107,7 +107,44 @@ def shape(value):
 NULLABLE = {
     "getState.wifiRssi", "getState.recordingName", "getState.recordingElapsedMs",
     "getState.stacks.main", "getState.stacks.plugin", "getState.stacks.httpd",
+    "getState.pluginControlBy",
 }
+
+
+def cut_name(name, limit=32):
+    """A plugin name as getState gives it: at most `limit` bytes, never inside a character."""
+    raw = name.encode("utf-8")
+    if len(raw) <= limit:
+        return name
+    n = limit
+    while n > 0 and raw[n] & 0xC0 == 0x80:
+        n -= 1
+    return raw[:n].decode("utf-8")
+
+
+def state_plugins_problems(snap):
+    """getState plugins and pluginControlBy (feature statePlugins), against pluginList."""
+    raw = snap.get("_raw", {})
+    if "statePlugins" not in raw.get("info", {}).get("features", []):
+        return []
+    st, problems = raw.get("getState", {}), []
+    names = st.get("plugins")
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        problems.append(f"getState.plugins: not a list of strings: {names!r}")
+    else:
+        listed = [cut_name(p.get("name", "")) for p in raw.get("pluginList", {}).get("plugins", [])]
+        if names != listed[:16]:
+            problems.append(f"getState.plugins {names} is not pluginList's first 16 names {listed[:16]}")
+    if "pluginControlBy" not in st:
+        problems.append("getState.pluginControlBy: missing")
+    else:
+        by = st["pluginControlBy"]
+        if by is not None and not (isinstance(by, str) and by):
+            problems.append(f"getState.pluginControlBy: not null or a name: {by!r}")
+        if not st.get("pluginControl") and by is not None:
+            problems.append(f"getState.pluginControlBy is {by!r} while pluginControl is false")
+    print(f"  statePlugins: plugins {names}, pluginControlBy {st.get('pluginControlBy')!r}")
+    return problems
 
 
 def compare(golden, actual, path, problems, additions):
@@ -172,13 +209,15 @@ def device_hz(readings):
 
 
 async def snapshot(url):
-    result = {}
+    result = {"_raw": {}}
     async with websockets.connect(url, open_timeout=5, max_size=2**20) as ws:
         for name, frame in PROBES.items():
             await ws.send(json.dumps(frame))
             key = next(iter(frame))
             msg = await recv_until(ws, key)
             result[name] = shape(msg[key])
+            # The values too, for the checks that need them (state_plugins_problems).
+            result["_raw"][name] = msg[key]
 
         # Malformed JSON: top-level error object.
         await ws.send("{not json")
@@ -1430,6 +1469,7 @@ def main():
         problems.append(f"default readings rate {snap['_readingsHz']} Hz (expect ~15)")
     if snap["_readingsAfterStop"]:
         problems.append(f"{snap['_readingsAfterStop']} readings after streamReadings: false")
+    problems += state_plugins_problems(snap)
     for a_ in additions:
         print(f"  added: {a_}")
     for p in problems:

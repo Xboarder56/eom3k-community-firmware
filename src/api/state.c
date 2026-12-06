@@ -19,6 +19,7 @@
 #include "ui/control_lock.h"
 #include "ui/knob_light.h"
 #include "util/inflation.h"
+#include "util/name_cut.h"
 #include "util/wall_clock.h"
 #include "version.h"
 #include "wifi_manager.h"
@@ -35,6 +36,8 @@ extern void edging_stats_page_reset_denial_count(void);
 // Plugins opt in to remote triggering by naming a handler with this prefix.
 #define REMOTE_EVENT_PREFIX "remote_"
 #define REMOTE_EVENT_NAME_MAX 24
+// The most plugin names getState lists (plugins).
+#define STATE_PLUGINS_MAX 16
 
 /**
  * {"getState": {}}: one snapshot of everything a client needs to resync after connecting.
@@ -51,6 +54,33 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(response, "pressure", orgasm_control_get_last_pressure());
     cJSON_AddNumberToObject(response, "denials", edging_stats_page_get_denial_count());
     cJSON_AddBoolToObject(response, "pluginControl", orgasm_control_is_plugin_control());
+    // The plugins loaded, by name, in load order: at most STATE_PLUGINS_MAX, each cut to
+    // NAME_CUT_PLUGIN_MAX bytes (pluginList has them all, whole). Then the one that took the
+    // motor, or null (feature statePlugins, 2.1.1).
+    cJSON* plugins = cJSON_AddArrayToObject(response, "plugins");
+    if (plugins != NULL) {
+        char name[NAME_CUT_PLUGIN_MAX + 1];
+        // The names are copied into the reply before the read section ends (as pluginList).
+        action_manager_read_begin();
+        size_t count = action_manager_get_plugin_count();
+        size_t added = 0;
+        for (size_t i = 0; i < count && added < STATE_PLUGINS_MAX; i++) {
+            mta_plugin_t* plugin = action_manager_get_plugin(i);
+            if (plugin == NULL) continue;
+            name_cut(name, sizeof(name), mta_plugin_get_name(plugin));
+            cJSON* item = cJSON_CreateString(name);
+            if (item == NULL) break;
+            cJSON_AddItemToArray(plugins, item);
+            added++;
+        }
+        action_manager_read_end();
+    }
+    char owner[NAME_CUT_PLUGIN_MAX + 1];
+    if (orgasm_control_get_plugin_owner(owner, sizeof(owner)) > 0) {
+        cJSON_AddStringToObject(response, "pluginControlBy", owner);
+    } else {
+        cJSON_AddNullToObject(response, "pluginControlBy");
+    }
     // A stop from a client holds: plugins cannot take the motor until a user action (2.1.1-dev.15).
     cJSON_AddBoolToObject(response, "stopLatched", orgasm_control_stop_latched());
     cJSON_AddBoolToObject(response, "recording", data_logger_is_recording());
