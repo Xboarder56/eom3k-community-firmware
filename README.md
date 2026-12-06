@@ -2,7 +2,10 @@
 
 Unofficial community firmware for the Maus-Tec Edge-o-Matic 3000 (EOM3000) automated edging
 device. Not affiliated with or endorsed by Maus-Tec. This repository was called
-`Xboarder56/edge-o-matic-3000` until 2026-12-06; old links redirect here.
+`Xboarder56/edge-o-matic-3000` until 2026-12-06; old GitHub links redirect here, but the old
+update feed address (`xboarder56.github.io/edge-o-matic-3000`) does not: 2.1.1 moves a device's
+setting to the new address by itself, and a device still on 2.1.0 needs one manual install (USB or
+SD card) to get there.
 
 ## About this fork
 
