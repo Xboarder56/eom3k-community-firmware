@@ -56,11 +56,12 @@ const liveCtl = {
       this.lockState(s);
       this.setMax(s.motorMax);
     });
-    // The state again soon after these, for the lock and the plugin's name. At most one getState
-    // per 0.5 s however many come: a plugin that asks for the motor on every tick sends a mode_set
-    // each time.
+    // The state again after these: at once for the lock (the controls go off with it), within
+    // 0.5 s for the plugin's name. At most one getState per 0.5 s for those: a plugin that asks
+    // for the motor on every tick sends a mode_set each time.
     store.on('event', (e) => {
-      if ((e.name === 'lock_changed' || e.name === 'mode_set' || e.name === 'plugin_installed') && !this.refreshT) {
+      if (e.name === 'lock_changed') refreshState().catch(() => undefined);
+      else if ((e.name === 'mode_set' || e.name === 'plugin_installed') && !this.refreshT) {
         this.refreshT = setTimeout(() => {
           this.refreshT = 0;
           refreshState();

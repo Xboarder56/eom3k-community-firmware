@@ -103,6 +103,12 @@ const calib = {
     this.render();
   },
   async send(action, what) {
+    // Everything but Stop changes the device: not while locked (checked again here, after any
+    // question, since the lock may have come while it was open).
+    if (action !== 'abort' && isLocked()) {
+      toast(what + ': ' + LOCKED_TEXT, 'error');
+      return false;
+    }
     this.inflight = true;
     try {
       this.take(await conn.request('calibrate', { action }, { timeout: 4000 }));
