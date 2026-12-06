@@ -349,7 +349,9 @@ minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window.
 
 Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tabs 52 px with
 11 px labels) and keeps clear of the home bar; no page content is left under it. From 900 px wide,
-or on a phone held sideways, the tabs go into a rail on the left and STOP into the top bar. The top
+or on a phone held sideways, the tabs go into a rail on the left. STOP stays docked at the bottom,
+centred over the page and at most 720 px wide (about twice a phone's); only on a phone held sideways
+does it go into the top bar, to keep the height for the page. The top
 bar is one 48 px row: the connection is a dot with one word, and the name becomes "EOM" rather than
 being cut off when the Demo badge, the recording pill, the lock and the knob light are all shown.
 Every button, tab, switch and "more" is at least 44 px. The Live page counts stops once: the
@@ -371,7 +373,7 @@ motor off, buttons unlocked), the rest step with its countdown, then the device'
 result with the device screen's values and the reason a result is not used, and Apply and Set
 Reference, each with a confirm. Stop works at any time; the device shows the same run and its
 buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
-clenches are measured.
+clenches are measured. The Settings page's hint points there (or to Calibrate Limit on the device).
 
 Orgasm detection, experimental. **New Detection Mode "Series (exp.)" (`od_mode` 3), off unless
 selected**: reports an orgasm only for a series of short contractions with relaxation between

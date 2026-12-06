@@ -85,8 +85,10 @@ function buildPages() {
   window.addEventListener('hashchange', route);
   route();
   setLayout();
-  if (layoutQuery.addEventListener) layoutQuery.addEventListener('change', setLayout);
-  else layoutQuery.addListener(setLayout); // iOS Safari before 14
+  for (const q of [layoutQuery, shortQuery]) {
+    if (q.addEventListener) q.addEventListener('change', setLayout);
+    else q.addListener(setLayout); // iOS Safari before 14
+  }
   // The real heights of the top bar (it grows with a phone's notch) and of the dock (with the
   // save bar), for what sticks under the one and the room kept above the other.
   const top = $('.top');
@@ -106,14 +108,20 @@ function buildPages() {
   }
 }
 
-// From 900 px wide, or on a phone held sideways, the tabs go into a rail on the left and STOP
-// into the top bar (style.css, "Layout"). STOP is moved, not copied: one button, one handler.
+// From 900 px wide, or on a phone held sideways, the tabs go into a rail on the left (style.css,
+// "Layout"). STOP stays docked at the bottom, centred, except on a phone held sideways (600 px
+// high or less), where it goes into the top bar to keep the height for the page. STOP is moved,
+// not copied: one button, one handler.
 const layoutQuery = window.matchMedia('(min-width: 900px), (max-height: 600px) and (orientation: landscape)');
+const shortQuery = window.matchMedia('(max-height: 600px) and (orientation: landscape)');
 function setLayout() {
   const rail = layoutQuery.matches;
-  document.documentElement.dataset.layout = rail ? 'rail' : 'dock';
+  const stopTop = rail && shortQuery.matches;
+  const de = document.documentElement;
+  de.dataset.layout = rail ? 'rail' : 'dock';
+  de.dataset.stop = stopTop ? 'top' : 'dock';
   const stop = $('#stop');
-  if (rail) $('.top').appendChild(stop);
+  if (stopTop) $('.top').appendChild(stop);
   else $('.bottom').insertBefore(stop, $('#nav'));
 }
 

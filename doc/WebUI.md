@@ -28,9 +28,11 @@ dark when there is no setting.
 | Device | Firmware, memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the clock (set it from the browser when the device has no time server), save the settings file now, restart |
 
 The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
-it is docked at the bottom, full width, above the page tabs (the dock keeps clear of the home bar,
-and no page content stays hidden under it). From 900 px wide, or on a phone held sideways, the
-tabs move to a rail on the left and STOP into the top bar, and nothing is docked at the bottom.
+it is docked at the bottom, full width (at most 720 px), above the page tabs (the dock keeps clear
+of the home bar, and no page content stays hidden under it). From 900 px wide, or on a phone held
+sideways, the tabs move to a rail on the left. On a wide screen STOP stays docked at the bottom,
+centred over the page and at most 720 px wide (about twice a phone's). On a phone held sideways
+(600 px high or less) STOP goes into the top bar instead and nothing is docked at the bottom.
 Every button, tab and switch is at least 44 px in both directions.
 
 The top bar is one slim row: the name ("EOM" when the pills leave no room for the whole of it),
@@ -238,7 +240,8 @@ The structure and behaviour are meant to stay; the look is meant to change.
 - Colours, sizes and fonts are CSS variables at the top of `style.css` (`--bg`, `--card`,
   `--accent`, `--danger`, the chart colours `--c-*`, `--stop-h`, `--nav-h`, `--top-h`, `--rail-w`,
   `--tap`). The layout (dock or rail) is chosen in `js/ui.js` (`layoutQuery`) and set as
-  `data-layout` on the page; the CSS keys off that. Dark is the
+  `data-layout` on the page, and where STOP sits (`data-stop`: `dock`, or `top` on a phone held
+  sideways) beside it; the CSS keys off both. Dark is the
   default; a `prefers-color-scheme: light` rule overrides some of them when the phone or computer
   is set to light. Keep following that setting.
 - Elements are built in JavaScript with `h('tag.class', attrs, ...children)` (`js/util.js`); each

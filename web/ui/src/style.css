@@ -159,7 +159,9 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 
 /* Layout (ui.js setLayout): "dock" on phones and tablets held upright, STOP and the tabs docked
    at the bottom (thumb); "rail" from 900 px wide, or on a phone held sideways (600 px high or
-   less), with the tabs in a rail on the left and STOP in the top bar, nothing at the bottom. */
+   less), with the tabs in a rail on the left. In the rail STOP stays docked at the bottom, centred
+   over the page and at most 720 px wide (about twice a phone's), except on a phone held sideways
+   (data-stop="top"), where it goes into the top bar and nothing is docked at the bottom. */
 .tabs { display: flex; gap: 2px; }
 .tabs a {
   display: flex;
@@ -202,7 +204,7 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .stop {
   display: block;
   width: 100%;
-  max-width: 900px;
+  max-width: 720px;
   margin: 0 auto;
   height: var(--stop-h);
   border: 0;
@@ -227,7 +229,10 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 
 [data-layout="rail"] body { padding-bottom: 24px; padding-left: calc(var(--rail-w) + env(safe-area-inset-left)); }
 [data-layout="rail"] .top { z-index: 35; min-height: 52px; margin-left: calc(-1 * (var(--rail-w) + env(safe-area-inset-left))); padding-left: calc(var(--rail-w) + env(safe-area-inset-left) + var(--pad)); }
-[data-layout="rail"] .bottom { display: contents; }
+[data-layout="rail"][data-stop="top"] .bottom { display: contents; }
+/* wide screens: the dock holds STOP alone, over the page beside the rail (the tabs are fixed in the rail) */
+[data-layout="rail"][data-stop="dock"] body { padding-bottom: calc(var(--dock-real, 64px) + 16px); }
+[data-layout="rail"][data-stop="dock"] .bottom { left: calc(var(--rail-w) + env(safe-area-inset-left)); padding-left: var(--pad); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 [data-layout="rail"] .tabs-dock {
   position: fixed;
   z-index: 25;
@@ -251,8 +256,8 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 [data-layout="rail"] .top .stop:not([data-state="ready"]):not([data-state="sent"]):not([data-state="stopped"]) { font-size: 0.72rem; letter-spacing: 0; line-height: 1.1; }
 [data-layout="rail"] .savebar { position: fixed; z-index: 15; top: var(--top-real, 52px); left: calc(var(--rail-w) + env(safe-area-inset-left) + var(--pad)); right: var(--pad); max-width: none; margin: 8px auto 0; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
 [data-layout="rail"] body.has-savebar main { padding-top: 70px; }
-[data-layout="rail"] .toasts { bottom: calc(16px + env(safe-area-inset-bottom)); }
-[data-layout="rail"] .modal-back { padding-bottom: var(--pad); }
+[data-layout="rail"][data-stop="top"] .toasts { bottom: calc(16px + env(safe-area-inset-bottom)); }
+[data-layout="rail"][data-stop="top"] .modal-back { padding-bottom: var(--pad); }
 
 .savebar {
   display: flex;

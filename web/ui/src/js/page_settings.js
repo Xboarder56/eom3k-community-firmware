@@ -23,7 +23,7 @@ const pageSettings = {
     this.basic = h('div.card', { hidden: true },
       h('p.intro', { text: 'The settings most people change. All of them, with orgasm detection and calibration, are under Advanced.' }),
       this.basicBox,
-      h('p.small.muted', { text: 'To calibrate the limit, choose Calibrate Limit in Edging Settings on the device. Recordings start and stop on the Recordings page.' }));
+      h('p.small.muted', { text: 'To calibrate the limit, use Limit Scaling on the Control page, or Calibrate Limit in Edging Settings on the device. Recordings start and stop on the Recordings page.' }));
     add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.index, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
