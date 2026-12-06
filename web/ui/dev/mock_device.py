@@ -32,6 +32,8 @@ each answering JSON:
                                      as behind a slow recordingStart)
                                      rest=counts (the resting pressure, 0-4095; 3194 is 78 %:
                                      getState's inflation follows it with the motor off)
+                                     fixture=rounds|manual|cal|nostops|big (a recording with
+                                     known content on the card: fixture_csv)
                                      knobcolor=rrggbb (the knob light, as a plugin's set_led_color;
                                      automatic mode sets it again at the next step),
                                      calrest=ms (the rest step of a calibration: default 20000),
@@ -142,6 +144,65 @@ def synthetic_csv(rows, seed):
             ev.append("calibration")
         out.append("%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s\n" % (
             t, p, p, arousal, motor, limit, 0, "S", 1000, 0, 0, 0, "|".join(ev)))
+    return "".join(out).encode()
+
+
+def fixture_csv(kind):
+    """Recordings with known content, for the chart tests (hook fixture=<kind>, file
+    fixture-<kind>.csv). rounds: recording_start=2.1.1-dev.17 in the first row, a calibration,
+    stops at 1:00, 1:53 and 2:31 (each written as three denial rows), cooldowns of 8 s, the limit
+    170 then 175 from 2:01, mark1 at 1:10, orgasm|series at 3:09, manual at 3:15, the end at 3:20:
+    rounds of 1:00, 0:45 and 0:30, a final run of 0:36. manual: manual mode only. cal: manual with a
+    calibration. nostops: automatic for a minute, no stop. big: about 2.5 MB of the synthetic one."""
+    if kind == "big":
+        return synthetic_csv(56000, 7)
+    out = [CSV_HEADER]
+    step = 28
+    stops = [60000, 113000, 151000] if kind == "rounds" else []
+    end = {"rounds": 200000, "manual": 60000, "cal": 40000, "nostops": 70000}[kind]
+    auto_end = {"rounds": 195000, "nostops": 60000}.get(kind)
+    t = 0
+    arousal = 20.0
+    motor = 0
+    cool_until = -1
+    pending = []
+    while t <= end:
+        ev = []
+        if t == 0:
+            ev.append("mode_auto" if auto_end else "mode_manual")
+            if kind == "rounds":
+                ev.append("recording_start=2.1.1-dev.17")
+        limit = 175 if kind == "rounds" and t >= 121000 else 170
+        auto = auto_end is not None and t < auto_end
+        if kind in ("rounds", "cal") and t == 2016:
+            ev.append("calibration")
+        if kind == "rounds" and t == 70000:
+            ev.append("mark1")
+        for s0 in stops:
+            if s0 <= t < s0 + 3 * step:
+                ev.append("denial")
+                cool_until = s0 + 8000
+        if kind == "rounds" and t == 189000:
+            ev.append("orgasm|series")
+        if auto_end is not None and auto_end <= t < auto_end + step:
+            ev.append("mode_manual")
+        if auto and t >= cool_until:
+            start = max([0] + [s0 + 8000 for s0 in stops if s0 + 8000 <= t])
+            nxt = min([s0 for s0 in stops if s0 > t] + [189000 if kind == "rounds" else auto_end])
+            k = (t - start) / max(1, nxt - start)
+            motor = int(20 + 180 * min(1.0, k))
+            arousal = 40 + (limit + 8 - 40) * min(1.0, k)
+        elif auto:
+            motor = 0
+            arousal = max(30.0, arousal * 0.995)
+        else:
+            motor = 60 if kind == "manual" and 20000 <= t < 40000 else 0
+            arousal = max(0.0, arousal * 0.998)
+        bump = 150 if (t // 1000) % 7 == 3 else 0
+        p = 1000 + bump
+        out.append("%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s\n" % (
+            t, p, p, arousal, motor, limit, 0, "S", 1000, 0, 0, 0, "|".join(ev)))
+        t += step
     return "".join(out).encode()
 
 
@@ -1204,6 +1265,8 @@ def mock_hook(path, q):
                 d.busy_until = time.monotonic() + int(v) / 1000
             elif k in ("calfast", "calclench"):
                 d.hooks[k] = v == "1"
+            elif k == "fixture":
+                d.logs["fixture-%s.csv" % v] = fixture_csv(v)
             elif k == "knobcolor":
                 d.knob = int(v.lstrip("#"), 16) & 0xFFFFFF  # a plugin's set_led_color
             elif k == "calreject":

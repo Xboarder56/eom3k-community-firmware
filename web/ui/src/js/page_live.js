@@ -1,4 +1,5 @@
-// page_live.js: arousal against the limit, motor, mode, denials, detection, and the chart.
+// page_live.js: arousal against the limit (the ring), the motor, the round and its stops, the
+// session, the chart of the last minutes, detection, events.
 
 const DETECT_NAMES = { IDLE: 'Resting', SUSTAINED: 'Clench', RHYTHMIC: 'Rhythm', DETECTED: 'Orgasm reported' };
 
@@ -16,12 +17,13 @@ const EVENT_TEXT = {
   device_disconnect: (e) => 'Accessory disconnected: ' + (e.device || ''),
 };
 
-const EVENT_MARK = { orgasm_denial: 'D', orgasm_start: 'O', edge_start: 'E' };
-
 function eventText(e) {
   const f = EVENT_TEXT[e.name];
   return f ? f(e) : String(e.name);
 }
+
+// The chart windows; the 30 s one asks the device for 30 readings a second (app.js wantHz).
+const LIVE_WINDOWS = [[30000, 'Last 30 s', '30 s'], [120000, '2 min', '2 min'], [600000, '10 min', '10 min']];
 
 const pageLive = {
   id: 'live',
@@ -30,74 +32,104 @@ const pageLive = {
   build(fs) {
     const v = (this.v = {});
     const stat = (k, label) => h('div.card.stat', null, h('div.stat-l', { text: label }), (v[k] = h('div.stat-v', { text: '-' })), (v[k + 'S'] = h('div.stat-s')));
-    const choose = (opts, cur, on) => h('select', { onchange: (e) => on(Number(e.target.value)), 'aria-label': opts.label },
-      opts.map((o) => h('option', { value: o[0], text: o[1], selected: o[0] === cur })));
-    const win = [[15000, '15 s'], [30000, '30 s'], [60000, '60 s']];
-    win.label = 'Chart time span';
-    const rates = [[5, '5/s'], [10, '10/s'], [20, '20/s'], [30, '30/s']];
-    rates.label = 'Readings per second';
-    this.meter = h('div.meter-fill');
-    this.canvas = h('canvas.chart', { role: 'img', 'aria-label': 'Chart of arousal, the limit, pressure and motor speed' });
-    this.chart = new LiveChart(this.canvas);
+    const hs = (k, label) => h('div.hs', null, h('div.stat-l', { text: label }), (v[k] = h('div.hs-v', { text: '-' })), (v[k + 'S'] = h('div.stat-s')));
+    const svg = (tag, a) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const k in a) e.setAttribute(k, a[k]);
+      return e;
+    };
+    this.arc = svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-v', 'stroke-dasharray': '314.16', 'stroke-dashoffset': '314.16', transform: 'rotate(-90 60 60)' });
+    const ringSvg = svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' });
+    ringSvg.append(svg('circle', { cx: 60, cy: 60, r: 50, class: 'ring-t' }), this.arc);
+    this.ring = h('div.ring', null, ringSvg, h('div.ring-c', null,
+      h('div.big', null, (v.arousal = h('span', { text: '-' }))),
+      h('div.of', null, 'of ', (v.limit = h('b', { text: '-' })), ' limit')));
+    this.motorBar = h('div.meter-fill');
+    this.readEl = h('p.readout');
+    this.canvas = h('canvas.chart.lanes.live', { role: 'img', 'aria-label': 'Chart of the last minutes: arousal and the limit, the motor, and pressure above rest' });
+    this.chart = new LiveChart(this.canvas, this.readEl);
     this.events = h('ul.events');
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
     this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
-    this.sessionCard = h('div.card', { hidden: true });
-    this.rateSel = choose(rates, readingsHz(), (x) => setReadingsHz(x, true));
-    const key = (c, t) => h('span', null, h('i', { style: 'background:var(' + c + ')' }), t);
+    this.facts = h('dl.facts.sfacts', { hidden: true });
+    this.sessionNote = h('p.small.muted.snote', { hidden: true });
+    this.lastCard = h('div.card', { hidden: true });
+    this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },
+      h('span.t-long', { text: long }), h('span.t-short', { text: short })));
+    const pSwitch = h('input.switch', { type: 'checkbox', checked: this.chart.showP, onchange: (e) => {
+      this.chart.showP = e.target.checked;
+      store_put('chartPressure', this.chart.showP);
+      this.chart.redraw();
+    } });
+    const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
     add(fs,
       h('div.card.hero', null,
-        h('div.row', null, h('div.stat-l.grow', { text: 'Arousal' }), (v.mode = h('span.tag', { text: '-' }))),
-        h('div.big', null, (v.arousal = h('span', { text: '-' })), h('span.of', null, ' / ', (v.limit = h('span', { text: '-' })), ' limit')),
-        h('div.meter', null, this.meter),
+        h('div.row', null, h('h2.grow', { text: 'Now' }), (v.mode = h('span.tag', { text: '-' }))),
+        h('div.hero-b', null, this.ring,
+          h('div.hero-s', null,
+            h('div.hs', null, h('div.stat-l', { text: 'Motor' }), (v.motor = h('div.hs-v', { text: '-' })), h('div.meter.thin', null, this.motorBar)),
+            hs('round', 'Round'),
+            hs('stops', 'Stops'),
+            hs('since', 'Since last stop'))),
+        this.facts,
+        this.sessionNote,
         this.infl,
         this.limitNote),
-      h('div.grid.stats', null, stat('motor', 'Motor'), stat('denials', 'Denials'), stat('detect', 'Orgasm detection'), stat('pressure', 'Pressure')),
-      this.sessionCard,
       h('div.card', null,
-        h('div.row', null,
-          h('h2.grow', { text: 'Chart' }),
-          choose(win, this.chart.windowMs, (x) => {
-            this.chart.windowMs = x;
-            store_put('chartWindow', x);
-            this.chart.redraw();
-          }),
-          this.rateSel),
+        h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns),
+        this.readEl,
         this.canvas,
-        h('div.legend', null, key('--c-arousal', 'arousal'), key('--c-limit', 'limit'), key('--c-pressure', 'pressure (own scale)'), key('--c-motor', 'motor'),
-          key('--c-event', 'D denial'), key('--c-orgasm', 'O orgasm')),
+        h('label.switchrow', null, pSwitch, 'Pressure lane'),
+        h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Stop', '.dot'),
+          key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'), key('--c-pressure', 'Pressure above rest', '.blk'),
+          key('--c-orgasm', 'Orgasm', '.dot'), h('span', { text: 'M1: a knob mark' })),
         this.note),
+      h('div.grid.stats', null, stat('detect', 'Orgasm detection'), stat('pressure', 'Pressure')),
+      this.lastCard,
       h('div.card', null, h('h2', { text: 'Events' }), this.events));
+    this.chart.readout();
     store.on('reading', (r) => this.reading(r));
     store.on('event', (e) => this.event(e));
     store.on('state', (s) => this.stateNote(s));
     this.renderSession();
+  },
+  setWindow(ms) {
+    this.chart.windowMs = ms;
+    store_put('chartWindow2', ms);
+    this.winBtns.forEach((b, k) => b.setAttribute('aria-pressed', String(LIVE_WINDOWS[k][0] === ms)));
+    this.chart.redraw();
+    setReadingsHz(wantHz());
   },
   show() {
     this.chart.visible = true;
     this.chart.redraw();
     this.renderEvents();
     this.renderSession();
+    setReadingsHz(wantHz());
   },
   hide() {
     this.chart.visible = false;
+    setReadingsHz(wantHz());
   },
   reading(r) {
     const v = this.v;
     const limit = r.threshold != null ? r.threshold : store.config && store.config.sensitivity_threshold;
     setText(v.arousal, r.arousal);
     setText(v.limit, limit != null ? limit : '-');
-    const pct = limit ? Math.min(100, (r.arousal / limit) * 100) : 0;
-    this.meter.style.width = pct.toFixed(1) + '%';
-    this.meter.classList.toggle('over', !!limit && r.arousal >= limit);
-    setText(v.motor, Math.round((r.motor / 255) * 100) + '%');
-    setText(v.motorS, r.motor + ' of 255');
+    const f = limit ? Math.min(1, r.arousal / limit) : 0;
+    this.arc.setAttribute('stroke-dashoffset', (314.16 * (1 - f)).toFixed(1));
+    this.ring.classList.toggle('close', f >= 0.85);
+    this.ring.classList.toggle('over', !!limit && r.arousal >= limit);
+    const mp = Math.round((r.motor / 255) * 100);
+    setText(v.motor, mp + '%');
+    this.motorBar.style.width = mp + '%';
     let mode = modeName(r.runMode);
     if (r.stopLatched) mode = 'Stopped, held';
     else if (r.runMode === 'AUTOMAITC_CONTROL') mode += r.ctl === 'cooldown' ? ': cooldown, ' + fmtMs(r.ctlLeftMs) + ' left' : r.ctl === 'resuming' ? ': resuming' : ': running';
     setText(v.mode, mode);
     v.mode.dataset.on = String(r.runMode !== 'MANUAL_CONTROL');
+    v.mode.dataset.st = r.ctl === 'cooldown' ? 'cool' : '';
     const armed = store.config ? store.config.od_detection_armed !== false : true;
     setText(v.detect, DETECT_NAMES[r.detectState] || r.detectState || '-');
     let ds = '';
@@ -106,16 +138,17 @@ const pageLive = {
     else if (r.detectState === 'DETECTED') ds = 'by ' + (r.detectMode === 'R' ? 'rhythm' : 'long clench');
     if (!armed) ds = (ds ? ds + '; ' : '') + 'not armed (no reports)';
     setText(v.detectS, ds);
-    setText(v.pressure, r.pressure);
-    setText(v.pressureS, typeof r.detectBaseline === 'number' ? Math.max(0, r.pressure - r.detectBaseline) + ' above rest (' + r.detectBaseline + ')' : '');
+    setText(v.pressure, typeof r.detectBaseline === 'number' ? '+' + Math.max(0, r.pressure - r.detectBaseline) : r.pressure);
+    setText(v.pressureS, typeof r.detectBaseline === 'number' ? 'above rest; reads ' + r.pressure + ', rest ' + r.detectBaseline : 'raw reading');
     this.chart.push(r);
     const had = !!session.cur;
     session.feed(r);
-    // One count of denials on the page: the session's (as in its card) while one runs, the
-    // device's own (since it started or was reset) otherwise.
-    const c = session.cur;
-    setText(v.denials, c ? c.denials : r.denials);
-    setText(v.denialsS, c ? (c.joined ? 'since this page joined' : 'this session') + '; ' + r.denials + ' since start-up' : 'since start-up or a reset');
+    // A round runs from the session's start, or the end of a cooldown, to the next stop.
+    const cool = r.runMode === 'AUTOMAITC_CONTROL' && r.ctl === 'cooldown';
+    if (!session.cur) this.roundAt = null;
+    else if (this.roundAt == null || (this.wasCool && !cool)) this.roundAt = r.at;
+    this.wasCool = cool;
+    this.renderNow(r);
     // Once a second while one runs, and when one starts or ends.
     const sec = Math.floor(r.at / 1000);
     if (had !== !!session.cur || (session.cur && sec !== this.sessionSec)) {
@@ -123,31 +156,57 @@ const pageLive = {
       if (onPage('live')) this.renderSession();
     }
   },
+  // Round, stops and the time since the last stop: the session's while one runs (one count of
+  // stops on the page), the device's own count since start-up otherwise.
+  renderNow(r) {
+    const v = this.v;
+    const c = session.cur;
+    if (!c) {
+      setText(v.round, '-');
+      setText(v.roundS, 'no automatic session');
+      setText(v.stops, r.denials);
+      setText(v.stopsS, 'since start-up or a reset');
+      v.stops.parentNode.title = '';
+      setText(v.since, '-');
+      setText(v.sinceS, '');
+      return;
+    }
+    const s = session.summary(c);
+    setText(v.round, String(c.denials + 1));
+    setText(v.roundS, this.wasCool ? 'starts after the cooldown' : fmtDur(r.at - this.roundAt) + ' so far');
+    setText(v.stops, String(c.denials));
+    setText(v.stopsS, c.joined ? 'since this page joined' : 'this session');
+    v.stops.parentNode.title = r.denials + ' since the device started or was reset';
+    setText(v.since, s.sinceDenialMs != null ? fmtDur(s.sinceDenialMs) : '-');
+    setText(v.sinceS, s.sinceDenialMs != null ? '' : 'none yet');
+  },
+  // The session's other figures in the card above (nothing shown twice); the last one, once it
+  // has ended, in a card of its own.
   renderSession() {
     const c = session.cur;
-    const s = c ? session.summary(c) : session.last;
-    this.sessionCard.hidden = !s;
-    if (!s) return;
-    let title = 'This session';
-    let note = s.joined ? 'Counted since this page first saw it; it had already begun.' : '';
-    if (!c) {
-      const d = new Date(s.endedAt);
-      const today = new Date().toDateString() === d.toDateString();
-      title = 'Last session';
-      note = 'Ended ' + (today ? 'today' : d.toLocaleDateString()) + ' at ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (s.joined ? '; this page joined it part-way' : '') + '. Counted by this page while it was open.';
+    this.facts.hidden = !c;
+    this.sessionNote.hidden = !(c && c.joined);
+    if (c) {
+      const s = session.summary(c);
+      clear(this.facts, sessionFacts(s, true).filter((f) => f[0] !== 'Denials' && f[0] !== 'Last denial')
+        .map((f) => h('div', null, h('dt', { text: f[0] === 'Time' ? 'Session' : f[0] }), h('dd', { text: String(f[1]).replace(' of the time', '') }))));
+      setText(this.sessionNote, 'Counted since this page joined; the session had already begun.');
     }
-    clear(this.sessionCard,
-      h('div.row', null, h('h2.grow', { text: title }),
-        c ? h('span.tag', { 'data-on': 'true', text: modeName(s.mode) }) : h('button.small', { type: 'button', text: 'Forget', onclick: () => {
-          session.forget();
-          this.renderSession();
-        } })),
-      h('dl.facts', null, sessionFacts(s, !!c).map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
-      note ? h('p.small.muted', { text: note }) : null);
+    const s = !c && session.last;
+    this.lastCard.hidden = !s;
+    if (!s) return;
+    const d = new Date(s.endedAt);
+    const today = new Date().toDateString() === d.toDateString();
+    clear(this.lastCard,
+      h('div.row', null, h('h2.grow', { text: 'Last session' }), h('button.small', { type: 'button', text: 'Forget', onclick: () => {
+        session.forget();
+        this.renderSession();
+      } })),
+      h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] === 'Denials' ? 'Stops' : f[0] }), h('dd', { text: f[1] })))),
+      h('p.small.muted', { text: 'Ended ' + (today ? 'today' : d.toLocaleDateString()) + ' at ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (s.joined ? '; this page joined it part-way' : '') + '. Counted by this page while it was open.' }));
   },
   event(e) {
-    const m = e.name === 'mark' ? 'M' + e.value : EVENT_MARK[e.name];
-    if (m && typeof e.millis === 'number') this.chart.mark(e.millis, m);
+    this.chart.event(e);
     if (onPage('live')) this.renderEvents();
   },
   renderEvents() {

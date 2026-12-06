@@ -20,10 +20,10 @@ dark when there is no setting.
 
 | Page | What it does |
 |---|---|
-| Live | Arousal against the limit in use (with a note when Limit Scaling or a plugin makes it differ from the Arousal Limit as set), mode, motor, denials (while a session runs the session's count, the same as in "This session", with the device's own count since start-up under it), orgasm detection and pressure above rest, the session so far (see below), a chart of the last 15, 30 or 60 seconds (10 readings a second; 5, 20 or 30 on request; back to 10 if the device has to drop some), and the device's events |
+| Live | A card for now: a ring for arousal against the limit in use (it turns red with a glow from 85 % of the limit; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the mode and cooldown, the motor in percent with a bar, the round, the stops (while a session runs the session's count; otherwise the device's since start-up), the time since the last stop, and the session's other figures (see below). Then the chart of the last 30 s, 2 or 10 minutes (see "Charts"), orgasm detection, pressure above rest, and the device's events. Readings: 10 a second, 30 while the 30 s window shows (back to 10, until the page is loaded again, if the device has to drop some) |
 | Control | Manual or automatic mode, the motor speed (manual mode only), quick settings (Arousal Limit and Motor Max Speed; under "More quick settings" the other motor speeds and the ramp, Early Stop, Clench Arousal Boost, Detection Armed, Vibration Mode), Limit Scaling: what it does to the limit, and the pressure calibration run from the page (its preconditions, the device's prompts and a live clench bar, the result with Apply and Set Reference, each with a confirm, and Stop; the device stays the source of truth: the card shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise), denial reset, and unlocking the device's buttons |
 | Settings | **Basic** (the start): Arousal Limit, Motor Max Speed and Knob Marks. **Advanced**: every setting in eight groups, with a row of group buttons that stays at the top. The search box looks in all of them from either view. Each setting has one plain line under it; "more" opens the device's full help, the setting's key, range and default. Times in ms are also shown in seconds. Orgasm detection is one group that follows the detector's steps (a clench wakes it, the rhythm rule, the long-clench rule, then the rarely-changed extras folded away) and shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
-| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, time in a session, motor time, denials and how often, the longest stretch without one, when an orgasm was reported, highest arousal) and chart: all of it, or 30, 10 or 2 minutes with a slider to move along it. Denials close together are drawn as ticks under one label ("D ×12") |
+| Recordings | Start and stop the SD-card recording, marks 1 to 9, the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, stops, the average and the longest round, when an orgasm was reported, the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, stopped at 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round |
 | Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart) |
 | Device | Firmware, memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the clock (set it from the browser when the device has no time server), save the settings file now, restart |
 
@@ -44,11 +44,34 @@ light: #rrggbb". `knob_light` events are not listed among the Live page's events
 
 **The session on the Live page.** The device keeps no session figures, so the page counts them
 itself from the readings while it is open and connected: a session is the time in automatic or
-plugin mode. It shows the time, the denials and how often, the time since the last denial, the
-share of the time the motor ran, and the highest arousal. A session that had already begun when the
+plugin mode. The card for now shows its time, its stops (a stop is a denial), the time since the
+last stop, the round under way, the share of the time the motor ran, and the highest arousal. A session that had already begun when the
 page first saw it says so. The last finished session of a minute or more is kept in that browser
 only (its local storage; "Forget" removes it); nothing is stored on the device. For figures that do
 not depend on a page being open, record the session and open the recording's summary.
+
+## Charts
+
+One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis:
+arousal with the limit as a red step line (its value in a pill at the left, a faint red above it,
+a dot for each stop), the motor in percent (dashed: 80 %), and pressure above rest on its own scale
+(the Pressure switch hides this lane; the choice is kept in the browser). Cooldowns are grey bands
+across all lanes. Along the top: numbered stops (S1, S2; "S4-5" when close together, on a second
+row if needed), knob marks (M1), a calibration, a change of the limit (→175), and the orgasm. A tap,
+or a hover with a mouse, puts a line through the lanes and reads out the time, the state (Manual,
+Running, Cooldown, Plugin), the round, arousal and the limit, the motor and pressure above rest.
+A recording's chart also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or
+cmd with the mouse wheel.
+
+From a recording: a stop is the first `denial` row; the device writes one on every check while
+arousal stays over the limit, so further denials before the motor runs again are the same stop. A
+round runs from the session's start (`mode_auto` or `mode_plugin`), or the motor running again after
+a cooldown, to its stop; the part after the last stop is the final run. `orgasm|series` (the
+experimental series detector) counts as one orgasm, labelled "series (experimental)".
+`recording_start=<version>` in the first row is the firmware that made the recording, not an event.
+Files without mode events (older firmware) count as automatic when they have denials. Pressure above
+rest is the pressure less the `baseline` column. On the Live page the cooldowns come from the
+readings' `ctl`, the limit from `threshold`, and the stops from the `orgasm_denial` events.
 
 ## STOP
 
@@ -224,7 +247,7 @@ The structure and behaviour are meant to stay; the look is meant to change.
 - The Settings page's groups, the one-line hints and which settings fold away are in
   `js/settings_meta.js` (`GROUPS`, `HINTS`, and `BASIC` for the Basic view); a setting the firmware adds that is in no group shows
   up under "Other", so nothing is ever hidden.
-- Ideas: a calmer Live hero (a gauge or a ring for arousal against the limit); show the restart
+- Ideas: show the restart
   banner when scrolled down; an icon set with one stroke weight; the STOP states could use motion
   as well as colour; run a calibration from the page (the `calibrate` command exists; the page only
   shows the result).

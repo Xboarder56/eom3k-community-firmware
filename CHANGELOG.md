@@ -327,14 +327,26 @@ it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` repo
 Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
 screen in the host renderer); not yet on a device.
 
+Web page charts. One chart in lanes for the Live page and for a recording: arousal against the
+limit (a red step line with its value, a stop dot, a faint red above it), the motor in percent, and
+pressure above rest in its own lane (can be hidden), with cooldowns as grey bands and numbered
+stops, marks, a calibration, limit changes and the orgasm along the top. Tap or hover to read every
+lane at one moment. A recording's chart zooms (buttons, drag, pinch, ctrl+wheel) and lists its
+rounds ("Round 2 · 0:45, peak 177, stopped at 170"; a tap zooms to it); its summary gives the
+stops, the average and the longest round, the orgasm and the firmware that recorded it (from
+`recording_start=`). `orgasm|series` counts as one orgasm. The Live page's first card shows a ring
+for arousal against the limit (glowing from 85 %), the motor, the round, the stops and the time since
+the last stop, with the session's figures, once each; the chart offers the last 30 s, 2 or 10
+minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window.
+
 Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tabs 52 px with
 11 px labels) and keeps clear of the home bar; no page content is left under it. From 900 px wide,
 or on a phone held sideways, the tabs go into a rail on the left and STOP into the top bar. The top
 bar is one 48 px row: the connection is a dot with one word, and the name becomes "EOM" rather than
 being cut off when the Demo badge, the recording pill, the lock and the knob light are all shown.
-Every button, tab, switch and "more" is at least 44 px. The Live page's Denials card now gives the
-same count as "This session" while a session runs (it showed the device's count since start-up,
-which differed when the page joined a session part-way), with the device's count under it.
+Every button, tab, switch and "more" is at least 44 px. The Live page counts stops once: the
+session's count while a session runs (the device's count since start-up differed when the page
+joined a session part-way).
 
 Knob light on the web page. The header shows a dot in the colour of the device's knob light:
 the arousal colour in automatic mode, the mode colours, a plugin's `set_led_color`. Every change of

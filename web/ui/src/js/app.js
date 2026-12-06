@@ -2,7 +2,8 @@
 
 const conn = new Conn(wsUrl());
 
-let readingsRate = store_get('hz', 10);
+let readingsRate = 10;
+let fastRefused = false;
 let dropBase = null;
 let lastPoll = 0;
 let hiddenTimer = 0;
@@ -11,12 +12,16 @@ function readingsHz() {
   return readingsRate;
 }
 
-// Readings: 10 a second by default. More only by choice, and back to 10 if the device drops some.
-function setReadingsHz(hz, byUser) {
+// Readings: 10 a second; 30 while the Live page shows its 30 s window, unless the device has
+// dropped readings at that rate on this page (then 10 until the page is loaded again).
+function wantHz() {
+  return !fastRefused && pageLive.chart && pageLive.chart.visible && pageLive.chart.windowMs <= 30000 ? 30 : 10;
+}
+
+function setReadingsHz(hz) {
+  if (hz === readingsRate) return;
   readingsRate = hz;
-  store_put('hz', hz);
-  if (byUser) dropBase = null;
-  if (pageLive.rateSel) pageLive.rateSel.value = String(hz);
+  dropBase = null;
   subscribe();
 }
 
@@ -283,6 +288,7 @@ function init() {
     renderStatusPills();
     if (typeof s.readingsDropped !== 'number') return;
     if (dropBase != null && s.readingsDropped > dropBase && readingsRate > 10) {
+      fastRefused = true;
       setReadingsHz(10);
       toast('The device dropped readings at the higher rate: back to 10 a second.', 'warn');
     }

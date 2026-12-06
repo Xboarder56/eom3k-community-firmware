@@ -145,108 +145,227 @@ const pageRecordings = {
 
   // ---- chart and summary from the CSV ----
   showChart(job) {
-    const text = new TextDecoder().decode(concatBytes(job.parts));
-    const lines = text.split('\n');
-    const head = (lines[0] || '').trim().split(',');
-    const col = (n) => head.indexOf(n);
-    const ci = { t: col('millis'), a: col('arousal'), l: col('sensitivity_threshold'), p: col('pressure'), m: col('motor_speed'), e: col('events') };
-    const d = { t: [], arousal: [], limit: [], pressure: [], motor: [] };
-    const marks = [];
-    // The summary: time in a session (automatic or plugin mode, by the mode events; the first row
-    // names the mode), time the motor ran, denials and the longest stretch without one.
-    const sum = { denials: 0, amax: 0, sessionMs: 0, motorMs: 0, gapMs: 0, orgasmAt: null, orgasms: 0 };
-    let inSession = false;
-    let lastT = null;
-    let lastDenial = null;
-    for (let i = 1; i < lines.length; i++) {
-      const c = lines[i].split(',');
-      if (c.length < head.length - 1) continue;
-      const t = Number(c[ci.t]);
-      if (!Number.isFinite(t)) continue;
-      const motor = Number(c[ci.m]) || 0;
-      d.t.push(t);
-      d.arousal.push(Number(c[ci.a]) || 0);
-      d.limit.push(Number(c[ci.l]) || 0);
-      d.pressure.push(Number(c[ci.p]) || 0);
-      d.motor.push(motor);
-      sum.amax = Math.max(sum.amax, d.arousal[d.arousal.length - 1]);
-      // A gap in the rows (the card fell behind) is not counted either way.
-      const dt = lastT != null && t - lastT < 2000 ? t - lastT : 0;
-      lastT = t;
-      if (inSession) sum.sessionMs += dt;
-      if (motor > 0) sum.motorMs += dt;
-      const ev = ci.e >= 0 ? (c[ci.e] || '').trim() : '';
-      if (!ev) continue;
-      for (const name of ev.split('|')) {
-        if (name === 'mode_auto' || name === 'mode_plugin') {
-          inSession = true;
-          if (lastDenial == null) lastDenial = t;
-        } else if (name === 'mode_manual') {
-          inSession = false;
-        } else if (name === 'denial') {
-          sum.denials++;
-          if (lastDenial != null) sum.gapMs = Math.max(sum.gapMs, t - lastDenial);
-          lastDenial = t;
-        } else if (name === 'orgasm') {
-          sum.orgasms++;
-          if (sum.orgasmAt == null) sum.orgasmAt = t;
-        }
-        const m = name === 'denial' ? 'D' : name === 'orgasm' ? 'O' : name === 'edge' ? 'E' : name === 'calibration' ? 'C' : name.startsWith('mark') ? 'M' + name.slice(4) : '';
-        if (m) marks.push({ t, label: m });
-      }
-    }
+    const rec = parseRecording(new TextDecoder().decode(concatBytes(job.parts)));
     this.chartCard.hidden = false;
-    if (d.t.length < 2) {
-      clear(this.chartCard, h('h2', { text: job.name }), h('p.muted', { text: 'No rows to chart.' }));
+    const close = h('button.small', { type: 'button', text: 'Close', onclick: () => {
+      this.chartCard.hidden = true;
+    } });
+    if (rec.d.t.length < 2) {
+      clear(this.chartCard, h('div.row', null, h('h2.grow', { text: job.name }), close), h('p.muted', { text: 'No rows to chart.' }));
       return;
     }
-    const first = d.t[0];
-    const end = d.t[d.t.length - 1];
-    const len = end - first;
-    // Older files have no mode events: the motor's time stands in for the session's.
-    const sess = sum.sessionMs || sum.motorMs;
-    const facts = [
-      ['Length', fmtDur(len)],
-      ['In a session', fmtDur(sess)],
-      ['Motor running', fmtDur(sum.motorMs) + (sess ? ' (' + Math.min(100, Math.round((sum.motorMs / sess) * 100)) + '%)' : '')],
-      ['Denials', sum.denials + (sum.denials > 1 && sess ? ', one every ' + fmtDur(sess / sum.denials) : '')],
-      sum.denials > 1 ? ['Longest without one', fmtDur(sum.gapMs)] : null,
-      ['Orgasm reported', sum.orgasms ? 'at ' + fmtDur(sum.orgasmAt - first) + (sum.orgasms > 1 ? ' (' + sum.orgasms + ' reports)' : '') : 'no'],
-      ['Highest arousal', sum.amax],
-    ].filter(Boolean);
-
-    // The view: all of it, or a span that the slider moves along it.
-    const view = { span: 0, at: 0 };
-    const spans = [[0, 'All'], [1800000, '30 min'], [600000, '10 min'], [120000, '2 min']].filter((o) => o[0] < len);
-    const canvas = h('canvas.chart.tall', { role: 'img', 'aria-label': 'Chart of the recording ' + job.name });
-    const pos = h('input', { type: 'range', min: 0, max: 1000, value: 0, hidden: true, 'aria-label': 'Move along the recording' });
-    const draw = () => {
-      const t0 = view.span ? first + (len - view.span) * view.at : first;
-      drawChart(canvas, d, t0, view.span ? t0 + view.span : end, marks, (a, b) => clockLabels(a - first, b - first).map((l) => ({ t: l.t + first, text: l.text })));
-    };
-    pos.addEventListener('input', () => {
-      view.at = Number(pos.value) / 1000;
-      draw();
-    });
-    const zoom = spans.length > 1 ? h('select', { 'aria-label': 'Time span shown', onchange: (e) => {
-      view.span = Number(e.target.value);
-      pos.hidden = !view.span;
-      draw();
-    } }, spans.map((o) => h('option', { value: o[0], text: o[1] }))) : null;
-    const key = (c, t) => h('span', null, h('i', { style: 'background:var(' + c + ')' }), t);
-    clear(this.chartCard,
-      h('div.row', null, h('h2.grow', { text: job.name }), zoom, h('button.small', { type: 'button', text: 'Close', onclick: () => {
-        this.chartCard.hidden = true;
-      } })),
-      h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
-      canvas, pos,
-      h('div.legend', null, key('--c-arousal', 'arousal'), key('--c-limit', 'limit'), key('--c-pressure', 'pressure'), key('--c-motor', 'motor'),
-        key('--c-event', 'D denial'), key('--c-orgasm', 'O orgasm'), key('--text', 'M mark, C calibration'), key('--c-pressure', 'short tick: a clench')));
-    requestAnimationFrame(draw);
-    if (window.ResizeObserver) new ResizeObserver(draw).observe(canvas);
+    recordingChart(this.chartCard, rec, job.name, close);
     this.chartCard.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 };
+
+/*
+ * A recording's CSV as the chart draws it. The rounds of an automatic (or plugin) session: each
+ * runs from the start, or the end of a cooldown, to its stop; the cooldown lasts until the motor
+ * runs again. The device writes a denial row on every check while arousal stays over the limit,
+ * so denials count as one stop until the motor has run again. "orgasm|series" (the experimental
+ * series detector) is one orgasm; "recording_start=<version>" in the first row names the
+ * firmware and is no event. Older files without the mode in their first row: automatic if they
+ * have denials. Without a baseline column, pressure above rest is above the file's lowest.
+ */
+function parseRecording(text) {
+  const lines = text.split('\n');
+  const head = (lines[0] || '').trim().split(',');
+  const col = (n) => head.indexOf(n);
+  const ci = { t: col('millis'), a: col('arousal'), l: col('sensitivity_threshold'), p: col('pressure'), m: col('motor_speed'), b: col('baseline'), e: col('events') };
+  const d = newSeries();
+  const ev = [];
+  const rounds = [];
+  const rec = { d, ev, rounds, firmware: null, orgasmAt: null, series: false };
+  const hasModes = /mode_(auto|plugin|manual)/.test(text);
+  let mode = hasModes || !/denial/.test(text) ? ST_MANUAL : ST_RUN;
+  let cool = false;
+  let round = null; // the round under way: { n, start, stop, end, peak, limit }
+  let stops = 0;
+  let base = 0;
+  let pmin = Infinity;
+  let lastLim = null;
+  const startRound = (t) => {
+    round = { n: rounds.length + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
+  };
+  const endSession = (t) => {
+    if (cool && rounds.length) rounds[rounds.length - 1].end = t;
+    if (round && t - round.start > 5000) rounds.push(Object.assign(round, { end: t, fin: true }));
+    round = null;
+    cool = false;
+  };
+  if (mode === ST_RUN) startRound(0);
+  for (let i = 1; i < lines.length; i++) {
+    const c = lines[i].split(',');
+    if (c.length < head.length - 1) continue;
+    const t = Number(c[ci.t]);
+    if (!Number.isFinite(t)) continue;
+    const motor = Number(c[ci.m]) || 0;
+    const a = Number(c[ci.a]) || 0;
+    const lim = Number(c[ci.l]) || 0;
+    const p = Number(c[ci.p]) || 0;
+    if (ci.b >= 0 && Number(c[ci.b]) > 0) base = Number(c[ci.b]);
+    if (ci.b < 0 && p < pmin) pmin = p;
+    const names = ci.e >= 0 ? (c[ci.e] || '').trim().split('|') : [];
+    for (const name of names) {
+      if (!name) continue;
+      if (name.startsWith('recording_start=')) {
+        if (!d.t.length) rec.firmware = name.slice(16);
+      } else if (name === 'mode_auto' || name === 'mode_plugin') {
+        if (mode === ST_MANUAL) startRound(t);
+        mode = name === 'mode_auto' ? ST_RUN : ST_PLUGIN;
+      } else if (name === 'mode_manual') {
+        if (mode !== ST_MANUAL) endSession(t);
+        mode = ST_MANUAL;
+      } else if (name === 'denial') {
+        if (cool) continue; // the same stop, written again while over the limit
+        cool = true;
+        ev.push({ t, k: 'stop', n: ++stops });
+        if (!round) startRound(d.t.length ? d.t[0] : t);
+        round.stop = t;
+        round.limit = lim;
+        rounds.push(round);
+        round = null;
+      } else if (name === 'orgasm') {
+        ev.push({ t, k: 'orgasm', label: 'Orgasm' });
+        if (rec.orgasmAt == null) {
+          rec.orgasmAt = t;
+          rec.series = names.includes('series');
+          if (round) round.orgasm = t;
+        }
+      } else if (name === 'calibration') ev.push({ t, k: 'cal' });
+      else if (/^mark\d$/.test(name)) ev.push({ t, k: 'mark', label: 'M' + name.slice(4) });
+    }
+    // The cooldown ends, and the next round starts, when the motor runs again.
+    if (cool && motor > 0 && mode !== ST_MANUAL) {
+      cool = false;
+      rounds[rounds.length - 1].end = t;
+      startRound(t);
+    }
+    if (round && a > round.peak) round.peak = a;
+    if (lastLim != null && lim !== lastLim && mode !== ST_MANUAL) ev.push({ t, k: 'limit', n: lim });
+    lastLim = lim;
+    d.t.push(t);
+    d.a.push(a);
+    d.lim.push(lim);
+    d.m.push(motor);
+    d.p.push(ci.b >= 0 ? Math.max(0, p - (base || p)) : p);
+    d.st.push(mode === ST_MANUAL ? ST_MANUAL : cool ? ST_COOL : mode);
+  }
+  if (ci.b < 0 && Number.isFinite(pmin)) for (let i = 0; i < d.p.length; i++) d.p[i] -= pmin;
+  const last = d.t.length ? d.t[d.t.length - 1] : 0;
+  for (const r of rounds) if (r.end == null) r.end = last;
+  if (round) endSession(last);
+  ev.sort((x, y) => x.t - y.t);
+  return rec;
+}
+
+// Seconds rounded, for round lengths (a round of 44.99 s reads 0:45).
+const fmtRound = (ms) => fmtDur(Math.round(ms / 1000) * 1000);
+
+// The chart card of a recording: summary, how to read it, the readout, zoom, the lanes, the
+// rounds as chips (a tap zooms to one), the legend.
+function recordingChart(card, rec, name, close) {
+  const d = rec.d;
+  const first = d.t[0];
+  const end = d.t[d.t.length - 1];
+  const len = end - first;
+  const tt = (t) => fmtDur(t - first);
+  const stopped = rec.rounds.filter((r) => !r.fin);
+  const lens = stopped.map((r) => r.stop - r.start);
+  const longest = lens.indexOf(Math.max.apply(null, lens));
+  const facts = [['Length', fmtDur(len)], ['Stops', String(stopped.length)]];
+  if (stopped.length) {
+    facts.push(['Average round', fmtRound(lens.reduce((s, v) => s + v, 0) / lens.length)]);
+    facts.push(['Longest round', fmtRound(lens[longest]) + ' (round ' + stopped[longest].n + ')']);
+  }
+  facts.push(['Orgasm at', rec.orgasmAt != null ? tt(rec.orgasmAt) + (rec.series ? ' (series, experimental)' : '') : 'none reported']);
+  if (rec.firmware) facts.push(['Recorded with', 'firmware ' + rec.firmware]);
+
+  const minSpan = Math.min(len, 15000);
+  const view = { t0: first, t1: end, chip: null, cross: null, showP: store_get('chartPressure', true), geo: null };
+  const canvas = h('canvas.chart.lanes', { role: 'img', 'aria-label': 'Chart of the recording ' + name + ': arousal and the limit, the motor, and pressure above rest' });
+  const readEl = h('p.readout');
+  const range = h('span.small.muted.grow');
+  const chips = h('div.rounds');
+  const roundAt = (t) => {
+    const r = rec.rounds.find((q) => t >= q.start && t < (q.end || end));
+    return r ? (r.fin ? (stopped.length ? 'Final run' : 'Session') : 'Round ' + r.n) : '';
+  };
+  let raf = 0;
+  const draw = () => {
+    raf = 0;
+    view.geo = drawLanes(canvas, d, rec.ev, { t0: view.t0, t1: view.t1, showP: view.showP, cross: view.cross, timeText: tt, origin: first });
+    setText(range, (view.t1 - view.t0 >= len - 1 ? 'Whole recording ' : 'Showing ') + tt(view.t0) + '\u2013' + tt(view.t1));
+  };
+  const redraw = () => {
+    if (!raf) raf = requestAnimationFrame(draw);
+  };
+  const markChips = () => {
+    for (const b of chips.children) b.setAttribute('aria-pressed', String(Number(b.dataset.r) === view.chip));
+  };
+  const setView = (t0, span, keepChip) => {
+    span = clamp(span, minSpan, len);
+    view.t0 = clamp(t0, first, end - span);
+    view.t1 = view.t0 + span;
+    if (!keepChip && view.chip != null) {
+      view.chip = null;
+      markChips();
+    }
+    redraw();
+  };
+  const read = (t) => {
+    view.cross = t;
+    chartReadout(readEl, d, t, tt, roundAt);
+    redraw();
+  };
+  const zoom = (f) => {
+    const tc = view.cross != null && view.cross >= view.t0 && view.cross <= view.t1 ? view.cross : (view.t0 + view.t1) / 2;
+    const span = view.t1 - view.t0;
+    const ns = clamp(span * f, minSpan, len);
+    setView(tc - ((tc - view.t0) * ns) / span, ns);
+  };
+  chartPointer(canvas, () => view.geo, read, setView);
+  rec.rounds.forEach((r, k) => {
+    const fin = r.fin;
+    chips.appendChild(h('button.rchip' + (fin ? '.fin' : ''), { type: 'button', 'data-r': k, 'aria-pressed': 'false', onclick: () => {
+      view.chip = k;
+      markChips();
+      read(null);
+      setView(r.start - 4000, (r.end || end) - r.start + 7000, true);
+    } },
+    h('b', { text: (fin ? (stopped.length ? 'Final run' : 'Session') : 'Round ' + r.n) + ' \u00b7 ' + fmtRound((fin ? r.end : r.stop) - r.start) }),
+    h('span', { text: fin ? (r.orgasm != null ? 'orgasm at ' + tt(r.orgasm) : 'peak ' + Math.round(r.peak) + ', no stop') : 'peak ' + Math.round(r.peak) + ', stopped at ' + r.limit })));
+  });
+  const pSwitch = h('input.switch', { type: 'checkbox', checked: view.showP, onchange: (e) => {
+    view.showP = e.target.checked;
+    store_put('chartPressure', view.showP);
+    redraw();
+  } });
+  const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
+  clear(card,
+    h('div.row', null, h('h2.grow', { text: name }), close),
+    h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
+    h('p.howto.small', null, h('b', { text: 'How to read this: ' }),
+      stopped.length ? 'the blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered stop) and a grey cooldown follows, then the next round starts. Tap a round below to zoom to it.'
+        : rec.rounds.length ? 'the blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no stop in this recording.'
+          : 'no automatic session in this recording, so no rounds: the lanes show arousal, the motor and pressure as they were.'),
+    readEl,
+    h('div.row.zoom', null,
+      h('button', { type: 'button', text: '\u2212', 'aria-label': 'Zoom out', onclick: () => zoom(2) }),
+      h('button', { type: 'button', text: '+', 'aria-label': 'Zoom in', onclick: () => zoom(0.5) }),
+      h('button', { type: 'button', text: 'Fit', 'aria-label': 'Show the whole recording', onclick: () => setView(first, len) }),
+      range,
+      h('label.switchrow', null, pSwitch, 'Pressure lane')),
+    canvas,
+    chips,
+    h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Above the limit', '.blk.faint'),
+      key('--c-limit', 'Stop', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
+      key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), h('span', { text: 'M1: a knob mark' })));
+  chartReadout(readEl, d, null, tt);
+  requestAnimationFrame(draw);
+  if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
+}
 
 function concatBytes(parts) {
   let n = 0;
