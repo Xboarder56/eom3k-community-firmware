@@ -136,6 +136,10 @@ static void _on_device_event(
         // Set only while the control loop dispatches its denial, which is when this runs.
         const char* reason = orgasm_control_get_denial_reason();
         if (reason != NULL) cJSON_AddStringToObject(root, "reason", reason);
+    } else if (!strcmp(event, EVT_ORGASM_START)) {
+        // Which rule reported: set only while the detector dispatches, which is when this runs.
+        const char* source = orgasm_detection_get_report_source();
+        if (source != NULL) cJSON_AddStringToObject(root, "source", source);
     } else if (!strcmp(event, EVT_LOCK_CHANGED)) {
         cJSON_AddBoolToObject(root, "locked", event_arg_int != 0);
         cJSON_AddStringToObject(root, "reason", event_arg_ptr ? (const char*)event_arg_ptr : "");

@@ -27,7 +27,7 @@ static const char* CONFIG_FILENAME = "/config.json";
 // Online update feed: <url>/version.txt (latest version) and <url> (JSON with an "image" asset).
 // Published by this fork's release workflow; set "remote_update_url" in config.json to use
 // another feed, or to "" to disable online update checks.
-static const char* REMOTE_UPDATE_URL = "https://xboarder56.github.io/edge-o-matic-3000";
+static const char* REMOTE_UPDATE_URL = "https://xboarder56.github.io/eom3k-community-firmware";
 
 // Previous (upstream Maus-Tec) default, rewritten to REMOTE_UPDATE_URL by config migration 5.
 static const char* LEGACY_REMOTE_UPDATE_URL =
@@ -53,6 +53,7 @@ enum orgasm_detect_mode {
     OD_MODE_AUTO = 0,      // Try rhythmic; fall back to sustained
     OD_MODE_RHYTHMIC = 1,  // Only rhythmic peak detection
     OD_MODE_SUSTAINED = 2, // Only duration-gated sustained detection
+    OD_MODE_SERIES = 3,    // Experimental: only a series of short contractions (see od_series_*)
 };
 typedef enum orgasm_detect_mode orgasm_detect_mode_t;
 
@@ -196,7 +197,7 @@ struct config {
 
     //= Orgasm Detection
 
-    // Detection mode: 0=AUTO, 1=RHYTHMIC, 2=SUSTAINED
+    // Detection mode: 0=AUTO, 1=RHYTHMIC, 2=SUSTAINED, 3=SERIES (experimental)
     int od_mode;
     // Pressure above baseline (ADC counts) to enter sustained phase.
     int od_sustained_threshold;
@@ -247,6 +248,16 @@ struct config {
     int od_clench_arousal_boost_amount;
     // Enable orgasm detection dispatch. False = log-only mode.
     bool od_detection_armed;
+    // Series mode (od_mode 3, experimental) only. The smallest rise, above the lowest reading of
+    // the last 2.5 s, that counts as one contraction, in sensor counts; scaled by Limit Scaling
+    // like the other od_* counts. 0 (default) uses od_peak_min_amplitude.
+    int od_series_min_rise;
+    // Series mode: the widest a contraction may be at half its height (ms). A wider rise is a
+    // squeeze or a hold, not a contraction. Default 1000.
+    int od_series_max_width_ms;
+    // Series mode: report only while automatic mode has had the motor on within the last 15 s.
+    // Off by default.
+    bool od_series_context_gate;
 
     //= Vibration Output Mode
 

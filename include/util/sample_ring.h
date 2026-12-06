@@ -47,6 +47,14 @@ uint32_t sample_ring_dropped(const sample_ring_t* ring);
  */
 uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok);
 
+/**
+ * The same, and the first row it writes gets one more event name, *first_event (see
+ * recording_csv_write_row_with); *first_event is then set to NULL. Nothing is added if it is NULL
+ * or no row is taken. After a write error the name is dropped with the row.
+ */
+uint32_t
+sample_ring_write_csv_first(sample_ring_t* ring, FILE* file, bool* ok, const char** first_event);
+
 #ifdef __cplusplus
 }
 #endif

@@ -18,8 +18,10 @@
 #include "esp_system.h"
 #include "nvs.h"
 #include "system/event_manager.h"
+#include "system/sd_writer.h"
 #include "ui/toast.h"
 #include "util/json_scan.h"
+#include "util/file_replace.h"
 #include "util/list.h"
 #include "util/plugin_files.h"
 #include "util/i18n.h"
@@ -525,7 +527,8 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
         );
 
         if (config_path) {
-            FILE* cfg_file = fopen(config_path, "r");
+            // Or <name>.json.tmp, if a save was cut short after it removed <name>.json.
+            FILE* cfg_file = file_replace_open_read(config_path);
             if (cfg_file) {
                 fseek(cfg_file, 0, SEEK_END);
                 long cfg_size = ftell(cfg_file);
@@ -939,42 +942,24 @@ bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data) {
     const char* plugin_name = mta_plugin_get_name(plugin);
     if (!plugin_name) return false;
 
+    // Serialized here, on the caller's task (the plugin is not used after this returns); the
+    // card is written by the SD writer's task (system/sd_writer.h), which also makes the
+    // plugincfg folder on a first save.
     cJSON* config_json = mta_plugin_serialize_config(plugin);
     if (!config_json) return false;
-
-    // Ensure the plugincfg directory exists
-    char* dir_path = NULL;
-    asiprintf(&dir_path, "%s/%s", eom_hal_get_sd_mount_point(), PLUGINCFG_DIR);
-
-    if (dir_path) {
-        mkdir(dir_path, 0755);
-        free(dir_path);
-    }
+    char* json_str = cJSON_PrintUnformatted(config_json);
+    cJSON_Delete(config_json);
 
     char* config_path = NULL;
     asiprintf(
         &config_path, "%s/%s/%s.json", eom_hal_get_sd_mount_point(), PLUGINCFG_DIR, plugin_name
     );
 
-    bool success = false;
-    if (config_path) {
-        FILE* f = fopen(config_path, "w");
-
-        if (f) {
-            char* json_str = cJSON_PrintUnformatted(config_json);
-            if (json_str) {
-                fputs(json_str, f);
-                success = true;
-                free(json_str);
-            }
-            fclose(f);
-        }
-
-        free(config_path);
-    }
-
-    cJSON_Delete(config_json);
-    return success;
+    bool queued = json_str != NULL && config_path != NULL &&
+                  sd_writer_put_text(config_path, json_str, "Save failed");
+    free(json_str);
+    free(config_path);
+    return queued;
 }
 
 // ---- Live loading: the web server asks, the main task loads ----

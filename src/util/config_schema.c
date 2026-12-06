@@ -100,6 +100,9 @@ static const struct {
     HELP(OD_CLENCH_AROUSAL_BOOST),
     HELP(OD_CLENCH_AROUSAL_BOOST_AMOUNT),
     HELP(OD_DETECTION_ARMED),
+    HELP(OD_SERIES_MIN_RISE),
+    HELP(OD_SERIES_MAX_WIDTH_MS),
+    HELP(OD_SERIES_CONTEXT_GATE),
 };
 
 #define HELP_COUNT (sizeof(HELP_TEXTS) / sizeof(HELP_TEXTS[0]))
@@ -127,6 +130,11 @@ bool config_schema_is_local_only(const char* key) {
     return key != NULL && equal_nocase(key, "remote_console_enabled");
 }
 
+bool config_schema_is_hidden(const char* key) {
+    return key != NULL
+        && (equal_nocase(key, "store_command_history") || equal_nocase(key, "console_basic_mode"));
+}
+
 // Value names in value order from 0 (the enums in include/config.h). config_schema_get only uses
 // a list that has exactly as many names as the range check allows values, so a list that falls
 // behind the enum is left out of the schema instead of mislabelling a value.
@@ -134,7 +142,7 @@ static const struct {
     const char* key;
     const char* names;
 } ENUM_NAMES[] = {
-    { "od_mode", "auto,rhythmic,sustained" },
+    { "od_mode", "auto,rhythmic,sustained,series" },
     { "vibration_mode", "global_sync,ramp_stop,depletion,enhancement,pattern" },
     { "denial_count_mode", "decimal,8bit,hex" },
 };

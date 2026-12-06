@@ -26,7 +26,7 @@ steps = [
     [{"http_set_header": ["X-Test", "eom-plugin"]}] +
         req("t2 POST json + header", "POST", f"http://{MAC}:8765/echo", '{"a":1,"b":"two"}'),
     req("t3 GET https verified (github pages, redirect)", "GET",
-        "https://xboarder56.github.io/edge-o-matic-3000"),
+        "https://xboarder56.github.io/eom3k-community-firmware"),
     req("t4 GET https self-signed, verify on (expect failure)", "GET", f"https://{MAC}:8766/json"),
     req("t5 GET https self-signed, flags=1 skip verify", "GET", f"https://{MAC}:8766/json", "", 1),
     req("t6 GET closed port (expect -1)", "GET", f"http://{MAC}:9/"),

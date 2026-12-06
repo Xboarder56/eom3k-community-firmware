@@ -80,11 +80,16 @@ int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, 
 /**
  * @brief Save plugin config to disk
  *
- * Serializes plugin config and writes to /plugincfg/<name>.json
+ * The save handler of mt-actions (mta_set_config_save_handler: a plugin saving its settings) and
+ * of the plugin settings menu.
+ *
+ * Serializes plugin config on the calling task and queues it to be written to
+ * /plugincfg/<name>.json by the SD writer's task (system/sd_writer.h), so the control loop does
+ * not wait for the card. A failed write is shown as "Save failed" afterwards.
  *
  * @param plugin Plugin instance
  * @param user_data Opaque pointer that can be assigned during the callback registration.
- * @return true if saved successfully, false otherwise
+ * @return true if queued, false if it could not be (no memory, the queue is full)
  */
 bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data);
 

@@ -74,13 +74,13 @@ SCRIPT = """
 """
 
 
-def _columns(rec, width):
-    """Row numbers per pixel column."""
+def _columns(rec, width, first=0, end=None):
+    """Row numbers per pixel column (of rows first..end-1)."""
     t0, t1 = rec.ms[0], rec.ms[-1]
     span = max(t1 - t0, 1)
     columns = [[] for _ in range(width)]
-    for i, ms in enumerate(rec.ms):
-        columns[min(width - 1, int((ms - t0) * (width - 1) / span))].append(i)
+    for i in range(first, len(rec) if end is None else end):
+        columns[min(width - 1, int((rec.ms[i] - t0) * (width - 1) / span))].append(i)
     return columns
 
 
@@ -110,7 +110,7 @@ def _ticks(low, high, count=4):
     return list(range(first, int(high) + 1, step))
 
 
-def render(rec, res, outcome, check, changed, summary, clock, open_loop, all_auto):
+def render(rec, res, outcome, check, changed, summary, clock, open_loop, all_auto, near_breaks=()):
     esc = html.escape
     seconds = (rec.ms[-1] - rec.ms[0]) / 1000.0
     width = int(min(MAX_WIDTH, max(MIN_WIDTH, seconds * PX_PER_SECOND)))
@@ -125,7 +125,7 @@ def render(rec, res, outcome, check, changed, summary, clock, open_loop, all_aut
     for name, height in PANELS:
         tops[name] = (y, height)
         y += height + GAP
-    total_height = y - GAP + 26
+    total_height = y - GAP + (40 if len(rec.segments) > 1 else 26)
     bottom = y - GAP
 
     def scaler(name, low, high):
@@ -182,15 +182,35 @@ def render(rec, res, outcome, check, changed, summary, clock, open_loop, all_aut
         add('<polyline points="%s" fill="none" stroke="%s" stroke-width="1.5" stroke-linejoin="round" %s/>'
             % (points, color, extra))
 
-    line(_envelope(columns, res.baseline, scale_p), "var(--recorded)", 'stroke-dasharray="4 3"')
-    line(_envelope(columns, rec.pressure, scale_p), "var(--replay)")
-    line(_envelope(columns, rec.arousal, scale_a), "var(--recorded)")
-    line(_envelope(columns, res.arousal, scale_a), "var(--replay)")
-    line(_envelope(columns, res.threshold, scale_a), "var(--text)", 'stroke-dasharray="6 4" stroke-width="1"')
+    # A file read in segments (restarts, long gaps): no line across a break, and the break drawn
+    # as a hatched band with what it was.
+    segments = rec.segments
+    pieces = [columns] if len(segments) <= 1 else [_columns(rec, width, seg.first, seg.end) for seg in segments]
+    if len(segments) > 1:
+        add('<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" '
+            'patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-2)" '
+            'stroke-width="1.2"/></pattern></defs>')
+        for seg in segments[1:]:
+            x0, x1 = x_of(seg.first - 1), x_of(seg.first)
+            add('<g><title>%s: the replay starts afresh here</title><rect x="%.1f" y="%d" width="%.1f" '
+                'height="%d" fill="url(#hatch)" opacity="0.5"/><text x="%.1f" y="%d" text-anchor="middle" '
+                'style="fill:var(--text)">%s</text></g>' % (
+                    esc(seg.label()), x0, TOP, max(3.0, x1 - x0), bottom - TOP, (x0 + x1) / 2,
+                    bottom + 30, esc(seg.label())))
+
+    def lines(values, scale, color, extra=""):
+        for piece in pieces:
+            line(_envelope(piece, values, scale), color, extra)
+
+    lines(res.baseline, scale_p, "var(--recorded)", 'stroke-dasharray="4 3"')
+    lines(rec.pressure, scale_p, "var(--replay)")
+    lines(rec.arousal, scale_a, "var(--recorded)")
+    lines(res.arousal, scale_a, "var(--replay)")
+    lines(res.threshold, scale_a, "var(--text)", 'stroke-dasharray="6 4" stroke-width="1"')
     add('<text x="%d" y="%.1f" text-anchor="end" style="fill:var(--text)">limit</text>'
         % (LEFT + width - 4, scale_a(res.threshold[-1]) - 5))
-    line(_envelope(columns, rec.motor, scale_m), "var(--recorded)")
-    line(_envelope(columns, res.motor, scale_m), "var(--replay)")
+    lines(rec.motor, scale_m, "var(--recorded)")
+    lines(res.motor, scale_m, "var(--replay)")
 
     # Events, through all three charts. Glyph and colour both say which is which.
     def event(row, color, glyph, title, dash="", level=0):
@@ -278,6 +298,8 @@ def render(rec, res, outcome, check, changed, summary, clock, open_loop, all_aut
     parts.append("<p>Orgasm reports in the replay: %s. Clench starts: %d.</p>" % (
         esc(", ".join(clock(rec.ms[i]) for i in outcome.reports) or "none"), len(outcome.edges)))
     parts.append("<h2>What this does not tell you</h2><p>%s</p>" % esc(open_loop))
+    for text in near_breaks:
+        parts.append("<p>%s</p>" % esc(text))
     parts.append("<p>The motor's effect on the pressure is not simulated, and one recording of one "
                  "person on one day is not advice on what the settings should be.</p>")
     parts.append('<script type="application/json" id="columns">%s</script>' % json.dumps(data).replace("</", "<\\/"))

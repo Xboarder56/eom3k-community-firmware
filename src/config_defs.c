@@ -8,6 +8,7 @@
 #include "esp_timer.h"
 #include "nvs.h"
 #include "polyfill.h"
+#include "system/sd_writer.h"
 #include "system/config_saver.h"
 #include "system/event_manager.h"
 #include "system/sd_display_bus.h"
@@ -371,7 +372,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
         cfg->motor_min_speed = cfg->motor_max_speed;
     }
 
-    CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SUSTAINED);
+    CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SERIES);
     CLAMP(vibration_mode, GlobalSync, Pattern);
     CLAMP(denial_count_mode, DENIAL_COUNT_DECIMAL, DENIAL_COUNT_HEX);
     CLAMP(od_sustained_threshold, 0, INT_MAX);
@@ -397,6 +398,8 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     }
     // Same range as the menu. Larger values turned one clench into an instant denial.
     CLAMP(od_clench_arousal_boost_amount, 0, 50);
+    CLAMP(od_series_min_rise, 0, 4095);
+    CLAMP(od_series_max_width_ms, 200, 2000);
 }
 
 // The setting schema (WebSocket configSchema). CFG_SCHEMA walks the CFG_* list in config.c and
@@ -422,6 +425,8 @@ typedef struct {
 
 static void schema_visit(cfg_visitor_t* self, const config_schema_item_t* item) {
     schema_visitor_t* v = (schema_visitor_t*)self;
+    // Hidden settings are not counted: the schema's indexes run over the visible ones only.
+    if (config_schema_is_hidden(item->key)) return;
     if (v->count++ == v->wanted && v->item != NULL) {
         *v->item = *item;
         v->found = true;
@@ -683,6 +688,9 @@ void config_enqueue_save(long delay) {
     // The control loop's pass.
     _apply_pending_time_zone();
     config_saver_poll();
+    // Messages of finished SD writes (plugin settings, screenshots), and a writer that could not
+    // start.
+    sd_writer_poll();
     // Plugins receive events on the task that sends them: this one, as before the save moved.
     if (config_saver_take_changed()) event_manager_dispatch(EVT_CONFIG_CHANGED, NULL, 0);
 }
@@ -717,6 +725,12 @@ bool config_flush_for_restart(uint32_t timeout_ms) {
         // if config.json was left unwritten.
         ESP_LOGW(TAG, "A settings save had not finished within %u ms", (unsigned)timeout_ms);
     }
+    // Then plugin settings and screenshots queued for the card, in the time left: the settings
+    // file comes first. One cut short by the restart is safe: a plugin's settings file is
+    // replaced, never cut (util/file_replace.h).
+    spent = (uint32_t)((esp_timer_get_time() - begin) / 1000);
+    left = spent < timeout_ms ? timeout_ms - spent : 0;
+    if (!sd_writer_flush(left)) ESP_LOGW(TAG, "SD writes still waiting at the restart");
     return idle && held;
 }
 

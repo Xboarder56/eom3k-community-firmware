@@ -21,6 +21,7 @@
 #include "util/sample_ring.h"
 #include "util/transfer.h"
 #include "util/wall_clock.h"
+#include "version.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,6 +196,9 @@ static void on_event(
         marker = REC_MARK_EDGE;
     } else if (!strcmp(event, EVT_ORGASM_START)) {
         marker = REC_MARK_ORGASM;
+        // A report by Series mode is marked as such ("orgasm|series"); detect_mode_used stays R.
+        const char* source = orgasm_detection_get_report_source();
+        if (source != NULL && !strcmp(source, "series")) marker |= REC_MARK_SERIES;
     } else if (!strcmp(event, EVT_ORGASM_DENIAL)) {
         marker = REC_MARK_DENIAL;
     } else if (!strcmp(event, EVT_ORGASM_PERMIT)) {
@@ -300,6 +304,11 @@ static void writer_task(void* arg) {
     portEXIT_CRITICAL(&marker_lock);
     note_stack();
 
+    // The first row names the firmware that wrote the recording (events: recording_start=...).
+    char start_event[REC_START_EVENT_SIZE];
+    recording_csv_start_event(start_event, sizeof(start_event), EOM_VERSION);
+    const char* first_event = start_event;
+
     int64_t last_sync_us = esp_timer_get_time();
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(WRITER_WAKE_MS));
@@ -311,7 +320,7 @@ static void writer_task(void* arg) {
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
             sd_display_bus_lock_for_card();
-            sample_ring_write_csv(&writer.ring, file, &ok);
+            sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event);
             int64_t now_us = esp_timer_get_time();
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
                 last_sync_us = now_us;

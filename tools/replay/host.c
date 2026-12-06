@@ -83,6 +83,8 @@ void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int a
         step_markers |= REC_MARK_EDGE;
     } else if (event == EVT_ORGASM_START) {
         step_markers |= REC_MARK_ORGASM;
+        const char* source = orgasm_detection_get_report_source();
+        if (source != NULL && !strcmp(source, "series")) step_markers |= REC_MARK_SERIES;
     } else if (event == EVT_ORGASM_DENIAL) {
         step_markers |= REC_MARK_DENIAL;
     } else if (event == EVT_ORGASM_PERMIT) {
@@ -200,6 +202,7 @@ static int cmd_info(void) {
     printf("enum od_mode auto %d\n", OD_MODE_AUTO);
     printf("enum od_mode rhythmic %d\n", OD_MODE_RHYTHMIC);
     printf("enum od_mode sustained %d\n", OD_MODE_SUSTAINED);
+    printf("enum od_mode series %d\n", OD_MODE_SERIES);
     printf("enum vibration_mode ramp_stop %d\n", RampStop);
     printf("enum vibration_mode depletion %d\n", Depletion);
     printf("enum vibration_mode enhancement %d\n", Enhancement);
@@ -268,7 +271,8 @@ static void read_rows(FILE* in) {
 }
 
 #define MODE_MARKERS (REC_MARK_MODE_MANUAL | REC_MARK_MODE_AUTO | REC_MARK_MODE_PLUGIN)
-#define EVENT_MARKERS (REC_MARK_EDGE | REC_MARK_ORGASM | REC_MARK_DENIAL | REC_MARK_PERMIT)
+#define EVENT_MARKERS \
+    (REC_MARK_EDGE | REC_MARK_ORGASM | REC_MARK_DENIAL | REC_MARK_PERMIT | REC_MARK_SERIES)
 // A cooldown that follows the recording waits until the recording's motor restarts.
 #define JITTER_HOLD_MS 86400000UL
 
@@ -621,8 +625,9 @@ static int cmd_record(int argc, char** argv) {
     if (!in) die("cannot open %s", trace_path);
     size_t capacity = 1 << 18, length = 0;
     uint16_t* trace = malloc(capacity * sizeof(uint16_t));
-    int value;
-    while (fscanf(in, "%d", &value) == 1) {
+    char number[32];
+    while (fgets(number, sizeof(number), in)) { // one value a line
+        int value = atoi(number);
         if (length == capacity) trace = realloc(trace, (capacity *= 2) * sizeof(uint16_t));
         if (!trace) die("out of memory");
         trace[length++] = (uint16_t)(value < 0 ? 0 : value > 4095 ? 4095 : value);

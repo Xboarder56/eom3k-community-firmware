@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing leaves this page: the browser itself refuses every connection (connect-src 'none'),
+     and there is nothing to load from elsewhere (default-src 'none'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<title>Edge-o-Matic replay</title>
+<style>
+/*@style*/
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Edge-o-Matic replay</h1>
+  <p class="muted small">Runs an SD-card recording through the firmware's own control code, here in your browser, with the settings you choose. <span id="version"></span></p>
+</header>
+
+<main>
+  <section class="card" id="files">
+    <h2>Recording <span class="tag" id="example-badge" hidden>Example data</span></h2>
+    <p class="small muted">Files you open are read by this page only. Nothing is uploaded: the page cannot make network connections at all, and it remembers nothing when you close it.</p>
+    <div class="row">
+      <label class="pick">
+        <span>Recording (log-….csv)</span>
+        <input type="file" id="file-recording" accept=".csv,text/csv,text/plain">
+      </label>
+      <label class="pick">
+        <span>Settings (config.json)</span>
+        <input type="file" id="file-config" accept=".json,application/json">
+      </label>
+      <label class="pick" id="assume-box" hidden>
+        <span>Mode at the start</span>
+        <select id="assume">
+          <option value="">as the file says</option>
+          <option value="auto">automatic</option>
+          <option value="manual">manual</option>
+        </select>
+      </label>
+      <div class="pick" id="example-box">
+        <span>No recording at hand?</span>
+        <button type="button" id="example">Load example</button>
+      </div>
+    </div>
+    <p class="small muted" id="example-note">Made-up example session; not from a person. It shows how the page works: try changing a setting once it has loaded.</p>
+    <p class="small muted" id="drop-hint">Both files are on the SD card. You can also drop them anywhere on the page. Without a config.json the firmware's defaults are used.</p>
+    <div class="error" id="error" role="alert" hidden></div>
+    <div id="about" class="small"></div>
+  </section>
+
+  <section class="banner" id="banner" hidden aria-live="polite">
+    <div class="verdict"><span class="badge" id="verdict-badge"></span> <span id="verdict-text"></span></div>
+    <details>
+      <summary>What was compared</summary>
+      <pre id="check-lines"></pre>
+    </details>
+  </section>
+
+  <section class="banner repairs" id="repairs" hidden aria-live="polite">
+    <div class="repairs-head">
+      <span><span id="repairs-version"></span> <span id="repairs-repaired"><span id="repairs-text"></span></span></span>
+      <button type="button" class="small" id="repairs-close" aria-label="Dismiss the note on repairs">Dismiss</button>
+    </div>
+    <details id="repairs-details">
+      <summary>Details</summary>
+      <pre id="repairs-lines"></pre>
+    </details>
+  </section>
+
+  <div class="work" id="work" hidden>
+    <section class="card charts" id="charts">
+      <div class="toolbar">
+        <details id="legend-box" open>
+        <summary>Legend</summary>
+        <div class="legend">
+          <span><i class="line" style="background:var(--c-pressure)"></i>pressure</span>
+          <span><i class="line thin" style="background:var(--c-baseline)"></i>detector baseline</span>
+          <span><i class="line" style="background:var(--c-arousal)"></i>arousal</span>
+          <span><i class="line" style="background:var(--c-limit)"></i>limit</span>
+          <span><i class="line" style="background:var(--c-motor)"></i>motor</span>
+          <span><i class="line thin" style="background:var(--c-recorded)"></i>as recorded</span>
+          <span><i class="dot" style="background:var(--c-stop)">S</i>stop</span>
+          <span><i class="dot" style="background:var(--c-orgasm)">O</i>orgasm report</span>
+          <span><i class="dot hollow">1</i>mark</span>
+          <span><i class="tick"></i>clench start</span>
+          <span><i class="box"></i>not in automatic mode</span>
+          <span><i class="box hatched"></i>break: restart or gap</span>
+        </div>
+        </details>
+        <div class="buttons">
+          <button type="button" class="small" id="stop-prev" title="Previous stop">&#9664; stop</button>
+          <button type="button" class="small" id="stop-next" title="Next stop">stop &#9654;</button>
+          <button type="button" class="small" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+          <button type="button" class="small" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" class="small" id="zoom-all">All</button>
+        </div>
+      </div>
+      <canvas id="chart" tabindex="0" role="img" aria-label="Charts of the recording and the replay: events, pressure, arousal with the limit, and motor speed over time. The table of stops below gives the same events as text."></canvas>
+      <div class="readout small" id="readout" aria-hidden="true"></div>
+      <p class="small muted hint-mouse">Drag across the chart to zoom in, double-click for the whole recording. On a touch screen: two fingers. The values are those at the line you last pointed at; they follow when you change a setting.</p>
+    </section>
+
+    <section class="card" id="whatif">
+      <div class="head">
+        <h2>What if</h2>
+        <button type="button" class="small" id="reset" disabled>Back to the recording's settings</button>
+      </div>
+      <p class="small" id="changed"></p>
+      <div id="controls"></div>
+      <details class="group" id="changes-box">
+        <summary>Changed during the recording</summary>
+        <p class="small muted">A setting that was changed while the recording ran (not the Arousal Limit: that is in the recording). One per line: <code>seconds:setting=value</code>, for example <code>70:motor_max_speed=250</code>. These belong to the recording, so the check above uses them too.</p>
+        <textarea id="changes" rows="3" spellcheck="false" autocomplete="off" aria-label="Settings changed during the recording"></textarea>
+        <div class="error" id="changes-error" role="alert" hidden></div>
+      </details>
+    </section>
+
+    <section class="card" id="result">
+      <h2>What the replay did</h2>
+      <div id="summary"></div>
+      <div class="table-wrap"><table id="stops"></table></div>
+      <p class="small muted" id="open-loop"></p>
+      <p class="small muted" id="not-advice"></p>
+      <p><button type="button" class="small" id="save-rows">Save the replayed rows (CSV)</button></p>
+    </section>
+  </div>
+</main>
+
+<footer class="small muted">
+  <p>This page is the replay tool of the firmware's source tree (tools/replay, doc/Replay.md), with the control code compiled to WebAssembly. Built from firmware <code id="built-from"></code>, control code id <code id="control-id"></code>: a replay only answers for a device running that control code. The page of each firmware build is published with its update feed: /replay/ for the stable release, /replay/test/ for the newest test build.</p>
+</footer>
+
+<script id="replay-meta" type="application/json">/*@meta*/</script>
+<script id="replay-wasm" type="application/octet-stream">/*@wasm*/</script>
+<script id="replay-example" type="application/json">/*@example*/</script>
+<script>
+/*@script*/
+</script>
+</body>
+</html>

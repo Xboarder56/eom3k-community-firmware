@@ -37,8 +37,12 @@ COMPILED = [
     "src/util/inflation.c",
     "src/util/recording_csv.c",
 ]
-HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c"]
+HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c", "replay_math.c"]
+HOST_HEADERS = ["replay.h", "replay_math.h"]
 INCLUDES = ["tools/replay/stubs", "test/test_native/stubs", "include"]
+# For every build, the web page's too. -ffp-contract=off and replay_math.h (the replay's own expf,
+# logf and powf) make the arithmetic the same on every computer and in a browser.
+CFLAGS = ["-g0", "-std=gnu11", "-w", "-ffp-contract=off"]
 
 EVENTS = ("edge", "orgasm", "denial", "permit")
 DETECTOR_EVENTS = ("edge", "orgasm")
@@ -62,7 +66,7 @@ class ReplayError(Exception):
 
 
 def _files_for_digest():
-    files = [os.path.join(HERE, name) for name in HOST + ["replay.h"]]
+    files = [os.path.join(HERE, name) for name in HOST + HOST_HEADERS]
     files += [os.path.join(ROOT, name) for name in WRAPPED + COMPILED]
     for include in INCLUDES:
         for folder, _, names in sorted(os.walk(os.path.join(ROOT, include))):
@@ -77,6 +81,50 @@ def _digest(files):
         with open(path, "rb") as handle:
             sha.update(handle.read())
     return sha.hexdigest()
+
+
+_FIRMWARE_VERSION = []
+
+
+def firmware_version():
+    """The version the firmware built from this tree names itself, as its recordings write it in
+    recording_start: EOM_VERSION (test builds) or bin/pio/build_flags.py's (git describe). None
+    without git."""
+    if not _FIRMWARE_VERSION:
+        version = os.environ.get("EOM_VERSION", "").strip()
+        if not version:
+            try:
+                out = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "pio", "build_flags.py")],
+                                     cwd=ROOT, capture_output=True, text=True, timeout=20)
+                found = re.match(r"""^-DPROJECT_VER='"(.*)"'$""", out.stdout.strip())
+                version = found.group(1) if out.returncode == 0 and found else ""
+            except (OSError, subprocess.SubprocessError):
+                version = ""
+        # As src/util/recording_csv.c writes it: other characters become "_", cut to its room.
+        version = re.sub(r"[^A-Za-z0-9.+_-]", "_", version)[:64 - 1 - len(START_PREFIX)]
+        _FIRMWARE_VERSION.append(version or None)
+    return _FIRMWARE_VERSION[0]
+
+
+def source_commit():
+    """The commit of the source tree (short), "+ local changes" if it has any; None without git."""
+    try:
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=8", "HEAD"],
+                              capture_output=True, text=True, timeout=10)
+        dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if head.returncode != 0 or not head.stdout.strip():
+        return None
+    return head.stdout.strip() + (" + local changes" if dirty.returncode == 0 and dirty.stdout.strip() else "")
+
+
+def version_note(rec, own):
+    """One line when the recording names another firmware than the replay's; None otherwise."""
+    if rec.recorded_version is None or own is None or rec.recorded_version == own:
+        return None
+    return "Recorded with firmware %s; this replay runs %s. Results may differ." % (rec.recorded_version, own)
 
 
 def control_id():
@@ -117,7 +165,7 @@ def build(quiet=False):
     os.makedirs(build_dir, exist_ok=True)
     if not quiet:
         print("Compiling the control code (first run, or the sources changed)...", file=sys.stderr)
-    command = [compiler, "-O1", "-g0", "-std=gnu11", "-fcommon", "-w"]
+    command = [compiler, "-O1"] + CFLAGS + ["-include", os.path.join(HERE, "replay_math.h")]
     command += ["-I" + os.path.join(ROOT, include) for include in INCLUDES]
     command += [os.path.join(HERE, name) for name in HOST]
     command += [os.path.join(ROOT, name) for name in COMPILED]
@@ -204,9 +252,22 @@ class Recording:
         self.events = []  # per row: tuple of names
         self.notes = []
         self.text = b""  # the rows as the host program reads them
+        # Parts replayed one at a time, each from a fresh start (a restart or a long gap in the
+        # file ends one). A file read strictly is one part.
+        self.segments = []
+        self.recorded_version = None  # recording_start=<version> of the first row, if it has one
+        self.repairs = {}  # what a tolerant reading repaired or skipped: key -> [count, [lines]]
+        self.read_lines = 0
 
     def __len__(self):
         return len(self.ms)
+
+    def segment_of(self):
+        """Per row: the index of its segment."""
+        out = []
+        for k, seg in enumerate(self.segments):
+            out += [k] * (seg.end - seg.first)
+        return out
 
     def event_rows(self, names):
         return [(i, name) for i, row in enumerate(self.events) for name in row if name in names]
@@ -261,7 +322,12 @@ def _bad_format(path, first_line, info):
     )
 
 
-def load_recording(path, info, assume_mode=None):
+def load_recording(path, info, assume_mode=None, strict=True):
+    """Read a recording. strict: refuse the whole file at the first damaged line (what `check`
+    does); otherwise repair or skip damaged lines and split the file at restarts and long gaps
+    (tolerant.py)."""
+    if not strict:
+        return load_tolerant(path, info, assume_mode, Recording, ReplayError, _bad_format)
     try:
         with open(path, "rb") as handle:
             raw = handle.read()
@@ -299,6 +365,7 @@ def load_recording(path, info, assume_mode=None):
     width = len(found)
     known = set(info.markers)
     unknown_events = {}
+    versions = []
     wrapped = 0
     previous = None
     body = lines[1:]
@@ -329,7 +396,14 @@ def load_recording(path, info, assume_mode=None):
                     "while it was writing?)."
                 )
                 break
-            raise ReplayError("%s line %d: %s" % (path, number, error))
+            if fields and fields[0].strip() == lines[0].split(",")[0].strip():
+                reason = ("a second header line (more than one recording in the file, or the device "
+                          "restarted while recording)")
+            elif str(error).startswith("invalid literal"):
+                reason = "a value that is not a whole number (%s)" % str(error).split(": ", 1)[-1]
+            else:
+                reason = str(error)
+            raise ReplayError("%s line %d: %s" % (path, number, reason))
         if ms >= 2 ** 31:
             # Some 2.1.1 test builds wrote the first row's time as a number just below 2^32 (a
             # time before the start).
@@ -349,11 +423,9 @@ def load_recording(path, info, assume_mode=None):
             )
         names = ()
         if width == 13 and fields[12].strip():
-            names = tuple(fields[12].strip().split("|"))
-            for name in names:
-                if name not in known:
-                    unknown_events[name] = unknown_events.get(name, 0) + 1
-            names = tuple(name for name in names if name in known)
+            names, version = event_names(fields[12].strip(), known, unknown_events)
+            if version is not None:
+                versions.append(version)
         rec.ms.append(ms)
         rec.pressure.append(pressure)
         rec.avg.append(avg)
@@ -369,6 +441,7 @@ def load_recording(path, info, assume_mode=None):
         rec.events.append(names)
     if len(rec) < 2:
         raise ReplayError("%s: the recording has fewer than two rows" % path)
+    rec.recorded_version = versions[0] if versions else None
     if rec.kind != "full":
         rec.events[0] = ("mode_" + assume_mode,)
     elif not any(name in MODES for name in rec.events[0]):
@@ -407,7 +480,11 @@ def load_recording(path, info, assume_mode=None):
             )
         )
     rec.text = ("\n".join(out) + "\n").encode()
+    rec.segments = [Segment(0, len(rec))]
     return rec
+
+
+from tolerant import Segment, load_tolerant, repair_summary, SKIP_KEYS, MAX_FILE_BYTES, START_PREFIX, event_names  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------------------------
@@ -577,9 +654,37 @@ class Result:
 
 
 def run_host(info, rec, settings, options=()):
+    """Replay the recording. A recording read in segments (a restart or a long gap in the file) is
+    replayed one segment at a time, each from a fresh start, and the results are put together."""
+    segments = rec.segments
+    if len(segments) <= 1:
+        res = _run_text(info, rec.text, len(rec), settings, options)
+        res.syncs = [res.sync]
+        return res
+    res = Result()
+    res.syncs = []
+    for seg in segments:
+        shifted = []
+        for option in options:
+            match = re.match(r"^--at=(-?\d+):(.*)$", option)
+            # --at is in the times shown (those of the whole file); the host reads the segment's own.
+            shifted.append("--at=%d:%s" % (int(match.group(1)) - seg.offset, match.group(2)) if match else option)
+        part = _run_text(info, seg.text, seg.end - seg.first, settings, shifted)
+        for name in ("arousal", "avg", "motor", "threshold", "state", "mode_used", "baseline",
+                     "sustained", "peaks", "interval", "events", "ctl", "trough"):
+            getattr(res, name).extend(getattr(part, name))
+        sync = part.sync + seg.first if part.sync is not None else None
+        res.syncs.append(sync)
+        if res.sync is None and sync is not None and seg.first == 0:
+            res.sync = sync
+        res.jitter += [(row + seg.first, low, high) for row, low, high in part.jitter]
+    return res
+
+
+def _run_text(info, text, count, settings, options):
     command = [info.binary, "replay", "--card=-"] + list(options)
     command += ["%s=%s" % item for item in settings.values.items()]
-    done = subprocess.run(command, input=rec.text, capture_output=True)
+    done = subprocess.run(command, input=text, capture_output=True)
     if done.returncode != 0:
         raise ReplayError("the replay failed: " + done.stderr.decode(errors="replace").strip())
     res = Result()
@@ -607,8 +712,8 @@ def run_host(info, rec, settings, options=()):
         res.events.append(tuple(f[12].split("|")) if f[12] else ())
         res.ctl.append(int(f[13]))
         res.trough.append(int(f[14]))
-    if len(res.arousal) != len(rec):
-        raise ReplayError("the replay returned %d rows for %d" % (len(res.arousal), len(rec)))
+    if len(res.arousal) != count:
+        raise ReplayError("the replay returned %d rows for %d" % (len(res.arousal), count))
     return res
 
 
@@ -702,28 +807,52 @@ def compare(rec, res, settings):
     # A recording does not begin at power-on. What the device did before the first row is not in
     # the file, so the first rows can differ: until the recording shows the detector at rest,
     # and until arousal left over from before the first row has decayed. Those rows are not
-    # checked; SETTLE_MAX_MS is the longest that arousal is given.
-    sync = res.sync
-    settle = 0
-    for i in range(count):
-        if rec.ms[i] - rec.ms[0] >= SETTLE_MAX_MS:
-            break
-        if abs(rec.arousal[i] - res.arousal[i]) > AROUSAL_TOLERANCE:
-            settle = i + 1
-    start = max(settle, sync or 0)
-    check.start = start
-    if start > 0:
-        why = []
-        if sync:
-            why.append("the detector is away from rest until %s" % clock(rec.ms[sync] - rec.ms[0]))
-        if settle:
-            why.append("arousal is out of step by up to %d until %s" % (
-                max(abs(rec.arousal[i] - res.arousal[i]) for i in range(settle)),
-                clock(rec.ms[settle] - rec.ms[0]) if settle < count else "the end"))
-        check.lines.append(
-            "--    the first %s are not checked: the recording begins in the middle of things "
-            "(%s), and what the device did before the first row is not in the file" % (
-                clock(rec.ms[min(start, count - 1)] - rec.ms[0]), "; ".join(why)))
+    # checked; SETTLE_MAX_MS is the longest that arousal is given. A file read in segments
+    # (restarts, long gaps) has such a beginning at every segment.
+    segments = rec.segments
+    syncs = getattr(res, "syncs", None) or [res.sync]
+    checked = [False] * count  # rows the check compares
+    detected = [False] * count  # rows where the detector's state is known as well
+    for k, seg in enumerate(segments):
+        sync = syncs[k]
+        first, end = seg.first, seg.end
+        settle = first
+        for i in range(first, end):
+            if rec.ms[i] - rec.ms[first] >= SETTLE_MAX_MS:
+                break
+            if abs(rec.arousal[i] - res.arousal[i]) > AROUSAL_TOLERANCE:
+                settle = i + 1
+        start = max(settle, sync if sync is not None else first)
+        if k == 0:
+            check.start = start
+        for i in range(start, end):
+            checked[i] = True
+            detected[i] = sync is not None
+        if start > first:
+            why = []
+            if sync is not None and sync > first:
+                why.append("the detector is away from rest until %s" % clock(rec.ms[sync] - rec.ms[first]))
+            if settle > first:
+                why.append("arousal is out of step by up to %d until %s" % (
+                    max(abs(rec.arousal[i] - res.arousal[i]) for i in range(first, settle)),
+                    clock(rec.ms[settle] - rec.ms[first]) if settle < end else "the end"))
+            if k == 0:
+                check.lines.append(
+                    "--    the first %s are not checked: the recording begins in the middle of things "
+                    "(%s), and what the device did before the first row is not in the file" % (
+                        clock(rec.ms[min(start, count - 1)] - rec.ms[0]), "; ".join(why)))
+            else:
+                check.lines.append(
+                    "--    after the break at %s (%s): the first %s are not checked, the replay "
+                    "starts afresh there (%s)" % (
+                        clock(rec.ms[first]), seg.label(), clock(rec.ms[min(start, end - 1)] - rec.ms[first]),
+                        "; ".join(why)))
+        elif k > 0:
+            check.lines.append("--    after the break at %s (%s): the replay starts afresh there" % (
+                clock(rec.ms[first]), seg.label()))
+    sync = next((item for item in syncs if item is not None), None)
+    rows = [i for i in range(count) if checked[i]]
+    detector_rows = [i for i in range(count) if detected[i]]
 
     # The limit in force.
     bad = [i for i in range(count) if rec.threshold[i] != res.threshold[i]]
@@ -742,11 +871,11 @@ def compare(rec, res, settings):
         check.add(False, "detector: the recording never shows the detector at rest, so its state "
                          "cannot be followed")
     else:
-        bad = [i for i in range(start, count) if rec.state[i] != res.state[i]]
+        bad = [i for i in detector_rows if rec.state[i] != res.state[i]]
         runs = _runs(bad)
         long_runs = [run for run in runs if run[1] - run[0] + 1 > SHIFT_ROWS]
         check.state_mismatch_rows = len(bad)
-        text = "detector state: %d of %d rows differ" % (len(bad), count - start)
+        text = "detector state: %d of %d rows differ" % (len(bad), len(detector_rows))
         if bad and not long_runs:
             text += " (%d change(s) one or two rows early or late: rounding)" % len(runs)
         elif long_runs:
@@ -754,16 +883,15 @@ def compare(rec, res, settings):
             text += ", first at %s for %d rows (recording %d, replay %d)" % (
                 clock(rec.ms[first]), long_runs[0][1] - first + 1, rec.state[first], res.state[first])
         check.add(not long_runs, text)
-        worst = max([abs(rec.baseline[i] - res.baseline[i]) for i in range(start, count)] or [0])
+        worst = max([abs(rec.baseline[i] - res.baseline[i]) for i in detector_rows] or [0])
         check.add(worst <= BASELINE_TOLERANCE, "detector baseline: largest difference %d" % worst)
 
     # Events.
     if has_events:
-        first = start if sync is not None else count
         recorded = [(i, n) for i, n in rec.event_rows(EVENTS)
-                    if i >= (first if n in DETECTOR_EVENTS else start)]
+                    if (detected if n in DETECTOR_EVENTS else checked)[i]]
         replayed = [(i, n) for i, n in res.event_rows(EVENTS)
-                    if i >= (first if n in DETECTOR_EVENTS else start)]
+                    if (detected if n in DETECTOR_EVENTS else checked)[i]]
         same, shifted, missing, extra = _match_events(recorded, replayed)
         check.events_recorded = len(recorded)
         text = "events: %d recorded, %d replayed at the same row" % (len(recorded), len(same))
@@ -780,11 +908,11 @@ def compare(rec, res, settings):
         check.lines.append("--    events: not in this recording's columns")
 
     # Arousal and the motor.
-    diffs = [abs(rec.arousal[i] - res.arousal[i]) for i in range(start, count)]
+    diffs = [abs(rec.arousal[i] - res.arousal[i]) for i in rows]
     worst = max(diffs or [0])
     check.add(worst <= AROUSAL_TOLERANCE, "arousal: largest difference %d (%d of %d rows differ; "
               "1 or 2 is rounding)" % (worst, sum(1 for d in diffs if d), len(diffs)))
-    auto = [i for i in range(start, count) if modes[i] == "auto"]
+    auto = [i for i in rows if modes[i] == "auto"]
     if auto:
         worst = max(abs(rec.motor[i] - res.motor[i]) for i in auto)
         differing = sum(1 for i in auto if rec.motor[i] != res.motor[i])
@@ -854,6 +982,10 @@ def describe(rec, settings, info, short=False):
         " (%s)" % version if version else "", control_id()))
     for note in rec.notes + settings.notes:
         lines.append("Note: " + note)
+    note = version_note(rec, firmware_version())
+    if note:
+        lines.append("Note: " + note)
+    lines += repair_summary(rec, clock)
     return lines
 
 
@@ -883,7 +1015,13 @@ def apply_overrides(args, settings):
 
 
 def cmd_check(args, info):
-    rec = load_recording(args.recording, info, args.assume_mode)
+    try:
+        rec = load_recording(args.recording, info, args.assume_mode)
+    except ReplayError as error:
+        if getattr(error, "needs_mode", False) or "older format" in str(error) or "name the mode" in str(error):
+            raise
+        raise ReplayError(str(error) + "\n(`check` reads a file strictly. `run`, `sweep` and `report` "
+                          "read a damaged file with repairs and say what they repaired.)")
     settings = load_settings(args.config, info)
     changed = apply_overrides(args, settings)
     options = host_options(args, rec)
@@ -957,15 +1095,24 @@ class Outcome:
     def __init__(self, rec, res):
         self.rec = rec
         self.res = res
-        sync = res.sync if res.sync is not None else len(rec)
+        # Detector events count only where the detector's state is known: from each segment's
+        # "#sync" row on.
+        syncs = getattr(res, "syncs", None) or [res.sync]
+        known = [False] * len(rec)
+        for seg, sync in zip(rec.segments, syncs):
+            if sync is not None:
+                for i in range(sync, seg.end):
+                    known[i] = True
         self.stops = [i for i, _ in res.event_rows(("denial",))]
         self.permits = [i for i, _ in res.event_rows(("permit",))]
-        self.reports = [i for i, _ in res.event_rows(("orgasm",)) if i >= sync]
-        self.edges = [i for i, _ in res.event_rows(("edge",)) if i >= sync]
+        self.reports = [i for i, _ in res.event_rows(("orgasm",)) if known[i]]
+        self.edges = [i for i, _ in res.event_rows(("edge",)) if known[i]]
         self.recorded_stops = rec.event_rows(("denial",))
-        self.recorded_reports = [(i, n) for i, n in rec.event_rows(("orgasm",)) if i >= sync]
+        self.recorded_reports = [(i, n) for i, n in rec.event_rows(("orgasm",)) if known[i]]
         self.marks = rec.marks()
-        auto = [i for i in range(1, len(rec)) if res.ctl[i] >= 0]
+        # The step into a segment is a break, not time the device ran.
+        firsts = set(seg.first for seg in rec.segments)
+        auto = [i for i in range(1, len(rec)) if res.ctl[i] >= 0 and i not in firsts]
         self.auto_ms = sum(rec.ms[i] - rec.ms[i - 1] for i in auto)
         self.motor_ms = sum(rec.ms[i] - rec.ms[i - 1] for i in auto if res.motor[i] > 0)
 
@@ -1006,6 +1153,26 @@ def table(headers, rows):
     return out
 
 
+def near_breaks(rec):
+    """What a replay of a file with breaks (restarts, long gaps) cannot know."""
+    if len(rec.segments) <= 1 and not rec.repairs:
+        return []
+    out = []
+    if len(rec.segments) > 1:
+        out.append(
+            "Less reliable near a break: the replay starts afresh after each restart or gap (%s), "
+            "without what the device did before it, so the rows after one may differ from what the "
+            "device did: arousal for some seconds, the motor's ramp and the detector's baseline for "
+            "a minute or more." % (
+                ", ".join("%s at %s" % (seg.label(), clock(rec.ms[seg.first])) for seg in rec.segments[1:])))
+    skipped = sum(count for key, (count, _) in rec.repairs.items() if key in SKIP_KEYS)
+    if skipped:
+        out.append(
+            "Rows next to skipped lines are less reliable too: the control code sees a longer step "
+            "there, as after a stall.")
+    return out
+
+
 OPEN_LOOP = (
     "Open loop: the pressure is the recorded one. From the first stop that differs from the "
     "recording on, the body would have answered differently, so later rows show what the device "
@@ -1014,7 +1181,7 @@ OPEN_LOOP = (
 
 
 def cmd_run(args, info):
-    rec = load_recording(args.recording, info, args.assume_mode)
+    rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
     settings = load_settings(args.config, info)
     changed = apply_overrides(args, settings)
     print("\n".join(describe(rec, settings, info)))
@@ -1042,7 +1209,8 @@ def cmd_run(args, info):
         print("Permits (the vibration mode carried on at the limit): %d" % len(outcome.permits))
     print("Orgasm reports (orgasm_start): %d in the replay%s, %d in the recording%s" % (
         len(outcome.reports),
-        " at " + ", ".join("%s (%s)" % (clock(rec.ms[i]), "rhythm" if res.mode_used[i] == "R" else "hold")
+        " at " + ", ".join("%s (%s)" % (clock(rec.ms[i]), "series" if "series" in res.events[i]
+                                         else "rhythm" if res.mode_used[i] == "R" else "hold")
                            for i in outcome.reports) if outcome.reports else "",
         len(outcome.recorded_reports),
         " at " + ", ".join(clock(rec.ms[i]) for i, _ in outcome.recorded_reports)
@@ -1054,12 +1222,20 @@ def cmd_run(args, info):
     else:
         print("No automatic mode in this recording: nothing stops the motor. Use --all-auto to "
               "ask what automatic mode would have done with this pressure.")
-    if res.sync is None:
+    if len(rec.segments) > 1:
+        print("Note: orgasm reports and clench starts are listed only where the detector's state is "
+              "known: " + "; ".join(
+                  "%s-%s %s" % (clock(rec.ms[seg.first]), clock(rec.ms[seg.end - 1]),
+                                "not followed" if sync is None else "from %s" % clock(rec.ms[sync]))
+                  for seg, sync in zip(rec.segments, res.syncs)) + ".")
+    elif res.sync is None:
         print("Note: the detector's state could not be followed (the recording never shows it at "
               "rest): orgasm reports and clench starts are not listed.")
     elif res.sync > 0:
         print("Note: orgasm reports and clench starts are listed from %s on, where the detector's "
               "state is known." % clock(rec.ms[res.sync]))
+    for line in near_breaks(rec):
+        print(line)
     print()
     print(OPEN_LOOP)
     if args.rows:
@@ -1106,7 +1282,7 @@ def parse_vary(item, settings):
 
 
 def cmd_sweep(args, info):
-    rec = load_recording(args.recording, info, args.assume_mode)
+    rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
     settings = load_settings(args.config, info)
     changed = apply_overrides(args, settings)
     varied = [parse_vary(item, settings) for item in args.vary]
@@ -1175,6 +1351,8 @@ def cmd_sweep(args, info):
     if any("(" in row[len(keys)] for row in summary):
         print("\nStops \"n (a-b)\": n with half of cooldown_random_ms for every cooldown the "
               "recording does not have, a to b with the shortest and the longest.")
+    for line in near_breaks(rec):
+        print(line)
     print()
     print(OPEN_LOOP)
     print("One recording of one person on one day says what these settings do with that "
@@ -1185,7 +1363,7 @@ def cmd_sweep(args, info):
 def cmd_report(args, info):
     import report_html
 
-    rec = load_recording(args.recording, info, args.assume_mode)
+    rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
     settings = load_settings(args.config, info)
     base = settings.copy()
     changed = apply_overrides(args, settings)
@@ -1195,7 +1373,7 @@ def cmd_report(args, info):
     if not changed and not args.all_auto:
         check = compare(rec, res, settings)
     html = report_html.render(rec, res, Outcome(rec, res), check, changed, describe(rec, base, info, short=True),
-                              clock, OPEN_LOOP, bool(args.all_auto))
+                              clock, OPEN_LOOP, bool(args.all_auto), near_breaks(rec))
     with open(args.output, "w", encoding="utf-8") as handle:
         handle.write(html)
     print("Report written to %s (it contains the recording: keep it as private as the recording)"
@@ -1225,6 +1403,7 @@ def cmd_version(args, info):
     version = source_version()
     print("Replay tool for the control code of this source tree")
     print("  source: %s" % (version or "unknown (no git)"))
+    print("  firmware version (as its recordings name it): %s" % (firmware_version() or "unknown (no git)"))
     print("  control code id: %s (a hash of the firmware files compiled; it changes when they do)"
           % control_id())
     print("  recording columns: %s" % info.header)
@@ -1264,11 +1443,14 @@ def main(argv=None):
             p.add_argument("--limit", metavar="N", help="short for --set sensitivity_threshold=N")
             p.add_argument("--gate", metavar="N", help="short for --set arousal_peak_min_amplitude=N")
             p.add_argument("--boost", metavar="on|off", help="short for --set od_clench_arousal_boost=...")
-            p.add_argument("--od-mode", metavar="auto|rhythmic|sustained", help="short for --set od_mode=...")
+            p.add_argument("--od-mode", metavar="auto|rhythmic|sustained|series", help="short for --set od_mode=...")
             p.add_argument("--vibration-mode", metavar="ramp_stop|depletion|enhancement|pattern",
                            help="short for --set vibration_mode=...")
             p.add_argument("--all-auto", action="store_true",
                            help="replay the whole recording in automatic mode, whatever mode it was in")
+            p.add_argument("--strict", action="store_true",
+                           help="refuse a damaged file, as `check` does, instead of reading it with "
+                                "repairs")
 
     p = sub.add_parser("check", help="does the replay give what the device recorded? (do this first)")
     common(p, what_if=False)

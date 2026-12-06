@@ -56,7 +56,7 @@ time and are unchanged.
 | `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. |
 | `cooldown_random_ms` | 1000 | Up to this much random time added to each cooldown. 0 for none. |
 | `arousal_holdoff_ms` | 1000 | After the motor restarts, arousal is not checked against the limit for this long. |
-| `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement, 4 Pattern. |
+| `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement, 4 Pattern (since 2.1.1-dev.17: a smooth wave from `motor_min_speed` to `motor_max_speed` and back, one wave every 10 s, starting at the minimum; it stops at the limit like Ramp/Stop and starts again at the minimum after the cooldown; before, the motor stayed off). 0 (`global_sync`) is accepted but has no controller of its own: it runs as Depletion. |
 | `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, from a plugin or the console applies on the next control tick, without a restart. |
 | `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). |
 | `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
@@ -290,7 +290,7 @@ works". The keys:
 | Setting | Default | Meaning |
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
-| `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only. |
+| `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
 | `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
 | `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
@@ -308,6 +308,9 @@ works". The keys:
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
 | `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. |
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
+| `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Settings: "Series Min Rise". |
+| `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Settings: "Series Max Width". |
+| `od_series_context_gate` | false | Series mode only: report only while automatic mode has had the motor on within the last 15 s. Orgasm Settings: "Series Context Gate". |
 
 ### Raising `od_sustained_dropout_ms`
 
@@ -366,6 +369,75 @@ Costs, in simulation of one person's recordings (S8 and S7; not tested on a devi
   reported 1 s later than with it off, and not at all with `od_relax_gate` also on.
 - Denials did not change in either session. `od_clench_arousal_boost`, if on, applies for as long
   as the longer clench lasts.
+
+### Series mode (`od_mode` 3, experimental)
+
+Off unless selected (Orgasm Settings > Detection Mode > "Series (exp.)"). With any other mode the
+settings below are not read and the detector behaves exactly as before.
+
+A second detector that looks only for a **series of short contractions with relaxation in
+between**, the pattern published for orgasm (Bohlen 1980: contractions starting about 0.6 s apart,
+the intervals lengthening, complete relaxation between them). It needs no resting baseline, so a
+resting pressure that a slow rise or a held clench has moved does not hide the contractions. Per
+control step:
+
+- **Contraction:** a rise of at least `od_series_min_rise` (or `od_peak_min_amplitude`) above the
+  lowest reading of the last 2.5 s, which falls back to half its height while it is at most
+  `od_series_max_width_ms` wide at half height. Wider is a squeeze or a single firm clench and does
+  not count. A rise that stays up more than twice that long is a hold: its level becomes the new
+  low point, so contractions made on top of a held clench still count.
+- **Relaxed:** the low point before a contraction is at most `od_relax_gate_counts` above the low
+  point before the previous one.
+- **Series:** `od_rhythmic_min_peaks` relaxed contractions in a row, each
+  `od_rhythmic_interval_min_ms` to `od_rhythmic_interval_max_ms` after the one before. One report
+  (`orgasm_start`) per series; nothing more until the detector is back at rest for `od_recovery_ms`.
+- **Gates:** half of `od_arousal_gate_percent`, as for a report by rhythm; with
+  `od_series_context_gate`, also automatic mode with the motor on in the last 15 s.
+- Times are measured on the readings' own clock: a gap in the readings (a busy main loop) inside a
+  rise makes it at least as wide as the gap, so a gap longer than `od_series_max_width_ms` cannot
+  turn a hold into a contraction.
+
+A series report keeps `R` in the recording's `detect_mode_used` column and in the WebSocket
+`readings` `detectMode`, as a report by rhythm, so tools that read R or S are unaffected. It is
+told apart where that adds nothing old tools read: the recording's `events` column says
+`orgasm|series`, the WebSocket `orgasm_start` event has `"source": "series"` (`"rhythm"` or
+`"sustained"` for the other reports), and `getState` `detection` has `"mode": "series"` and, after a
+series detection, `"source": "series"`.
+
+In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
+recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost works on
+them as in Auto. Its own two orgasm reports, the long-clench fallback and the rhythm
+confirmation, are left out: only a series is reported.
+
+**What it changes.** Only the reports: the recording's events, the WebSocket `orgasm_start`
+event and plugins. It never stops or starts the motor; denials are arousal against the limit as in
+every mode. The one indirect path is the same as in every mode: with Clench Arousal Boost on,
+arousal rises while the detector's state is "clench" or "rhythm", and a report ends that state
+(as a report in Auto does), so arousal can differ after a report. In replays of the recordings it
+was tested on, the motor and every stop were the same as in Auto.
+
+**Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
+relaxation level are the existing rhythm settings; the width limit is from published measurements
+(Shafik 1998: a contraction of about 0.8 s); the rise defaults to `od_peak_min_amplitude`. A
+person whose contractions come more than `od_rhythmic_interval_max_ms` apart (default 1200 ms)
+needs a higher value there; small movements counting as contractions need a higher
+`od_series_min_rise`. Set them from your own recordings (`tools/replay`, `--od-mode series`).
+
+**Known limits:**
+
+- **A deliberate run of quick squeezes about 1 s apart is reported**, as it is by every other
+  mode. `od_series_context_gate` stops that for squeezes made at rest or in manual mode, but also
+  stops a report of a real orgasm in manual mode. A plugin acting on `orgasm_start` must expect
+  such reports.
+- Contractions made as one held clench without relaxation between them are not found; such
+  patterns are published (Carmichael 1994: orgasms with and without a quiet period between the
+  contractions).
+- With the default rise (`od_peak_min_amplitude`, 40) it reports more often than at a rise fitted
+  to a person; tested on one person's recordings only.
+- `od_series_max_width_ms` is measured on the last 96 readings (2.7 s at the default rate). At a
+  high `update_frequency_hz` a rise wider than that window never counts.
+- Firmware before 2.1.1-dev.17 does not know mode 3: its config check turns it into 2 (sustained
+  only).
 
 ### A stuck detector and `od_auto_rezero_ms`
 
@@ -454,8 +526,16 @@ With `record_auto_sessions` on:
 
 A recording has one row per control step (about 35 a second). Its last column, `events`, names
 what happened in that step, joined with `|`: `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
-`mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, and `calibration` (a pressure
-calibration was applied; see "Pressure calibration").
+`mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, `calibration` (a pressure
+calibration was applied; see "Pressure calibration") and `series` (with `orgasm`: reported by
+Series mode).
+
+The first row of a recording also names the firmware that wrote it:
+`recording_start=<version>`, for instance `mode_auto|recording_start=2.1.1-dev.17`, after the
+other names of that row. It is the only name with a value (after `=`); the version keeps letters,
+digits and `. + - _`, any other character is written as `_`. Recordings from firmware before
+2.1.1-dev.17 do not have it. A tool that reads the column should skip names it does not know, and
+can compare the version with its own to warn about a recording from another firmware.
 
 ### Marks
 
@@ -491,6 +571,61 @@ plugin is stored and saved, but does nothing until the device restarts. `configS
 `bt_on` turned on while Wi-Fi is on is put back to off unless `force_bt_coex` is set; that is no
 change, so no restart is asked for. `store_command_history` and `console_basic_mode` are read when
 the serial console starts, which this firmware does not do, so they have no effect either way.
+Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
+load from and save to config.json, `configList` lists them and `configSet` accepts them.
+
+## Writing to the SD card
+
+The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
+card itself. Each kind of write has a task of its own at the lowest priority, which runs while the
+loop sleeps and then mostly waits for the card:
+
+| What | Task |
+|---|---|
+| `config.json` (menus, the knob, `configSet`, plugins) | CFGSAVE |
+| Recordings | RECWRITER |
+| A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot (since 2.1.1-dev.17) | SDWRITE |
+
+The card shares its SPI bus with the screen. While one of these tasks uses the card it holds the
+bus, and the screen skips its updates (and catches up afterwards) instead of the loop waiting.
+
+**A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
+to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is
+several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
+screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
+waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
+"Screenshot failed." A write that fails later is shown when it ends.
+
+**Saving again while a save runs.** A newer version of a file that is still waiting replaces it
+(the latest settings are written once). A file being written is never changed under the writer:
+the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
+`configSet` and a menu change both queue a save of the whole settings), `/plugincfg` only SDWRITE;
+no WebSocket command writes `/plugincfg`.
+
+**A power cut during a save.** `config.json` is renamed to `config.json.bak` first and the start
+falls back to it (as before). A plugin's settings file is written as `<name>.json.tmp` and then put
+in place; loading reads `<name>.json`, or `<name>.json.tmp` if the cut came between the two. Before
+2.1.1-dev.17 a cut while it was written left the file empty and the plugin on its defaults. A
+screenshot cut short is just a broken picture.
+
+**Screenshots** (MENU+BACK) are now 1-bit BMP files of about 1 KB (128 x 64), saved the right
+way up. The 24-bit files before took about 48 KB of memory to make and, going by the code, were
+stored upside down.
+
+**What still uses the card on the control loop** (all reads, none periodic):
+
+- loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
+  time, and its `/plugincfg` file;
+- choosing a language in the menu (the language file);
+- the Applications menu, only in the `eom3k-wasm` test build (lists and loads apps);
+- installing an update from the card (the Update menu; the device does nothing else then);
+- a restart from the Update menu waits up to 3 s for saves still running;
+- every settings change from a menu asks the HAL whether a card is there
+  (`eom_hal_get_sd_size_bytes`); whether that touches the card was not checked.
+
+How long these take was not measured on a device. A settings save on the control loop, before it
+moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make
+any of them take up to the timeouts above.
 
 ## Remote Console
 

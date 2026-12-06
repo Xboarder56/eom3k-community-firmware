@@ -22,6 +22,7 @@ static const ui_input_select_option_t detect_modes[] = {
     { .label = "Auto", .ival = OD_MODE_AUTO, .value = NULL },
     { .label = "Rhythmic Only", .ival = OD_MODE_RHYTHMIC, .value = NULL },
     { .label = "Sustained Only", .ival = OD_MODE_SUSTAINED, .value = NULL },
+    { .label = "Series (exp.)", .ival = OD_MODE_SERIES, .value = NULL },
 };
 
 static const ui_input_select_t DETECT_MODE_INPUT = {
@@ -236,6 +237,29 @@ static const ui_input_toggle_t EPISODE_TRACKING_INPUT = {
     .input.help = OD_EPISODE_TRACKING_HELP,
 };
 
+// Series mode (experimental) only.
+static const ui_input_numeric_t SERIES_MIN_RISE_INPUT = {
+    UnsignedInputValues("Series Min Rise", &Config.od_series_min_rise, "", on_config_save),
+    .max = 4095,
+    .step = 10,
+    .input.help = OD_SERIES_MIN_RISE_HELP,
+};
+
+static const ui_input_numeric_t SERIES_MAX_WIDTH_INPUT = {
+    UnsignedInputValues(
+        "Series Max Width", &Config.od_series_max_width_ms, UNIT_MILLISECONDS, on_config_save
+    ),
+    .min = 200,
+    .max = 2000,
+    .step = 100,
+    .input.help = OD_SERIES_MAX_WIDTH_MS_HELP,
+};
+
+static const ui_input_toggle_t SERIES_CONTEXT_GATE_INPUT = {
+    ToggleInputValues("Series Context Gate", &Config.od_series_context_gate, on_config_save),
+    .input.help = OD_SERIES_CONTEXT_GATE_HELP,
+};
+
 static const ui_input_numeric_t AROUSAL_GATE_INPUT = {
     UnsignedInputValues("Arousal Gate", &Config.od_arousal_gate_percent, "%", on_config_save),
     .max = 100,
@@ -281,6 +305,11 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_COUNTS_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&EPISODE_TRACKING_INPUT);
+
+    // Series mode (experimental)
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_MIN_RISE_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_MAX_WIDTH_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_CONTEXT_GATE_INPUT);
 
     // Recovery and boost
     ui_menu_add_input(m, (ui_input_t*)&RECOVERY_MS_INPUT);

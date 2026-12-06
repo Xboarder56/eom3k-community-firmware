@@ -134,3 +134,68 @@ jobs:
             echo "::error::The test channel already offers a newer version than ${EOM_VERSION}; not published."
           fi
           exit "$status"
+
+  # The replay page of this same commit, published next to the feed it matches (replay/test/).
+  # A job of its own, after the feed is published: it cannot hold up or change the feed (the
+  # publishing script writes replay/test/index.html only and compares every other file of the site).
+  # If it fails, the feed is published all the same; "Replay page" (run by hand) is the fallback.
+  replay-page:
+    needs: test-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # tags, for the version
+
+      # The same version as the firmware of this run (the test-build job): the page names it, and
+      # recordings of that firmware name it in their first row.
+      - name: Version
+        run: echo "EOM_VERSION=$(python3 tools/dev_version.py "$GITHUB_RUN_NUMBER")" >> "$GITHUB_ENV"
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Compiler and linker for WebAssembly
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Tests of the replay tool
+        run: python3 tools/replay/test_replay.py
+
+      - name: Browser for the page's test (Playwright with Chromium, on the runner only)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+
+      # REPLAY_WEB_REQUIRE: a missing compiler or browser fails the run instead of skipping a test.
+      - name: Tests of the page (same rows as the command line tool; nothing asked of the network)
+        env:
+          REPLAY_WEB_REQUIRE: "1"
+          REPLAY_PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules
+        run: python3 tools/replay/test_web.py
+
+      - name: Tests of the publishing script (the feeds stay as they are)
+        run: python3 tools/replay/test_pages.py
+
+      - name: Build the page
+        run: |
+          REPLAY_COMMIT="${GITHUB_SHA:0:8}" python3 tools/replay/web/build.py --out "$RUNNER_TEMP/replay-page"
+          echo "Replay page for firmware ${EOM_VERSION:-of $GITHUB_REF_NAME} ($GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to /replay/test/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          tools/publish_replay_page.sh "Replay page (test channel): ${GITHUB_REF_NAME} (${GITHUB_SHA})" \
+            "$RUNNER_TEMP/replay-page/index.html" replay/test
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          echo "Published: https://${owner}.github.io/${REPO}/replay/test/" >> "$GITHUB_STEP_SUMMARY"

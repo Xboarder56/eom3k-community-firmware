@@ -50,7 +50,7 @@ extern "C" {
 #define USE_AVERAGE_VALUES_HELP _HELPSTR("Use average values when calculating arousal. This smooths noisy data.")
 #define RECORD_AUTO_SESSIONS_HELP _HELPSTR("Start an SD-card recording (CSV) each time automatic mode starts. It runs on for three minutes after you return to manual, so that what follows the stop is recorded too, then ends by itself; going back to automatic in that time continues the same recording (plugin control in between keeps it running). Stop Recording ends it at once. A recording you start yourself is left alone. Needs an SD card.")
 #define RECORD_KNOB_MARKS_HELP _HELPSTR("While an SD-card recording is running, a click of the knob on the main screen writes a mark into the recording instead of opening the main menu. Hold the knob for half a second to open the main menu. Without a recording a click opens the menu as usual.")
-#define VIBRATION_MODE_HELP _HELPSTR("Vibration Mode for main vibrator control.")
+#define VIBRATION_MODE_HELP _HELPSTR("How the motor runs in automatic mode. Ramp/Stop ramps up and stops at the limit. Depletion and Enhancement change the speed as arousal rises. Pattern follows a smooth wave between Motor Min Speed and Motor Max Speed, one wave every 10 s, and stops at the limit.")
 
 #define AROUSAL_DECAY_RATE_HELP _HELPSTR("How slowly arousal fades (1-99). Lower values mean faster decay. The default 60 keeps about two thirds per second. Arousal also falls by at least 35 points per second, so high values act much alike. With arousal_decay_mode 1 it is simply the percentage kept per second.")
 #define AROUSAL_DECAY_MODE_HELP _HELPSTR("How Arousal Decay Rate is applied. 0: as always, with a minimum loss of about 35 points per second. 1: plain exponential, the rate is the percentage kept per second.")
@@ -65,7 +65,7 @@ extern "C" {
 #define INFLATION_TARGET_PERCENT_HELP _HELPSTR("Inflation check, off at 0. Set the resting pressure you want, as a percentage of the sensor's range (50 to 95): the main screen then shows the pressure at rest with a check when it is within 2 points, an up arrow to inflate a little, a down arrow to let some air out. Shown only while the motor is off. With Limit Scaling on, run Calibrate Limit and APPLY after you change it.")
 #define AROUSAL_LIMIT_FLOOR_PERCENT_HELP _HELPSTR("How far a plugin may lower the Arousal Limit for a session: never below this percentage of it. 50: down to half. 0 is off (down to 10). Does not hold back the knob or this menu.")
 #define AROUSAL_DRIFT_FOLLOW_S_HELP _HELPSTR("Seconds over which the low point that rises are measured from follows the pressure upward, so a slow drift is not counted as arousal. 0 is off; otherwise 5 or more.")
-#define OD_MODE_HELP _HELPSTR("Orgasm detection mode. Auto tries rhythmic detection first, then falls back to sustained duration. Rhythmic only detects orgasmic contractions. Sustained uses duration-gated threshold.")
+#define OD_MODE_HELP _HELPSTR("Orgasm detection mode. Auto tries rhythmic detection first, then falls back to sustained duration. Rhythmic only detects orgasmic contractions. Sustained uses duration-gated threshold. Series (experimental) reports only a series of short contractions that relax in between, and no held clench; it also reports a deliberate run of quick squeezes. It only reports: it never stops the motor.")
 #define OD_SUSTAINED_THRESHOLD_HELP _HELPSTR("Pressure above baseline (in ADC counts) required to enter the sustained detection phase.")
 #define OD_SUSTAINED_FALLBACK_MS_HELP _HELPSTR("Duration in milliseconds of sustained pressure before orgasm is detected via the sustained path.")
 #define OD_SUSTAINED_DROPOUT_MS_HELP _HELPSTR("If pressure drops below threshold for this many milliseconds, detection resets to idle.")
@@ -85,6 +85,9 @@ extern "C" {
 #define OD_CLENCH_AROUSAL_BOOST_HELP _HELPSTR("When enabled, sustained clenching adds to the arousal accumulator, creating a biofeedback loop during edging.")
 #define OD_CLENCH_AROUSAL_BOOST_AMOUNT_HELP _HELPSTR("Arousal points added per control step (about 35 per second) while a sustained clench is detected. 0-50.")
 #define OD_DETECTION_ARMED_HELP _HELPSTR("When enabled, orgasm detection dispatches events. Disable for log-only data collection mode.")
+#define OD_SERIES_MIN_RISE_HELP _HELPSTR("Series detection (experimental) only: how far the pressure must rise above its lowest point of the last 2.5 s to count as one contraction, in sensor counts. 0 uses Peak Min Amplitude. Limit Scaling scales it. Too low and small movements count; too high and weak contractions are missed.")
+#define OD_SERIES_MAX_WIDTH_MS_HELP _HELPSTR("Series detection (experimental) only: the longest a contraction may stay above half its height, in milliseconds (200-2000). A longer rise is a squeeze or a hold and does not count. 1000 is from published measurements (contractions of about 0.8 s).")
+#define OD_SERIES_CONTEXT_GATE_HELP _HELPSTR("Series detection (experimental) only: report only while automatic mode has run the motor in the last 15 seconds. Stops reports from squeezes made in manual mode or at rest; also stops reports of a real orgasm in manual mode. Off by default.")
 
 #ifdef __cplusplus
 }

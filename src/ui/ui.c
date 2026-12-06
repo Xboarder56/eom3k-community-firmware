@@ -155,8 +155,9 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
         if (down) { // Multi-Button Combo
             if (button == EOM_HAL_BUTTON_MENU) {
                 if (down == EOM_HAL_BUTTON_BACK) {
-                    ui_screenshot_save(NULL);
-                    ui_toast("%s", _("Screenshot saved."));
+                    // Written by the SD writer's task, which reports "Screenshot saved." when
+                    // done; refused at once without a card or with its queue full.
+                    if (ui_screenshot_save(NULL) == 0) ui_toast("%s", _("Screenshot failed."));
                 }
             }
 

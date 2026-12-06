@@ -41,6 +41,11 @@ static const ui_input_select_option_t vibration_modes[] = {
         .ival = RampStop,
         .value = NULL,
     },
+    {
+        .label = "Pattern",
+        .ival = Pattern,
+        .value = NULL,
+    },
 };
 
 static const ui_input_select_t VIBRATION_MODE_INPUT = {

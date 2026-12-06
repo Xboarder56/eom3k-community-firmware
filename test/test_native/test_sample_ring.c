@@ -154,3 +154,31 @@ void test_ring_two_threads_lose_nothing_uncounted(void) {
     TEST_ASSERT_EQUAL_UINT32(0, torn);
     TEST_ASSERT_EQUAL_UINT32(STRESS_ROWS, received + sample_ring_dropped(&stress_ring));
 }
+
+// The first row written gets the recording_start event; later rows and later calls do not.
+void test_ring_write_csv_first_tags_only_the_first_row(void) {
+    sample_ring_init(&ring, rows, CAP);
+    char got[512] = { 0 };
+    FILE* via = fmemopen(got, sizeof(got), "w");
+    TEST_ASSERT_NOT_NULL(via);
+    const char* first = "recording_start=9.9.9";
+    bool ok = true;
+    // Nothing in the ring: the event waits for the first row.
+    TEST_ASSERT_EQUAL_UINT32(0, sample_ring_write_csv_first(&ring, via, &ok, &first));
+    TEST_ASSERT_NOT_NULL(first);
+    recording_sample_t r = row(0, REC_MARK_MODE_MANUAL);
+    sample_ring_push(&ring, &r);
+    r = row(30, 0);
+    sample_ring_push(&ring, &r);
+    TEST_ASSERT_EQUAL_UINT32(2, sample_ring_write_csv_first(&ring, via, &ok, &first));
+    TEST_ASSERT_NULL(first);
+    r = row(60, REC_MARK_EDGE);
+    sample_ring_push(&ring, &r);
+    TEST_ASSERT_EQUAL_UINT32(1, sample_ring_write_csv_first(&ring, via, &ok, &first));
+    TEST_ASSERT_TRUE(ok);
+    fclose(via);
+    const char* tag = strstr(got, "mode_manual|recording_start=9.9.9\n");
+    TEST_ASSERT_NOT_NULL(tag);
+    TEST_ASSERT_NULL(strstr(tag + strlen("mode_manual|recording_start"), "recording_start"));
+    TEST_ASSERT_NOT_NULL(strstr(got, ",edge\n"));
+}

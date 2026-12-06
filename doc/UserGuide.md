@@ -55,9 +55,9 @@ The channel is the `remote_update_url` setting. There is no menu item for it. To
 command):
 
 - Join the test channel:
-  `"remote_update_url": "https://xboarder56.github.io/edge-o-matic-3000/test"`
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`
 - Go back to stable:
-  `"remote_update_url": "https://xboarder56.github.io/edge-o-matic-3000"`, or remove the line.
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware"`, or remove the line.
 
 Then use Check for Updates as usual. A device that is running a test build is not offered an
 older stable release after going back to the stable channel; it is offered the next release when
@@ -223,6 +223,15 @@ Gate to avoid that) and, as without it, for a deliberate train of squeezes. Clen
 applies for as long as the longer clench lasts. Tested in simulation on one person's recordings
 only; see [Configuration.md](Configuration.md#episode-tracking-od_episode_tracking).
 
+**Series (experimental).** Detection Mode "Series (exp.)" reports only a series of short
+contractions with the pressure relaxing in between: Rhythmic Min Peaks of them, each Rhythm
+Interval Min to Max after the one before, each narrower than Series Max Width. A held clench, a
+long hold and single firm clenches are not reported, and contractions on top of a held clench still
+count. A quick run of deliberate squeezes about a second apart **is** reported (Series Context Gate
+stops that at rest and in manual mode). It only changes the orgasm report; it never stops the
+motor. Its values come from the existing settings and published measurements, not from anyone's
+recordings; see [Configuration.md](Configuration.md#series-mode-od_mode-3-experimental).
+
 After a report the detector waits until the pressure has been back near rest for Recovery Time,
 then watches again.
 
@@ -247,7 +256,7 @@ anything or not.
 |---|---|---|---|---|
 | ***Start here*** | | | | |
 | Detection Armed | `od_detection_armed` | On | Send the edge and orgasm reports. | Off to only record what the detector does, without plugins or apps reacting. |
-| Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports. |
+| Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. Series (exp.) only reports a series of short contractions that relax in between (experimental, see below). | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports; Series to test it. |
 | Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). | Lower if real orgasms come at low arousal; 0 to always watch. |
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
 | ***Rhythm rule*** | | | | |
@@ -260,6 +269,9 @@ anything or not.
 | Relax Gate | `od_relax_gate` | Off | The relaxation rule: a contraction counts only after the pressure came back near rest. | On to test it if long holds are reported as rhythm. |
 | Relax Gate Level | `od_relax_gate_counts` | 50 | How near rest the pressure must come, above your resting pressure. | Lower is stricter. |
 | Episode Tracking | `od_episode_tracking` | Off | Contractions keep a clench going even under the threshold; the first one counts. | On to test it if real contractions are not reported. |
+| Series Min Rise | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as a contraction. 0 uses Peak Min Amplitude. | Higher if small movements are counted. |
+| Series Max Width | `od_series_max_width_ms` | 1000 ms | Series mode only: a rise wider than this is a squeeze, not a contraction. | Rarely. |
+| Series Context Gate | `od_series_context_gate` | Off | Series mode only: report only while automatic mode runs the motor (or did in the last 15 s). | On if quick squeezes at rest are reported. |
 | ***Long-clench rule*** | | | | |
 | Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
 | Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |
@@ -404,7 +416,10 @@ Each row is one control step (about 35 a second). The columns, in short:
 - `detect_state` through `last_interval_ms`: what the orgasm detector is doing.
 - `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
   `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
-  `calibration` (Limit Scaling: a calibration was applied).
+  `calibration` (Limit Scaling: a calibration was applied). A report by the experimental Series
+  detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
+  The first row also says which firmware made the recording, for instance
+  `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
 
 ## Bluetooth accessories
 

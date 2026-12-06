@@ -1,8 +1,14 @@
 # Changelog
 
-Releases of this fork (Xboarder56/edge-o-matic-3000). Upstream history is in the git log.
+Releases of this fork (Xboarder56/eom3k-community-firmware, called Xboarder56/edge-o-matic-3000 until 2026-12-06).
+Upstream history is in the git log.
 
 ## 2.1.1 (in development; test builds 2.1.1-dev.N)
+
+Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
+now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). A device whose `config.json` still
+holds the old `https://xboarder56.github.io/edge-o-matic-3000` address no longer finds updates; change the setting or
+remove the line. Older entries below keep the address as it was then.
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).
@@ -365,12 +371,81 @@ Reference, each with a confirm. Stop works at any time; the device shows the sam
 buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
 clenches are measured.
 
+Orgasm detection, experimental. **New Detection Mode "Series (exp.)" (`od_mode` 3), off unless
+selected**: reports an orgasm only for a series of short contractions with relaxation between
+them, and never for a held clench, a long hold or single firm clenches; contractions on top of a
+held clench still count. It needs no resting baseline. It only changes the orgasm report
+(recordings, WebSocket `orgasm_start`, plugins), never the motor. Its values come from the
+existing rhythm settings and published measurements, not from anyone's recordings; three new
+settings apply to it only: `od_series_min_rise` (0: `od_peak_min_amplitude`),
+`od_series_max_width_ms` (1000) and `od_series_context_gate` (off). A quick run of deliberate
+squeezes about 1 s apart is still reported. With any other mode nothing changes (replays of real
+recordings are identical row for row). An older firmware turns mode 3 into 2 (sustained only).
+A series report keeps `R` in `detect_mode_used` and `detectMode`; it is marked `orgasm|series` in
+the recording's `events` column, and the WebSocket `orgasm_start` event now has a `source`
+(`rhythm`, `sustained` or `series`). `getState` `detection` adds `mode` and `source`.
+See doc/Configuration.md, "Series mode". `tools/replay` accepts `--od-mode series`.
+
+Recordings name the firmware that wrote them: the first row's `events` column has
+`recording_start=<version>` after its other names (for instance
+`mode_auto|recording_start=2.1.1-dev.17`). No column or line is added; the header is unchanged.
+See doc/Configuration.md, "Recording".
+
+Vibration mode Pattern. **Pattern (`vibration_mode` 4) now runs the motor**: a smooth wave from
+Motor Min Speed to Motor Max Speed and back, one wave every 10 s, starting at the minimum; it stops
+at the limit like Ramp/Stop and starts again at the minimum after the cooldown. Before, selecting it
+(possible over the WebSocket or in config.json) left the motor off in automatic mode. It is now
+also in the Vibration Mode menu (Edging Settings).
+
+Settings that do nothing. `store_command_history` and `console_basic_mode` only affect the serial
+console, which this firmware never starts. They are left out of `configSchema` and so of the web
+settings page; config.json, `configList` and `configSet` keep them.
+
+SD-card writes off the control loop. **A plugin's settings saved from its menu and the MENU+BACK
+screenshot are now written by a task of their own (SDWRITE)**, like the settings file, so a slow
+or failing card no longer pauses the control loop during those writes. Up to 4 files wait; a full
+queue says "Save failed" or "Screenshot failed." at once, a write that fails later says so when it
+ends. A plugin's settings file is now written as `.tmp` and then put in place, so a power cut while
+saving no longer leaves it empty. Screenshots are 1-bit BMP files of about 1 KB, stored the right
+way up (the 24-bit ones before needed about 48 KB of memory and, going by the code, were stored
+upside down; not checked against a device). What still reads the card on the control loop is
+listed in doc/Configuration.md, "Writing to the SD card".
+
 Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
 firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
 the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device
 would have stopped and what the orgasm detector would have reported with other settings. Python 3
 and a C compiler; macOS and Linux. See doc/Replay.md, which also says what a replay cannot tell
 you.
+
+Replay web page: `tools/replay/web/build.py` builds the same replay as one HTML file. Open a
+recording and its `config.json` from your disk, change a setting with a slider, and the charts
+and the list of stops follow. The control code is the same C files compiled to WebAssembly, and
+gives byte for byte the rows of the command line tool. The files you open never leave the
+browser: the page has no server and forbids itself every network connection. It can be opened
+from a disk or served by any web server. See doc/Replay.md, "In a browser".
+
+The replay and its page read damaged and older recordings. Lines a power cut or a full card left
+broken (cut short, garbled, repeated, padded with NUL or 0xFF bytes) are skipped and counted;
+small faults (Windows line ends, a byte order mark, trailing commas, columns in another order) are
+repaired. A restart or a gap of more than 5 s inside one file starts a new part, replayed afresh
+and shaded on the charts. Recordings without the events column, from stock 2.1 firmware, and
+readings-only files are read too. Files over 32 MB, binary files and files missing a needed
+column are refused with the reason. `check` and the new `--strict` still refuse any damage.
+
+The page has a "Load example" button: a made-up 9-minute automatic session (not from a person),
+built with the firmware's own recording code, for trying the page without a recording.
+
+The page now says which firmware it was built from, and is published with the firmware: test
+builds put it at `/replay/test/`, releases at `/replay/`, from the same commit. A recording that
+names a different firmware (`recording_start=`) gets a note that results may differ. Every change
+to the firmware runs the replay and page tests.
+
+Menu renderer (a computer program, not part of the firmware image): `tools/ui-render/build.sh`
+draws every on-device menu and screen as images with the firmware's own UI code, for reviewing a
+menu change before flashing. It finds the menus itself. `--check` (about 2 s) runs on every build
+and fails on a blank screen, a menu that no longer opens or a UI file that stops compiling. See
+tools/ui-render/README.md.
 
 ## 2.1.0 (2026-12-02): first stable release of this fork
 

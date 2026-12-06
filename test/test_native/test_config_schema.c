@@ -322,6 +322,24 @@ void test_schema_only_the_remote_console_switch_is_local_only(void) {
     TEST_ASSERT_FALSE(config_schema_is_local_only(NULL));
 }
 
+// The two serial-console settings do nothing in this firmware: left out of the schema, but still
+// in the list of settings, so config.json keeps loading and saving them.
+void test_schema_hides_only_the_two_console_settings(void) {
+    collect();
+    size_t hidden = 0;
+    for (size_t i = 0; i < item_count; i++) {
+        bool console = strcmp(items[i].key, "store_command_history") == 0
+            || strcmp(items[i].key, "console_basic_mode") == 0;
+        TEST_ASSERT_EQUAL_MESSAGE(console, config_schema_is_hidden(items[i].key), items[i].key);
+        if (console) hidden++;
+    }
+    TEST_ASSERT_EQUAL_size_t(2, hidden);
+    TEST_ASSERT_TRUE(config_schema_is_hidden("Console_Basic_Mode"));
+    TEST_ASSERT_FALSE(config_schema_is_hidden("console_basic"));
+    TEST_ASSERT_FALSE(config_schema_is_hidden(""));
+    TEST_ASSERT_FALSE(config_schema_is_hidden(NULL));
+}
+
 void test_schema_remote_console_is_off_unless_set(void) {
     collect();
     const config_schema_item_t* item = find("remote_console_enabled");
@@ -349,18 +367,18 @@ void test_schema_json_never_shows_a_value_for_the_password(void) {
 void test_schema_json_names_enum_values_only_when_they_fit_the_range(void) {
     config_schema_item_t mode = {
         .key = "od_mode", .type = CONFIG_SCHEMA_ENUM, .default_int = 0,
-        .has_min = true, .min = 0, .has_max = true, .max = 2,
+        .has_min = true, .min = 0, .has_max = true, .max = 3,
     };
     TEST_ASSERT_EQUAL_STRING(
-        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":2,"
-        "\"values\":[\"auto\",\"rhythmic\",\"sustained\"]}",
+        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":3,"
+        "\"values\":[\"auto\",\"rhythmic\",\"sustained\",\"series\"]}",
         written(&mode, false)
     );
 
-    // The firmware gained a fourth mode but the names did not: no names rather than wrong ones.
-    mode.max = 3;
+    // The firmware gained a fifth mode but the names did not: no names rather than wrong ones.
+    mode.max = 4;
     TEST_ASSERT_EQUAL_STRING(
-        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":3}",
+        "{\"key\":\"od_mode\",\"type\":\"enum\",\"default\":0,\"min\":0,\"max\":4}",
         written(&mode, false)
     );
 
@@ -370,7 +388,7 @@ void test_schema_json_names_enum_values_only_when_they_fit_the_range(void) {
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("denial_count_mode", &count));
     TEST_ASSERT_EQUAL(DENIAL_COUNT_HEX + 1, count);
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("od_mode", &count));
-    TEST_ASSERT_EQUAL(OD_MODE_SUSTAINED + 1, count);
+    TEST_ASSERT_EQUAL(OD_MODE_SERIES + 1, count);
 }
 
 void test_schema_json_help_is_included_and_escaped(void) {
