@@ -17,6 +17,7 @@
 #include "util/transfer.h"
 #include <ctype.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <esp_log.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -276,17 +277,117 @@ void action_manager_load_all_plugins(void) {
     free(path);
 }
 
-void action_manager_load_plugin(const char* path) {
-    ESP_LOGI(TAG, "Loading plugin: %s", path);
+// 0: every plugin file is read whole and parsed as one tree, as before 2.1.1-dev.17.
+#ifndef PLUGIN_LOAD_IN_PARTS
+#define PLUGIN_LOAD_IN_PARTS 1
+#endif
+
+/**
+ * The file a plugin is read from in parts. Plain read() and lseek(), not stdio: nothing is
+ * buffered, so the loader's own 512-byte window and the part it is parsing are all that is held.
+ */
+typedef struct {
+    int fd;
+    long at; // where the next read() starts, -1 if not known
+} plugin_file_t;
+
+static size_t plugin_file_read(void* user, size_t offset, void* buffer, size_t size) {
+    plugin_file_t* file = (plugin_file_t*)user;
+
+    if (file->at != (long)offset) {
+        file->at = -1;
+        if (lseek(file->fd, (off_t)offset, SEEK_SET) != (off_t)offset) return 0;
+    }
+
+    size_t done = 0;
+
+    while (done < size) {
+        ssize_t got = read(file->fd, (char*)buffer + done, size - done);
+        // 0: the file is shorter than it was. Under 0: the card does not answer (pulled out).
+        if (got <= 0) {
+            file->at = -1;
+            return done;
+        }
+        done += (size_t)got;
+    }
+
+    file->at = (long)(offset + size);
+    return size;
+}
+
+/**
+ * Loads the plugin from its file a part at a time (mta_load_plugin_stream): the file is never
+ * in memory whole, as text or as a cJSON tree. Gives the plugin mta_load_plugin() gives for the
+ * same file. NULL if it is not loaded this way; *whole says whether reading it whole
+ * (load_whole) may still load it.
+ */
+static mta_plugin_t* load_in_parts(const char* path, bool* whole) {
+    *whole = true;
+    int fd = open(path, O_RDONLY);
+
+    if (fd < 0) {
+        ESP_LOGE(TAG, "Failed to open plugin file: %s", path);
+        *whole = false;
+        return NULL;
+    }
+
+    mta_plugin_t* plugin = NULL;
+    off_t size = lseek(fd, 0, SEEK_END);
+
+    // A file larger than an upload may be (48 KB) is left to the whole-file path, which loads it
+    // if there is memory for four times its size: what loaded before still loads, and nothing
+    // larger than before does. Loaded in parts, a file of any size would fit until the plugin
+    // itself had taken the memory the rest of the firmware needs.
+    if (size > 0 && size <= TRANSFER_PLUGIN_MAX_BYTES) {
+        plugin_file_t file = { .fd = fd, .at = -1 };
+        mta_source_t source = {
+            .read = plugin_file_read,
+            .user = &file,
+            .size = (size_t)size,
+            .max_depth = TRANSFER_PLUGIN_MAX_DEPTH,
+        };
+        mta_load_result_t result = mta_load_plugin_stream(&plugin, &source);
+
+        if (result == MTA_LOAD_READ_FAILED) {
+            ESP_LOGE(TAG, "Failed to read plugin file (card removed?): %s", path);
+            *whole = false;
+        } else if (result == MTA_LOAD_NOT_LOADED) {
+            // Reading it whole needs more memory, not less.
+            ESP_LOGE(TAG, "Out of memory, or over a plugin limit: %s", path);
+            ESP_LOGE(
+                TAG,
+                "Free memory: %u, largest free block: %u",
+                (unsigned)esp_get_free_heap_size(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT)
+            );
+            *whole = false;
+        } else if (result != MTA_LOAD_OK) {
+            ESP_LOGW(TAG, "Not loaded in parts, reading it whole: %s", path);
+        }
+    }
+
+    // Closed before the settings file is opened.
+    close(fd);
+    return plugin;
+}
+
+/**
+ * Loads the plugin by reading its file whole and parsing it as one cJSON tree: the way every
+ * plugin was loaded before 2.1.1-dev.17. Kept for what load_in_parts() does not take: a file
+ * that is not one JSON object, is malformed (this path says where), is nested too deep or is
+ * larger than an upload. Needs about four times the file's size.
+ */
+static mta_plugin_t* load_whole(const char* path) {
     long fsize;
     size_t result;
     char* buffer = NULL;
     cJSON* plugin_json = NULL;
+    mta_plugin_t* plugin = NULL;
     FILE* f = fopen(path, "r");
 
     if (!f) {
         ESP_LOGE(TAG, "Failed to open plugin file: %s", path);
-        return;
+        return NULL;
     }
 
     fseek(f, 0, SEEK_END);
@@ -352,18 +453,31 @@ void action_manager_load_plugin(const char* path) {
     free(buffer);
     buffer = NULL;
 
-    mta_plugin_t* plugin = NULL;
     mta_load_plugin(&plugin, plugin_json);
 
-    // mta_load_plugin has fully copied what it needs out of the cJSON tree
-    // (including duplicating the config schema); free it now rather than
-    // keeping it resident through the config-file read and duplicate check.
+cleanup:
+    // mta_load_plugin has fully copied what it needs out of the cJSON tree (including
+    // duplicating the config schema): freed here, it is not kept through the config-file read
+    // and the duplicate check.
     cJSON_Delete(plugin_json);
-    plugin_json = NULL;
+    free(buffer);
+    if (f) fclose(f);
+    return plugin;
+}
+
+void action_manager_load_plugin(const char* path) {
+    ESP_LOGI(TAG, "Loading plugin: %s", path);
+    mta_plugin_t* plugin = NULL;
+    bool whole = true;
+
+#if PLUGIN_LOAD_IN_PARTS
+    plugin = load_in_parts(path, &whole);
+#endif
+    if (plugin == NULL && whole) plugin = load_whole(path);
 
     if (plugin == NULL) {
         ESP_LOGE(TAG, "Failed to load plugin: %s", path);
-        goto cleanup;
+        return;
     }
 
     // Load user config from /plugincfg/<name>.json
@@ -412,7 +526,7 @@ void action_manager_load_plugin(const char* path) {
         ESP_LOGW(TAG, "Plugin '%s' already loaded, skipping duplicate from: %s", plugin_name, path);
         mta_plugin_free(plugin);
         free(plugin);
-        goto cleanup;
+        return;
     }
 
     plugin_entry_t* entry = malloc(sizeof(plugin_entry_t));
@@ -430,7 +544,7 @@ void action_manager_load_plugin(const char* path) {
         );
         mta_plugin_free(plugin);
         free(plugin);
-        goto cleanup;
+        return;
     }
 
     entry->plugin = plugin;
@@ -442,7 +556,7 @@ void action_manager_load_plugin(const char* path) {
         mta_plugin_free(plugin);
         free(plugin);
         free(entry);
-        goto cleanup;
+        return;
     }
 
     const char* plugin_type = mta_plugin_get_type(plugin);
@@ -463,11 +577,6 @@ void action_manager_load_plugin(const char* path) {
         esp_get_free_heap_size(),
         esp_get_minimum_free_heap_size()
     );
-
-cleanup:
-    cJSON_Delete(plugin_json);
-    free(buffer);
-    if (f) fclose(f);
 }
 
 void action_manager_dispatch_event(const char* event, int arg) {

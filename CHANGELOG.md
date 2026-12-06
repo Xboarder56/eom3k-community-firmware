@@ -258,6 +258,16 @@ filled with the current average, so the average carries on without a jump. If th
 short of memory for the new window it keeps the old one and logs a warning. With the value
 unchanged it behaves as before.
 
+Plugin loading. A plugin file is now read from the card a part at a time (one function or event
+at a time) instead of whole, so the file and its parsed form are never in memory at once. The
+plugin that results is the same, and takes the same memory once loaded; the memory needed while
+loading drops from about 3.7 times the file's size to the plugin itself plus its largest part
+(smart-lock, a 28.7 KB file: 105 KB before, 37 KB now; measured on a computer with the device's
+heap model, not yet on a device). A file that is not taken this way (not one JSON object,
+malformed, nested deeper than 24 levels, larger than 48 KB) is read whole as before, so what
+loaded before still loads and the error messages are the same. Plugins still load at start-up
+only.
+
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
