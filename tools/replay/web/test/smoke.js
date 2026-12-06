@@ -4,7 +4,8 @@
 // page asks the network for anything. For test_web.py; EXPECT.json holds what replay.py says
 // about the same files: {"stops": n, "limit": value to set, "stopsAtLimit": n}, and more files
 // to open: "limitChange" and "speedChange" ([recording, config] each, with a setting changed
-// during the recording; "speedAt" is the line that tells the page) and "old" (an older format).
+// during the recording; "speedAt" is the line that tells the page), "old" (an older format) and
+// "damaged" (a damaged file read with repairs; "damagedSays" is how its banner begins).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -194,6 +195,24 @@ const check = function (good, what) {
     await afterRun(() => page.selectOption("#assume", "auto"));
     check(await page.locator("#error").isHidden(), "the error stays after the mode was chosen");
     check((await page.locator("#about").innerText()).indexOf("Older format") >= 0, "the older format is not noted");
+
+    // A damaged file: read with repairs, said in a banner that can be dismissed, the breaks drawn.
+    if (expect.damaged) {
+        await afterRun(async function () {
+            await page.setInputFiles("#file-config", config);
+            await page.setInputFiles("#file-recording", expect.damaged);
+        });
+        check(await page.locator("#error").isHidden(), "a damaged file is refused: " + await page.locator("#error").innerText());
+        check(await page.locator("#repairs").isVisible(), "the repairs are not said");
+        const said = await page.locator("#repairs-text").innerText();
+        check(said.indexOf(expect.damagedSays) === 0, "the repairs banner says: " + said);
+        await page.click("#repairs-details > summary");
+        check((await page.locator("#repairs-lines").innerText()).indexOf("parts, each replayed from a fresh start") >= 0, "the details do not list the parts");
+        check((await summary()).indexOf("Less reliable near a break") >= 0, "the results do not say that rows near a break are less reliable");
+        await shot("5-damaged");
+        await page.click("#repairs-close");
+        check(await page.locator("#repairs").isHidden(), "the repairs banner cannot be dismissed");
+    }
 
     // Something that is not a recording is refused with a reason.
     await page.setInputFiles("#file-recording", config);

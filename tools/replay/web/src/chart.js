@@ -47,6 +47,16 @@ var ReplayChart = (function () {
         }
         if (from >= 0) idle.push([from, ctl.length - 1]);
         this.idle = idle;
+        // A file read in segments (restarts, long gaps): no line across a break.
+        var segments = data.rec.segments || [];
+        this.breaks = segments.slice(1);
+        this.firsts = null;
+        if (this.breaks.length) {
+            this.firsts = new Uint8Array(ms.length);
+            this.breaks.forEach(function (seg) {
+                this.firsts[seg.first] = 1;
+            }, this);
+        }
         if (this.hover >= ms.length) this.hover = -1;
         this.request();
         if (this.hover >= 0) this.onHover(this.hover);
@@ -200,9 +210,10 @@ var ReplayChart = (function () {
 
     /**
      * One series between rows i0 and i1, as the lowest and highest value of each pixel column.
-     * `gap`: a value that means "no value" (the line is broken there).
+     * `gap`: a value that means "no value" (the line is broken there). `firsts`: rows where a
+     * segment starts (the line is broken before them), or null.
      */
-    function trace(ctx, ms, ys, i0, i1, xOf, yOf, gap) {
+    function trace(ctx, ms, ys, i0, i1, xOf, yOf, gap, firsts) {
         var column = -1, first = 0, low = 0, high = 0, last = 0, drawing = false, any = false;
         var flush = function () {
             if (!any) return;
@@ -219,6 +230,11 @@ var ReplayChart = (function () {
         ctx.beginPath();
         for (var i = i0; i <= i1; i++) {
             var value = ys[i];
+            if (firsts && firsts[i] && i > i0) {
+                flush();
+                drawing = false;
+                column = -1;
+            }
             if (value === gap) {
                 flush();
                 drawing = false;
@@ -344,6 +360,41 @@ var ReplayChart = (function () {
             });
         };
 
+        // Breaks between segments (a restart, a long gap): hatched, the replay starts afresh after.
+        var hatch = function (box, label) {
+            self.breaks.forEach(function (seg) {
+                var ta = ms[seg.first - 1], tb = ms[seg.first];
+                if (tb < self.t0 || ta > self.t1) return;
+                var x0 = Math.max(xOf(ta), LEFT), x1 = Math.min(xOf(tb), LEFT + lay.plot);
+                if (x1 - x0 < 4) {
+                    x0 = (x0 + x1) / 2 - 2;
+                    x1 = x0 + 4;
+                }
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(x0, box.top, x1 - x0, box.height);
+                ctx.clip();
+                ctx.fillStyle = c.surface;
+                ctx.fillRect(x0, box.top, x1 - x0, box.height);
+                ctx.strokeStyle = c.muted;
+                ctx.globalAlpha = 0.6;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (var d = x0 - box.height; d < x1; d += 6) {
+                    ctx.moveTo(d, box.top + box.height);
+                    ctx.lineTo(d + box.height, box.top);
+                }
+                ctx.stroke();
+                ctx.restore();
+                if (label) {
+                    ctx.fillStyle = c.text;
+                    ctx.textAlign = x1 + 120 < LEFT + lay.plot ? "left" : "right";
+                    ctx.fillText(seg.label(), ctx.textAlign === "left" ? x1 + 4 : x0 - 4, box.top + 22);
+                    ctx.textAlign = "left";
+                }
+            });
+        };
+
         // Vertical lines for stops and orgasm reports, through all three panels.
         var guides = function (box) {
             var line = function (rows, colour, dashed) {
@@ -378,13 +429,14 @@ var ReplayChart = (function () {
         var low = span[0] - pad, high = span[1] + pad;
         var yOf = frame(lay.pressure, "Pressure", low, high, yTicksFor(low, high, lay.small ? 3 : 4));
         clip(lay.pressure, function () {
+            hatch(lay.pressure, true);
             guides(lay.pressure);
             ctx.lineWidth = 1;
             ctx.strokeStyle = c.baseline;
-            trace(ctx, ms, res.baseline, i0, i1, xOf, yOf, -1);
+            trace(ctx, ms, res.baseline, i0, i1, xOf, yOf, -1, self.firsts);
             ctx.lineWidth = 1.25;
             ctx.strokeStyle = c.pressure;
-            trace(ctx, ms, rec.pressure, i0, i1, xOf, yOf);
+            trace(ctx, ms, rec.pressure, i0, i1, xOf, yOf, undefined, self.firsts);
         });
 
         // Arousal and the limit.
@@ -393,29 +445,31 @@ var ReplayChart = (function () {
         yOf = frame(lay.arousal, "Arousal and the limit", 0, high, yTicksFor(0, high, lay.small ? 3 : 5));
         clip(lay.arousal, function () {
             shade(lay.arousal);
+            hatch(lay.arousal, false);
             guides(lay.arousal);
             ctx.lineWidth = 1;
             ctx.strokeStyle = c.recorded;
-            trace(ctx, ms, rec.arousal, i0, i1, xOf, yOf);
+            trace(ctx, ms, rec.arousal, i0, i1, xOf, yOf, undefined, self.firsts);
             ctx.lineWidth = 1.5;
             ctx.strokeStyle = c.limit;
-            trace(ctx, ms, res.threshold, i0, i1, xOf, yOf);
+            trace(ctx, ms, res.threshold, i0, i1, xOf, yOf, undefined, self.firsts);
             ctx.lineWidth = 1.75;
             ctx.strokeStyle = c.arousal;
-            trace(ctx, ms, res.arousal, i0, i1, xOf, yOf);
+            trace(ctx, ms, res.arousal, i0, i1, xOf, yOf, undefined, self.firsts);
         });
 
         // Motor.
         yOf = frame(lay.motor, "Motor", 0, 265, lay.small ? [0, 255] : [0, 128, 255]);
         clip(lay.motor, function () {
             shade(lay.motor);
+            hatch(lay.motor, false);
             guides(lay.motor);
             ctx.lineWidth = 1;
             ctx.strokeStyle = c.recorded;
-            trace(ctx, ms, rec.motor, i0, i1, xOf, yOf);
+            trace(ctx, ms, rec.motor, i0, i1, xOf, yOf, undefined, self.firsts);
             ctx.lineWidth = 1.75;
             ctx.strokeStyle = c.motor;
-            trace(ctx, ms, res.motor, i0, i1, xOf, yOf);
+            trace(ctx, ms, res.motor, i0, i1, xOf, yOf, undefined, self.firsts);
         });
 
         // Time labels.
@@ -469,9 +523,13 @@ var ReplayChart = (function () {
         ctx.beginPath();
         ctx.rect(0, lay.lanes.top - 2, lay.width, lay.lanes.height + 2);
         ctx.clip();
-        var sync = res.sync !== null ? res.sync : rec.count;
+        // Clench starts and orgasm reports only where the detector's state is known (Outcome).
+        var known = {};
+        outcome.reports.concat(outcome.edges).forEach(function (row) {
+            known[row] = true;
+        });
         lane(0, "replay", res.eventRows(["edge", "orgasm", "denial", "permit"]).filter(function (item) {
-            return item[0] >= sync || item[1] === "denial" || item[1] === "permit";
+            return known[item[0]] || item[1] === "denial" || item[1] === "permit";
         }), true);
         lane(1, "card", rec.eventRows(["edge", "orgasm", "denial", "permit"]).concat(rec.marks()), false);
         ctx.restore();

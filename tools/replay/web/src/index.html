@@ -55,6 +55,17 @@
     </details>
   </section>
 
+  <section class="banner repairs" id="repairs" hidden aria-live="polite">
+    <div class="repairs-head">
+      <span id="repairs-text"></span>
+      <button type="button" class="small" id="repairs-close" aria-label="Dismiss the note on repairs">Dismiss</button>
+    </div>
+    <details id="repairs-details">
+      <summary>Details</summary>
+      <pre id="repairs-lines"></pre>
+    </details>
+  </section>
+
   <div class="work" id="work" hidden>
     <section class="card charts" id="charts">
       <div class="toolbar">
@@ -72,6 +83,7 @@
           <span><i class="dot hollow">1</i>mark</span>
           <span><i class="tick"></i>clench start</span>
           <span><i class="box"></i>not in automatic mode</span>
+          <span><i class="box hatched"></i>break: restart or gap</span>
         </div>
         </details>
         <div class="buttons">

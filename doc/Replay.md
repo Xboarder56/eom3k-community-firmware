@@ -230,7 +230,11 @@ To use it, either
 What is on the page:
 
 - **Recording:** the two files (or drop them on the page). Without a `config.json` the firmware's
-  defaults are used. For a recording in an older format the page asks for the mode.
+  defaults are used. For a recording in an older format the page asks for the mode. A damaged
+  recording is read with repairs, as `replay.py run` reads it (see
+  [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
+  lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
+  a damaged file the same way; `replay.py check` refuses it.
 - **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
   with the recorded limit, or FAIL with the usual causes. "What was compared" lists the same
   lines `replay.py check` prints. The check is always of the recording as it is, whatever you
@@ -306,8 +310,44 @@ it does not know (a newer firmware) are listed and left out.
   2.1.0-rc.6, and upstream firmware): the file does not say when automatic mode was on. The tool
   refuses it unless you say `--assume-mode auto` or `--assume-mode manual` for the whole file, and
   then checks the columns the file has. This has been tried on made-up files only.
-- A last line cut short (power removed while writing) is left out with a note. Any other damaged
-  line is an error that names the line.
+- A last line cut short (power removed while writing) is left out with a note.
+
+### Damaged recordings
+
+A card that lost power, a file copied twice into one, a device that restarted during the
+recording: `run`, `sweep`, `report` and the web page read such a file **with repairs** instead of
+refusing it, and say what they did ("Read with repairs": rows read, lines skipped by reason with
+the first line numbers, restarts and gaps). `check` and anything with `--strict` read the file as
+before and stop at the first damaged line, naming it.
+
+| Found in the file | What is done |
+|---|---|
+| Empty lines; a header written again where the time carries on | skipped |
+| The last line cut short | skipped |
+| A row with too few or too many fields, a field that is not a whole number, a value outside what the device writes, an unknown `detect_mode_used` letter | the row is skipped |
+| NUL or 0xFF bytes (a card's unwritten space) | stripped at the ends of a line; a line with them in the middle, or only them, is skipped |
+| A row written twice (one row or a block) | the repeat is skipped |
+| A single row whose time is far off, between rows that carry on | skipped |
+| CRLF line ends, a byte order mark, commas at the end of a line, spaces around fields | repaired |
+| The time going backwards (the device restarted) | a new part begins, drawn 2 s after the last one |
+| The time jumping ahead by more than 5 s | a new part begins, at its real time |
+| A header written again where the time starts over (another recording appended) | a new part begins |
+| A header of another format mid-file | the rest of the file is skipped |
+| The header's columns in another order or case, or extra columns | read by name; extra columns are ignored with a note |
+| No header, rows of 6, 12 or 13 numbers | read as the device's first 6, 12 or 13 columns, with a warning |
+
+Each part is replayed **from a fresh start**, as if it were its own file: the replay does not
+carry the detector's or the motor's state across a break, so the rows after a break are less
+reliable (on a real recording with a restart made by hand: arousal for 2 s, the motor's ramp for
+about a minute), and so are rows next to skipped lines. The results say so. The
+chart and the report draw each break as a hatched band with what it was ("device restarted",
+"gap 12 s", "another recording appended"). A part that names no mode at its first row takes the
+mode in force before it, with a note.
+
+Refused, with a reason: a file larger than 32 MB (about six hours of recording); a file that is not
+text; a CSV from the monitor or an app that lacks the recording's column names (the message names
+the missing ones; the tool does not guess other names); a file in which fewer than two rows can be
+read. A file without damage reads exactly as with `--strict`.
 
 ## What a replay cannot tell you
 
@@ -339,7 +379,8 @@ python3 tools/replay/test_replay.py
 runs the tool on synthetic recordings: the check on a whole session, on recordings started late,
 on recordings made with other settings (other vibration modes, Limit Scaling, Early Stop and so
 on), with a limit or motor setting changed during the recording, what-if runs, a sweep, the
-report, older formats, and the files it must refuse.
+report, older formats, the files it must refuse, and each kind of damage the reading with repairs
+handles (`make_damaged.py` makes the damaged copies of a synthetic recording).
 
 ```
 python3 tools/replay/test_web.py

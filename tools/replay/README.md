@@ -8,6 +8,7 @@ python3 tools/replay/replay.py check LOG.csv config.json     # does the replay m
 python3 tools/replay/replay.py run LOG.csv config.json --limit 250
 python3 tools/replay/replay.py sweep LOG.csv config.json --vary sensitivity_threshold=200:400:50
 python3 tools/replay/replay.py report LOG.csv config.json -o report.html
+python3 tools/replay/replay.py run LOG.csv config.json --strict   # refuse a damaged file, as check does
 python3 tools/replay/test_replay.py                          # the tool's own tests
 python3 tools/replay/web/build.py                            # the web page: build/web/index.html
 python3 tools/replay/test_web.py                             # the web page's tests
@@ -17,11 +18,13 @@ python3 tools/replay/test_web.py                             # the web page's te
 |---|---|
 | `replay.py` | The tool: reads and checks the files, compares, prints. Compiles the host program on first use (into `build/`). |
 | `report_html.py` | The page `replay.py report` writes. |
+| `tolerant.py` | The reading with repairs that `run`, `sweep` and `report` use (not `check`, not `--strict`): what it repairs, skips, splits into parts and refuses is listed at its top and in [doc/Replay.md](../../doc/Replay.md#damaged-recordings). `web/src/lib.js` does the same for the page. |
 | `host.c` | The host program: clock, pressure, motor and events for the control code; `replay`, and `record` for test data. |
 | `wrap_control.c`, `wrap_detection.c`, `wrap_config.c` | Each includes one firmware source file (`src/orgasm_control.c`, `src/orgasm_detection.c`, `src/config.c`) unchanged, and adds access to its private state. |
 | `replay_math.c`, `replay_math.h` | `expf`, `logf` and `powf` for every build, so that all computers and browsers give the same rows. |
 | `stubs/` | Stand-ins for the device headers the control code includes. |
 | `make_fixture.py` | Writes a synthetic recording and its `config.json`. |
+| `make_damaged.py` | Damaged copies of a synthetic recording, one per kind of damage, with what a reading with repairs must make of each. |
 | `test_replay.py` | Tests, on synthetic recordings only. |
 | `web/build.py` | Builds the web page: compiles the same C files to WebAssembly (clang and wasm-ld) and puts everything into one `index.html`. |
 | `web/wasm/` | The few C library functions the host program needs where there is no operating system: memory, text, and "files" that are pieces of memory. |

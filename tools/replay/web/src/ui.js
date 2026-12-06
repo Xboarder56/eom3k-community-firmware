@@ -211,12 +211,21 @@
             chart.jump(1);
         });
         $("save-rows").addEventListener("click", saveRows);
+        $("repairs-close").addEventListener("click", function () {
+            $("repairs").hidden = true;
+        });
     }
 
     /** Files chosen or dropped. as: "recording" or "config"; without it the name decides. */
     function take(files, as) {
         var jobs = files.slice(0, 2).map(function (file) {
             var kind = as || (/\.json$/i.test(file.name) ? "config" : "recording");
+            // Not read at all when too large: a card holds hours of recording in a few MB.
+            if (file.size > L.MAX_FILE_BYTES || (kind === "config" && file.size > 1048576)) {
+                return Promise.reject(new Error(file.name + " is " + Math.round(file.size / 1e6) + " MB: larger " +
+                    "than any " + (kind === "config" ? "config.json" : "recording (" + (L.MAX_FILE_BYTES / 1048576) +
+                    " MB at most; an hour of recording is about 5 MB)") + ". Is it the right file?"));
+            }
             return file.arrayBuffer().then(function (buffer) {
                 if (kind === "config") state.config = { name: file.name, text: new TextDecoder().decode(buffer) };
                 else {
@@ -228,7 +237,7 @@
             });
         });
         Promise.all(jobs).then(open, function (error) {
-            fail("The file could not be read (" + error.message + ").");
+            fail("The file could not be read: " + error.message);
         });
     }
 
@@ -258,14 +267,31 @@
             if (state.config) $("about").textContent = "Settings: " + state.config.name + ". Now choose the recording.";
             return;
         }
+        // A large file takes a moment to read: say so first, and let the page show it.
+        if (state.recording.bytes.length > 4 * 1048576 && !state.reading) {
+            state.reading = true;
+            $("about").textContent = "Reading " + state.recording.name + " (" +
+                Math.round(state.recording.bytes.length / 1e6) + " MB)…";
+            setTimeout(function () {
+                try {
+                    open();
+                } finally {
+                    state.reading = false;
+                }
+            }, 30);
+            return;
+        }
         try {
-            state.rec = L.loadRecording(state.recording.bytes, state.recording.name, state.info, $("assume").value || null);
+            // Read with repairs: a damaged line is skipped and counted, not a reason to refuse the file.
+            state.rec = L.loadRecording(state.recording.bytes, state.recording.name, state.info, $("assume").value || null,
+                { strict: false });
             state.base = L.loadSettings(state.config ? state.config.text : null, state.config ? state.config.name : "", state.info);
         } catch (error) {
             if (!(error instanceof L.ReplayError)) throw error;
             if (error.needsMode) $("assume-box").hidden = false;
             state.rec = null;
             $("banner").hidden = true;
+            $("repairs").hidden = true;
             $("work").hidden = true;
             $("about").textContent = "";
             fail(error.message);
@@ -275,6 +301,7 @@
         state.allAuto = false;
         $("work").hidden = false;
         about();
+        repairs();
         baseline(true);
         document.body.dataset.loaded = String((Number(document.body.dataset.loaded) || 0) + 1);
     }
@@ -312,14 +339,36 @@
         });
     }
 
+    /** "Read with repairs": what was skipped or repaired, the restarts and gaps. Dismissable. */
+    function repairs() {
+        var rec = state.rec;
+        var summary = L.repairSummary(rec);
+        var box = $("repairs");
+        box.hidden = !summary;
+        if (!summary) return;
+        var parts = [];
+        if (summary.skipped) parts.push(summary.skipped + " damaged line" + (summary.skipped > 1 ? "s" : "") + " skipped");
+        if (summary.repaired) parts.push(summary.repaired + " row" + (summary.repaired > 1 ? "s" : "") + " repaired");
+        if (summary.restarts) parts.push(summary.restarts + " restart" + (summary.restarts > 1 ? "s" : ""));
+        if (summary.gaps) parts.push(summary.gaps + " gap" + (summary.gaps > 1 ? "s" : ""));
+        $("repairs-text").textContent = "Read with repairs: " + parts.join(", ") + ". " + rec.count + " rows read." +
+            (rec.segments.length > 1 ? " Each part is replayed from a fresh start; the breaks are hatched on the chart." : "");
+        $("repairs-lines").textContent = summary.lines.slice(1).map(function (line) {
+            return line.replace(/^ {2}/, "");
+        }).join("\n");
+        $("repairs-details").open = false;
+    }
+
     // ---- running ----
 
     function run(settings, options) {
-        var done = state.core.run(L.hostArgs(settings, options), state.rec.text);
-        if (done.code !== 0) {
-            throw new L.ReplayError("the replay failed: " + done.err.trim().replace(/^replay-host: /, ""));
-        }
-        return L.parseResult(done.out, state.rec.count);
+        return L.replayRecording(state.rec, settings, options, function (args, input) {
+            var done = state.core.run(args, input);
+            if (done.code !== 0) {
+                throw new L.ReplayError("the replay failed: " + done.err.trim().replace(/^replay-host: /, ""));
+            }
+            return done.out;
+        });
     }
 
     /** The check of the recording as it is (with the changes listed for it), then the replay. */
@@ -523,13 +572,23 @@
             say("No automatic mode in this recording: nothing stops the motor. Turn on \"Automatic mode for the " +
                 "whole recording\" (Motor and cooldown) to ask what automatic mode would have done with this pressure.");
         }
-        if (res.sync === null) {
+        if (rec.segments.length > 1) {
+            say("Note: orgasm reports and clench starts are listed only where the detector's state is known: " +
+                rec.segments.map(function (seg, k) {
+                    var sync = res.syncs[k];
+                    return L.clock(rec.ms[seg.first]) + "-" + L.clock(rec.ms[seg.end - 1]) + " " +
+                        (sync === null ? "not followed" : "from " + L.clock(rec.ms[sync]));
+                }).join("; ") + ".");
+        } else if (res.sync === null) {
             say("Note: the detector's state could not be followed (the recording never shows it at rest): " +
                 "orgasm reports and clench starts are not listed.");
         } else if (res.sync > 0) {
             say("Note: orgasm reports and clench starts are listed from " + L.clock(rec.ms[res.sync]) +
                 " on, where the detector's state is known.");
         }
+        L.nearBreaks(rec).forEach(function (text) {
+            say("Note: " + text);
+        });
 
         var table = $("stops");
         table.textContent = "";

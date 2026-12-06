@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "web"))
 import build as web_build  # noqa: E402
+import make_damaged  # noqa: E402
 import make_fixture  # noqa: E402
 import replay  # noqa: E402
 
@@ -192,8 +193,8 @@ class WebTest(unittest.TestCase):
 
     # ---- the page's own code against replay.py ----
 
-    def python_side(self, csv, config, assume=None, sets=(), at=(), follow=False, all_auto=False):
-        rec = replay.load_recording(csv, self.info, assume)
+    def python_side(self, csv, config, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
+        rec = replay.load_recording(csv, self.info, assume, strict=not tolerant)
         base = replay.load_settings(config, self.info)
         options = ["--at=%d:%s" % (round(seconds * 1000), rest) for seconds, rest in at]
         res = replay.run_host(self.info, rec, base, options)
@@ -209,6 +210,10 @@ class WebTest(unittest.TestCase):
         res = replay.run_host(self.info, rec, settings, run_options)
         outcome = replay.Outcome(rec, res)
         return {
+            "repairs": rec.repairs, "summary": replay.repair_summary(rec, replay.clock),
+            "nearBreaks": replay.near_breaks(rec), "syncs": res.syncs,
+            "segments": [[seg.first, seg.end, seg.why, seg.step_ms, seg.offset, seg.line, seg.label()]
+                         for seg in rec.segments],
             "rows": len(rec), "kind": rec.kind, "textSha": hashlib.sha256(rec.text).hexdigest(),
             "notes": rec.notes + base.notes, "values": base.values, "verdict": verdict,
             "lines": check.lines, "followedLines": followed.lines if followed else None,
@@ -222,8 +227,8 @@ class WebTest(unittest.TestCase):
             },
         }
 
-    def assert_same(self, csv, config, what, assume=None, sets=(), at=(), follow=False, all_auto=False):
-        options = []
+    def assert_same(self, csv, config, what, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
+        options = ["--tolerant"] if tolerant else []
         if assume:
             options += ["--assume", assume]
         for item in sets:
@@ -231,12 +236,19 @@ class WebTest(unittest.TestCase):
         if at:
             options += ["--changes", "\n".join("%s:%s" % item for item in at)]
         options += (["--follow"] if follow else []) + (["--all-auto"] if all_auto else [])
-        theirs = self.python_side(csv, config, assume, sets, at, follow, all_auto)
+        theirs = self.python_side(csv, config, assume, sets, at, follow, all_auto, tolerant)
         ours = self.page_code(csv, config, *options)
         self.assertNotIn("error", ours, what)
         ours["hints"] = len(ours["hints"])
+        keys = ["rows", "kind", "textSha", "values", "verdict", "lines", "followedLines", "hints"]
+        if tolerant:
+            keys += ["repairs", "summary", "nearBreaks", "segments"]
+            self.assertEqual(ours["run"].pop("syncs"), theirs["syncs"], "%s: syncs" % what)
+        else:
+            ours["run"].pop("syncs", None)
+        keys.append("run")
         # The one note the page words for itself: it has no --assume-mode option to name.
-        for key in ("rows", "kind", "textSha", "values", "verdict", "lines", "followedLines", "hints", "run"):
+        for key in keys:
             self.assertEqual(ours[key], theirs[key], "%s: %s" % (what, key))
         self.assertEqual(len(ours["notes"]), len(theirs["notes"]), what)
         return ours
@@ -285,6 +297,33 @@ class WebTest(unittest.TestCase):
         path = self.write("nomode.csv", "\n".join(nomode) + "\n")
         self.assertIn("does not name the mode", self.page_code(path, config)["error"])
         self.assert_same(path, config, "no mode", assume="auto")
+
+    def test_the_page_reads_with_repairs_as_replay_py_does(self):
+        csv, config = self.files["session"]
+        with open(csv) as handle:
+            cases = make_damaged.cases(handle.read())
+        for name, (data, expected) in sorted(cases.items()):
+            with self.subTest(name):
+                path = os.path.join(self.dir, "damaged-" + name + ".csv")
+                with open(path, "wb") as handle:
+                    handle.write(data)
+                if "error" in expected:
+                    ours = self.page_code(path, config, "--tolerant", *(["--assume", expected["assume"]]
+                                                                         if expected.get("assume") else []))
+                    self.assertIn(expected["error"], ours.get("error", ""))
+                    continue
+                ours = self.assert_same(path, config, name, assume=expected.get("assume"), tolerant=True)
+                self.assertEqual(ours["rows"], expected["rows"])
+                self.assertEqual([seg[2] for seg in ours["segments"]], expected["segments"])
+        # A clean file: the same with and without repairs.
+        clean = self.page_code(csv, config, "--tolerant")
+        strict = self.page_code(csv, config)
+        for key in ("rows", "textSha", "lines", "notes"):
+            self.assertEqual(clean[key], strict[key], key)
+        self.assertEqual(clean["summary"], [])
+        # And a what-if change on a file with breaks.
+        self.assert_same(os.path.join(self.dir, "damaged-combined.csv"), config, "combined, limit 400",
+                         sets=["sensitivity_threshold=400"], at=[(100, "motor_max_speed=180")], tolerant=True)
 
     def test_the_page_refuses_what_replay_py_refuses(self):
         config = self.files["session"][1]
@@ -361,9 +400,14 @@ class WebTest(unittest.TestCase):
         lines = self.lines()
         end = next(k for k, line in enumerate(lines) if "mode_manual" in line)
         old = self.write("old-format.csv", "\n".join(",".join(line.split(",")[:12]) for line in lines[:end]) + "\n")
+        with open(csv) as handle:
+            damaged = os.path.join(self.dir, "browser-damaged.csv")
+            with open(damaged, "wb") as out:
+                out.write(make_damaged.cases(handle.read())["combined"][0])
         expect = self.write("expect.json", json.dumps({
             "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
             "speedChange": self.files["speed-change"], "speedAt": "70:motor_max_speed=250", "old": old,
+            "damaged": damaged, "damagedSays": "Read with repairs: 56 damaged lines skipped, 2 rows repaired, 2 restarts, 1 gap.",
         }))
         folders = [os.environ.get("REPLAY_PLAYWRIGHT")] if os.environ.get("REPLAY_PLAYWRIGHT") else [""]
         folders += sorted(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules")), reverse=True)
