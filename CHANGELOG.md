@@ -1,8 +1,14 @@
 # Changelog
 
-Releases of this fork (Xboarder56/edge-o-matic-3000). Upstream history is in the git log.
+Releases of this fork (Xboarder56/eom3k-community-firmware, called Xboarder56/edge-o-matic-3000 until 2026-12-06).
+Upstream history is in the git log.
 
 ## 2.1.1 (in development; test builds 2.1.1-dev.N)
+
+Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
+now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). A device whose `config.json` still
+holds the old `https://xboarder56.github.io/edge-o-matic-3000` address no longer finds updates; change the setting or
+remove the line. Older entries below keep the address as it was then.
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).
