@@ -258,6 +258,13 @@ filled with the current average, so the average carries on without a jump. If th
 short of memory for the new window it keeps the old one and logs a warning. With the value
 unchanged it behaves as before.
 
+Replay tool (a computer program, not part of the firmware image): `tools/replay` runs the
+firmware's own control code over an SD-card recording and its `config.json`. `check` says whether
+the replay reproduces the recording row by row; `run`, `sweep` and `report` show where the device
+would have stopped and what the orgasm detector would have reported with other settings. Python 3
+and a C compiler; macOS and Linux. See doc/Replay.md, which also says what a replay cannot tell
+you.
+
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the

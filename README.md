@@ -129,6 +129,21 @@ Complete setup instructions and documentation are available at [maustec.io/eom](
 
 Connect to your device at [link.maustec.io](http://link.maustec.io) for remote control and monitoring.
 
+## Trying settings on a recording
+
+`tools/replay` runs the device's own control code on your computer over an SD-card recording: it
+first checks that it reproduces what the device recorded, then shows where the device would have
+stopped, and what the orgasm detector would have reported, with other settings. It needs Python 3
+and a C compiler, not the device.
+
+```
+python3 tools/replay/replay.py check LOG.csv config.json
+python3 tools/replay/replay.py sweep LOG.csv config.json --vary sensitivity_threshold=200:400:50
+```
+
+It replays the recorded pressure, so it cannot know how your body would have answered a
+different stop: see [doc/Replay.md](doc/Replay.md).
+
 ## Development
 
 Built with ESP-IDF and PlatformIO. See [doc/](doc/) for technical documentation.
