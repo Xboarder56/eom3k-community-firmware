@@ -396,6 +396,9 @@ void test_plugin_parts_members_and_split_sections(void);
 void test_plugin_parts_strings_and_brackets(void);
 void test_plugin_parts_not_walked(void);
 void test_plugin_parts_duplicate_sections(void);
+void test_knob_light_set_stores_and_forwards(void);
+void test_knob_light_report_rate(void);
+void test_knob_light_no_direct_hal_calls(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -747,5 +750,8 @@ int main(void) {
     RUN_TEST(test_plugin_parts_strings_and_brackets);
     RUN_TEST(test_plugin_parts_not_walked);
     RUN_TEST(test_plugin_parts_duplicate_sections);
+    RUN_TEST(test_knob_light_set_stores_and_forwards);
+    RUN_TEST(test_knob_light_report_rate);
+    RUN_TEST(test_knob_light_no_direct_hal_calls);
     return UNITY_END();
 }

@@ -327,6 +327,14 @@ it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` repo
 Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
 screen in the host renderer); not yet on a device.
 
+Knob light on the web page. The header shows a dot in the colour of the device's knob light:
+the arousal colour in automatic mode, the mode colours, a plugin's `set_led_color`. Every change of
+the light now goes through one firmware function (`knob_light_set`), which keeps the colour;
+`getState` gains `knobLight` (`"#rrggbb"`, `"#000000"` when off) and clients subscribed to events
+get a `knob_light` event when it changes, at most 5 a second, the latest colour always following
+(feature `knobLight`). A native test fails if anything in src/ sets the light around it. Colours
+set inside the closed HAL itself, if any, are not seen.
+
 Calibrate from the web page. The Control page's Limit Scaling card now runs the pressure
 calibration through the `calibrate` command: the preconditions (Limit Scaling on, manual mode,
 motor off, buttons unlocked), the rest step with its countdown, then the device's own prompt

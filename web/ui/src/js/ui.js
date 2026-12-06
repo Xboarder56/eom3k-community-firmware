@@ -151,6 +151,19 @@ function renderBanners() {
   }
 }
 
+// The knob's light: from getState knobLight, and the knob_light event between polls (app.js).
+function renderKnobLight(colour) {
+  const el = $('#knob-light');
+  if (!/^#[0-9a-f]{6}$/i.test(colour || '')) return;
+  const off = /^#0{6}$/.test(colour);
+  el.hidden = false;
+  el.dataset.off = String(off);
+  el.style.setProperty('--knob', off ? 'transparent' : colour);
+  const text = 'Knob light: ' + (off ? 'off' : colour);
+  el.title = text;
+  el.setAttribute('aria-label', text);
+}
+
 function renderStatusPills() {
   const s = store.state;
   const rec = $('#rec-pill');
@@ -161,6 +174,7 @@ function renderStatusPills() {
     setText(rec, s.recordingElapsedMs != null ? fmtDur(s.recordingElapsedMs + (Date.now() - s.at)) : 'Recording');
     rec.title = 'Recording to the SD card';
   }
+  if (s && s.knobLight) renderKnobLight(s.knobLight);
   const lock = $('#lock-pill');
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;

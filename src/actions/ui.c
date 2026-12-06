@@ -2,6 +2,7 @@
 #include "eom-hal.h"
 #include "esp_log.h"
 #include "ui/control_lock.h"
+#include "ui/knob_light.h"
 #include "ui/toast.h"
 #include <stdio.h>
 
@@ -35,7 +36,7 @@ host_set_led_color(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, ui
 
     ESP_LOGD(TAG, "Setting LED color to R:%d G:%d B:%d", v[0].val.i, v[1].val.i, v[2].val.i);
 
-    eom_hal_set_encoder_rgb((uint8_t)v[0].val.i, (uint8_t)v[1].val.i, (uint8_t)v[2].val.i);
+    knob_light_set((uint8_t)v[0].val.i, (uint8_t)v[1].val.i, (uint8_t)v[2].val.i);
     return mta_return_void(plugin, scope);
 }
 

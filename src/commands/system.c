@@ -5,6 +5,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "ui/knob_light.h"
 #include "ui/screenshot.h"
 #include <stdlib.h>
 
@@ -49,25 +50,13 @@ static const command_t cmd_system_time_s = {
 
 static command_err_t cmd_system_color(int argc, char** argv, console_t* console) {
     if (argc == 3) {
-        eom_hal_color_t color = {
-            .r = atoi(argv[0]),
-            .g = atoi(argv[1]),
-            .b = atoi(argv[2]),
-        };
-
-        eom_hal_set_encoder_color(color);
+        knob_light_set((uint8_t)atoi(argv[0]), (uint8_t)atoi(argv[1]), (uint8_t)atoi(argv[2]));
     } else if (argc == 1) {
         char* ptr = argv[0];
         if (ptr[0] == '#') ptr++;
 
         uint32_t color_hex = strtol(ptr, NULL, 16);
-        eom_hal_color_t color = {
-            .r = (color_hex >> 16) & 0xFF,
-            .g = (color_hex >> 8) & 0xFF,
-            .b = (color_hex >> 0) & 0xFF,
-        };
-
-        eom_hal_set_encoder_color(color);
+        knob_light_set((color_hex >> 16) & 0xFF, (color_hex >> 8) & 0xFF, color_hex & 0xFF);
     } else {
         return CMD_ARG_ERR;
     }

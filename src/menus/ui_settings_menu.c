@@ -3,6 +3,7 @@
 #include "eom-hal.h"
 #include "esp_log.h"
 #include "menus/index.h"
+#include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/fs.h"
@@ -24,7 +25,7 @@ void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
 }
 
 static void on_led_brightness_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
-    eom_hal_set_encoder_brightness((uint8_t)value);
+    knob_light_set_brightness((uint8_t)value);
     on_config_save(value, final, arg);
 }
 

@@ -32,6 +32,8 @@ each answering JSON:
                                      as behind a slow recordingStart)
                                      rest=counts (the resting pressure, 0-4095; 3194 is 78 %:
                                      getState's inflation follows it with the motor off)
+                                     knobcolor=rrggbb (the knob light, as a plugin's set_led_color;
+                                     automatic mode sets it again at the next step),
                                      calrest=ms (the rest step of a calibration: default 20000),
                                      calfast=1 (the pretend user clenches every second during a
                                      calibration: trains, then too_fast; default every 2.5 s),
@@ -74,7 +76,7 @@ FEATURES = [
     "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
-    "calibrate", "inflation",
+    "calibrate", "inflation", "knobLight",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -217,6 +219,8 @@ class Device:
         self.last_p = 1000.0
         self.trough = 1000
         self.cal = {"phase": "off", "scaleRun": False, "pending": False, "want": None}
+        self.knob = 0x0000FF  # knob light (ui/knob_light.c): the manual mode colour after boot
+        self.knob_sent = None  # last knob_light event: (colour, ms)
         self.infl_level = None  # inflation check (util/inflation.c): at-rest level, still since
         self.infl_still = 0
         self.infl_resting = False
@@ -307,6 +311,11 @@ class Device:
         self.arousal = max(0.0, self.arousal * (0.9925 if self.mode != 0 or self.motor else 0.99) + max(0.0, rise) * (0.7 + intensity))
         if cfg.get("od_clench_arousal_boost") and self.detect == 1:
             self.arousal += cfg.get("od_clench_arousal_boost_amount", 5)
+        if self.mode == 1:
+            # The automatic mode's arousal colour (orgasm_control.c): green to red by arousal.
+            perc = int(min(255.0, self.arousal / max(1, self.threshold()) * 255))
+            self.knob = (perc << 16) | ((255 - perc) << 8)
+        self.knob_report(now)
         # detection: a clench is pressure od_sustained_threshold above rest
         above = p - self.baseline > cfg.get("od_sustained_threshold", 200) * 0.5
         if above and self.arousal >= self.threshold() * cfg.get("od_arousal_gate_percent", 70) / 100:
@@ -641,6 +650,7 @@ class Device:
                          "clench": self.config.get("cal_clench", 0), "ref": self.config.get("cal_ref_clench", 0),
                          "rest": self.config.get("cal_rest", 0), "noise": self.config.get("cal_noise", 0)},
             "inflation": self.inflation(),
+            "knobLight": "#%06x" % (self.knob if self.config.get("led_brightness", 1) else 0),
             "wifiOn": True, "btOn": False, "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
@@ -757,9 +767,18 @@ class Device:
             raise Refused("no_sd")
         return {"saved": True, "path": "/config.json"}
 
+    def knob_report(self, now):
+        """The knob_light event: on a change, at most every 200 ms, the latest always follows."""
+        if self.knob_sent and (self.knob_sent[0] == self.knob or now - self.knob_sent[1] < 200):
+            return
+        self.knob_sent = (self.knob, now)
+        self.emit_event("knob_light", self.knob, knobLight="#%06x" % self.knob)
+
     def set_mode(self, m):
         if m != self.mode:
             self.mode = m
+            # The mode colour: (mode + 1) as red, green, blue bits.
+            self.knob = (0xFF0000 if (m + 1) & 4 else 0) | (0xFF00 if (m + 1) & 2 else 0) | (0xFF if (m + 1) & 1 else 0)
             if m == 1:
                 self.ctl = "running"
                 self.motor_f = self.config["motor_min_speed"]
@@ -1185,6 +1204,8 @@ def mock_hook(path, q):
                 d.busy_until = time.monotonic() + int(v) / 1000
             elif k in ("calfast", "calclench"):
                 d.hooks[k] = v == "1"
+            elif k == "knobcolor":
+                d.knob = int(v.lstrip("#"), 16) & 0xFFFFFF  # a plugin's set_led_color
             elif k == "calreject":
                 d.hooks[k] = v
             elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):

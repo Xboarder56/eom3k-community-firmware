@@ -20,6 +20,7 @@
 #include "system/event_manager.h"
 #include "system/http_server.h"
 #include "system/web_ui.h"
+#include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "update_mode.h"
@@ -169,6 +170,7 @@ static void loop_task(void* args) {
         last_sample_ms = sample_ms;
         if (websocket_readings_wanted()) api_broadcast_readings();
     }
+    api_broadcast_knob_light();
 
     // Periodically print memory diagnostics
     if (millis() - lastMemoryTick > 5000) {
@@ -340,8 +342,8 @@ void app_main() {
     // Configure hardware from saved settings
     // Red = preboot
     eom_hal_set_sensor_sensitivity(Config.sensor_sensitivity);
-    eom_hal_set_encoder_brightness(Config.led_brightness);
-    eom_hal_set_encoder_rgb(255, 0, 0);
+    knob_light_set_brightness(Config.led_brightness);
+    knob_light_set(255, 0, 0);
 
     // Show splash screen
     ui_open_page(&SPLASH_PAGE, NULL);
@@ -358,7 +360,7 @@ void app_main() {
     // Boot sequence with status indication via LED colors
     // Green = prepare Networking
     vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
-    eom_hal_set_encoder_rgb(0, 255, 0);
+    knob_light_set(0, 255, 0);
 
     ESP_LOGI(TAG, "Heap before Wi-Fi: free %u", esp_get_free_heap_size());
     wifi_manager_init();
@@ -376,7 +378,7 @@ void app_main() {
 
     // Blue = loading plugins and drivers
     vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
-    eom_hal_set_encoder_rgb(0, 0, 255);
+    knob_light_set(0, 0, 255);
 
     // Enable Bluetooth if configured
     if (Config.bt_on) {

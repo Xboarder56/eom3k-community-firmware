@@ -20,7 +20,7 @@
     'recordingState', 'mark', 'calibration', 'configSchema', 'readingsFull', 'denialReason',
     'pluginInstall', 'logGet', 'serialCmd', 'readingsDropped', 'recordingControl', 'clientList',
     'pluginRemove', 'setTime', 'configSave', 'timeQuery', 'restartReply', 'configRestart', 'stop',
-    'calibrate', 'inflation'];
+    'calibrate', 'inflation', 'knobLight'];
   const CSV_HEADER = 'millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,' +
     'detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n';
   const MODES = ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'];
@@ -173,6 +173,8 @@
       upload: null, restarting: false, orgasmAt: 0, sessionDenials: 0, gapMax: 31,
     });
     D.cal = { phase: 'off', scaleRun: false, pending: false, squeezes: 0, stepStart: 0, result: null, failure: '', want: null, sizes: [], peak: 0, max: 0, restSum: 0, restSq: 0, restN: 0, nextClench: 0 };
+    D.knob = 0x0000ff; // the manual mode colour
+    D.knobSent = null;
   }
   boot();
 
@@ -197,9 +199,18 @@
   function markRow(name) {
     if (D.recording) D.recording.pending.push(name);
   }
+  // The knob light (ui/knob_light.c): the mode colour, the arousal colour in automatic mode; the
+  // knob_light event on a change, at most every 200 ms, the latest always following.
+  function knobReport(now) {
+    if (D.knobSent && (D.knobSent[0] === D.knob || now - D.knobSent[1] < 200)) return;
+    D.knobSent = [D.knob, now];
+    emitEvent('knob_light', D.knob, { knobLight: knobText() });
+  }
+  const knobText = () => '#' + (D.config.led_brightness ? D.knob : 0).toString(16).padStart(6, '0');
   function setMode(m) {
     if (m === D.mode) return;
     D.mode = m;
+    D.knob = ((m + 1) & 4 ? 0xff0000 : 0) | ((m + 1) & 2 ? 0xff00 : 0) | ((m + 1) & 1 ? 0xff : 0);
     if (m === 1) {
       D.ctl = 'running';
       D.motorF = D.config.motor_min_speed;
@@ -350,6 +361,11 @@
     D.lastP = p;
     D.trough = Math.min(D.trough + 0.2, p);
     D.arousal = Math.max(0, D.arousal * (D.mode !== 0 || D.motor ? 0.9935 : 0.99) + Math.max(0, rise) * (0.7 + drive * 0.6));
+    if (D.mode === 1) {
+      const perc = Math.floor(Math.min(255, (D.arousal / Math.max(1, threshold())) * 255));
+      D.knob = (perc << 16) | ((255 - perc) << 8);
+    }
+    knobReport(now);
     calStep(now, p);
     // Detection: a clench well above rest while arousal is high.
     const above = p - D.baseline > (cfg.od_sustained_threshold || 200) * 0.5;
@@ -544,6 +560,7 @@
       recordingElapsedMs: D.recording ? millis() - D.recording.t0 : null, timeValid: true, timeSynced: true,
       lock: Object.assign({}, D.lock), detection: { armed: D.config.od_detection_armed !== false, state: DETECT[D.detect] },
       inflation: inflation(),
+      knobLight: knobText(),
       calScale: { enabled: !!D.config.cal_enabled, scalePermille: scalePermille(), clench: D.config.cal_clench || 0, ref: D.config.cal_ref_clench || 0, rest: D.config.cal_rest || 0, noise: D.config.cal_noise || 0 },
       wifiOn: true, btOn: false, freeHeap: 61234, minFreeHeap: 38211, largestFreeBlock: 30708, wifiRssi: -58,
       resetReason: D.boots > 1 ? 'sw' : 'poweron', controlGapMaxMs: D.gapMax, controlGapMaxAt: 0,

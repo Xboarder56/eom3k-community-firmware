@@ -7,6 +7,7 @@
 #include "menus/index.h"
 #include "orgasm_control.h"
 #include "system/event_manager.h"
+#include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
@@ -77,7 +78,7 @@ static void on_open(void* arg) {
 static void _start_mark_blink(void) {
     // In plugin control the LED may show a colour the plugin chose, which could not be put back.
     if (orgasm_control_get_output_mode() == OC_PLUGIN_CONTROL) return;
-    eom_hal_set_encoder_rgb(0xFF, 0xFF, 0xFF);
+    knob_light_set(0xFF, 0xFF, 0xFF);
     state.mark_blink_end_ms = esp_timer_get_time() / 1000UL + KNOB_MARK_BLINK_MS;
 }
 

@@ -6,6 +6,7 @@
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
 #include "system/websocket_handler.h"
+#include "ui/knob_light.h"
 #include "wifi_manager.h"
 #include <ctype.h>
 #include <esp_timer.h>
@@ -170,6 +171,38 @@ void api_broadcast_device_event(const char* name, const char* plugin, bool conne
     cJSON_AddStringToObject(root, "plugin", plugin ? plugin : "");
 
     websocket_broadcast(payload, WS_BROADCAST_EVENTS);
+    cJSON_Delete(payload);
+}
+
+void api_broadcast_knob_light(void) {
+    static knob_light_report_t report;
+    uint32_t colour = knob_light_get();
+    // Nobody to tell: the colour is reported to the next client in getState, and as an event from
+    // its first change after that.
+    if (websocket_client_count() <= 0) {
+        report.sent_any = true;
+        report.sent = colour;
+        return;
+    }
+    if (!knob_light_report_due(&report, colour, (uint32_t)(esp_timer_get_time() / 1000))) return;
+
+    char text[8];
+    knob_light_format(colour, text);
+    cJSON* payload = cJSON_CreateObject();
+    if (payload == NULL) return;
+    cJSON* root = cJSON_AddObjectToObject(payload, "event");
+    bool ok = root != NULL;
+    ok = ok && cJSON_AddStringToObject(root, "name", "knob_light") != NULL;
+    ok = ok && cJSON_AddNumberToObject(root, "value", (double)colour) != NULL;
+    ok = ok && cJSON_AddNumberToObject(root, "millis", esp_timer_get_time() / 1000) != NULL;
+    ok = ok && cJSON_AddStringToObject(root, "knobLight", text) != NULL;
+    if (ok) {
+        websocket_broadcast(payload, WS_BROADCAST_EVENTS);
+    } else {
+        // Short of memory: not sent. A value no colour has (bit 24), so it counts as changed and
+        // is tried again after KNOB_LIGHT_REPORT_MIN_MS, not at every pass of the loop.
+        report.sent = colour | 0x1000000u;
+    }
     cJSON_Delete(payload);
 }
 

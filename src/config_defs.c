@@ -11,6 +11,7 @@
 #include "system/config_saver.h"
 #include "system/event_manager.h"
 #include "system/sd_display_bus.h"
+#include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "util/arousal_limit.h"
 #include "util/config_recovery.h"
@@ -611,7 +612,7 @@ void json_to_config(cJSON* root, config_t* cfg) {
 // and takes the driver's own lock, so it is safe from the HTTP or plugin task.
 static void _apply_led_brightness(const config_t* cfg, uint8_t before) {
     if (cfg == &Config && cfg->led_brightness != before) {
-        eom_hal_set_encoder_brightness(cfg->led_brightness);
+        knob_light_set_brightness(cfg->led_brightness);
     }
 }
 

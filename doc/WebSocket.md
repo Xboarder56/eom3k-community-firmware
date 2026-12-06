@@ -66,7 +66,7 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation"],
+                 "inflation", "knobLight"],
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -706,6 +706,7 @@ by one client also resets it for every other.
 |timeSynced|Boolean|Since 2.1.1-dev.15: the clock was set from a time server (SNTP) in this start|
 |calibration|Object|Only present after "Calibrate Limit" (Edging Settings) has reached its result since power-on (since 2.1.1, feature `calibration`): `{"rest", "noise", "squeeze", "suggested"}` in sensor counts, `"pickup"` (noise with the motor running; absent if the motor check was skipped or stopped) and `"applied"` (the suggested limit was made the Arousal Limit; always false after a pressure calibration, which sets no limit: see `calScale`). See doc/Configuration.md, "Calibrating your limit".|
 |inflation|Object|Since 2.1.1-dev.17 (feature `inflation`): the inflation check (doc/Configuration.md, "Inflation check"). `{"percent", "target", "status"}`: `percent` is the resting pressure as a percentage of full scale (0 to 100, rounded), last taken while the motor was off, or null before the first; `target` is `inflation_target_percent` (0: off); `status` is `"ok"` (within 2 points of the target), `"low"` (below: inflate a little), `"high"` (above), `"off"` (no target set; `percent` is still reported) or `"motor"` (the motor runs or stopped less than 1 s ago, or no at-rest reading yet: `percent` is the last at-rest value). Always present.|
+|knobLight|String|Since 2.1.1-dev.17 (feature `knobLight`): the colour of the knob's light as the device last set it, `"#rrggbb"`: the arousal colour in automatic mode (green to red), the mode colour, a plugin's `set_led_color`, the console's `color`, the white mark blink, the boot colours. `"#000000"` while the light is off, also at `led_brightness` 0. The colour as set, not dimmed by `led_brightness`. Changes come as the `knob_light` event. Always present.|
 |calScale|Object|Since 2.1.1 (feature `calibrate`): the pressure calibration (Limit Scaling, see doc/Configuration.md, "Pressure calibration"). `{"enabled": bool, "scalePermille", "clench", "ref", "rest", "noise"}`: `enabled` is `cal_enabled`; `scalePermille` the scale in effect in thousandths (1000 is x1; always 1000 when `enabled` is false, else `clench` / `ref` held to 500..2000); the rest are `cal_clench`, `cal_ref_clench`, `cal_rest` and `cal_noise` in sensor counts (0: none yet). Always present.|
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
 |detection|Object|`{"armed": bool, "state": string}`: orgasm detection|
@@ -1313,14 +1314,15 @@ sustained clench; it and `orgasm_start` are only sent while orgasm detection is 
 
 |Parameter|Type|Description|
 |---|---|---|
-|name|String|`edge_start`, `orgasm_denial`, `orgasm_permit`, `orgasm_start`, `mode_set`, `lock_changed`, `config_changed`, `device_connect`, `device_disconnect`, `mark` or `plugin_installed`|
-|value|Numeric|For `mode_set`, the new mode number (0 manual, 1 automatic, 2 plugin). For `lock_changed` and `device_*`, 1 or 0. For `config_changed`, 0 (send `configList` to read the new settings). For `mark`, the mark number (1-9). For `plugin_installed`, the file's size in bytes. For the arousal events, the arousal level when the event fired (before 2.1.0-rc.5 this was always 0).|
+|name|String|`edge_start`, `orgasm_denial`, `orgasm_permit`, `orgasm_start`, `mode_set`, `lock_changed`, `config_changed`, `device_connect`, `device_disconnect`, `mark`, `plugin_installed` or `knob_light`|
+|value|Numeric|For `mode_set`, the new mode number (0 manual, 1 automatic, 2 plugin). For `lock_changed` and `device_*`, 1 or 0. For `config_changed`, 0 (send `configList` to read the new settings). For `mark`, the mark number (1-9). For `plugin_installed`, the file's size in bytes. For `knob_light`, the colour as a number (0xRRGGBB). For the arousal events, the arousal level when the event fired (before 2.1.0-rc.5 this was always 0).|
 |millis|Numeric|Millisecond timestamp|
 |runMode|String|`mode_set` only: the new run mode (e.g. `MANUAL_CONTROL`)|
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
 |plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|
+|knobLight|String|`knob_light` only (2.1.1-dev.17+, feature `knobLight`): the knob light's new colour, `"#rrggbb"`, as `knobLight` in `getState`. Sent when the colour changes, at most 5 times a second; the latest colour always follows, so the last one received is the light's colour (in automatic mode it follows arousal and can change at every reading). Not in `readings`, whose frames each connection gets at its own rate, so a change could fall in a frame that is not sent. Not a plugin event.|
 |recording|Boolean|`mark` only (2.1.1+): the mark was written into an SD-card recording. Sent for marks from the knob and from the `mark` command; a mark is not a plugin event.|
 
 **Example:**

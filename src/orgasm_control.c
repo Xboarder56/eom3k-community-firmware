@@ -10,6 +10,7 @@
 #include "system/event_manager.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
+#include "ui/knob_light.h"
 #include "ui/ui.h"
 #include "update_mode.h"
 #include "util/arousal_limit.h"
@@ -412,7 +413,7 @@ static void orgasm_control_updateArousal() {
         if (output_state.output_mode == OC_AUTOMAITC_CONTROL) {
             float arousal_perc = orgasm_control_get_arousal_percent() * 255.0f;
             if (arousal_perc > 255.0f) arousal_perc = 255.0f;
-            eom_hal_set_encoder_rgb(arousal_perc, 255 - arousal_perc, 0);
+            knob_light_set(arousal_perc, 255 - arousal_perc, 0);
         }
     }
 }
@@ -904,7 +905,7 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;
 
-    eom_hal_set_encoder_rgb(
+    knob_light_set(
         (mode + 1) & 0x04 ? 0xFF : 0x00,
         (mode + 1) & 0x02 ? 0xFF : 0x00,
         (mode + 1) & 0x01 ? 0xFF : 0x00
@@ -922,10 +923,10 @@ void orgasm_control_refresh_led(void) {
         // The arousal colour, as updateArousal sets it on every change of arousal.
         float arousal_perc = orgasm_control_get_arousal_percent() * 255.0f;
         if (arousal_perc > 255.0f) arousal_perc = 255.0f;
-        eom_hal_set_encoder_rgb(arousal_perc, 255 - arousal_perc, 0);
+        knob_light_set(arousal_perc, 255 - arousal_perc, 0);
     } else {
         // The mode colour, as set_output_mode sets it.
-        eom_hal_set_encoder_rgb(
+        knob_light_set(
             (mode + 1) & 0x04 ? 0xFF : 0x00,
             (mode + 1) & 0x02 ? 0xFF : 0x00,
             (mode + 1) & 0x01 ? 0xFF : 0x00

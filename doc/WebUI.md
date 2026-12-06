@@ -30,8 +30,11 @@ dark when there is no setting.
 The big **STOP** button stays at the bottom of every page.
 
 The top bar shows, beside the connection: a red pill with the running time while an SD-card
-recording runs (as the ring on the device's screen), and a lock while the device's buttons are
-locked.
+recording runs (as the ring on the device's screen), a lock while the device's buttons are
+locked, and a round dot in the colour of the knob's light (firmware with the `knobLight`
+feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
+plugin's colour shows too; an outlined empty dot when the light is off. Its label reads "Knob
+light: #rrggbb". `knob_light` events are not listed among the Live page's events.
 
 **The session on the Live page.** The device keeps no session figures, so the page counts them
 itself from the readings while it is open and connected: a session is the time in automatic or

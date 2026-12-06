@@ -278,6 +278,7 @@ function init() {
   conn.on('deviceError', (e) => toastError(e));
   conn.on('stop', (r) => stopCtl.replied(r));
   store.on('restartKeys', renderBanners);
+  store.on('knobLight', renderKnobLight);
   store.on('state', (s) => {
     renderStatusPills();
     if (typeof s.readingsDropped !== 'number') return;

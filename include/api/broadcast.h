@@ -25,6 +25,12 @@ void api_broadcast_device_event(const char* name, const char* plugin, bool conne
 void api_broadcast_plugin_installed(
     const char* plugin, const char* version, uint32_t size, bool loaded
 );
+/**
+ * The knob light's colour (ui/knob_light.h) as a "knob_light" event, when it changed: at most every
+ * KNOB_LIGHT_REPORT_MIN_MS, and the last colour always follows. Call from the main loop.
+ */
+void api_broadcast_knob_light(void);
+
 /** A mark request (knob or "mark" command) as a "mark" event, for clients that record. */
 void api_broadcast_mark(int id, bool recording);
 

@@ -115,6 +115,11 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
   white-space: nowrap;
 }
 .pill.conn { cursor: pointer; }
+/* The knob's light, as the device reports it (getState knobLight, knob_light event). The colour
+   is set inline; a ring keeps a white or dark light visible on either theme, and an off light is
+   the ring alone. */
+.knob { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--knob, transparent); box-shadow: 0 0 8px 1px var(--knob, transparent); }
+.knob[data-off="true"] { border-color: var(--muted); box-shadow: none; }
 .pill.conn::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--offline); }
 .pill.conn[data-state="open"]::before { background: var(--ok); }
 .pill.conn[data-state="connecting"]::before { background: var(--warn); }

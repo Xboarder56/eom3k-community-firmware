@@ -52,6 +52,8 @@ uint8_t eom_hal_get_motor_speed(void) {
     return motor_out;
 }
 void eom_hal_set_encoder_rgb(uint8_t r, uint8_t g, uint8_t b) {}
+// The knob light (ui/knob_light.c, 2.1.1-dev.17): the control code sets it through this.
+void knob_light_set(uint8_t r, uint8_t g, uint8_t b) {}
 void ui_redraw_all(void) {}
 bool update_mode_active(void) {
     return false;

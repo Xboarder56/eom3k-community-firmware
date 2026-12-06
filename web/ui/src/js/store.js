@@ -113,6 +113,12 @@ function ingestConfig(c) {
 }
 
 function ingestEvent(e) {
+  // The knob light's colour (up to 5 a second in automatic mode): not a device event to list.
+  if (e.name === 'knob_light') {
+    if (store.state && e.knobLight) store.state.knobLight = e.knobLight;
+    store.emit('knobLight', e.knobLight);
+    return;
+  }
   e.at = Date.now();
   store.events.unshift(e);
   if (store.events.length > 40) store.events.length = 40;

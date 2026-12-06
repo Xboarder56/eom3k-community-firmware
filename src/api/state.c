@@ -17,6 +17,7 @@
 #include "system/diagnostics.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
+#include "ui/knob_light.h"
 #include "util/inflation.h"
 #include "util/wall_clock.h"
 #include "version.h"
@@ -98,6 +99,11 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
         cJSON_AddNumberToObject(cal, "suggested", calibration.suggested);
         cJSON_AddBoolToObject(cal, "applied", calibration.applied);
     }
+
+    // The knob light's colour, as the device last set it (ui/knob_light.h).
+    char knob[8];
+    knob_light_format(knob_light_get(), knob);
+    cJSON_AddStringToObject(response, "knobLight", knob);
 
     // Pressure calibration (Limit Scaling): always present, also when off.
     cJSON* scale = cJSON_AddObjectToObject(response, "calScale");
