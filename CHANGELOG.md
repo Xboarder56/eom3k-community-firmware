@@ -352,7 +352,7 @@ Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tab
 or on a phone held sideways, the tabs go into a rail on the left. STOP stays docked at the bottom,
 centred over the page and at most 720 px wide (about twice a phone's); only on a phone held sideways
 does it go into the top bar, to keep the height for the page. The top
-bar is one 48 px row: the connection is a dot with one word, and the name becomes "EOM" rather than
+bar is one 48 px row: the connection is a dot with one word, shown only while not connected, and the name becomes "EOM" rather than
 being cut off when the Demo badge, the recording pill, the lock and the knob light are all shown.
 Every button, tab, switch and "more" is at least 44 px. The Live page counts stops once: the
 session's count while a session runs (the device's count since start-up differed when the page

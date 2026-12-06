@@ -161,6 +161,9 @@ function renderConn() {
   const s = conn.state;
   const pill = $('#conn-pill');
   pill.dataset.state = s;
+  // Shown only while not connected (connecting, offline with its retry, paused): connected is
+  // the normal state, and STOP and the banner already say when it is lost.
+  pill.hidden = s === 'open';
   // A dot and a short word; the whole of it in the label.
   let text = 'Connecting';
   let long = 'Connecting';

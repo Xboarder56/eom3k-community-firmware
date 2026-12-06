@@ -36,8 +36,9 @@ centred over the page and at most 720 px wide (about twice a phone's). On a phon
 Every button, tab and switch is at least 44 px in both directions.
 
 The top bar is one slim row: the name ("EOM" when the pills leave no room for the whole of it),
-then the pills, and the connection as a coloured dot with one word (Online, Connecting, Offline,
-Paused; the dot alone on the narrowest phones); tap it to connect now. Beside the connection: a red pill with the running time while an SD-card
+then the pills, and, only while the page is not connected, the connection as a coloured dot with
+one word (Connecting, Offline, Paused; the dot alone on the narrowest phones); tap it to connect
+now. While connected it is hidden: STOP and a banner say when the connection is lost. Beside the connection: a red pill with the running time while an SD-card
 recording runs (as the ring on the device's screen), a lock while the device's buttons are
 locked, and a round dot in the colour of the knob's light (firmware with the `knobLight`
 feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
