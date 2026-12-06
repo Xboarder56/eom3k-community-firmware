@@ -18,7 +18,14 @@ The minifier is deliberately simple and line-based, so it cannot change what the
   - CSS: comments removed, whitespace collapsed.
   - HTML: lines trimmed, comments removed.
 
-usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev]
+--demo writes web/ui/dist/demo.html instead: the production page plus a pretend device
+(web/ui/dev/demo_device.js, with the fixture web/ui/dev/fixtures/device.json) that stands in for
+WebSocket, a "Demo - no device" badge and a Content-Security-Policy that allows no network access
+at all. One self-contained file, to try the page without a device (doc/WebUI.md, "Demo page"). The
+firmware's page is built without it, byte for byte as before; nothing under web/ui/dev is ever
+embedded.
+
+usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo]
 """
 import argparse
 import gzip
@@ -28,6 +35,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
+DEMO_JS = os.path.join(HERE, "dev", "demo_device.js")
+DEMO_FIXTURE = os.path.join(HERE, "dev", "fixtures", "device.json")
+DEMO_OUT = os.path.join(HERE, "dist", "demo.html")
+DEMO_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'")
+DEMO_BADGE = ('<span class="pill demo" role="note" title="A pretend device in this page: nothing is sent anywhere">'
+              'Demo<span class="demo-x"> \u2013 no device</span></span>')
+# On a phone the header has no room for the whole text: "Demo" alone there.
+DEMO_CSS = (".pill.demo{color:var(--warn);border-color:var(--warn);font-weight:600;white-space:nowrap}"
+            "@media (max-width:560px){.pill.demo .demo-x{display:none}}")
 
 # Concatenated in this order into one script (no modules: one file, one request).
 JS_FILES = [
@@ -174,6 +191,32 @@ def build(minify=True, dev=False):
     return data, gz
 
 
+def build_demo(minify=True):
+    """Return the demo page's bytes: the production page with the pretend device (see the top)."""
+    html, _ = build(minify, dev=False)
+    html = html.decode("utf-8")
+    import json
+    with open(DEMO_FIXTURE, encoding="utf-8") as f:
+        fixture = json.dumps(json.load(f), separators=(",", ":"))
+    demo = _read(DEMO_JS)
+    if minify:
+        demo = minify_js(demo, "demo_device.js")
+    script = "<script>const DEMO_FIXTURE=" + fixture + ";\n" + demo + "\n</script>\n"
+    if "</script" in (fixture + demo).lower():
+        raise BuildError("the demo script may not contain '</script'")
+    for needle in ('<meta charset="utf-8">', '<div class="status">', "</style>", "<script>"):
+        if html.count(needle) != 1:
+            raise BuildError("the demo build expects %r once in the page" % needle)
+    html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="%s">' % DEMO_CSP)
+    html = html.replace('<div class="status">', '<div class="status">' + DEMO_BADGE)
+    html = html.replace("</style>", DEMO_CSS + "</style>")
+    html = html.replace("<title>Edge-o-Matic 3000</title>", "<title>Edge-o-Matic 3000 (demo)</title>")
+    # Before the page's own script, so that its WebSocket is the pretend one.
+    html = html.replace("<script>", script + "<script>")
+    check_production(html)
+    return html.encode("utf-8")
+
+
 def _write_if_changed(path, data):
     try:
         with open(path, "rb") as f:
@@ -209,7 +252,23 @@ def main(argv=None):
     ap.add_argument("--no-minify", action="store_true")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--dev", action="store_true", help="keep the development-only code (never for the firmware)")
+    ap.add_argument("--demo", action="store_true", help="write the standalone demo page, web/ui/dist/demo.html (or --out FILE)")
     args = ap.parse_args(argv)
+    if args.demo:
+        if args.dev:
+            print("web UI build failed: --demo and --dev do not go together", file=sys.stderr)
+            return 1
+        try:
+            data = build_demo(not args.no_minify)
+        except BuildError as e:
+            print("web UI build failed: %s" % e, file=sys.stderr)
+            return 1
+        out = args.out or DEMO_OUT
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        _write_if_changed(out, data)
+        if not args.quiet:
+            print("web UI demo: %s, %d bytes, %d gzipped" % (out, len(data), len(gzip.compress(data, 9, mtime=0))))
+        return 0
     out = args.out or os.path.join(HERE, "build-dev" if args.dev else "build")
     if args.dev and os.path.abspath(out) == os.path.join(HERE, "build"):
         print("web UI build failed: a --dev build may not go to web/ui/build, which the firmware embeds", file=sys.stderr)

@@ -38,3 +38,5 @@ compile_commands.json
 
 # web UI development build (web/ui/build_page.py --dev); never embedded
 web/ui/build-dev/
+# the standalone demo page (web/ui/build_page.py --demo)
+web/ui/dist/

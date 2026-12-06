@@ -96,6 +96,7 @@ build needs nothing but Python. The build fails if the page grows beyond 60 KB g
 python3 web/ui/build_page.py                 # build into web/ui/build (sizes printed)
 python3 web/ui/build_page.py --out /tmp/ui   # build elsewhere
 python3 web/ui/build_page.py --dev           # development build, into web/ui/build-dev
+python3 web/ui/build_page.py --demo          # standalone demo page, web/ui/dist/demo.html
 ```
 
 **The page always connects to the device it came from** (`ws://` or `wss://` plus its own address
@@ -131,6 +132,27 @@ stop's hold), `?knob=1` (a turn of the knob: ends the hold and, in manual mode, 
 `delta`, default 10), `?time_valid=0`, `?fail_next=<code>`, `?denials=3`, `?offset=-60` (a plugin's limit offset),
 `?cfg_<key>=<value>` (a setting changed on the device itself, for example `?cfg_cal_enabled=1`);
 `/_mock/drop` and `/_mock/down?s=5` drop the connections; `/_mock/log` lists the commands received.
+
+**Demo page:** `python3 web/ui/build_page.py --demo` writes `web/ui/dist/demo.html` (not in git):
+one self-contained file, about 170 KB (51 KB gzipped), that runs anywhere a browser can open it,
+from a file or any static web host, with no device. It is the firmware's page as built, plus
+`web/ui/dev/demo_device.js`, which replaces `WebSocket` with a pretend device: the essentials of
+`mock_device.py` ported to JavaScript, with the settings schema from `web/ui/dev/fixtures/device.json`.
+All its data is synthetic:
+
+- four seconds after the page opens, an automatic session starts and is recorded: the motor ramps
+  up, the limit stops it (a denial), the cooldown passes; four denials, a mark after the second,
+  then an orgasm, the motor runs on for 8 s, and the session ends in manual and the recording stops
+  (about 2 minutes in all). Choosing Automatic again plays another one;
+- two older recordings on the Recordings page, and the new one, which download like on a device;
+- the pressure calibration (`calibrate`, Limit Scaling on): 20 s at rest, then the pretend user
+  clenches three times;
+- settings, lock, marks, plugin install (loaded at once) and remove, and restart (4 s away).
+
+The page shows a "Demo - no device" badge ("Demo" on a phone), and its Content-Security-Policy
+allows no network access at all (`connect-src 'none'`). The demo is never built into the firmware:
+`web/ui/build` is built without it, byte for byte the same, and `PROD_FORBIDDEN` is checked on the
+demo page too.
 
 **On a device, without flashing:** copy the built `web/ui/build/index.html.gz` to the SD card as
 `www/index.html.gz` and restart the device: it looks for the file once, at start-up. It then serves
