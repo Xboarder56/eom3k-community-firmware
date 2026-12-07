@@ -219,6 +219,11 @@ Stop button. The stop button on the main screen now always stops the motor, even
 is showing. Before, the first press only closed the message and the motor kept running. Other
 buttons still only close the message.
 
+TS-code speed (fix). A vibrate command's speed is now held to range before it becomes a motor speed:
+a percentage above 100 % (`V2`, for example) runs the motor at 255 and one below 0 % or not a
+number stops it. Before, a value out of range was converted as it was, which C leaves undefined: it
+could give any speed. A percentage is now rounded (50 % gives 128, was 127).
+
 Plugin runtime (mt-actions). An event raised from inside a running handler runs when that
 handler has finished. A text argument made while the handler ran (by `concat`, `to_string` or a
 host function) was gone by then; it now travels with the event. The firmware's own events carry

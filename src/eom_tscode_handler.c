@@ -3,6 +3,7 @@
 #include "orgasm_control.h"
 #include "tscode_capabilities.h"
 #include "ui/toast.h"
+#include "util/tscode_speed.h"
 #include "version.h"
 
 void eom_tscode_install(void) {
@@ -22,11 +23,8 @@ eom_tscode_handler(tscode_command_t* cmd, char* response, size_t resp_len) {
         tscode_unit_t* speed = cmd->speed;
 
         if (speed != NULL) {
-            uint8_t value = speed->value;
-
-            if (speed->unit == TSCODE_UNIT_PERCENTAGE) {
-                value = speed->value * 255;
-            }
+            // Held to range first (NaN is 0): a float out of a uint8_t's range would give any speed.
+            uint8_t value = tscode_speed_byte(speed->value, speed->unit == TSCODE_UNIT_PERCENTAGE);
 
             // As setMotor: a speed above 0 ends a stop from a client.
             orgasm_control_user_input(STOP_INPUT_SET_MOTOR, value);
