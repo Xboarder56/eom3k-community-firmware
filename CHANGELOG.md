@@ -12,6 +12,16 @@ not redirect the old `https://xboarder56.github.io/edge-o-matic-3000` address, s
 with one trailing slash); any other value is kept. A device still on 2.1.0 cannot find this version through its
 old feed: install it by hand once. Older entries below keep the address as it was then.
 
+**Behaviour change for an existing config:** Pattern mode (`vibration_mode` 4) now runs the motor in
+automatic mode. In 2.1.0 it did nothing, so a config.json with `vibration_mode` 4 makes the motor
+run after the update (see "Vibration mode Pattern" below).
+
+**Not yet tried on a device** (checked on a computer, in simulation or with the native tests only):
+Limit Floor; Calibrate Limit; the HTTPS server's larger stack (`use_ssl`); the stronger screen dim;
+the inflation check on the device's screen (its `getState` report was read from a device); Early
+Stop with a person (simulation only). Loading a plugin without a restart was tried on a device with
+one plugin only.
+
 Web page, Orgasm: the check after a press no longer undoes a stop made elsewhere. It used to send
 the speed again whenever the device read another one, over and over, so the device's own STOP
 button (which does not hold the stop), the knob or another client setting 0 was undone. Now it
@@ -52,8 +62,10 @@ labels. STOP is not changed.
   Settings, kept in step. Basic shows each section's own rows; Advanced adds the submenus.
 - Screensaver and Denial Display have help texts (HELP on the device, "more" on the web page).
 
-WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
-with the new contract test against reply shapes recorded from 2.1.0).
+WebSocket API additions. Two changes reach existing clients: `configLoad`, which never did anything,
+is removed (now `unknown_command`), and `restart` is refused (`session_active`) while automatic or
+plugin mode runs or the motor is on. Nothing else is removed or renamed; existing clients otherwise
+work unchanged (checked with the new contract test against reply shapes recorded from 2.1.0).
 
 - **Readings rate per client:** `{"streamReadings": {"hz": N}}` (1-50) instead of the fixed ~15 Hz;
   `true` keeps ~15 Hz. Readings are now sent once per new control-loop sample, so a fast client gets
@@ -134,7 +146,7 @@ Edging. **Early Stop: new setting `arousal_early_stop`, off by default** (Edging
 "Early Stop"): stop the motor as soon as the squeeze in progress would take arousal over the
 limit, instead of at its peak. Only the decision to stop (and to stay stopped) changes; the
 arousal value itself is worked out as before. In simulation a squeeze from rest stopped the motor
-0.19 to 0.44 s sooner; not yet tried on a person. It can add a denial for a squeeze that would
+0.19 to 0.44 s sooner. It can add a denial for a squeeze that would
 only just have stayed under the limit, and the arousal value in a denial event can be below the
 limit. See doc/Configuration.md, "Early Stop".
 
@@ -145,7 +157,7 @@ Limit. With a floor, the limit in use never goes below that percentage of the Ar
 50, a plugin can halve it and no more. It does not limit an offset that raises the limit, and it
 does not hold back the knob, the menu or a plugin that changes the Arousal Limit itself. With 0
 nothing changes (the control simulation prints the same bytes as before, with and without plugin
-offsets). See doc/Configuration.md, "Limit Floor". Not yet tried on a device.
+offsets). See doc/Configuration.md, "Limit Floor".
 
 **Calibrate Limit** (Edging Settings, under "Arousal Limit"): measures your resting pressure,
 noise and squeeze size and suggests an Arousal Limit (squeeze size x the new setting
@@ -154,7 +166,7 @@ seconds at rest, three squeezes, and an optional three-second motor check that r
 press RUN and stops at any button, mode change, motor command or control lock. Nothing changes unless you
 press APPLY, which sets and saves the Arousal Limit and returns to Edging Settings. `getState`
 reports the last result as `calibration` (feature `calibration`). See doc/Configuration.md,
-"Calibrating your limit". Not yet tried on a device.
+"Calibrating your limit".
 
 Recording. **New setting `record_auto_sessions`, off by default** (Edging menu: "Auto CSV
 Record", config file or `configSet`): starts an SD-card recording each time automatic mode starts
@@ -191,7 +203,7 @@ boost now follow real time instead of the number of control-loop passes, at the 
   slower below 50 (at 34, about 61 s before and about 85 s now).
 - Arousal starts at 0 at power-on instead of jumping to the resting pressure, and stops at 65535
   instead of wrapping around.
-- **New setting `od_auto_rezero_ms`, off (0) by default** (Orgasm Settings: "Auto Re-zero", with
+- **New setting `od_auto_rezero_ms`, off (0) by default** (Orgasm Detection > Extras: "Auto Re-zero", with
   Off, 1 min, 2 min and 5 min; any time from 30 s in the config file or `configSet`): un-sticks
   the orgasm detector. The detector measures clenches against the resting pressure; once the
   resting pressure has moved up (re-inflating, a change of position) it can stay in its "detected"
@@ -285,11 +297,11 @@ settings list takes about a tenth of the memory it did (28 bytes and the texts p
 of 350 to 450 bytes): 2.9 KB less for smart-lock, 2.2 KB for the Lovense Max driver, 2.0 KB for the
 Coyote driver, 1.4 KB for sensitivity-per-denial. Settings behave as before. With both changes
 smart-lock takes 23.8 KB once loaded, where it took 27.0 KB (figures from a model of the device's
-memory, not measured on a device). A third change is in the code but is not built into this
-version, until it has been tested on a device: the several hundred small parts of a loaded plugin
-(actions, arguments, conditions, names) taken from a few larger blocks instead of one block each.
-It would save another 2.6 KB for smart-lock, 1.6 KB for the Coyote driver and 0.9 KB for
-sensitivity-per-denial. A build turns it on with the flag `-DMTA_LOAD_ARENA=1`. A plugin's file is
+memory, not measured on a device). A third change is built in (the flag `-DMTA_LOAD_ARENA=1` in
+platformio.ini): the several hundred small parts of a loaded plugin (actions, arguments, conditions,
+names) are taken from a few larger blocks instead of one block each. It saves another 2.6 KB for
+smart-lock, 1.6 KB for the Coyote driver and 0.9 KB for sensitivity-per-denial (model figures; on a
+device about 4 KB more free heap with smart-lock and sensitivity-per-denial loaded). A plugin's file is
 now closed before the plugin is parsed, not after it is loaded, which leaves about 130 bytes more
 free at the point where loading needs the most; and a file whose size cannot be read is skipped
 with an error in the log. Passing an event to the plugins no longer takes and frees a block of
@@ -315,8 +327,7 @@ computer, not on a device.
 
 HTTPS server (`use_ssl`, off by default). The server's task was started with the plain server's
 4 KB stack instead of the 10 KB the TLS server asks for, because our settings were copied over
-the TLS defaults. It now keeps the larger stack. Not tried on a device; with `use_ssl` off nothing
-changes.
+the TLS defaults. It now keeps the larger stack. With `use_ssl` off nothing changes.
 
 Serial console (test builds only). The `tasklist` command showed 0 as every task's least free stack
 ("High W") and as the total; it now shows the real figures.
@@ -359,8 +370,8 @@ still load at the restart. A file the scan cannot walk is counted as read whole 
 size); a live load never falls back to reading a file whole that it counted in parts. Whatever happens the
 file stays installed and loads at the next restart. The start-up crash guard also watches these
 loads. Copying a plugin to the card by hand still needs a restart; `pluginRemove` still takes
-effect at the restart. Tested on a computer only (the swap under ASan with every read and every
-allocation failing in turn, and the hand-off between the tasks), not yet on a device.
+effect at the restart. Tested on a computer (the swap under ASan with every read and every
+allocation failing in turn, and the hand-off between the tasks), and on a device with one plugin.
 
 Waking the screen. A press of any button while the screen was dimmed, off or showing the
 screensaver woke it and then also did what the press does on a lit screen: with Knob Marks on and
@@ -376,7 +387,7 @@ commands 0xD9 and 0xDB), so the dim is plain to see, and a press puts back u8g2'
 three (contrast 0xCF). The screen used to wake at full contrast, 0xFF, and so got brighter after its
 first dim; it is now as bright as at power-on throughout. Fixed: after 49.7 days on, the dim and the timeout were counted from a 64-bit time
 against a 32-bit clock, so the screen dimmed (or went off) again at once after every press.
-Checked on a computer (the commands that reach the panel); not yet looked at on a device.
+Checked on a computer (the commands that reach the panel).
 
 Faster recording downloads on the control page. The page asked for one 2 KB piece at a time and
 waited for each before asking for the next, with the readings stream running alongside, so every
@@ -386,8 +397,8 @@ ones on their way and goes on from the same place) and pauses the readings strea
 runs, as `tools/recording_download.py` never had one. Against the development mock with 20 ms of
 network delay and 15 ms of device time per piece, a 2.1 MB recording took 39 s before and 17 s now
 (15.5 s of that is the mock's assumed device time, which no page change can beat). Before the
-change the page was exactly as fast as the tool on the mock, so the slowness the owner saw is not
-reproduced off the device; pausing the readings aims at the one difference on the device, unverified. Not yet measured on a device. The Plugins page says
+change the page was exactly as fast as the tool on the mock, so the slowness seen on the device is not
+reproduced off it; pausing the readings aims at the one difference on the device, unverified. Not yet measured on a device. The Plugins page says
 whether an installed plugin runs now or waits for the restart, and why, and does not give up the
 connection while the device loads the plugin.
 
@@ -398,7 +409,7 @@ to inflate a little or down to let some air out. It is read only with the motor 
 it stopped), smoothed over 2 s, and hidden while the motor runs. `getState` reports `inflation`
 `{percent, target, status}` (feature `inflation`), and the web page shows it on the Live page.
 Display only: nothing about edging changes. Checked on a computer (the logic in native tests, the
-screen in the host renderer); not yet on a device.
+screen in the host renderer).
 
 Web page charts. One chart in lanes for the Live page and for a recording: arousal against the
 limit (a red step line with its value, a stop dot, a faint red above it), the motor in percent, and
