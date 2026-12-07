@@ -419,6 +419,8 @@ page, whose new "Device buttons" card has Lock (with a confirm) and Unlock (`set
 and Device stay usable. Page-side only: the firmware still accepts `setMotor` and `setMode` while
 locked. STOP's label no longer stays on "STOPPED" (or "STOPPED, HOLD ENDED") when a speed or mode
 is set from the page just after a STOP; what STOP sends is unchanged.
+The motor slider's round thumb now sits on its line in Safari (WebKit): the slider had no
+`appearance: none`, so WebKit drew its own thumb above the line and Chromium its own control.
 
 `getState` gains `plugins` (the names of the plugins loaded, in load order, at most 16, each cut
 to 32 bytes) and `pluginControlBy` (the plugin that took the motor with `request_motor_control`,

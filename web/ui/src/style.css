@@ -364,11 +364,15 @@ input.switch { appearance: none; -webkit-appearance: none; position: relative; b
 input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background-color 0.15s; }
 input.switch:checked { background: var(--accent); background-clip: padding-box; box-shadow: none; }
 input.switch:checked::before { transform: translateX(20px); background: var(--accent-text); }
-input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent); padding: 0; background: transparent; border: 0; }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--accent); border: 0; }
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
-input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 0; }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
+/* Range inputs (the motor slider): appearance none on the input itself, or WebKit and Chromium draw
+   their own control and ignore the track and thumb below. The track is 8px with its border
+   (border-box: 6px inside); WebKit and Chromium place the thumb from the top of the track's content
+   box, so margin-top = (6 - 28) / 2 = -11px puts its centre on the track's. Firefox centres it. */
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; min-height: var(--tap); margin: 0; padding: 0; background: transparent; border: 0; }
+input[type="range"]::-webkit-slider-runnable-track { box-sizing: border-box; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--accent); border: 0; }
+input[type="range"]::-moz-range-track { box-sizing: border-box; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); }
+input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 0; }
 input[type="range"]:disabled::-webkit-slider-thumb { background: var(--offline); }
 input[type="range"]:disabled::-moz-range-thumb { background: var(--offline); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
