@@ -420,7 +420,7 @@ rounds ("Round 2 · 0:45, peak 177, stopped at 170"; a tap zooms to it); its sum
 denials, the average and the longest round, the orgasm and the firmware that recorded it (from
 `recording_start=`). `orgasm|series` counts as one orgasm. The Live page's first card shows a ring
 for arousal against the limit (glowing from 85 %), the motor, the round, the denials and the time since
-the last denial, with the session's figures, once each; the chart offers the last 30 s, 2 or 10
+the last denial, with the session's figures, once each; the chart offers the last 30 s, 2 or 5
 minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window (back to 10 for 2
 minutes only when the connection keeps dropping readings, then 30 again).
 

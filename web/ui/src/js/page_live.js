@@ -25,7 +25,7 @@ function eventText(e) {
 }
 
 // The chart windows; the 30 s one asks the device for 30 readings a second (app.js wantHz).
-const LIVE_WINDOWS = [[30000, 'Last 30 s', '30 s'], [120000, '2 min', '2 min'], [600000, '10 min', '10 min']];
+const LIVE_WINDOWS = [[30000, 'Last 30 s', '30 s'], [120000, '2 min', '2 min'], [300000, '5 min', '5 min']];
 
 const pageLive = {
   id: 'live',
@@ -52,6 +52,8 @@ const pageLive = {
     this.readEl = h('p.readout');
     this.canvas = h('canvas.chart.lanes.live', { role: 'img', 'aria-label': 'Chart of the last minutes: arousal and the limit, the motor, and pressure above rest' });
     this.chart = new LiveChart(this.canvas, this.readEl);
+    // A window kept from before that is no longer offered (10 min): the longest there is.
+    if (!LIVE_WINDOWS.some((w) => w[0] === this.chart.windowMs)) this.chart.windowMs = LIVE_WINDOWS[LIVE_WINDOWS.length - 1][0];
     this.events = h('ul.events');
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');

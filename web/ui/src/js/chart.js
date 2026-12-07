@@ -591,7 +591,7 @@ function chartReadout(el, d, t, timeText, roundAt) {
 }
 
 /*
- * The live chart: the readings of the last window (30 s, 2 or 10 min), redrawn at most once a
+ * The live chart: the readings of the last window (30 s, 2 or 5 min), redrawn at most once a
  * frame while the Live page shows. The cooldowns come from the readings' ctl, the denials from the
  * orgasm_denial events, pressure above rest from detectBaseline.
  */
@@ -641,8 +641,8 @@ class LiveChart {
     if (this.lastLim != null && lim !== this.lastLim && auto) this.ev.push({ t, k: 'limit', n: lim });
     this.lastLim = lim;
     this.lastT = t;
-    // Keep the longest window and a little more; trim in blocks.
-    if (d.t.length > 500 && t - d.t[500] > 640000) {
+    // Keep the longest window (5 min, page_live.js LIVE_WINDOWS) and a little more; trim in blocks.
+    if (d.t.length > 500 && t - d.t[500] > 340000) {
       for (const k in d) d[k].splice(0, 500);
       const first = d.t[0];
       this.ev = this.ev.filter((e) => e.t >= first);
