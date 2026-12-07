@@ -4,6 +4,14 @@ Releases of this fork (Xboarder56/edge-o-matic-3000). Upstream history is in the
 
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
+**Re-released 2026-12-07 with one fix:** at start-up the firmware checks the saved Bluetooth bonds
+(`nimble_bond` in NVS). If any record has the wrong size for this build, saved by a build on another
+ESP-IDF version (the ESP-IDF 6.1 build of 2.1.2 saves them 8 bytes larger, and reading one overran a
+stack buffer each time Bluetooth started), all Bluetooth bonds are cleared; pair again where needed.
+Nothing else is touched, and nothing changes when every record fits. Nothing else changed.
+To go back from an ESP-IDF 6.1 build to 2.0.x or Maus-Tec's firmware, install
+2.1.1 or this re-released 2.1.0 first and let it start once.
+
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
 Edge-o-Matic 3000 firmware, based on Maus-Tec's 2.1.0-rc.1. Please report problems on this
 repository, not to Maus-Tec support. It uses the same version numbers as Maus-Tec's firmware, so
