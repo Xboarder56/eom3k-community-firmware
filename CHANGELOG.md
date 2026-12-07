@@ -247,6 +247,12 @@ free at the point where loading needs the most; and a file whose size cannot be 
 with an error in the log. Passing an event to the plugins no longer takes and frees a block of
 memory each time (it did on every pass of the main loop, for `tick`).
 
+SD card memory. The SD card's file system now works in 512-byte sectors (`CONFIG_WL_SECTOR_SIZE`
+512, was 4096), the card's own sector size, so its buffers, held for as long as the card is
+mounted, are an eighth of the size: about 21 KB more free memory at all times (measured on a
+device: 69.2 KB free when idle instead of 47.6 KB, the lowest since start 53.3 KB instead of
+32.0 KB). Downloading a 2 MB recording took the same time, and every WebSocket test passed.
+
 Example plugin. [`examples/plugins/adaptive-limit`](examples/plugins/adaptive-limit) is an example of
 a plugin that lowers the limit a little while edges come quickly and gives it back when they stop,
 within bounds, for the session only. It is not installed and not part of a release, is off until
