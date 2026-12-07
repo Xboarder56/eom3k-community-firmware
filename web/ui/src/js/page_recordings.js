@@ -435,7 +435,9 @@ async function fetchLog(job, progress) {
       continue;
     }
     const bytes = b64decode(r.data || '');
-    if (want.offset !== job.offset || r.offset !== job.offset || bytes.length !== r.length || crc32(bytes) !== r.crc32 >>> 0) {
+    // The next offset is counted here; a reply whose own differs is a bad piece.
+    if (want.offset !== job.offset || r.offset !== job.offset || bytes.length !== r.length || r.next !== job.offset + bytes.length ||
+      crc32(bytes) !== r.crc32 >>> 0) {
       if (++fails > 10) throw new DeviceError('crc_mismatch');
       job.retries++;
       restart();
@@ -444,7 +446,7 @@ async function fetchLog(job, progress) {
     fails = 0;
     job.parts.push(bytes);
     job.crc = crc32(bytes, job.crc);
-    job.offset = r.next;
+    job.offset += bytes.length;
     job.size = r.size;
     progress();
     if (r.eof || job.offset >= r.size || !bytes.length) return;
