@@ -26,7 +26,10 @@ into `managed_components/`, which git ignores).
 
 - **sdkconfig:** `sdkconfig.defaults` (the 4.4 file; ESP-IDF migrates renamed keys itself) and then
   `sdkconfig.idf61`, which holds only what 6.1 needs on top: the 100 Hz FreeRTOS tick the HAL is
-  built for, and the NimBLE and Wi-Fi buffer settings that bring free heap close to 4.4's.
+  built for, the NimBLE and Wi-Fi buffer settings that bring free heap close to 4.4's, and new
+  6.x defaults that 4.4 did not have and the firmware does not use, turned off (server events,
+  NimBLE sample GATT services and test mode, mDNS console and browsing, mbedTLS self tests, OWE,
+  SAE-PK, soft-AP SAE): about 25 KB less flash.
   The generated config is `sdkconfig.eom3k-idf61`. An existing generated file wins over a changed
   defaults file, so **delete `sdkconfig.eom3k-idf61` after you change `sdkconfig.idf61`** (PlatformIO
   only notices a change to `sdkconfig.defaults`).
