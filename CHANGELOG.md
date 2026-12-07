@@ -20,6 +20,11 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   first and let it start once (doc/IDF61.md).
 
 ### Fixed
+- The device halted when Wi-Fi dropped while mDNS was on (the default): a router restart,
+  going out of range, or the restart after an update (the screen stayed on "Restarting..."). On
+  the ESP-IDF 4.4 build the Wi-Fi disconnect handler stopped mDNS from inside the event loop,
+  which then called mDNS's freed handler. mDNS now stays up across a drop and follows the link
+  itself. Inherited from 2.0.x.
 - The record symbol stopped blinking on the edging screens when nothing else changed there, for
   example after STOP during a recording's post-roll in manual mode; it changed only with a button
   press. Those screens now redraw when the dot blinks.

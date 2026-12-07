@@ -57,12 +57,13 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 esp_wifi_connect();
             }
         } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
-            // Stop mDNS when disconnecting to free memory
-            if (s_mdns_running) {
-                mdns_free();
-                s_mdns_running = false;
-                ESP_LOGI(TAG, "mDNS stopped (disconnect)");
-            }
+            // mDNS stays up: it follows the link through its own WIFI_EVENT/IP_EVENT handler and
+            // announces again on the next IP. Never mdns_free() here. This runs on the event loop
+            // while it walks the WIFI_EVENT handlers, and ESP-IDF 4.4's loop has already read the
+            // next node, mDNS's own handler, which mdns_free() frees: the loop then called freed
+            // memory and the device halted on every Wi-Fi drop with mDNS on, a restart included
+            // (esp_wifi_stop). ESP-IDF 5+ defers such removals. A requested disconnect
+            // (wifi_manager_disconnect) still stops mDNS, outside the loop.
             if (s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 return;
