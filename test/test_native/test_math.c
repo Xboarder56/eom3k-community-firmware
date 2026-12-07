@@ -436,6 +436,10 @@ void test_name_cut_short_names_are_copied_whole(void);
 void test_name_cut_long_names_end_at_the_limit(void);
 void test_name_cut_never_splits_a_character(void);
 void test_name_cut_small_buffers(void);
+// test_motor_speed_range.c
+void test_motor_speed_range_min_above_max_is_lowered_to_max(void);
+void test_motor_speed_range_min_equal_to_max_is_kept(void);
+void test_motor_speed_range_normal_values_are_unchanged(void);
 // test_tscode_speed.c
 void test_tscode_speed_percentage_in_range(void);
 void test_tscode_speed_percentage_out_of_range(void);
@@ -830,6 +834,10 @@ int main(void) {
     RUN_TEST(test_name_cut_long_names_end_at_the_limit);
     RUN_TEST(test_name_cut_never_splits_a_character);
     RUN_TEST(test_name_cut_small_buffers);
+    // test_motor_speed_range.c
+    RUN_TEST(test_motor_speed_range_min_above_max_is_lowered_to_max);
+    RUN_TEST(test_motor_speed_range_min_equal_to_max_is_kept);
+    RUN_TEST(test_motor_speed_range_normal_values_are_unchanged);
     RUN_TEST(test_tscode_speed_percentage_in_range);
     RUN_TEST(test_tscode_speed_percentage_out_of_range);
     RUN_TEST(test_tscode_speed_plain_values);

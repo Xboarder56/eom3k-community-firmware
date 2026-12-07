@@ -7,8 +7,15 @@ at the top of its section (tools/release_notes.py); write it before tagging.
 
 ## 2.1.2 (unreleased)
 
+### Added
 - Builds for ESP-IDF 6.1 (not yet run on a device): a second build, `eom3k-idf61`, next to the
   ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
+
+### Fixed
+- Motor Min Speed above Motor Max Speed: in automatic mode (Ramp/Stop) the motor slowed to a stop
+  and no denial came. Lowering Motor Max Speed below Motor Min Speed in the device menus now
+  lowers Motor Min Speed to it, and raising Motor Min Speed above Motor Max Speed puts it back to
+  Motor Max Speed, with a message, as configSet, `config set`, plugins and config.json already did.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
