@@ -18,6 +18,10 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   Motor Max Speed, with a message, as configSet, `config set`, plugins and config.json already did.
   Ramp/Stop also ramps from the lower of the two, as Pattern does, should a minimum above the
   maximum get past that check (a replay's `--set`).
+- WebSocket: at most 4 broadcasts wait for the web server again (was 8, since 2.1.0-rc.3). Its
+  mailbox holds 6 and also carries session closes; on ESP-IDF 4.4 a broadcast queued into a full
+  mailbox was lost without an error, and a lost readings broadcast stopped readings until the web
+  server restarted. Readings take at most one place, so 3 are left for events.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
