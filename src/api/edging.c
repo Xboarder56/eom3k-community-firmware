@@ -7,6 +7,14 @@
 
 static const char* TAG = "api/edging";
 
+static volatile bool remote_stop; // see api_edging_take_remote_stop
+
+bool api_edging_take_remote_stop(void) {
+    bool was = remote_stop;
+    remote_stop = false;
+    return was;
+}
+
 static command_err_t
 cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (!cJSON_IsString(command) || command->valuestring == NULL) return CMD_ARG_ERR;
@@ -53,6 +61,7 @@ cmd_edging_set_motor(cJSON* command, cJSON* response, websocket_client_t* client
     orgasm_control_user_input(STOP_INPUT_SET_MOTOR, speed);
 
     if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) {
+        if (speed == 0) remote_stop = true;
         orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
         cJSON_AddStringToObject(response, "mode", orgasm_control_get_output_mode_str());
     }

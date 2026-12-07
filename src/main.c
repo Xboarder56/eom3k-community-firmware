@@ -1,6 +1,7 @@
 
 #include "accessory_driver.h"
 #include "api/broadcast.h"
+#include "api/index.h"
 #include "bluetooth_manager.h"
 #include "calibration.h"
 #include "config.h"
@@ -250,6 +251,7 @@ static void main_task(void* args) {
     TickType_t previous_loop = xTaskGetTickCount();
     TickType_t healthy_since = previous_loop;
     uint32_t stops_seen = orgasm_control_stop_count();
+    bool was_running = false;
 
     for (;;) {
         if (update_mode_active()) {
@@ -260,12 +262,19 @@ static void main_task(void* args) {
         hal_task(NULL);
         ui_task(NULL);
         // A stop from a client ends Calibrate's motor check as the device's STOP does (the
-        // motor is already off: the stop wrote 0 at once).
+        // motor is already off: the stop wrote 0 at once). One that ended a running session (as
+        // seen on this pass or the last; read before the count) is reported as EVT_USER_STOP,
+        // here and not by the command: resends find nothing running and are not reported.
+        bool running = orgasm_control_session_running();
         uint32_t stops = orgasm_control_stop_count();
+        bool remote_stop = api_edging_take_remote_stop();
         if (stops != stops_seen) {
             stops_seen = stops;
             calibration_stop_motor();
+            if (was_running || running) remote_stop = true;
         }
+        if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
+        was_running = running && !remote_stop;
         // Before the update check: it also ends a motor check when an update starts.
         calibration_tick();
         // A plugin installed over the WebSocket is loaded here, between main-loop passes

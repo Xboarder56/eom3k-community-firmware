@@ -529,8 +529,9 @@ With `record_auto_sessions` on:
 A recording has one row per control step (about 35 a second). Its last column, `events`, names
 what happened in that step, joined with `|`: `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
 `mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, `calibration` (a pressure
-calibration was applied; see "Pressure calibration") and `series` (with `orgasm`: reported by
-Series mode).
+calibration was applied; see "Pressure calibration"), `series` (with `orgasm`: reported by
+Series mode) and `user_stop` (since 2.1.1-dev.18: the device's STOP button or a client stopped a
+running session; WebSocket event `user_stop`).
 
 The first row of a recording also names the firmware that wrote it:
 `recording_start=<version>`, for instance `mode_auto|recording_start=2.1.1-dev.17`, after the

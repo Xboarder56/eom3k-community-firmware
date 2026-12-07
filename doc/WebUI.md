@@ -56,16 +56,19 @@ not depend on a page being open, record the session and open the recording's sum
 
 ## Charts
 
-One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis:
-arousal with the limit as a red step line (its value in a pill at the left, a faint red above it,
-a dot for each denial), the motor in percent (dashed: 80 %), and pressure above rest on its own scale
-(the Pressure switch hides this lane; the choice is kept in the browser). Cooldowns are grey bands
-across all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second
-row if needed), knob marks (M1), a calibration, a change of the limit (→175), and the orgasm. A tap,
-or a hover with a mouse, puts a line through the lanes and reads out the time, the state (Manual,
-Running, Cooldown, Plugin), the round, arousal and the limit, the motor and pressure above rest.
-A recording's chart also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or
-cmd with the mouse wheel.
+One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis: arousal
+with the limit as a red step line (its value in a pill at the left, a faint red above it, a dot for
+each denial), the motor in percent (dashed: 80 %), and pressure above rest on its own scale (the
+Pressure switch hides this lane; the choice is kept in the browser). Cooldowns are grey bands across
+all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second row if
+needed), knob marks (M1), a calibration, a change of the limit (→175), the orgasm, and "STOP"
+(amber, with a line through the lanes) where a STOP ended a running session: the device's STOP
+button, this or another page's STOP, or `setMotor` 0 in automatic or plugin control (event
+`user_stop`, a recording's `user_stop`; firmware 2.1.1-dev.18 and later). A tap, or a hover with a
+mouse, puts a line through the lanes and reads out the time, the state (Manual, Running, Cooldown,
+Plugin), the round, arousal and the limit, the motor and pressure above rest. A recording's chart
+also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or cmd with the mouse
+wheel.
 
 From a recording: a denial is the first `denial` row; the device writes one on every check while
 arousal stays over the limit, so further `denial` rows before the motor runs again are the same

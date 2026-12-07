@@ -1005,6 +1005,10 @@ void orgasm_control_stop(void) {
     arousal_state.update_flag = ocTRUE;
 }
 
+bool orgasm_control_session_running(void) {
+    return output_state.output_mode != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0;
+}
+
 bool orgasm_control_stop_latched(void) {
     return stop_latched;
 }

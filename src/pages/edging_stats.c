@@ -391,8 +391,10 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
     if (button == EOM_HAL_BUTTON_BACK) {
         ui_open_menu(&EDGING_MODE_MENU, NULL);
     } else if (button == EOM_HAL_BUTTON_MID) {
+        bool running = orgasm_control_session_running();
         orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
         orgasm_control_set_motor_speed(0x00);
+        if (running) event_manager_dispatch(EVT_USER_STOP, (void*)"button", 0);
         // websocket_server_broadcast_speed(0x00);
     } else if (button == EOM_HAL_BUTTON_OK) {
         orgasm_output_mode_t mode = orgasm_control_get_output_mode();

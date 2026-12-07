@@ -174,6 +174,12 @@ bool orgasm_control_set_motor_speed_direct(uint8_t speed);
  * starts unlatched. doc/WebSocket.md, "stop".
  */
 void orgasm_control_stop(void);
+/**
+ * A session is running: automatic or plugin control, or the motor on. What a stop has to end
+ * for it to be reported as EVT_USER_STOP (arg_ptr "button" or "remote"; doc/WebSocket.md,
+ * "user_stop"). Any task; plain reads.
+ */
+bool orgasm_control_session_running(void);
 bool orgasm_control_stop_latched(void);
 /**
  * A plugin asks for motor control, automatic mode or a speed (`what` names the call, for the

@@ -18,7 +18,7 @@ const char RECORDING_CSV_HEADER[] =
 static const char* const MARKER_NAMES[] = {
     "edge",  "orgasm", "denial", "permit", "mode_manual", "mode_auto", "mode_plugin", "mark1",
     "mark2", "mark3",  "mark4",  "mark5",  "mark6",       "mark7",     "mark8",       "mark9",
-    "calibration", "series",
+    "calibration", "series", "user_stop",
 };
 
 #define USER_MARK_FIRST_BIT 7

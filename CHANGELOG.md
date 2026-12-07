@@ -219,6 +219,14 @@ Stop button. The stop button on the main screen now always stops the motor, even
 is showing. Before, the first press only closed the message and the motor kept running. Other
 buttons still only close the message.
 
+STOP reported. When a STOP ends a running session (automatic or plugin control, or the motor
+on), the device now says so: a `user_stop` event to WebSocket clients, with `source` `"button"`
+(the STOP button on the main screen) or `"remote"` (the `stop` command, or `setMotor` 0 in
+automatic or plugin control), and `user_stop` in the recording's `events` column. It is sent after
+the stop has acted; the stop itself, the page's STOP message and its resends are unchanged. A stop
+that found nothing running, and resends, report nothing. The charts on the web page mark it
+"STOP" (amber, with a line through the lanes; legend "STOP"), apart from the Denial flags.
+
 TS-code speed (fix). A vibrate command's speed is now held to range before it becomes a motor speed:
 a percentage above 100 % (`V2`, for example) runs the motor at 255 and one below 0 % or not a
 number stops it. Before, a value out of range was converted as it was, which C leaves undefined: it

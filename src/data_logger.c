@@ -203,6 +203,8 @@ static void on_event(
         marker = REC_MARK_DENIAL;
     } else if (!strcmp(event, EVT_ORGASM_PERMIT)) {
         marker = REC_MARK_PERMIT;
+    } else if (!strcmp(event, EVT_USER_STOP)) {
+        marker = REC_MARK_USER_STOP;
     } else if (!strcmp(event, EVT_MODE_SET)) {
         // set_output_mode() dispatches even when the mode does not change.
         portENTER_CRITICAL(&marker_lock);
@@ -551,6 +553,7 @@ void data_logger_init(void) {
     event_manager_register_handler(EVT_ORGASM_DENIAL, on_event, NULL);
     event_manager_register_handler(EVT_ORGASM_PERMIT, on_event, NULL);
     event_manager_register_handler(EVT_MODE_SET, on_event, NULL);
+    event_manager_register_handler(EVT_USER_STOP, on_event, NULL);
 }
 
 // quiet: no messages unless it fails. A message stays on screen until a button is pressed and

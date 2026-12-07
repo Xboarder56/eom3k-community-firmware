@@ -167,6 +167,14 @@ void test_row_series_marker(void) {
     );
 }
 
+// A user stop that ended a session (EVT_USER_STOP): "user_stop", after the mode change it caused.
+void test_row_user_stop_marker(void) {
+    TEST_ASSERT_EQUAL_STRING(
+        "123456,2950,2948,301,225,285,2,R,2931,1200,3,812,mode_manual|user_stop\n",
+        row(REC_MARK_MODE_MANUAL | REC_MARK_USER_STOP)
+    );
+}
+
 // The first row of a recording names the firmware: "recording_start=<version>" after the markers.
 static const char* row_with(uint32_t markers, const char* extra) {
     static char buf[256];

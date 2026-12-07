@@ -420,7 +420,8 @@ Each row is one control step (about 35 a second). The columns, in short:
 - `detect_state` through `last_interval_ms`: what the orgasm detector is doing.
 - `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
   `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
-  `calibration` (Limit Scaling: a calibration was applied). A report by the experimental Series
+  `calibration` (Limit Scaling: a calibration was applied), `user_stop` (the STOP button on the
+  device or on the web page ended a running session; since 2.1.1-dev.18). A report by the experimental Series
   detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
   The first row also says which firmware made the recording, for instance
   `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).

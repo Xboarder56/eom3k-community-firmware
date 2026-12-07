@@ -10,7 +10,7 @@ function cssVar(name) {
 
 function chartColors() {
   const c = {};
-  for (const k of ['arousal', 'limit', 'pressure', 'motor', 'grid', 'orgasm', 'cool']) c[k] = cssVar('--c-' + k);
+  for (const k of ['arousal', 'limit', 'pressure', 'motor', 'grid', 'orgasm', 'cool', 'stop']) c[k] = cssVar('--c-' + k);
   for (const k of ['surface', 'text', 'muted', 'border']) c[k] = cssVar('--' + k);
   return c;
 }
@@ -298,10 +298,11 @@ function drawLanes(cv, d, ev, o) {
   }
   x.restore();
 
-  // Marks and orgasms as lines; a dot where each denial and orgasm met the arousal line.
+  // Marks, orgasms and STOPs as lines; a dot where each denial and orgasm met the arousal line.
   for (const e of evs) {
     if (e.k === 'mark' || e.k === 'cal') vline(X(e.t), C.muted, [2, 4]);
     if (e.k === 'orgasm') vline(X(e.t), C.orgasm, [3, 3]);
+    if (e.k === 'stop') vline(X(e.t), C.stop, []);
   }
   for (const e of evs) {
     if (e.k !== 'denial' && e.k !== 'orgasm') continue;
@@ -418,7 +419,7 @@ function fmtAgo(ms) {
 
 /*
  * Flags along the top. Denials close together merge ("D4-5"); marks, a calibration, a change of the
- * limit and an orgasm never merge. When the denials cannot share one row with them, they get a
+ * limit, an orgasm and a STOP never merge. When the denials cannot share one row with them, they get a
  * row of their own. A small triangle under the strip points at each event.
  */
 function layoutFlags(x, evs, X, G, Rt, cmp, fs, C, font) {
@@ -432,8 +433,8 @@ function layoutFlags(x, evs, X, G, Rt, cmp, fs, C, font) {
   const fixed = [];
   for (const e of evs) {
     if (e.k === 'denial') continue;
-    const text = e.k === 'limit' ? (cmp ? '→' : 'Limit ') + e.n : e.k === 'cal' ? (cmp ? 'Cal' : 'Calibration') : e.label;
-    const color = e.k === 'orgasm' ? C.orgasm : e.k === 'limit' ? C.limit : C.text;
+    const text = e.k === 'limit' ? (cmp ? '→' : 'Limit ') + e.n : e.k === 'cal' ? (cmp ? 'Cal' : 'Calibration') : e.k === 'stop' ? 'STOP' : e.label;
+    const color = e.k === 'orgasm' ? C.orgasm : e.k === 'limit' ? C.limit : e.k === 'stop' ? C.stop : C.text;
     const f = Object.assign({ text, cx: X(e.t), color }, box(X(e.t), W(text)));
     const prev = fixed[fixed.length - 1];
     if (prev && f.l < prev.r + 4) {
@@ -648,7 +649,8 @@ class LiveChart {
     this.redraw();
   }
 
-  // An event from the device: a denial (numbered by the session), an orgasm, a mark.
+  // An event from the device: a denial (numbered by the session), an orgasm, a mark, a STOP that
+  // ended a running session (user_stop: the device's STOP button, this or another page or app).
   event(e) {
     if (typeof e.millis !== 'number') return;
     let ev = null;
@@ -662,6 +664,7 @@ class LiveChart {
     }
     else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
     else if (e.name === 'mark') ev = { k: 'mark', label: 'M' + e.value };
+    else if (e.name === 'user_stop') ev = { k: 'stop' };
     if (!ev) return;
     ev.t = e.millis;
     this.ev.push(ev);

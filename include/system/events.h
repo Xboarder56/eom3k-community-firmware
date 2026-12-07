@@ -11,6 +11,7 @@
     X(EVT_EDGE_START);                                                                             \
     X(EVT_LOCK_CHANGED);                                                                           \
     X(EVT_CONFIG_CHANGED);                                                                         \
+    X(EVT_USER_STOP);                                                                              \
     X(EVT_TICK);
 
 #endif

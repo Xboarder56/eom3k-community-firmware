@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"
+#include "system/event_manager.h"
 #include "system/sd_display_bus.h"
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
@@ -108,8 +109,10 @@ static bool is_stop_button(eom_hal_button_t button) {
 static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     if (event != EOM_HAL_BUTTON_PRESS || !is_stop_button(button)) return 0;
 
+    bool running = orgasm_control_session_running();
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     orgasm_control_set_motor_speed(0x00);
+    if (running) event_manager_dispatch(EVT_USER_STOP, (void*)"button", 0);
     return 1;
 }
 

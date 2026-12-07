@@ -30,6 +30,8 @@ enum {
     // With REC_MARK_ORGASM: the report came from Series mode (od_mode 3, experimental). The row's
     // detect_mode_used stays R, as for a report by rhythm.
     REC_MARK_SERIES = 1 << 17,
+    // A user stopped a running session: the device's STOP button or a client (EVT_USER_STOP).
+    REC_MARK_USER_STOP = 1 << 18,
 };
 
 #define REC_USER_MARK_MIN 1

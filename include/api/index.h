@@ -23,6 +23,12 @@ void api_broadcast_events_init(void);
  */
 bool api_plugin_install_active(void);
 
+/**
+ * A setMotor 0 ended automatic or plugin control since the last call (then cleared). Read by the
+ * main loop, which reports it as EVT_USER_STOP "remote"; the command itself dispatches nothing.
+ */
+bool api_edging_take_remote_stop(void);
+
 static inline void api_register_all(void) {
     api_register_fsutils();
     api_register_config();

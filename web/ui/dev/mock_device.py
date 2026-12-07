@@ -636,6 +636,11 @@ class Device:
         if self.recording:
             self.recording["pending"].append(name)
 
+    def user_stop(self, source):
+        # As the firmware: a stop that ended a running session (EVT_USER_STOP), after it acted.
+        self.emit_event("user_stop", 0, source=source)
+        self.mark_row("user_stop")
+
     def emit_event(self, name, value, **extra):
         ev = {"name": name, "value": value, "millis": self.millis()}
         ev.update(extra)
@@ -879,6 +884,8 @@ class Device:
         if self.mode != 0:
             self.set_mode(0)
             out["mode"] = MODES[0]
+            if speed == 0:
+                self.user_stop("remote")
         self.motor = speed
         loop = asyncio.get_running_loop()
         if was == 1 and self.hooks["race"]:
@@ -906,11 +913,14 @@ class Device:
         if self.hooks["nostop"]:
             raise Refused("unknown_command", "NOT IMPLEMENTED")
         was = self.mode
+        running = self.mode != 0 or self.motor > 0
         self.stop_latched = True
         if self.mode != 0:
             self.set_mode(0)
         self.motor = 0
         self.motor_f = 0.0
+        if running:
+            self.user_stop("remote")
         if was == 2 and self.hooks["retake"]:
             asyncio.get_running_loop().call_later(0.3, self.plugin_retake)
         return {"mode": MODES[self.mode], "motor": self.motor, "stopLatched": self.stop_latched,

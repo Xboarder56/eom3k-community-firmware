@@ -234,6 +234,7 @@ function parseRecording(text) {
           if (round) round.orgasm = t;
         }
       } else if (name === 'calibration') ev.push({ t, k: 'cal' });
+      else if (name === 'user_stop') ev.push({ t, k: 'stop' });
       else if (/^mark\d$/.test(name)) ev.push({ t, k: 'mark', label: 'M' + name.slice(4) });
     }
     // The cooldown ends, and the next round starts, when the motor runs again.
@@ -361,7 +362,8 @@ function recordingChart(card, rec, name, close) {
     chips,
     h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Above the limit', '.blk.faint'),
       key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
-      key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), h('span', { text: 'M1: a knob mark' })));
+      key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'),
+      h('span', { text: 'M1: a knob mark' })));
   chartReadout(readEl, d, null, tt);
   requestAnimationFrame(draw);
   if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);

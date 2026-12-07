@@ -24,7 +24,7 @@
   --c-pressure: #7d8696;
   --c-motor: #3fcf8e;
   --c-grid: #262d39;
-  --c-event: #f5b942;
+  --c-stop: #f5b942;
   --c-orgasm: #c792ff;
   --c-cool: #8a94a6;
   /* shape */
@@ -55,7 +55,7 @@
     --accent-text: #ffffff;
     --c-grid: #e3e7ee;
     --c-pressure: #8a93a3;
-    --c-event: #b97800;
+    --c-stop: #b97800;
     --c-orgasm: #7c3aed;
     --c-cool: #8f9aab;
     --c-limit: #e0474c;
