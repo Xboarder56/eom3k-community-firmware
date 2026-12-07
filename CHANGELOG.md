@@ -32,6 +32,8 @@ labels. STOP is not changed.
   Menu Scroll" "Reverse Scroll", "Connected Accessories" "Accessories" (so none scrolls). The
   example language files use the key "Orgasm Detection".
 - A row that opens a submenu ends in ">" (also a plugin with settings in Plugin Settings).
+- The web page's Settings use the same names (Clench Boost, Series Gate, Reverse Scroll, Denial
+  Display, the Orgasm Detection group).
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).
