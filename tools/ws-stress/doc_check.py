@@ -29,8 +29,13 @@ def read(path):
         return f.read()
 
 
+# Code compiled only into test builds (#ifdef EOM_..._TEST ... #endif, not nested) is not part of the API.
+TEST_ONLY = re.compile(r'^#ifdef EOM_\w+_TEST\b.*?^#endif\b[^\n]*$', re.M | re.S)
+
+
 def api_sources():
-    return {n: read(os.path.join(API, n)) for n in sorted(os.listdir(API)) if n.endswith('.c')}
+    return {n: TEST_ONLY.sub('', read(os.path.join(API, n)))
+            for n in sorted(os.listdir(API)) if n.endswith('.c')}
 
 
 def function_body(src, name):
