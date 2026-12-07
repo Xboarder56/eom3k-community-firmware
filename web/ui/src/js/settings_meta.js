@@ -141,7 +141,6 @@ const MEASURED = { cal_clench: 1, cal_rest: 1, cal_noise: 1 };
 const GROUPS = [
   {
     title: 'Edging',
-    short: 'Edging',
     parts: [
       { keys: ['sensitivity_threshold', 'motor_max_speed', 'motor_min_speed', 'motor_ramp_time_s', 'cooldown_delay_ms',
         'cooldown_random_ms', 'arousal_holdoff_ms', 'arousal_early_stop', 'vibration_mode', 'arousal_limit_floor_percent'] },
@@ -149,19 +148,16 @@ const GROUPS = [
   },
   {
     title: 'Limit calibration',
-    short: 'Calibration',
     intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps your limit and adjusts it to today\'s clench: lower when you clench weaker than your reference, higher when stronger.',
     parts: [{ keys: ['inflation_target_percent', 'calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
   },
   {
     title: 'Arousal and sensor',
-    short: 'Sensor',
     parts: [{ keys: ['sensor_sensitivity', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz', 'arousal_decay_rate',
       'arousal_decay_mode', 'arousal_peak_min_amplitude', 'arousal_drift_follow_s'] }],
   },
   {
     title: 'Orgasm detection',
-    short: 'Detection',
     detect: true,
     intro: 'The detector reports an orgasm, by one of two rules, once a clench has woken it. The motor stops when arousal reaches the Arousal Limit, not on a report; but Clench Arousal Boost (at the end) adds arousal during a clench, which brings that stop sooner, and a plugin can act on a report.',
     parts: [
@@ -177,21 +173,19 @@ const GROUPS = [
           'od_auto_rezero_before_orgasm', 'od_clench_arousal_boost', 'od_clench_arousal_boost_amount'] },
     ],
   },
-  { title: 'Recording', short: 'Recording', parts: [{ keys: ['record_auto_sessions', 'record_knob_marks'] }] },
+  { title: 'Recording', parts: [{ keys: ['record_auto_sessions', 'record_knob_marks'] }] },
   {
     title: 'Display and buttons',
-    short: 'Display',
     parts: [{ keys: ['led_brightness', 'screen_dim_seconds', 'screen_timeout_seconds', 'enable_screensaver', 'reverse_menu_scroll',
       'denial_count_mode', 'language_file_name'] }],
   },
   {
     title: 'Network',
-    short: 'Network',
     intro: 'Most of these take effect only after a restart. A changed network or host name can move the device to another address: this page may not find it again.',
     parts: [{ keys: ['wifi_on', 'wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_on',
       'bt_display_name', 'force_bt_coex', 'use_ssl', 'ssl_cacert_path', 'ssl_prvtkey_path', 'remote_console_enabled'] }],
   },
-  { title: 'Console and system', short: 'System', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands', 'remote_update_url'] }] },
+  { title: 'Console and system', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands', 'remote_update_url'] }] },
 ];
 
 const LOCAL_HINT = {

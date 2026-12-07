@@ -21,7 +21,6 @@ const pageSettings = {
   fields: {},
   build(fs) {
     this.search = h('input.search', { type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', oninput: () => this.filter() });
-    this.index = h('nav.gindex', { 'aria-label': 'Setting groups' });
     this.body = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
     // Basic: a handful of settings. Advanced: all of them, in groups. Searching looks in all.
     this.all = !!store_get('settingsAll', false);
@@ -39,7 +38,7 @@ const pageSettings = {
         h('span.grow', null, h('b', { text: 'Limit Scaling' }), h('span.small.muted', { text: ' Adjust your Arousal Limit to today\'s clench: on the Live page, or Calibrate Limit in Edging Settings on the device.' })),
         h('button', { type: 'button', text: 'Open on Live', onclick: openCalibration })),
       h('p.small.muted', { text: 'Recordings start and stop on the Recordings page.' }));
-    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.index, this.body);
+    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
     store.on('reading', (r) => this.detectNow(r));
@@ -54,9 +53,7 @@ const pageSettings = {
   },
   render() {
     this.fields = {};
-    this.groups = [];
     clear(this.body);
-    clear(this.index);
     const grouped = new Set();
     const groups = GROUPS.map((g) => {
       const parts = g.parts.map((p) => {
@@ -66,7 +63,7 @@ const pageSettings = {
       return Object.assign({}, g, { parts });
     });
     const other = store.schemaOrder.filter((k) => !grouped.has(k));
-    if (other.length) groups.push({ title: 'Other', short: 'Other', parts: [{ keys: other }] });
+    if (other.length) groups.push({ title: 'Other', parts: [{ keys: other }] });
     const open = store_get('openGroups', { Edging: true });
     for (const g of groups) {
       if (!g.parts.length) continue;
@@ -87,12 +84,7 @@ const pageSettings = {
         const o = store_get('openGroups', {});
         o[g.title] = det.open;
         store_put('openGroups', o);
-        chip.setAttribute('aria-pressed', String(det.open));
       });
-      // The index: one tap opens that group alone and brings it to the top.
-      const chip = h('button.chip', { type: 'button', text: g.short || g.title, 'aria-pressed': String(det.open), onclick: () => this.jump(det) });
-      this.groups.push({ det, chip });
-      this.index.appendChild(chip);
       this.body.appendChild(det);
     }
     // Where the Basic settings sit among the others, to put them back there.
@@ -111,20 +103,11 @@ const pageSettings = {
     const fields = this.basicFields || [];
     this.basic.hidden = all || !fields.length;
     this.body.hidden = !all && fields.length > 0;
-    this.index.hidden = this.body.hidden || !!this.search.value.trim();
     for (const f of fields) {
       if (all) f.home.insertBefore(f.el, f.home.children[f.homeAt] || null);
       else this.basicBox.appendChild(f.el);
       if (!all) f.el.hidden = false;
     }
-  },
-  jump(det) {
-    if (this.search.value) {
-      this.search.value = '';
-      this.filter();
-    }
-    for (const g of this.groups) g.det.open = g.det === det;
-    det.scrollIntoView({ block: 'start' });
   },
   // What the detector sees now, for setting Sustained Threshold: the pressure above rest, and
   // the highest of the last 10 s (squeeze, then read it off).
