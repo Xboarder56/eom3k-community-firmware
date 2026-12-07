@@ -108,22 +108,30 @@ PlatformIO then rebuilds every env once, because the project configuration chang
     `ble_store_nvs.c` `get_nvs_db_value`). 4.4 does not: it reads each record whole into an
     80-byte union on the stack (`populate_db_from_nvs`, at Bluetooth start-up), so an 88-byte 6.1
     record writes 8 bytes past it at every start with Bluetooth on.
-  - So both builds delete, at every start and before Bluetooth starts (on or off in Config), the
-    bond records whose size is not the size that build uses for that key
-    (`src/util/ble_bond_purge.c`; keys `peer_sec_N`, `our_sec_N`, `cccd_sec_N`, on 6.1 also
-    `csfc_sec_N`, `local_irk_N`, `rpa_rec_N`). Nothing else in NVS is touched: not the HAL's
-    settings, not the configuration, not keys of a kind the build does not know. The log says how
-    many were deleted.
+  - So at every start, before Bluetooth starts (on or off in Config), both builds look for bond
+    records whose size is not the size that build uses for that key (`src/util/ble_bond_purge.c`;
+    keys `peer_sec_N`, `our_sec_N`, `cccd_sec_N`, on 6.1 also `csfc_sec_N`, `local_irk_N`,
+    `rpa_rec_N`). If there is one, they erase the whole `nimble_bond` namespace: **all bonds are
+    cleared**, so a peer's other records (its CCCDs, `p_dev_rec_N`) do not stay behind without
+    their bond. Nothing else in NVS is touched: not the HAL's settings, not the configuration. The
+    log says how many stale records were found. `p_dev_rec_N` (host-based privacy, on in both
+    builds) is not checked itself: it is 44 bytes on both. The build fails if any of these sizes
+    changes in a new ESP-IDF, rather than clearing valid bonds at every start.
   - **Going back from 6.1 is safe with 2.1.1 or later** (2.1.1 as re-released with this clean-up).
     **To go back to 2.0.x or the stock firmware, install 2.1.1 first and let it start once**: it
-    deletes the 6.1 records, which those versions would overflow on.
+    clears the 6.1 records, which those versions would overflow on.
+  - **Not covered: a rollback to an original 2.1.0 or 2.1.1.** A device on a 2.1.0 or 2.1.1 from
+    before the re-release that installs a 6.1 image, pairs a `ble_secure` accessory within the
+    30 s before the update is confirmed, and then rolls back to that original image runs it with
+    an 88-byte bond record and no clean-up. Install the re-released 2.1.1 before trying 6.1.
 - **Testing the clean-up without a Bluetooth accessory.** Build with
-  `PLATFORMIO_BUILD_FLAGS=-DEOM_BOND_PURGE_TEST` (never for a release image). Before the clean-up,
-  that build writes four records with index 99, which NimBLE never reads (it keeps 3 bonds and 8
-  CCCDs): `peer_sec_99` and `our_sec_99` with the other ESP-IDF's size (to be deleted),
-  `cccd_sec_99` with this build's size and `peer_sec99` (not a NimBLE key; both to be kept). After
-  it, it checks that, deletes what is left of the four, and shows "Bond purge test: PASS" (or
-  FAIL) on the screen at the end of start-up. Real bonds are not touched by the test records. Run
+  `PLATFORMIO_BUILD_FLAGS=-DEOM_BOND_PURGE_TEST` (never for a release image; the compiler warns
+  "test build, not for release"). **It clears every bond on the device.** Before the clean-up, that
+  build writes four records with index 99, which NimBLE never reads (it keeps 3 bonds and 8
+  CCCDs): `peer_sec_99` and `our_sec_99` with the other ESP-IDF's size (stale), `cccd_sec_99` with
+  this build's size and `peer_sec99` (not a NimBLE key), plus a canary in a separate namespace,
+  `eom_bpt`. After it, it checks that all four are gone and the canary is still there, removes the
+  canary, and shows "Bond purge test: PASS" (or FAIL) on the screen at the end of start-up. Run
   it on both builds; afterwards install the normal image again.
 
 ## Checks
