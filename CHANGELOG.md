@@ -28,7 +28,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   - Motor Min Speed can no longer end up above Motor Max Speed from the device menus (the motor
     slowed to a stop in automatic mode and no denial came).
   - The record symbol keeps blinking on the edging screens.
-  - A lost WebSocket readings broadcast could stop readings until the web server restarted.
+  - WebSocket readings could stop until the web server restarted when its work queue was full;
+    the queue is now kept shorter. A rarer case remains (several stalled clients at once).
   - The version no longer shows as `2.1.1+HEAD`.
 - **Replay page:** shows a setting only while it can change the replay.
 - **For developers:** the firmware also builds for ESP-IDF 6.1.1 (`eom3k-idf61`, doc/IDF61.md).
@@ -83,7 +84,8 @@ Full list: [CHANGELOG.md](https://github.com/Xboarder56/eom3k-community-firmware
 - WebSocket: at most 4 broadcasts wait for the web server again (was 8, since 2.1.0-rc.3). Its
   mailbox holds 6 and also carries session closes; on ESP-IDF 4.4 a broadcast queued into a full
   mailbox was lost without an error, and a lost readings broadcast stopped readings until the web
-  server restarted. Readings take at most one place, so 3 are left for events.
+  server restarted. Readings take at most one place, so 3 are left for events. Still open: when 3
+  or more clients stall at once, their closes can fill the mailbox, and readings can stop again.
 - Release images named themselves `2.1.1+HEAD` (2.1.0 too): a build checked out on its release
   tag now carries the plain version.
 

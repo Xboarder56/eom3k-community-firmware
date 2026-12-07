@@ -2,7 +2,8 @@
  * A crash halts the CPU (CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT), but the motor's PWM is hardware
  * (eom-hal pwm_control.c: LEDC channel 0 on GPIO 15, active high) and kept its last duty: the
  * motor ran on with the buttons dead until the power was pulled. Every panic goes through
- * esp_panic_handler (an exception, abort(), a failed assert, a watchdog). Linked with
+ * esp_panic_handler (an exception, abort(), a failed assert, the interrupt watchdog; the task
+ * watchdog only logs, CONFIG_ESP_TASK_WDT_PANIC is off). Linked with
  * -Wl,--wrap=esp_panic_handler (src/CMakeLists.txt), this runs first: it takes GPIO 15 from the
  * LEDC and drives it low, and then the usual panic handling (print, core dump, halt) follows.
  *

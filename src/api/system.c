@@ -173,6 +173,9 @@ cmd_system_restart(cJSON* command, cJSON* response, websocket_client_t* client) 
 }
 
 #ifdef EOM_PANIC_TEST
+// A warning, not an error, under ESP-IDF 6.1's -Werror.
+#pragma GCC diagnostic warning "-Wcpp"
+#warning "EOM_PANIC_TEST: test build, not for release"
 // Test builds only: {"panicTest": {}} crashes the device on purpose (a store to address 0), to
 // check that a crash stops the motor (system/panic_motor_stop.c).
 static command_err_t
