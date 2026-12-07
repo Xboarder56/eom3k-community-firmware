@@ -108,10 +108,21 @@ jobs:
         run: |
           ref=$(sed -n 's/^hal = eom-hal-dist=\(.*\)#\(.*\)$/\2/p' platformio.ini)
           url=$(sed -n 's/^hal = eom-hal-dist=\(.*\)#\(.*\)$/\1/p' platformio.ini)
-          if [ -n "$ref" ] && git ls-remote --exit-code --tags "$url" "refs/tags/$ref" > /dev/null; then
+          if [ -z "$ref" ]; then
+            echo "::error::no eom-hal-dist reference in platformio.ini ([idf61] hal)"
+            exit 1
+          fi
+          # --exit-code: 2 when the remote answers without the ref; anything else is a failure to
+          # reach it (network, authentication, a renamed repository).
+          rc=0
+          git ls-remote --exit-code --tags "$url" "refs/tags/$ref" > /dev/null || rc=$?
+          if [ "$rc" -eq 0 ]; then
             echo "HAL $ref found"
-          else
+          elif [ "$rc" -eq 2 ]; then
             echo "::error::eom-hal-dist tag '$ref' not found: the ESP-IDF 6.1 build cannot get its HAL"
+            exit 1
+          else
+            echo "::error::could not reach eom-hal-dist ($url, git ls-remote exit $rc)"
             exit 1
           fi
 
