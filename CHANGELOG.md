@@ -5,6 +5,14 @@ Upstream history is in the git log.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
+**Re-released 2026-12-07 with one fix:** at start-up the firmware checks the saved Bluetooth bonds
+(`nimble_bond` in NVS). If any record has the wrong size for this build, saved by a build on another
+ESP-IDF version (the ESP-IDF 6.1 build of 2.1.2 saves them 8 bytes larger, and reading one overran a
+stack buffer each time Bluetooth started), all Bluetooth bonds are cleared; pair again where needed.
+Nothing else is touched, and nothing changes when every record fits. Nothing else changed.
+To go back from an ESP-IDF 6.1 build to 2.0.x or Maus-Tec's firmware, install
+this re-released 2.1.1 first and let it start once.
+
 Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
 now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). GitHub Pages does
 not redirect the old `https://xboarder56.github.io/edge-o-matic-3000` address, so config file version 6

@@ -281,6 +281,10 @@ void test_bl_repeated_or_unknown_disconnect_is_not_counted(void);
 void test_bl_link_without_a_peer_just_ends(void);
 void test_bl_only_the_latest_abandoned_peer_is_tracked(void);
 void test_bl_table_holds_the_stack_maximum(void);
+// test_ble_bond_record.c
+void test_ble_bond_record_other_idf_size_is_stale(void);
+void test_ble_bond_record_own_size_is_kept(void);
+void test_ble_bond_record_unknown_key_is_kept(void);
 
 // test_arousal_limit.c
 void test_arousal_limit_off_is_unchanged(void);
@@ -723,6 +727,10 @@ int main(void) {
     RUN_TEST(test_bl_link_without_a_peer_just_ends);
     RUN_TEST(test_bl_only_the_latest_abandoned_peer_is_tracked);
     RUN_TEST(test_bl_table_holds_the_stack_maximum);
+    // test_ble_bond_record.c
+    RUN_TEST(test_ble_bond_record_other_idf_size_is_stale);
+    RUN_TEST(test_ble_bond_record_own_size_is_kept);
+    RUN_TEST(test_ble_bond_record_unknown_key_is_kept);
     RUN_TEST(test_toast_same_task_replaces_its_toast);
     RUN_TEST(test_toast_other_task_does_not_overwrite_a_refusal);
     RUN_TEST(test_toast_ui_does_not_overwrite_a_plugin_message);
