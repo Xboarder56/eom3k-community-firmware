@@ -483,6 +483,9 @@ static void render_screensaver_frame() {
  * the top right corner while a recording runs, so that a recording is never invisible. Sends a
  * frame only when the tag changes (2 per second while recording, one when it ends).
  */
+// The record dot's phase in the last page frame: 1 dot, 0 ring only, -1 no recording.
+static int8_t page_record_phase = -1;
+
 static int8_t screen_off_shown; // 0 black (as the fade leaves it), 1 ring with dot, 2 ring only
 
 static void render_screen_off_frame(void) {
@@ -651,11 +654,19 @@ void ui_tick(void) {
         ui_render_flag_t rf = p->on_loop == NULL ? NORENDER : p->on_loop(arg);
         if (UI.force_rerender == RENDER) rf = RENDER;
 
+        // The record dot blinks by the clock, but a page redraws only when its on_loop asks: the
+        // edging pages in manual mode with the motor off ask for nothing, so the dot froze until
+        // the next button press. Redraw when the phase differs from the one last drawn (twice a
+        // second while recording; send_frame drops frames that did not change).
+        int8_t record_phase = ui_icon_is_set(UI_ICON_RECORD) ? (ui_record_blink_on() ? 1 : 0) : -1;
+        if (record_phase != page_record_phase) rf = RENDER;
+
         if (!rendered) {
             if (rf == RENDER && p->on_render != NULL) {
                 u8g2_ClearBuffer(display);
                 p->on_render(display, arg);
                 ui_send_buffer();
+                page_record_phase = record_phase;
             }
 
             rendered = 1;

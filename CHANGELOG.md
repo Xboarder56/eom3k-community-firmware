@@ -20,6 +20,9 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   first and let it start once (doc/IDF61.md).
 
 ### Fixed
+- The record symbol stopped blinking on the edging screens when nothing else changed there, for
+  example after STOP during a recording's post-roll in manual mode; it changed only with a button
+  press. Those screens now redraw when the dot blinks.
 - Motor Min Speed above Motor Max Speed: in automatic mode (Ramp/Stop) the motor slowed to a stop
   and no denial came. Lowering Motor Max Speed below Motor Min Speed in the device menus now
   lowers Motor Min Speed to it, and raising Motor Min Speed above Motor Max Speed puts it back to
