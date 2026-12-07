@@ -671,6 +671,12 @@ void bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, v
     struct ble_gap_disc_params disc_params;
     int rc;
 
+#if ESP_IDF_VERSION_MAJOR >= 5
+    // NimBLE in ESP-IDF 6.1 has a field 4.4 does not (disable_observer_mode); every field below is
+    // set by name, the rest must be 0, not stack garbage. 4.4 keeps its code as it was.
+    memset(&disc_params, 0, sizeof(disc_params));
+#endif
+
     _scan_callback = on_result;
     _scan_arg = arg;
 
