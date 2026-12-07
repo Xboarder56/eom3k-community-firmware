@@ -5,7 +5,7 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## 2.1.2 (unreleased): crash motor stop, Wi-Fi drop fix
+## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
