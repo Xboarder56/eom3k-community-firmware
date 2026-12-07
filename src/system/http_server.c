@@ -103,13 +103,13 @@ static httpd_handle_t start_webserver(void) {
             Config.ssl_cacert_path ? Config.ssl_cacert_path : DEFAULT_CACERT_PATH
         );
 
-        ssl_config.cacert_len = fs_read_file(path, (char**)&ssl_config.cacert_pem);
+        ssl_config.EOM_SSL_CERT_LEN = fs_read_file(path, (char**)&ssl_config.EOM_SSL_CERT);
 
-        if (ssl_config.cacert_len <= 0) {
+        if (ssl_config.EOM_SSL_CERT_LEN <= 0) {
             ESP_LOGE(TAG, "Error reading CA Certificate.");
             return NULL;
         } else {
-            ESP_LOGI(TAG, "%s", ssl_config.cacert_pem);
+            ESP_LOGI(TAG, "%s", ssl_config.EOM_SSL_CERT);
         }
 
         sniprintf(
@@ -124,7 +124,7 @@ static httpd_handle_t start_webserver(void) {
 
         if (ssl_config.prvtkey_len <= 0) {
             ESP_LOGE(TAG, "Error reading SSL Private Key.");
-            free(ssl_config.cacert_pem);
+            free(ssl_config.EOM_SSL_CERT);
             return NULL;
         } else {
             ESP_LOGI(TAG, "SSL private key loaded (%d bytes).", (int)ssl_config.prvtkey_len);
@@ -133,7 +133,7 @@ static httpd_handle_t start_webserver(void) {
         ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
         err = httpd_ssl_start(&server, &ssl_config);
 
-        free(ssl_config.cacert_pem);
+        free(ssl_config.EOM_SSL_CERT);
         free(ssl_config.prvtkey_pem);
     }
 

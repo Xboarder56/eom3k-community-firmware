@@ -13,3 +13,14 @@
 #define asiprintf asprintf
 #define sniprintf snprintf
 #endif
+
+// esp_https_server: ESP-IDF 5+ takes the server's own certificate in servercert; cacert_pem became
+// the CA that client certificates are checked against (mutual TLS). On 4.4 cacert_pem is the
+// server certificate. Field names, so the call sites keep their lines (and 4.4 its __LINE__s).
+#if ESP_IDF_VERSION_MAJOR >= 5
+#define EOM_SSL_CERT servercert
+#define EOM_SSL_CERT_LEN servercert_len
+#else
+#define EOM_SSL_CERT cacert_pem
+#define EOM_SSL_CERT_LEN cacert_len
+#endif
