@@ -13,8 +13,10 @@ before ([WebSocket.md](WebSocket.md)); nothing changes for them. There is no oth
 `/ui`).
 
 The page is built into the firmware: it needs no internet, no app and no install. It works on a
-phone and on a computer. It follows the phone or computer's own light or dark setting, and is
-dark when there is no setting.
+phone and on a computer. Its theme is Auto by default: it follows the phone or computer's own
+light or dark setting (and changes with it), and is dark when there is no setting. The button at
+the right of the top bar steps through Auto (a half-filled circle), Light (a sun) and Dark (a
+moon); the choice is kept in that browser only (not on the device).
 
 ## Pages
 
@@ -295,8 +297,11 @@ The structure and behaviour are meant to stay; the look is meant to change.
   `--tap`). The layout (dock or rail) is chosen in `js/ui.js` (`layoutQuery`) and set as
   `data-layout` on the page, and where STOP sits (`data-stop`: `dock`, or `top` on a phone held
   sideways) beside it; the CSS keys off both. Dark is the
-  default; a `prefers-color-scheme: light` rule overrides some of them when the phone or computer
-  is set to light. Keep following that setting.
+  default; the light values override some of them in two places that must stay the same: a
+  `prefers-color-scheme: light` rule (Auto, the system set to light) and `:root[data-theme="light"]`
+  (Light chosen). `data-theme` on `<html>` is set by `js/ui.js` (`setTheme`) and, before the first
+  paint, by the small script in the head of `index.html`; the choice is kept in localStorage
+  (`eom.theme`). The charts read their colours when drawing and are drawn again on a change.
 - Elements are built in JavaScript with `h('tag.class', attrs, ...children)` (`js/util.js`); each
   page is one object in its own file with `build` and `show`. Classes are plain and few (`card`,
   `row`, `field`, `badge`, `banner`, `seg`, `stat`).

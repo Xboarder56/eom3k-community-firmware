@@ -423,6 +423,9 @@ page, whose new "Device buttons" card has Lock (with a confirm) and Unlock (`set
 and Device stay usable. Page-side only: the firmware still accepts `setMotor` and `setMode` while
 locked. STOP's label no longer stays on "STOPPED" (or "STOPPED, HOLD ENDED") when a speed or mode
 is set from the page just after a STOP; what STOP sends is unchanged.
+A theme button in the top bar: Auto (follows the phone or computer, the default), Light or Dark,
+one tap to the next. Kept in this browser (not on the device) and applied before the page first
+shows, so it never flashes the other theme.
 Settings, Advanced: the row of group buttons at the top is gone; each group's header opens and
 closes it (tap or keyboard), as before.
 The motor slider's round thumb now sits on its line in Safari (WebKit): the slider had no

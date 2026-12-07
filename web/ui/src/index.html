@@ -9,6 +9,9 @@
 <!-- No favicon request: the device has four sockets and nothing to spare for it. -->
 <link rel="icon" href="data:,">
 <title>Edge-o-Matic 3000</title>
+<!-- The theme kept in this browser (ui.js setTheme), applied before the first paint. Its id keeps
+     the main script the only bare <script> (build_page.py --demo puts its own in front of that). -->
+<script id="theme-init">try{var t=JSON.parse(localStorage.getItem("eom.theme"));if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <style>/*@CSS@*/</style>
 </head>
 <body>
@@ -20,6 +23,9 @@
 <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
 <symbol id="i-plugins" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-device" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </defs>
 </svg>
@@ -31,6 +37,7 @@
 <button type="button" class="pill lock" id="lock-pill" hidden></button>
 <button type="button" class="pill conn" id="conn-pill" data-state="connecting"><span class="c-text">Connecting</span></button>
 <span class="pill knobp" id="knob-light" role="img" aria-label="Knob light" title="Knob light" hidden><span class="knob"></span><span class="k-text">Knob</span></span>
+<button type="button" class="pill theme" id="theme-btn"></button>
 </div>
 </header>
 

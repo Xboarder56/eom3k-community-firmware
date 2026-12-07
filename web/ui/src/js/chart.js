@@ -613,6 +613,7 @@ class LiveChart {
       this.redraw();
     }, null);
     if (window.ResizeObserver) new ResizeObserver(() => this.redraw()).observe(canvas);
+    canvas.repaint = () => this.redraw(); // ui.js repaintCharts
   }
 
   reset() {

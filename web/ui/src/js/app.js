@@ -272,6 +272,7 @@ function init() {
   restartLoad();
   buildPages();
   bindStop();
+  bindTheme();
   conn.on('state', renderConn);
   conn.on('open', onOpen);
   conn.on('readings', (r) => {

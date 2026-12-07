@@ -143,6 +143,51 @@ function setLayout() {
 }
 
 // The whole name when it fits beside the pills, "EOM" when not.
+// ---- theme ----
+
+// Auto (the system's light or dark setting, live), Light or Dark: one button in the top bar steps
+// through them. Kept in this browser only (localStorage eom.theme); the head of index.html
+// applies a kept choice before the first paint, so the page never flashes the other theme.
+const THEMES = ['auto', 'light', 'dark'];
+const THEME_TEXT = { auto: 'Auto (follows the system)', light: 'Light', dark: 'Dark' };
+const THEME_ICON = { auto: 'auto', light: 'sun', dark: 'moon' };
+
+function setTheme(t, keep) {
+  if (THEMES.indexOf(t) < 0) t = 'auto';
+  if (keep) store_put('theme', t);
+  const root = document.documentElement;
+  if (t === 'auto') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', t);
+  // The browser's bar: the first meta is for dark, the second for a system set to light.
+  const m = document.querySelectorAll('meta[name="theme-color"]');
+  if (m.length === 2) {
+    m[0].content = t === 'light' ? '#ffffff' : '#171b22';
+    m[1].content = t === 'dark' ? '#171b22' : '#ffffff';
+  }
+  const b = $('#theme-btn');
+  const next = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
+  const label = 'Theme: ' + THEME_TEXT[t] + '. Tap for ' + THEME_TEXT[next].split(' ')[0] + '.';
+  b.dataset.theme = t;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  clear(b, icon(THEME_ICON[t]));
+  repaintCharts();
+}
+
+// The charts are canvases with their colours read at drawing: drawn again on a change of theme.
+function repaintCharts() {
+  for (const c of document.querySelectorAll('canvas.lanes')) if (c.repaint) c.repaint();
+}
+
+function bindTheme() {
+  const b = $('#theme-btn');
+  setTheme(store_get('theme', 'auto'), false);
+  b.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(b.dataset.theme) + 1) % THEMES.length], true));
+  const q = window.matchMedia('(prefers-color-scheme: light)');
+  if (q.addEventListener) q.addEventListener('change', repaintCharts);
+  else q.addListener(repaintCharts); // iOS Safari before 14
+}
+
 function fitBrand() {
   const b = $('.brand');
   b.classList.remove('short');

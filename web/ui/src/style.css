@@ -43,8 +43,10 @@
   --tap: 44px;
 }
 
+/* Light: when the system is set to light and the page is on Auto, or when Light is chosen (the
+   theme button, ui.js setTheme, sets data-theme on <html>). Dark is chosen as data-theme="dark". */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     --bg: #f3f5f8;
     --surface: #ffffff;
     --surface-2: #eef1f5;
@@ -64,6 +66,27 @@
     --offline: #7b8594;
   }
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --border: #d3d9e2;
+  --text: #141a22;
+  --muted: #5b6574;
+  --accent: #0a7fc2;
+  --accent-text: #ffffff;
+  --c-grid: #e3e7ee;
+  --c-pressure: #8a93a3;
+  --c-stop: #b97800;
+  --c-orgasm: #7c3aed;
+  --c-cool: #8f9aab;
+  --c-limit: #e0474c;
+  --ok: #1c9a63;
+  --warn: #a86a00;
+  --offline: #7b8594;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -144,6 +167,8 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pill.rec::before { content: ""; box-sizing: border-box; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--danger); background: radial-gradient(circle, var(--danger) 0 32%, transparent 38%); animation: rec-blink 1s steps(1, end) infinite; }
 @keyframes rec-blink { 50% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .pill.rec::before { animation: none; } }
+.pill.theme { cursor: pointer; min-height: var(--tap); min-width: var(--tap); justify-content: center; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.pill.theme .ic { width: 20px; height: 20px; }
 .pill.lock { position: relative; cursor: pointer; color: var(--warn); border-color: var(--warn); }
 .pill.lock .ic { width: 16px; height: 16px; }
 /* A button that opens the Device page: its tap area reaches the top bar's full height. */

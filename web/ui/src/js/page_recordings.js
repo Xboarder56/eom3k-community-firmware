@@ -367,6 +367,7 @@ function recordingChart(card, rec, name, close) {
   chartReadout(readEl, d, null, tt);
   requestAnimationFrame(draw);
   if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
+  canvas.repaint = redraw; // ui.js repaintCharts
 }
 
 function concatBytes(parts) {
