@@ -42,11 +42,16 @@ into `managed_components/`, which git ignores).
   commit of tag `v2.4.1+xb.1.idf61` (`f9bf182`), because a tag can be moved and a commit cannot;
   `[idf61] hal_tag` names the tag. For a new HAL release change both. Both packages are called
   `eom-hal-dist`, so the env turns the Library Dependency Finder off (`lib_ldf_mode = off`) and
-  lists its libraries in `lib_deps`. **A new library under
-  `lib/` must be added to that list** or the 6.1 build does not see it.
+  lists its libraries in `lib_deps`. **A new library under `lib/` must be added to that list** or
+  the 6.1 build does not see it.
 - **Compiler:** GCC 15 reports a const array passed to a non-const array parameter as
   `-Wdiscarded-array-qualifiers` (three `SelectInputValues` tables in `src/menus`); the env keeps it
   a warning, as GCC 8 does under its older name. No other warning is turned off.
+- **Wi-Fi country:** ESP-IDF 6.1 starts in world-safe mode (`"01"`: channels 1-11 scanned
+  actively, 12-13 only passively, so a network on 12 or 13 is joined only once its beacon is heard),
+  where 4.4 started as `"CN"` (1-13 active). The firmware keeps the 6.1 default and does not call
+  `esp_wifi_set_country` (owner decision, 2026-12-07). It is not a Kconfig key, so
+  `tools/radio_lock.py` does not see it.
 
 ## A local HAL build
 

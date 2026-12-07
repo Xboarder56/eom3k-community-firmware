@@ -10,6 +10,8 @@ at the top of its section (tools/release_notes.py); write it before tagging.
 ### Added
 - Builds for ESP-IDF 6.1 (not yet run on a device): a second build, `eom3k-idf61`, next to the
   ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
+  Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode: channels 12 and 13 are scanned only
+  passively (4.4: all of 1-13 actively).
 
 ### Fixed
 - Motor Min Speed above Motor Max Speed: in automatic mode (Ramp/Stop) the motor slowed to a stop
