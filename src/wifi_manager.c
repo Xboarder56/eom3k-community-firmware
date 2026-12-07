@@ -11,7 +11,12 @@
 #include "lwip/sys.h"
 #include "mdns.h"
 #include "nvs_flash.h"
+#include "esp_idf_version.h"
+#if ESP_IDF_VERSION_MAJOR >= 5
+#include "esp_sntp.h"
+#else
 #include "sntp.h"
+#endif
 #include "system/http_server.h"
 #include <stdbool.h>
 #include <string.h>
@@ -116,10 +121,17 @@ void wifi_manager_init(void) {
     ESP_ERROR_CHECK(esp_wifi_start());
 
     // Use Internet Time
+#if ESP_IDF_VERSION_MAJOR >= 5
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0, "pool.ntp.org");
+    sntp_set_time_sync_notification_cb(_on_time_sync);
+    esp_sntp_init();
+#else
     sntp_setoperatingmode(SNTP_OPMODE_POLL);
     sntp_setservername(0, "pool.ntp.org");
     sntp_set_time_sync_notification_cb(_on_time_sync);
     sntp_init();
+#endif
 
     s_initialized = true;
 }

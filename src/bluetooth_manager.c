@@ -3,6 +3,7 @@
 #include "console/console.h"
 #include "drivers/plugin_driver.h"
 #include "esp_heap_caps.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_nimble_hci.h"
 #include "freertos/FreeRTOS.h"
@@ -94,8 +95,19 @@ void bluetooth_manager_init(void) {
     // every link that was still up to the plugin task's release queue (ble_links_stopped), and
     // what is counted now is exactly what that task has not freed yet.
 
+#if ESP_IDF_VERSION_MAJOR >= 5
+    // ESP-IDF 5+: nimble_port_init() also starts the controller and HCI, and reports failure.
+    err = nimble_port_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "NimBLE init failed: %s", esp_err_to_name(err));
+        vSemaphoreDelete(_ble_connect_sem);
+        _ble_connect_sem = NULL;
+        return;
+    }
+#else
     esp_nimble_hci_and_controller_init();
     nimble_port_init();
+#endif
 
     ble_hs_cfg.reset_cb = blecent_on_reset;
     ble_hs_cfg.sync_cb = blecent_on_sync;
@@ -175,7 +187,10 @@ bool bluetooth_manager_deinit(void) {
     plugin_driver_bluetooth_stopped();
 
     nimble_port_deinit();
+#if ESP_IDF_VERSION_MAJOR < 5
+    // ESP-IDF 5+: nimble_port_deinit() also stops HCI and the controller.
     esp_nimble_hci_and_controller_deinit();
+#endif
     vSemaphoreDelete(_ble_connect_sem);
     _ble_connect_sem = NULL;
     return true;

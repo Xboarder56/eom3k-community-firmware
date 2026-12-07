@@ -7,12 +7,15 @@ extern "C" {
 
 #include "system/events.h"
 
-#define EVENT_DECL(evt) const char* evt
+// Declarations only: src/system/event_manager.c defines them (EVENT_DEFINE). Without "extern"
+// every file that includes this header made its own tentative definition, which links only with
+// -fcommon (GCC 8, ESP-IDF 4.4) and is a multiple-definition error with GCC 10+ (ESP-IDF 6.1).
+#define EVENT_DECL(evt) extern const char* evt
 #define EVENT_DEFINE(evt) const char* evt = #evt
 
 #define EVENT_HANDLER_ARG_TYPE void*
 
-const char* EVT_ALL;
+extern const char* EVT_ALL;
 EVENTS(EVENT_DECL);
 
 /**

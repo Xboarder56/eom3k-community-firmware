@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include "util/idf_compat.h"
 
 static const char* TAG = "data_logger";
 

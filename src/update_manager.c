@@ -5,6 +5,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_tls.h"
@@ -14,6 +15,7 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <string.h>
+#include "util/idf_compat.h"
 
 #define MAX_HTTP_OUTPUT_BUFFER 4096
 
@@ -327,7 +329,13 @@ esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, vo
         };
 
         ESP_LOGI(TAG, "Downloading update from: %s", config.url);
+#if ESP_IDF_VERSION_MAJOR >= 5
+        // ESP-IDF 5+: esp_https_ota() takes the OTA config, which holds the HTTP client config.
+        const esp_https_ota_config_t ota_config = { .http_config = &config };
+        err = esp_https_ota(&ota_config);
+#else
         err = esp_https_ota(&config);
+#endif
     }
 
     cJSON_Delete(data);

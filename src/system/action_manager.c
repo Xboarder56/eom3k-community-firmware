@@ -37,6 +37,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "util/idf_compat.h"
 
 static const char* TAG = "system:action_manager";
 

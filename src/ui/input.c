@@ -7,6 +7,7 @@
 #include "util/i18n.h"
 #include <math.h>
 #include <stdio.h>
+#include "util/idf_compat.h"
 
 static const char* TAG = "ui:input";
 

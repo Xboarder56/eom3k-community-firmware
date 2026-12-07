@@ -8,6 +8,7 @@
 #include "esp_system.h"
 #include "system/websocket_handler.h"
 #include "util/fs.h"
+#include "util/idf_compat.h"
 
 #define DEFAULT_CACERT_PATH "cert.pem"
 #define DEFAULT_PRVTKEY_PATH "key.pem"

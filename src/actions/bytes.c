@@ -6,10 +6,18 @@
  * are written in place, up to their declared capacity. No permissions are needed: these touch
  * nothing outside the plugin.
  */
+#include "esp_idf_version.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
+#if ESP_IDF_VERSION_MAJOR >= 6
+// mbedTLS 4 (ESP-IDF 6) made the one-shot SHA-256 and HMAC functions private: hash and MAC
+// through PSA Crypto, which ESP-IDF 6 initialises at startup (esp_psa_crypto_init.c).
+#include "psa/crypto.h"
+#else
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
+#endif
 #include "mt_actions.h"
 #include <ctype.h>
 #include <string.h>
@@ -62,7 +70,16 @@ static int host_sha256(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
     if (len < 0) return copy_data(plugin, scope, args, 0, data, sizeof(data), "sha256");
 
     uint8_t digest[32];
+#if ESP_IDF_VERSION_MAJOR >= 6
+    size_t digest_len = 0;
+    if (psa_hash_compute(PSA_ALG_SHA_256, data, len, digest, sizeof(digest), &digest_len)
+            != PSA_SUCCESS
+        || digest_len != sizeof(digest)) {
+        return mta_raise(plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "sha256: PSA hash failed");
+    }
+#else
     mbedtls_sha256_ret(data, len, digest, 0);
+#endif
     write_out(v[1].val.arr, digest, 32);
     return mta_return_int(plugin, scope, 32);
 }
@@ -100,10 +117,36 @@ host_hmac_sha256(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint
     if (data_len < 0) return copy_data(plugin, scope, args, 1, data, sizeof(data), "hmac_sha256");
 
     uint8_t mac[32];
+#if ESP_IDF_VERSION_MAJOR >= 6
+    // PSA refuses a zero-length key; HMAC pads the key with zero bytes to the block size, so an
+    // empty key and the one-byte key {0} give the same MAC (as mbedtls_md_hmac did for "").
+    if (key_len == 0) {
+        key[0] = 0;
+        key_len = 1;
+    }
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_HMAC);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attributes, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+    psa_key_id_t key_id = 0;
+    size_t mac_len = 0;
+    psa_status_t status = psa_import_key(&attributes, key, key_len, &key_id);
+    if (status == PSA_SUCCESS) {
+        status = psa_mac_compute(
+            key_id, PSA_ALG_HMAC(PSA_ALG_SHA_256), data, data_len, mac, sizeof(mac), &mac_len
+        );
+        psa_destroy_key(key_id);
+    }
+    psa_reset_key_attributes(&attributes);
+    if (status != PSA_SUCCESS || mac_len != sizeof(mac)) {
+        return mta_raise(plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "hmac_sha256: PSA MAC failed");
+    }
+#else
     const mbedtls_md_info_t* md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
     if (mbedtls_md_hmac(md, key, key_len, data, data_len, mac) != 0) {
         return mta_raise(plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "hmac_sha256: mbedtls failed");
     }
+#endif
 
     write_out(v[2].val.arr, mac, 32);
     return mta_return_int(plugin, scope, 32);

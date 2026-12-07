@@ -57,7 +57,7 @@ static int queue_ble_write(
         );
     }
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_RATE_MS)) {
+    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
         memcpy(ctx->pending_tx, buf, len);
         ctx->pending_tx[len] = '\0';
         ctx->pending_len = len;

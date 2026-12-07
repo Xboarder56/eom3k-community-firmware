@@ -9,6 +9,7 @@
 #include "console.h"
 #include "drivers/plugin_driver.h"
 #include "eom-hal.h"
+#include "esp_chip_info.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"

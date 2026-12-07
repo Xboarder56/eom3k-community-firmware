@@ -8,6 +8,7 @@
 #include "ui/knob_light.h"
 #include "ui/screenshot.h"
 #include <stdlib.h>
+#include <time.h>
 
 static command_err_t cmd_system_restart(int argc, char** argv, console_t* console) {
     if (argc != 0) {
