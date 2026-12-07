@@ -2,8 +2,104 @@
 
 Releases of this fork (Xboarder56/eom3k-community-firmware, called Xboarder56/edge-o-matic-3000 until 2026-12-06).
 Upstream history is in the git log.
+A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
+at the top of its section (tools/release_notes.py); write it before tagging.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
+
+<!-- release-notes -->
+**Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
+Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Maus-Tec support.
+
+### Installing
+- **From 2.1.0:** the repository and its update feed moved (`Xboarder56/eom3k-community-firmware`),
+  and 2.1.0's old feed address does not redirect. Install this version by hand once (USB, or the SD
+  card with `eom3k-firmware-2.1.1.bin`); 2.1.1 then updates itself from the new feed.
+- **From a 2.1.1 test build:** Update menu, as usual.
+- **Behaviour change:** Pattern vibration mode (`vibration_mode` 4) now runs the motor in automatic
+  mode. In 2.1.0 it did nothing, so a config with `vibration_mode` 4 makes the motor run after the
+  update.
+
+### In short
+- **Web page on the device.** Open `http://<device address>/` on a phone or computer:
+  - The **Live** page shows arousal against the limit and a chart of the last 30 s, 2 or 5 minutes.
+    It has Manual / Automatic, the motor speed and an Orgasm button.
+  - **Settings** follows the device's menus, with Basic and Advanced views.
+  - **Recordings:** start, stop, marks, download and charts by round.
+  - Also plugins, diagnostics, a light/dark/auto theme, and a **STOP** button on every page.
+  - Like the WebSocket API it has no password: anyone on your network can use it.
+- **Device menus reorganised.**
+  - The left button's **Edging Menu** has what you change during a session: Arousal Limit, Motor
+    Max Speed, Cooldown Delay, recording, Arousal Chart, Reset Denial Count, Auto CSV Record and
+    Knob Marks.
+  - **Edging Settings** and **Orgasm Detection** keep the main settings on top, with the rest in
+    submenus marked ">".
+  - No setting changes value.
+- **New, all off by default:**
+  - **Early Stop:** stops on a rising squeeze before it crosses the limit.
+  - **Calibrate Limit:** suggests an Arousal Limit; nothing changes until you apply it.
+  - **Limit Floor:** a plugin can't push the limit below a share of yours.
+  - **Inflation check:** the same plug pressure each time.
+  - **Series detection mode** (experimental) and **Auto Re-zero.**
+- **Recordings:**
+  - An optional automatic recording of every automatic session.
+  - Marks from a knob click or the API.
+  - The firmware version in each file.
+  - Download over the network.
+- **Plugins:**
+  - Install over the network and load without a restart.
+  - Much less memory while loading (smart-lock: 37 KB instead of 105 KB).
+  - New limits on how deeply a plugin can call itself and how many events plugins can trigger in
+    each other. A plugin, or several plugins answering each other, can no longer crash the device
+    or lock up the control loop.
+- **Safety:**
+  - The main screen's stop button always stops the motor, even with a message showing.
+  - A stop that ends a session is reported to clients and in the recording.
+  - The motor stops, and the device switches to manual, before a Wi-Fi or Bluetooth connect from
+    the menus, before Bluetooth is turned off and before an update check.
+  - Out-of-range values are held to range (TS-code speed, the knob's limit, the boost amount).
+  - A restart over the API is refused while a session runs.
+- **Fixes:**
+  - Edging timing follows the real clock, so it no longer changes when the device is busy.
+  - About 21 KB more free memory (smaller SD-card buffers).
+  - Screen messages no longer overwrite each other, and the first press on a dimmed screen only
+    wakes it.
+  - An accessory disconnecting no longer risks a crash.
+  - Saving plugin settings and taking a screenshot no longer pause the control loop.
+- **WebSocket API (additive):**
+  - A readings rate per client (up to every control sample) and full readings frames.
+  - `configSchema`, `logList`/`logGet`, `pluginInstall`, calibration, marks.
+  - Denial reasons and error codes.
+  - Two changes reach existing clients: `configLoad` (which did nothing) is gone, and `restart` is
+    refused during a session.
+- **Replay page:** check a recording against the firmware's own control code in your browser, and
+  try other settings: <https://xboarder56.github.io/eom3k-community-firmware/replay/>. Your files
+  stay in the browser.
+
+### Not yet tried on a device
+These were checked on a computer, in simulation or with the native tests only:
+- Limit Floor and Calibrate Limit
+- Early Stop with a person
+- the inflation check on the device's screen
+- Pattern mode running the motor
+- the wake-only first press and the stronger screen dim
+- calibration from the web page
+- the motor stop before a menu connect
+- the HTTPS server's larger stack
+
+Loading a plugin without a restart was tried with one plugin.
+
+### Known
+- The device reports its version as `2.1.1+HEAD` (2.1.0 did the same, `2.1.0+HEAD`). It's a
+  build label only: updates compare `2.1.1`. A fix is planned for the next release.
+
+Full details: [CHANGELOG.md](https://github.com/Xboarder56/eom3k-community-firmware/blob/v2.1.1/CHANGELOG.md),
+[User guide](https://github.com/Xboarder56/eom3k-community-firmware/blob/v2.1.1/doc/UserGuide.md),
+[Web page](https://github.com/Xboarder56/eom3k-community-firmware/blob/v2.1.1/doc/WebUI.md),
+[WebSocket API](https://github.com/Xboarder56/eom3k-community-firmware/blob/v2.1.1/doc/WebSocket.md).
+
+**Full Changelog**: https://github.com/Xboarder56/eom3k-community-firmware/compare/v2.1.0...v2.1.1
+<!-- /release-notes -->
 
 Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
 now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). GitHub Pages does

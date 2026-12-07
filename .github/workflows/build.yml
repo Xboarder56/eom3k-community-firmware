@@ -123,6 +123,9 @@ jobs:
       - name: Run native tests
         run: pio test -e native -v
 
+      - name: Release notes extractor (tools/release_notes.py)
+        run: python3 tools/release_notes.py --self-test
+
   # The replay tool and its web page compile the firmware's control code (src/orgasm_control.c and
   # others): a firmware change that breaks the replay or the page fails here.
   replay:

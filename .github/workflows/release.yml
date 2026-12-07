@@ -65,7 +65,15 @@ jobs:
           cp "$B/firmware.bin" "$image"
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" $prerelease --generate-notes --repo "$GITHUB_REPOSITORY" \
+          # The release's text: the summary block at the top of the version's CHANGELOG.md section
+          # (tools/release_notes.py). Without one, GitHub's generated notes and a warning.
+          if python3 tools/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"; then
+            notes=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          else
+            echo "::warning::CHANGELOG.md has no release-notes block for $GITHUB_REF_NAME; using GitHub's generated notes"
+            notes=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" $prerelease "${notes[@]}" --repo "$GITHUB_REPOSITORY" \
             "$image" "$B/bootloader.bin" "$B/partitions.bin" \
             "$B/plugin-api.json" "$B/plugin-api.sha256"
 
