@@ -58,19 +58,19 @@ not depend on a page being open, record the session and open the recording's sum
 
 One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis:
 arousal with the limit as a red step line (its value in a pill at the left, a faint red above it,
-a dot for each stop), the motor in percent (dashed: 80 %), and pressure above rest on its own scale
+a dot for each denial), the motor in percent (dashed: 80 %), and pressure above rest on its own scale
 (the Pressure switch hides this lane; the choice is kept in the browser). Cooldowns are grey bands
-across all lanes. Along the top: numbered stops (S1, S2; "S4-5" when close together, on a second
+across all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second
 row if needed), knob marks (M1), a calibration, a change of the limit (→175), and the orgasm. A tap,
 or a hover with a mouse, puts a line through the lanes and reads out the time, the state (Manual,
 Running, Cooldown, Plugin), the round, arousal and the limit, the motor and pressure above rest.
 A recording's chart also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or
 cmd with the mouse wheel.
 
-From a recording: a stop is the first `denial` row; the device writes one on every check while
-arousal stays over the limit, so further denials before the motor runs again are the same stop. A
-round runs from the session's start (`mode_auto` or `mode_plugin`), or the motor running again after
-a cooldown, to its stop; the part after the last stop is the final run. `orgasm|series` (the
+From a recording: a denial is the first `denial` row; the device writes one on every check while
+arousal stays over the limit, so further `denial` rows before the motor runs again are the same
+denial. A round runs from the session's start (`mode_auto` or `mode_plugin`), or the motor running
+again after a cooldown, to its denial; the part after the last denial is the final run. `orgasm|series` (the
 experimental series detector) counts as one orgasm, labelled "series (experimental)".
 `recording_start=<version>` in the first row is the firmware that made the recording, not an event.
 Files without mode events (older firmware) count as automatic when they have denials. Pressure above

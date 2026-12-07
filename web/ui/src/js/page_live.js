@@ -88,7 +88,7 @@ const pageLive = {
         this.canvas,
         this.readEl,
         h('label.switchrow', null, pSwitch, 'Pressure lane'),
-        h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Stop', '.dot'),
+        h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Denial', '.dot'),
           key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'), key('--c-pressure', 'Pressure above rest', '.blk'),
           key('--c-orgasm', 'Orgasm', '.dot'), h('span', { text: 'M1: a knob mark' })),
         this.note),

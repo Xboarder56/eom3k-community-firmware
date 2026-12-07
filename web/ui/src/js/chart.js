@@ -1,7 +1,7 @@
 // chart.js: the lanes chart, for the Live page and for a recording. Lanes share one time axis:
-// arousal against the limit (a step line, a faint tint above it, a dot at each stop), the motor in
+// arousal against the limit (a step line, a faint tint above it, a dot at each denial), the motor in
 // percent (a guide at 80 %), and pressure above rest on its own scale (can be hidden). Cooldowns
-// are grey bands across every lane; stops, marks, a calibration, an orgasm and changes of the
+// are grey bands across every lane; denials, marks, a calibration, an orgasm and changes of the
 // limit are flags along the top. A tap or hover puts a line through all lanes for the readout.
 
 function cssVar(name) {
@@ -107,7 +107,7 @@ function pathTo(x, pts, cont) {
 }
 
 /*
- * Draws d over [o.t0, o.t1] with the events ev ([{t, k, n, label}], k: stop, mark, orgasm, cal,
+ * Draws d over [o.t0, o.t1] with the events ev ([{t, k, n, label}], k: denial, mark, orgasm, cal,
  * limit). o: showP (the pressure lane), cross (a time for the readout line), live (time labels
  * count back from o.t1), yMax (the arousal scale; default from the data), timeText(t) for a
  * recording's axis. Returns the geometry for pointer handling, or null when not drawn.
@@ -298,17 +298,17 @@ function drawLanes(cv, d, ev, o) {
   }
   x.restore();
 
-  // Marks and orgasms as lines; a dot where each stop and orgasm met the arousal line.
+  // Marks and orgasms as lines; a dot where each denial and orgasm met the arousal line.
   for (const e of evs) {
     if (e.k === 'mark' || e.k === 'cal') vline(X(e.t), C.muted, [2, 4]);
     if (e.k === 'orgasm') vline(X(e.t), C.orgasm, [3, 3]);
   }
   for (const e of evs) {
-    if (e.k !== 'stop' && e.k !== 'orgasm') continue;
+    if (e.k !== 'denial' && e.k !== 'orgasm') continue;
     x.beginPath();
     const si = sampleAt(d, e.t);
-    x.arc(X(e.t), Ya(e.k === 'stop' ? d.lim[si] || 0 : d.a[si] || 0), 5, 0, 7); // a stop on the limit it reached
-    x.fillStyle = e.k === 'stop' ? C.limit : C.orgasm;
+    x.arc(X(e.t), Ya(e.k === 'denial' ? d.lim[si] || 0 : d.a[si] || 0), 5, 0, 7); // a denial on the limit it reached
+    x.fillStyle = e.k === 'denial' ? C.limit : C.orgasm;
     x.fill();
     x.lineWidth = 2;
     x.strokeStyle = C.surface;
@@ -417,21 +417,21 @@ function fmtAgo(ms) {
 }
 
 /*
- * Flags along the top. Stops close together merge ("S4-5"); marks, a calibration, a change of the
- * limit and an orgasm never merge. When the stops cannot share one row with them, the stops get a
+ * Flags along the top. Denials close together merge ("D4-5"); marks, a calibration, a change of the
+ * limit and an orgasm never merge. When the denials cannot share one row with them, they get a
  * row of their own. A small triangle under the strip points at each event.
  */
 function layoutFlags(x, evs, X, G, Rt, cmp, fs, C, font) {
   x.font = '600 ' + (fs - 1) + 'px ' + font;
   const W = (s) => x.measureText(s).width + 12;
-  const lab = (g) => (g.a === g.b ? (cmp ? 'S' : 'Stop ') + g.a : (cmp ? 'S' : 'Stops ') + g.a + '–' + g.b);
+  const lab = (g) => (g.a === g.b ? (cmp ? 'D' : 'Denial ') + g.a : (cmp ? 'D' : 'Denials ') + g.a + '–' + g.b);
   const box = (cx, wd) => {
     const l = clamp(cx - wd / 2, G, Rt - wd);
     return { l, r: l + wd };
   };
   const fixed = [];
   for (const e of evs) {
-    if (e.k === 'stop') continue;
+    if (e.k === 'denial') continue;
     const text = e.k === 'limit' ? (cmp ? '→' : 'Limit ') + e.n : e.k === 'cal' ? (cmp ? 'Cal' : 'Calibration') : e.label;
     const color = e.k === 'orgasm' ? C.orgasm : e.k === 'limit' ? C.limit : C.text;
     const f = Object.assign({ text, cx: X(e.t), color }, box(X(e.t), W(text)));
@@ -444,7 +444,7 @@ function layoutFlags(x, evs, X, G, Rt, cmp, fs, C, font) {
     }
     fixed.push(f);
   }
-  const stops = evs.filter((e) => e.k === 'stop');
+  const stops = evs.filter((e) => e.k === 'denial');
   const run = (obst) => {
     const place = (g) => {
       let b = box((g.x0 + g.x1) / 2, W(lab(g)));
@@ -591,7 +591,7 @@ function chartReadout(el, d, t, timeText, roundAt) {
 
 /*
  * The live chart: the readings of the last window (30 s, 2 or 10 min), redrawn at most once a
- * frame while the Live page shows. The cooldowns come from the readings' ctl, the stops from the
+ * frame while the Live page shows. The cooldowns come from the readings' ctl, the denials from the
  * orgasm_denial events, pressure above rest from detectBaseline.
  */
 class LiveChart {
@@ -648,17 +648,17 @@ class LiveChart {
     this.redraw();
   }
 
-  // An event from the device: a stop (numbered by the session), an orgasm, a mark.
+  // An event from the device: a denial (numbered by the session), an orgasm, a mark.
   event(e) {
     if (typeof e.millis !== 'number') return;
     let ev = null;
     if (e.name === 'orgasm_denial') {
-      // Numbered within the session this page counts (as "stops so far" on the Live page).
+      // Numbered within the session this page counts (as the Live page's Denials).
       if (session.cur !== this.sess) {
         this.sess = session.cur;
         this.stops = session.cur ? session.cur.denials : 0;
       }
-      ev = { k: 'stop', n: ++this.stops };
+      ev = { k: 'denial', n: ++this.stops };
     }
     else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
     else if (e.name === 'mark') ev = { k: 'mark', label: 'M' + e.value };

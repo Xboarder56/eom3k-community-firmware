@@ -161,9 +161,9 @@ const pageRecordings = {
 
 /*
  * A recording's CSV as the chart draws it. The rounds of an automatic (or plugin) session: each
- * runs from the start, or the end of a cooldown, to its stop; the cooldown lasts until the motor
+ * runs from the start, or the end of a cooldown, to its denial; the cooldown lasts until the motor
  * runs again. The device writes a denial row on every check while arousal stays over the limit,
- * so denials count as one stop until the motor has run again. "orgasm|series" (the experimental
+ * so those rows count as one denial until the motor has run again. "orgasm|series" (the experimental
  * series detector) is one orgasm; "recording_start=<version>" in the first row names the
  * firmware and is no event. Older files without the mode in their first row: automatic if they
  * have denials. Without a baseline column, pressure above rest is above the file's lowest.
@@ -218,9 +218,9 @@ function parseRecording(text) {
         if (mode !== ST_MANUAL) endSession(t);
         mode = ST_MANUAL;
       } else if (name === 'denial') {
-        if (cool) continue; // the same stop, written again while over the limit
+        if (cool) continue; // the same denial, written again while over the limit
         cool = true;
-        ev.push({ t, k: 'stop', n: ++stops });
+        ev.push({ t, k: 'denial', n: ++stops });
         if (!round) startRound(d.t.length ? d.t[0] : t);
         round.stop = t;
         round.limit = lim;
@@ -347,8 +347,8 @@ function recordingChart(card, rec, name, close) {
     h('div.row', null, h('h2.grow', { text: name }), close),
     h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
     h('p.howto.small', null, h('b', { text: 'How to read this: ' }),
-      stopped.length ? 'the blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered stop) and a grey cooldown follows, then the next round starts. Tap a round below to zoom to it.'
-        : rec.rounds.length ? 'the blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no stop in this recording.'
+      stopped.length ? 'the blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered denial) and a grey cooldown follows, then the next round starts. Tap a round below to zoom to it.'
+        : rec.rounds.length ? 'the blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no denial in this recording.'
           : 'no automatic session in this recording, so no rounds: the lanes show arousal, the motor and pressure as they were.'),
     readEl,
     h('div.row.zoom', null,
@@ -360,7 +360,7 @@ function recordingChart(card, rec, name, close) {
     canvas,
     chips,
     h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Above the limit', '.blk.faint'),
-      key('--c-limit', 'Stop', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
+      key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
       key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), h('span', { text: 'M1: a knob mark' })));
   chartReadout(readEl, d, null, tt);
   requestAnimationFrame(draw);

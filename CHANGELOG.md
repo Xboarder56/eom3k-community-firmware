@@ -401,7 +401,9 @@ switches to manual and runs the motor at Motor Max Speed (255 if that is 0) with
 `setMotor`, no `setMode`; a double click or a key held down sends once (doc/WebUI.md, "Orgasm").
 **Denials** (the figure was called Stops, now named as on the device's screen and in the API) is
 always the device's count, with the reset behind a tap, and **Last denial** the time since the last;
-the round is that count plus one, and the session's own count is in "Last session". The highest
+the round is that count plus one, and the session's own count is in "Last session". The charts
+name them the same way: flags "Denial 1" ("D1" when narrow, "D4-5" merged) and a "Denial" dot in
+the legend, where they said Stop. The highest
 arousal of a session is a tick on the ring. **Locked buttons:** while the device's buttons are
 locked, the page's controls that change the device are off, except STOP; each group says
 "Locked · unlock on the Device page" once. No banner: the lock pill in the top bar opens the Device
