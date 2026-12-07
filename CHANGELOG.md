@@ -12,6 +12,12 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
   Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode: channels 12 and 13 are scanned only
   passively (4.4: all of 1-13 actively).
+- Bluetooth bonds from a build on another ESP-IDF are deleted at start-up, before Bluetooth starts
+  (whether or not it is on): a bond record is 80 bytes on ESP-IDF 4.4 and 88 on 6.1, and the 4.4
+  Bluetooth stack overflows its stack reading an 88-byte one. Both builds delete the records of
+  the other size; such a bond has to be paired again. Going back from the 6.1 build is safe with
+  2.1.1 or later; to go back to 2.0.x or the stock firmware, install 2.1.1 first and let it start
+  once (doc/IDF61.md).
 
 ### Fixed
 - Motor Min Speed above Motor Max Speed: in automatic mode (Ramp/Stop) the motor slowed to a stop
