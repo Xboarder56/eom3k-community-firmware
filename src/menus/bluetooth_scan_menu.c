@@ -3,6 +3,7 @@
 #include "drivers/plugin_driver.h"
 #include "esp_log.h"
 #include "menus/common.h"
+#include "orgasm_control.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -54,6 +55,14 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     peer->conn_handle = BLE_HS_CONN_HANDLE_NONE;
 
     int rc;
+    // Connecting blocks this task (up to HTTP_REQUEST_MAX_MS for an HTTPS request, then about 30 s
+    // for the link and its services), so the UI and the control loop stop: stop the motor (the
+    // knob can't be used meanwhile), and leave automatic or plugin control, in which nothing would
+    // react to arousal and a denial could be missed.
+    orgasm_control_set_motor_speed(0);
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) {
+        orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    }
     ui_toast_blocking("%s", _("Connecting..."));
 
     _scanning = false;

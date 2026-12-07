@@ -90,6 +90,14 @@ on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_
         wifi_manager_disconnect();
         ui_reenter_menu();
     } else {
+        // Connecting blocks this task (wifi_manager_connect_to_ap waits without a limit, then up
+        // to WIFI_TIMEOUT_TICKS for the link), so the UI and the control loop stop: stop the motor
+        // (the knob can't be used meanwhile), and leave automatic or plugin control, in which
+        // nothing would react to arousal and a denial could be missed.
+        orgasm_control_set_motor_speed(0);
+        if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) {
+            orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+        }
         ui_toast_blocking(_("Connecting to %s..."), Config.wifi_ssid);
         esp_err_t err = wifi_manager_connect_to_ap(Config.wifi_ssid, Config.wifi_key);
 
