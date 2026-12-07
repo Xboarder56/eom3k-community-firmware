@@ -16,6 +16,8 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   and no denial came. Lowering Motor Max Speed below Motor Min Speed in the device menus now
   lowers Motor Min Speed to it, and raising Motor Min Speed above Motor Max Speed puts it back to
   Motor Max Speed, with a message, as configSet, `config set`, plugins and config.json already did.
+  Ramp/Stop also ramps from the lower of the two, as Pattern does, should a minimum above the
+  maximum get past that check (a replay's `--set`).
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 

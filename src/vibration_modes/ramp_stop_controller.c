@@ -9,15 +9,23 @@ static struct {
     uint16_t arousal;
 } state;
 
+// The config check keeps Motor Min Speed <= Motor Max Speed (util/motor_speed_range.h). A minimum
+// above the maximum that got past it (a replay's --set, a future write path) would make the ramp
+// step negative: the motor would fall from the maximum to 0 and stay off, with no denial to restart
+// it. Ramp from the lower of the two instead, as Pattern does.
+static uint8_t min_speed(void) {
+    return Config.motor_min_speed <= Config.motor_max_speed ? Config.motor_min_speed
+                                                            : Config.motor_max_speed;
+}
+
 static float start(void) {
-    state.motor_speed = Config.motor_min_speed;
-    return Config.motor_min_speed;
+    state.motor_speed = min_speed();
+    return min_speed();
 }
 
 static float increment(void) {
-    float motor_increment = calculate_increment(
-        Config.motor_min_speed, Config.motor_max_speed, Config.motor_ramp_time_s
-    );
+    float motor_increment =
+        calculate_increment(min_speed(), Config.motor_max_speed, Config.motor_ramp_time_s);
 
     if (state.motor_speed < (Config.motor_max_speed - motor_increment)) {
         return state.motor_speed + motor_increment;
