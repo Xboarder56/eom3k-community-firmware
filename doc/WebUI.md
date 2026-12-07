@@ -105,8 +105,9 @@ so there is no moment in between, and no `setMode` is sent. Until N is known the
   wearer's (the knob, the device's STOP button) or another client's, and the page leaves it and
   says nothing. Never when the motor reads 0 ("another speed" is never 0), never after a STOP (the
   page's, the device's STOP button or another client's: a `user_stop` event), another mode
-  (`mode_set`) or another speed set from the page. A plugin that takes the motor back is not
-  fought: the page says so and sends nothing more.
+  (`mode_set`), another speed set from the page, or a lost connection (a reconnect ends the
+  check). A plugin that takes the motor back is not fought: the page says so and sends nothing
+  more.
 - During a firmware update the device refuses it (`busy`) and the page says so. Not connected: it
   sends nothing and says so.
 - After it the motor runs at N until STOP or another speed; there is no timer.

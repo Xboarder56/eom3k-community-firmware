@@ -86,6 +86,10 @@ const liveCtl = {
         }, 500);
       }
     });
+    // A lost connection ends the check: what the device did meanwhile is not known.
+    conn.on('state', (s) => {
+      if (s !== 'open') this.press = null;
+    });
     store.on('schema', () => this.renderQuick());
     store.on('config', (c) => {
       this.fillQuick(c);
@@ -238,9 +242,9 @@ const liveCtl = {
   // most once per press. Only then: never for a press made in manual mode, and never once any
   // reading after the reply showed manual at that speed (it took; a change after that is the
   // wearer's, the knob or the device's STOP button, or another client's). Never when the motor reads
-  // 0, never after a STOP (this page's, or a user_stop event), another mode (mode_set) or another
-  // speed from this page (gen), and never against a plugin that took the motor back: that is said,
-  // not fought. A change after it took is not said (a plugin's is).
+  // 0, never after a STOP (this page's, or a user_stop event), another mode (mode_set), another
+  // speed from this page (gen) or a lost connection, and never against a plugin that took the motor
+  // back: that is said, not fought. A change after it took is not said (a plugin's is).
   orgasmCheck(gen, p, tries) {
     if (p !== this.press || gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== p.t || stopCtl.at > p.t || !conn.open) return;
     const r = store.reading;
