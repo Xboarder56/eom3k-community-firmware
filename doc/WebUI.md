@@ -100,10 +100,10 @@ so there is no moment in between, and no `setMode` is sent. Until N is known the
 - From automatic mode, a control step already under way can write its own speed just after the
   command. The page checks the readings 0.5 s later and sends `setMotor` once more if the device is
   in manual mode, not held, at another speed above 0: at most once per press, and the check after
-  that only says what the device reports. Never when the motor reads 0 (the device's STOP button,
-  the knob or another client stopped it), never after a STOP (the page's, or a `user_stop` event
-  from the device or another client), another mode (`mode_set`) or another speed set from the
-  page. A plugin that takes the motor back is not fought: the page says so and sends nothing more.
+  that only says what the device reports. Never when the motor reads 0 ("another speed" is never
+  0: the device's STOP button, the knob or another client stopped it), never after a STOP (the
+  page's, the device's STOP button or another client's: a `user_stop` event), another mode
+  (`mode_set`) or another speed set from the page. A plugin that takes the motor back is not fought: the page says so and sends nothing more.
 - During a firmware update the device refuses it (`busy`) and the page says so. Not connected: it
   sends nothing and says so.
 - After it the motor runs at N until STOP or another speed; there is no timer.
@@ -157,7 +157,7 @@ after the stop), the button shows STOPPED with a note that plugins may take the 
 
 A speed or a mode set from the page just after a STOP ends the page's checking: that action is
 the user's. A slider drag still going when STOP is pressed is not such an action: the slider sends
-nothing more until it is touched again (or used from the keyboard); − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
+nothing more until that drag ends; a new touch, a key, assistive technology, − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
 2.5 s after the checking ended when the action did not end the hold (a speed of 0).
 
 What it cannot do:

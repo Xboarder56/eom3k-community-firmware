@@ -29,7 +29,7 @@ sends again at most once per press, never when the motor reads 0, and not after 
 or another mode (`mode_set`); STOP itself is unchanged.
 
 Web page, motor slider: a drag still going when STOP is pressed no longer sends a speed (which
-ended the stop's hold); the slider sends again after a new touch or key on it.
+ended the stop's hold); the slider sends again once that drag has ended.
 
 Web page, recording download: the page counts the next offset itself (offset plus the piece's
 length) and treats a reply whose `next` differs as a bad piece, read again.
