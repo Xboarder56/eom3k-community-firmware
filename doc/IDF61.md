@@ -77,6 +77,28 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 | Headers no longer included indirectly (`time.h`, `esp_chip_info.h`, `esp_timer.h`, `esp_random.h`) | the files that use them |
 | GCC 10+ `-fno-common`: the event names are declared `extern` in the header | `include/system/event_manager.h` |
 
+## Switching between 4.4 and 6.1 on a device
+
+- **Keep a 4.4 image on the SD card** (the release `.bin` of the version you came from) before you
+  install a 6.1 image. It is the way back if the 6.1 image misbehaves after it has been marked
+  valid: install it from the SD card like any update.
+- **Marked valid means little.** An update is confirmed (and the rollback to the previous image
+  cancelled) after 30 s of main-loop activity (`src/main.c`). That proves the main loop ran for
+  30 s, not that Bluetooth, Wi-Fi, the web page, plugins or a session work. Check those yourself
+  before relying on the 6.1 image.
+- **Bluetooth bonds (`ble_secure`) do not carry over.** NimBLE keeps each bond in NVS as a
+  `struct ble_store_value_sec`: 80 bytes on 4.4, 88 bytes on 6.1 (6.1 added `bond_count` and
+  `sign_counter`; measured with each version's compiler). After a switch, pair again in each
+  plugin that uses `ble_secure`.
+  - 4.4 bonds on 6.1: 6.1 checks the size and refuses the old records ("NVS data size mismatch",
+    `ble_store_nvs.c` `get_nvs_db_value`). Pairing again replaces them.
+  - **6.1 bonds on 4.4: not safe.** 4.4 reads each record whole into an 80-byte union on the stack
+    (`populate_db_from_nvs` in its `ble_store_nvs.c`, at Bluetooth start-up), so an 88-byte 6.1
+    record writes 8 bytes past it: a stack overwrite at every start with Bluetooth on. The firmware
+    has no way to delete all bonds. Until this is handled in the firmware, **do not pair
+    (`ble_secure`) on a 6.1 image you may go back from**, or erase the NVS partition before going
+    back to 4.4.
+
 ## Checks
 
 - `python3 tools/radio_lock.py --built eom3k-idf61` checks the 6.1 build's radio settings against
