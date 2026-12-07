@@ -100,10 +100,13 @@ so there is no moment in between, and no `setMode` is sent. Until N is known the
 - From automatic mode, a control step already under way can write its own speed just after the
   command. The page checks the readings 0.5 s later and sends `setMotor` once more if the device is
   in manual mode, not held, at another speed above 0: at most once per press, and the check after
-  that only says what the device reports. Never when the motor reads 0 ("another speed" is never
-  0: the device's STOP button, the knob or another client stopped it), never after a STOP (the
+  that only says what the device reports. Only for a press made outside manual mode, and only if
+  no reading since the reply has shown manual at that speed: once it took, a change is the
+  wearer's (the knob, the device's STOP button) or another client's, and the page leaves it and
+  says nothing. Never when the motor reads 0 ("another speed" is never 0), never after a STOP (the
   page's, the device's STOP button or another client's: a `user_stop` event), another mode
-  (`mode_set`) or another speed set from the page. A plugin that takes the motor back is not fought: the page says so and sends nothing more.
+  (`mode_set`) or another speed set from the page. A plugin that takes the motor back is not
+  fought: the page says so and sends nothing more.
 - During a firmware update the device refuses it (`busy`) and the page says so. Not connected: it
   sends nothing and says so.
 - After it the motor runs at N until STOP or another speed; there is no timer.

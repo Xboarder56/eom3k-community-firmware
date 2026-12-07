@@ -106,6 +106,9 @@ const liveCtl = {
   },
   reading(r) {
     const manual = r.runMode === 'MANUAL_CONTROL';
+    // Orgasm took if a reading after the reply showed it (orgasmCheck).
+    const p = this.press;
+    if (p && p.repliedAt != null && r.at >= p.repliedAt && manual && r.motor === p.v) p.took = true;
     const plugin = r.runMode === 'PLUGIN_CONTROL';
     const cool = r.ctl === 'cooldown';
     // What the mode in use is doing; which plugin from getState pluginControlBy (firmware with
@@ -210,7 +213,9 @@ const liveCtl = {
     this.cancelMotor();
     const gen = this.gen;
     const t = performance.now();
-    const press = { t, v, resent: false };
+    // A re-send only for a press made outside manual mode (orgasmCheck). Not known: none.
+    const r0 = store.reading;
+    const press = { t, v, resent: false, fromAuto: !!r0 && r0.runMode !== 'MANUAL_CONTROL', took: false, repliedAt: null };
     this.press = press;
     stopCtl.userAt = t;
     this.touchedAt = t;
@@ -224,16 +229,18 @@ const liveCtl = {
       toastError(e, 'Orgasm');
       return;
     }
+    press.repliedAt = performance.now();
     toast('Manual, motor at ' + v + '. STOP stops it.', 'ok', 3000);
     setTimeout(() => this.orgasmCheck(gen, press, 0), 500);
   },
-  // The readings then show whether it took. A step of automatic mode already under way can write
-  // its own speed just after the command (manual then keeps that speed): sent once more, at most
-  // once per press; the check after that only says what the device reports. Never when the motor
-  // reads 0 (the device's STOP button, the knob or another client stopped it), never after a STOP
-  // (this page's, or a user_stop event: nothing more is checked), another mode (mode_set) or
-  // another speed from this page (gen), and never against a plugin that took the motor back: that
-  // is said, not fought.
+  // The readings then show whether it took. From automatic mode, a step already under way can
+  // write its own speed just after the command (manual then keeps that speed): sent once more, at
+  // most once per press. Only then: never for a press made in manual mode, and never once any
+  // reading after the reply showed manual at that speed (it took; a change after that is the
+  // wearer's, the knob or the device's STOP button, or another client's). Never when the motor reads
+  // 0, never after a STOP (this page's, or a user_stop event), another mode (mode_set) or another
+  // speed from this page (gen), and never against a plugin that took the motor back: that is said,
+  // not fought. A change after it took is not said (a plugin's is).
   orgasmCheck(gen, p, tries) {
     if (p !== this.press || gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== p.t || stopCtl.at > p.t || !conn.open) return;
     const r = store.reading;
@@ -243,7 +250,8 @@ const liveCtl = {
     }
     const manual = r.runMode === 'MANUAL_CONTROL';
     if (manual && r.motor === p.v) return;
-    if (manual && !r.stopLatched && r.motor !== 0 && !p.resent) {
+    if (p.took && r.runMode !== 'PLUGIN_CONTROL') return;
+    if (manual && !r.stopLatched && r.motor !== 0 && p.fromAuto && !p.resent) {
       p.resent = true;
       conn.request('setMotor', p.v, { timeout: 4000 }).catch(() => undefined).then(() => {
         setTimeout(() => this.orgasmCheck(gen, p, 4), 500);
