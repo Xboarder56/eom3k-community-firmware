@@ -5,6 +5,11 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## 2.1.2 (unreleased)
+
+- Builds for ESP-IDF 6.1 (not yet run on a device): a second build, `eom3k-idf61`, next to the
+  ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
+
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
 <!-- release-notes -->

@@ -1,0 +1,80 @@
+# ESP-IDF 6.1 build (env `eom3k-idf61`)
+
+The firmware builds for two ESP-IDF versions:
+
+| Env | ESP-IDF | PlatformIO platform | Compiler | Status |
+|---|---|---|---|---|
+| `eom3k` (default) | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | the release image |
+| `eom3k-idf61` | 6.1.0 | espressif32 8.0.0 | GCC 15.2 | builds; **not yet run on a device** |
+
+The 6.1 env changes nothing in the 4.4 build: every IDF 6 difference in the source sits behind
+`ESP_IDF_VERSION_MAJOR` checks or in `include/util/idf_compat.h`, which defines nothing that changes
+the 4.4 code. Do not flash a 6.1 image as a release until the hardware checklist in the port report
+has been worked through.
+
+## Building
+
+```
+pio run -e eom3k-idf61
+```
+
+The first build downloads the espressif32 8.0.0 platform (ESP-IDF 6.1 and its toolchain, about
+1.7 GB unpacked) and the components ESP-IDF 6 no longer ships (cJSON and mDNS, from the component registry,
+into `managed_components/`, which git ignores).
+
+## What the env is made of
+
+- **sdkconfig:** `sdkconfig.defaults` (the 4.4 file; ESP-IDF migrates renamed keys itself) and then
+  `sdkconfig.idf61`, which holds only what 6.1 needs on top: the 100 Hz FreeRTOS tick the HAL is
+  built for, and the NimBLE and Wi-Fi buffer settings that bring free heap close to 4.4's.
+  The generated config is `sdkconfig.eom3k-idf61`. An existing generated file wins over a changed
+  defaults file, so **delete `sdkconfig.eom3k-idf61` after you change `sdkconfig.idf61`** (PlatformIO
+  only notices a change to `sdkconfig.defaults`).
+- **Components from the registry:** `components-idf6/eom_idf6_deps/idf_component.yml` asks for
+  `espressif/cjson` and `espressif/mdns`; the versions are pinned in `dependencies.idf61.lock`. Only
+  an ESP-IDF 6 build adds `components-idf6` (top-level `CMakeLists.txt`); the 4.4 build keeps
+  `dependencies.lock`.
+- **The HAL:** `lib/eom-hal` is the 4.4 build of the HAL. The 6.1 env takes the 6.1 build of the
+  same HAL from eom-hal-dist, tag `v2.4.1+xb.1.idf61` (branch `idf-6.1`), set in `[idf61] hal` in
+  `platformio.ini`. Both packages are called `eom-hal-dist`, so the env turns the Library Dependency
+  Finder off (`lib_ldf_mode = off`) and lists its libraries in `lib_deps`. **A new library under
+  `lib/` must be added to that list** or the 6.1 build does not see it.
+- **Compiler:** GCC 15 reports a const array passed to a non-const array parameter as
+  `-Wdiscarded-array-qualifiers` (three `SelectInputValues` tables in `src/menus`); the env keeps it
+  a warning, as GCC 8 does under its older name. No other warning is turned off.
+
+## A local HAL build
+
+To try a HAL package that is not tagged yet (for example one made with the HAL's `make_dist.py`),
+point `[idf61] hal` at it in an untracked `platformio_override.ini` next to `platformio.ini`
+(git ignores the file; `platformio.ini` reads it when it exists):
+
+```
+[idf61]
+hal = eom-hal-dist=symlink://../hal-idf61
+```
+
+The path is relative to the project folder. Delete the file to go back to the tag; PlatformIO then
+rebuilds every env once, because the project configuration changed.
+
+## ESP-IDF changes the source handles
+
+| ESP-IDF 6.1 | Where |
+|---|---|
+| mbedTLS 4: one-shot SHA-256 and `mbedtls_md_hmac` are private; PSA Crypto instead | `src/actions/bytes.c` |
+| `nimble_port_init()` also starts the controller and HCI; `esp_nimble_hci_*` are gone | `src/bluetooth_manager.c` |
+| UART VFS: `uart_vfs_dev_*` in `driver/uart_vfs.h` | `src/console.c` |
+| `esp_https_ota()` takes an `esp_https_ota_config_t` | `src/update_manager.c` |
+| SNTP: `esp_sntp_*` in `esp_sntp.h` | `src/wifi_manager.c` |
+| HTTPS server: the server certificate goes in `servercert` (`cacert_pem` is now for client certificates) | `src/system/http_server.c`, `include/util/idf_compat.h` |
+| picolibc instead of newlib: no `asiprintf` / `sniprintf` | `include/util/idf_compat.h` |
+| `portTICK_RATE_MS` removed | `portTICK_PERIOD_MS` everywhere (same value) |
+| Headers no longer included indirectly (`time.h`, `esp_chip_info.h`, `esp_timer.h`, `esp_random.h`) | the files that use them |
+| GCC 10+ `-fno-common`: the event names are declared `extern` in the header | `include/system/event_manager.h` |
+
+## Checks
+
+- `python3 tools/radio_lock.py --built eom3k-idf61` checks the 6.1 build's radio settings against
+  `tools/radio-config.lock`, as for `eom3k`.
+- CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`) when the HAL
+  tag exists.
