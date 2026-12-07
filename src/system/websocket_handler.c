@@ -1,6 +1,7 @@
 #include "system/websocket_handler.h"
 
 #include "cJSON.h"
+#include "config.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -37,7 +38,8 @@ static const char* TAG = "websocket_handler";
  * since an escape can spell the name ("wifi\u005fkey").
  */
 static void _log_payload(const char* what, const char* payload, size_t len) {
-    if (payload == NULL) return;
+    // Only with log_ws_commands: at 115200 baud each byte logged costs about 0.1 ms on this task.
+    if (payload == NULL || !Config.log_ws_commands) return;
 
     if (redact_mentions_secret(payload)) {
         ESP_LOGI(TAG, "%s: (%u bytes, not logged: may contain wifi_key)", what, (unsigned)len);
@@ -742,7 +744,7 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             goto cleanup;
         }
 
-        ESP_LOGI(TAG, "Got packet type 0x%02x", ws_pkt.type);
+        if (Config.log_ws_commands) ESP_LOGI(TAG, "Got packet type 0x%02x", ws_pkt.type);
     }
 
     if (ws_pkt.type == HTTPD_WS_TYPE_CLOSE) {

@@ -104,6 +104,11 @@ twice, read the device's state (for example with `configList`).
 A contract test (`tools/ws-stress/ws_contract.py`) checks every build against reply shapes recorded
 from 2.1.0, so a change that would break an existing client fails the test.
 
+**Serial log.** The device writes each command, its reply and each frame's type to its USB serial
+log only with the setting `log_ws_commands` on (off by default; since 2.1.1-dev.18). At 115200 baud
+each byte logged takes about 0.1 ms, during which the server does nothing else, so with it on every
+command is slower (a 2 KB `logGet` by about 25 ms). Warnings and errors are logged either way.
+
 
 ## Server Commands
 

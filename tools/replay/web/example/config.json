@@ -8,6 +8,7 @@
   "force_bt_coex": false,
   "store_command_history": true,
   "console_basic_mode": false,
+  "log_ws_commands": false,
   "websocket_port": 80,
   "classic_serial": false,
   "use_ssl": false,

@@ -23,6 +23,7 @@ CONFIG_DEFS {
     // Console Settings
     CFG_BOOL(store_command_history, true);
     CFG_BOOL(console_basic_mode, false);
+    CFG_BOOL(log_ws_commands, false);
 
     // Network Settings
     CFG_RESTART(CFG_NUMBER(websocket_port, 80));

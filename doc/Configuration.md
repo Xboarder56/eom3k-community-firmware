@@ -666,6 +666,18 @@ What it allows, and what it does not:
 
 Leave it off when you do not need it.
 
+## Serial log of WebSocket commands
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `log_ws_commands` | false | Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB. Web page: Settings > Console and system. |
+
+Each byte written to the serial port at 115200 baud takes about 0.1 ms, and the server answers
+nothing else meanwhile: with it on, a `logGet` of a 2 KB piece of a recording takes about 25 ms
+longer. Long commands and replies are logged by size and their first 96 characters, and anything
+naming the Wi-Fi password by size only. Warnings and errors are logged whether it is on or off.
+It applies at once, without a restart. There is no menu item for it.
+
 ## Updates
 
 | Setting | Default | Meaning |

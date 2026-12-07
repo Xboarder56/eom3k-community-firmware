@@ -111,6 +111,10 @@ struct config {
 
     bool store_command_history;
     bool console_basic_mode;
+    // Write every WebSocket command, its reply and each frame's type to the serial log (INFO).
+    // Off by default: at 115200 baud each logged byte costs about 0.1 ms, which paces every
+    // command. Warnings and errors are logged either way. Read on every frame: takes effect at once.
+    bool log_ws_commands;
 
     //= Server
 

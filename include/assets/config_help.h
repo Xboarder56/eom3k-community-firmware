@@ -43,6 +43,7 @@ extern "C" {
 #define SCREEN_TIMEOUT_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen turns off. 0 to disable.")
 #define REVERSE_MENU_SCROLL_HELP _HELPSTR("Reverse the direction of the scroll wheel when navigating menus.")
 #define PRESSURE_SMOOTHING_HELP _HELPSTR("Number of samples to take an average of. Higher results in lag and lower resolution!")
+#define LOG_WS_COMMANDS_HELP _HELPSTR("Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB.")
 #define CLASSIC_SERIAL_HELP _HELPSTR("Output continuous stream of arousal data over serial for backwards compatibility with other software.")
 #define SENSITIVITY_THRESHOLD_HELP _HELPSTR("The arousal threshold for orgasm detection. Lower values stop sooner.")
 #define UPDATE_FREQUENCY_HZ_HELP _HELPSTR("How often the pressure is read and arousal updated (1-100). At 50 this is about 35 times a second. Decay and ramp times do not change with it. Higher = more serial output.")

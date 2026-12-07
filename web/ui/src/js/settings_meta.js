@@ -74,6 +74,7 @@ const LABELS = {
   store_command_history: 'Store Command History',
   console_basic_mode: 'Console Basic Mode',
   classic_serial: 'Classic Serial Output',
+  log_ws_commands: 'Log WebSocket Commands',
   remote_update_url: 'Update Channel URL',
 };
 
@@ -190,7 +191,7 @@ const GROUPS = [
     parts: [{ keys: ['wifi_on', 'wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_on',
       'bt_display_name', 'force_bt_coex', 'use_ssl', 'ssl_cacert_path', 'ssl_prvtkey_path', 'remote_console_enabled'] }],
   },
-  { title: 'Console and system', short: 'System', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'remote_update_url'] }] },
+  { title: 'Console and system', short: 'System', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands', 'remote_update_url'] }] },
 ];
 
 const LOCAL_HINT = {

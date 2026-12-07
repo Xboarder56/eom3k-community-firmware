@@ -247,6 +247,12 @@ free at the point where loading needs the most; and a file whose size cannot be 
 with an error in the log. Passing an event to the plugins no longer takes and frees a block of
 memory each time (it did on every pass of the main loop, for `tick`).
 
+Serial log of WebSocket commands. **New setting `log_ws_commands`, off by default** (web page:
+Settings > Console and system, "Log WebSocket Commands"): the device wrote every WebSocket
+command, its reply and each frame's type to the USB serial log, and at 115200 baud each byte takes
+about 0.1 ms during which the server answers nothing else (about 25 ms of every `logGet`). Now it
+does only with the setting on. Warnings and errors are logged as before. Applies at once.
+
 SD card memory. The SD card's file system now works in 512-byte sectors (`CONFIG_WL_SECTOR_SIZE`
 512, was 4096), the card's own sector size, so its buffers, held for as long as the card is
 mounted, are an eighth of the size: about 21 KB more free memory at all times (measured on a
