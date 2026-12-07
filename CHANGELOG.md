@@ -20,6 +20,10 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   first and let it start once (doc/IDF61.md).
 
 ### Fixed
+- A crash left the motor running: the device halts on a crash (as the stock firmware does), and
+  the motor's PWM kept its last speed with the buttons dead until the power was pulled. The crash
+  handler now switches the motor off first. A Bluetooth or wired accessory stops only when its
+  link does.
 - The device halted when Wi-Fi dropped while mDNS was on (the default): a router restart,
   going out of range, or the restart after an update (the screen stayed on "Restarting..."). On
   the ESP-IDF 4.4 build the Wi-Fi disconnect handler stopped mDNS from inside the event loop,

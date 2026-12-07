@@ -172,6 +172,22 @@ cmd_system_restart(cJSON* command, cJSON* response, websocket_client_t* client) 
     return CMD_OK;
 }
 
+#ifdef EOM_PANIC_TEST
+// Test builds only: {"panicTest": {}} crashes the device on purpose (a store to address 0), to
+// check that a crash stops the motor (system/panic_motor_stop.c).
+static command_err_t
+cmd_system_panic_test(cJSON* command, cJSON* response, websocket_client_t* client) {
+    ESP_LOGW(TAG, "panicTest: crashing on purpose");
+    *(volatile int*)0 = 0;
+    return CMD_OK;
+}
+
+static const websocket_command_t cmd_system_panic_test_s = {
+    .command = "panicTest",
+    .func = &cmd_system_panic_test,
+};
+#endif
+
 static const websocket_command_t cmd_system_restart_s = {
     .command = "restart",
     .func = &cmd_system_restart,
@@ -392,6 +408,9 @@ static const websocket_command_t cmd_system_get_sd_status_s = {
 
 void api_register_system(void) {
     websocket_register_command(&cmd_system_restart_s);
+#ifdef EOM_PANIC_TEST
+    websocket_register_command(&cmd_system_panic_test_s);
+#endif
     websocket_register_command(&cmd_system_time_s);
     websocket_register_command(&cmd_system_set_time_s);
     websocket_register_command(&cmd_system_info_s);
