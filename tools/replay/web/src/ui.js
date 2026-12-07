@@ -27,63 +27,90 @@
     };
 
     // The settings shown with a slider or a switch, in groups. A key this firmware does not have
-    // is left out; every other setting the control code reads lands in the last group.
+    // is left out; every other setting the control code reads lands in the last group, except
+    // those in NOT_USED.
+    //
+    // `when(get)`: shown only while the settings it depends on make it matter (get: the value in
+    // force of a setting). A setting changed here stays shown, so nothing in force is ever hidden.
+    // The dependencies are the firmware's: orgasm_detection.c (od_mode branches, _relax_skip,
+    // series mode, auto re-zero), orgasm_control.c (use_average_values, cal_enabled, the limit
+    // floor that only bounds an offset, which the replay has only while following the limit).
+    var MODE_RHYTHMIC = 1, MODE_SUSTAINED = 2, MODE_SERIES = 3;
     var GROUPS = [
         {
             title: "Arousal and the limit", open: true, items: [
                 { key: "sensitivity_threshold", label: "Arousal Limit", min: 10, max: 1200, note: "Arousal at which the motor stops. Lower stops sooner." },
                 { special: "follow" },
+                { key: "arousal_limit_floor_percent", label: "Limit Floor", min: 0, max: 100, note: "Percent of the Arousal Limit the limit taken from the recording never goes below. 0: off.", when: function () { return state.follow; } },
                 { key: "arousal_peak_min_amplitude", label: "Smallest squeeze counted", min: 0, max: 200, note: "The smallest squeeze that adds to arousal. 0: a tenth of the limit." },
                 { key: "od_clench_arousal_boost", label: "Clench Boost", note: "Add to arousal while a clench is seen, so a clench brings the stop sooner." },
-                { key: "od_clench_arousal_boost_amount", label: "Boost Amount", min: 0, max: 50, note: "How much is added each control step (about 35 a second)." },
+                { key: "od_clench_arousal_boost_amount", label: "Boost Amount", min: 0, max: 50, note: "How much is added each control step (about 35 a second).", when: function (get) { return get("od_clench_arousal_boost"); } },
                 { key: "arousal_decay_rate", label: "Arousal Decay Rate", min: 0, max: 100, note: "How slowly arousal fades: the share kept per 1.42 s." },
                 { key: "arousal_decay_mode", label: "Decay mode", choices: { 0: "0: as always", 1: "1: plain exponential" }, note: "Plain exponential fades faster and needs re-tuning." },
                 { key: "arousal_early_stop", label: "Early Stop", note: "Stop as soon as the squeeze in progress would cross the limit, not at its peak." },
                 { key: "arousal_drift_follow_s", label: "Drift follow", min: 0, max: 120, note: "Seconds over which a slow rise of the pressure is followed, not counted as a squeeze. 0: off." },
                 { key: "arousal_holdoff_ms", label: "Arousal Hold-Off", min: 0, max: 5000, step: 50, note: "ms after the motor restarts during which arousal is not checked against the limit." },
+                { key: "use_average_values", label: "Averaged pressure", note: "Arousal from the averaged pressure (smoother, slower)." },
+                { key: "pressure_smoothing", label: "Pressure Smoothing", min: 1, max: 255, note: "Readings averaged.", when: function (get) { return get("use_average_values"); } },
             ],
         },
         {
             title: "Limit Scaling", items: [
                 { key: "cal_enabled", label: "Limit Scaling", note: "Scale the limit by how today's clench compares with the reference clench." },
-                { special: "scale" },
-                { key: "cal_clench", label: "Clench of the last calibration", min: 0, max: 1500, note: "Sensor counts." },
-                { key: "cal_ref_clench", label: "Reference clench", min: 0, max: 1500, note: "Sensor counts." },
-                { key: "arousal_limit_floor_percent", label: "Limit Floor", min: 0, max: 100, note: "Percent of the Arousal Limit the limit never goes below. 0: off." },
+                { special: "scale", when: function (get) { return get("cal_enabled"); } },
+                { key: "cal_clench", label: "Clench of the last calibration", min: 0, max: 1500, note: "Sensor counts.", when: function (get) { return get("cal_enabled"); } },
+                { key: "cal_ref_clench", label: "Reference clench", min: 0, max: 1500, note: "Sensor counts.", when: function (get) { return get("cal_enabled"); } },
             ],
         },
         {
             title: "Orgasm detector", items: [
-                { key: "od_mode", label: "Detection Mode", note: "Auto uses both rules; the others use one." },
+                { key: "od_mode", label: "Detection Mode", note: "Auto uses both rules; the others use one. Settings a mode does not use are hidden." },
+                { key: "od_detection_armed", label: "Report detections", note: "Off: the detector still runs, but reports nothing." },
                 { key: "od_arousal_gate_percent", label: "Arousal Gate", min: 0, max: 100, note: "Percent of the limit arousal must reach before a clench is watched for." },
                 { key: "od_sustained_threshold", label: "Sustained Threshold", min: 0, max: 1000, note: "How far above rest the pressure must rise to count as a clench." },
-                { key: "od_sustained_fallback_ms", label: "Sustained Fallback", min: 0, max: 15000, step: 100, note: "ms: a clench this long is reported as an orgasm." },
+                { key: "od_sustained_fallback_ms", label: "Sustained Fallback", min: 0, max: 15000, step: 100, note: "ms: a clench this long is reported as an orgasm.", when: function (get) { var m = get("od_mode"); return m !== MODE_RHYTHMIC && m !== MODE_SERIES; } },
                 { key: "od_sustained_dropout_ms", label: "Sustained Dropout", min: 0, max: 3000, step: 50, note: "ms the pressure may dip during a clench without it starting again." },
                 { key: "od_peak_min_amplitude", label: "Peak Min Amplitude", min: 0, max: 400, note: "The smallest rise that counts as one contraction." },
-                { key: "od_rhythmic_min_peaks", label: "Rhythmic Min Peaks", min: 1, max: 8, note: "Contractions in a regular series before an orgasm is reported." },
-                { key: "od_rhythmic_interval_min_ms", label: "Rhythm Interval Min", min: 0, max: 3000, step: 50, note: "ms: the shortest time between two contractions." },
-                { key: "od_rhythmic_interval_max_ms", label: "Rhythm Interval Max", min: 0, max: 5000, step: 50, note: "ms: the longest time between two contractions." },
-                { key: "od_rhythmic_interval_variance_ms", label: "Rhythm Variance", min: 0, max: 2000, step: 50, note: "ms: how uneven the spacing may be." },
-                { key: "od_rhythmic_timeout_ms", label: "Rhythm Timeout", min: 0, max: 6000, step: 50, note: "ms without a contraction after which the series is over." },
+                { key: "od_rhythmic_min_peaks", label: "Rhythmic Min Peaks", min: 1, max: 8, note: "Contractions in a regular series before an orgasm is reported.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },
+                { key: "od_rhythmic_interval_min_ms", label: "Rhythm Interval Min", min: 0, max: 3000, step: 50, note: "ms: the shortest time between two contractions.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },
+                { key: "od_rhythmic_interval_max_ms", label: "Rhythm Interval Max", min: 0, max: 5000, step: 50, note: "ms: the longest time between two contractions.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },
+                { key: "od_rhythmic_interval_variance_ms", label: "Rhythm Variance", min: 0, max: 2000, step: 50, note: "ms: how uneven the spacing may be.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },
+                { key: "od_rhythmic_timeout_ms", label: "Rhythm Timeout", min: 0, max: 6000, step: 50, note: "ms without a contraction after which the series is over.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },
+                { key: "od_series_min_rise", label: "Series Min Rise", min: 0, max: 600, note: "Series mode: the smallest rise that counts as one contraction. 0: Peak Min Amplitude.", when: function (get) { return get("od_mode") === MODE_SERIES; } },
+                { key: "od_series_max_width_ms", label: "Series Max Width", min: 200, max: 2000, step: 50, note: "Series mode: ms, the widest a contraction may be at half its height.", when: function (get) { return get("od_mode") === MODE_SERIES; } },
+                { key: "od_series_context_gate", label: "Series Gate", note: "Series mode: report only while automatic mode had the motor on in the last 15 s.", when: function (get) { return get("od_mode") === MODE_SERIES; } },
                 { key: "od_relax_gate", label: "Relax Gate", note: "A contraction counts only after the pressure came back near rest." },
-                { key: "od_relax_gate_counts", label: "Relax Gate Level", min: 0, max: 500, note: "How near rest the pressure must come. Lower is stricter." },
+                { key: "od_relax_gate_counts", label: "Relax Gate Level", min: 0, max: 500, note: "How near rest the pressure must come. Lower is stricter.", when: function (get) { return get("od_relax_gate") || get("od_mode") === MODE_SERIES; } },
                 { key: "od_episode_tracking", label: "Episode Tracking", note: "Contractions keep a clench going even under the threshold." },
                 { key: "od_recovery_ms", label: "Recovery Time", min: 0, max: 10000, step: 100, note: "ms back near rest after a report before watching again." },
+                { key: "od_auto_rezero_ms", label: "Auto Re-zero", min: 0, max: 300000, step: 1000, note: "ms: un-stick a detector held away from rest this long. 0: off; otherwise 30000 or more." },
+                { key: "od_auto_rezero_before_orgasm", label: "Re-zero before an orgasm", note: "Also re-zero before an orgasm has been reported.", when: function (get) { return get("od_auto_rezero_ms") > 0; } },
             ],
         },
         {
             title: "Motor and cooldown", items: [
                 { special: "allAuto" },
                 { key: "vibration_mode", label: "Vibration Mode" },
-                { key: "motor_max_speed", label: "Motor Max Speed", min: 0, max: 255, note: "Top of the automatic ramp (0-255)." },
-                { key: "motor_min_speed", label: "Motor Min Speed", min: 0, max: 255, note: "Bottom of the automatic ramp (0-255)." },
-                { key: "motor_ramp_time_s", label: "Motor Ramp Time", min: 0, max: 300, note: "The ramp takes about 1.4 times this many seconds." },
                 { key: "cooldown_delay_ms", label: "Cooldown Delay", min: 0, max: 30000, step: 100, note: "ms of pause after a stop before the motor restarts." },
                 { key: "cooldown_random_ms", label: "Cooldown Jitter", min: 0, max: 30000, step: 100, note: "Up to this many ms added at random to each cooldown. Where the recording does not show it, the replay uses half." },
             ],
         },
+        {
+            title: "Motor speed (the motor line only)",
+            note: "The replay's pressure is the recorded one, so the motor's speed does not change when it stops or when an orgasm is reported: these only change the motor line. Exception: with Max Speed at 0, or below Min Speed, the motor hardly runs, and nothing is stopped.",
+            items: [
+                { key: "motor_max_speed", label: "Motor Max Speed", min: 0, max: 255, note: "Top of the automatic ramp (0-255)." },
+                { key: "motor_min_speed", label: "Motor Min Speed", min: 0, max: 255, note: "Bottom of the automatic ramp (0-255)." },
+                { key: "motor_ramp_time_s", label: "Motor Ramp Time", min: 0, max: 300, note: "The ramp takes about 1.4 times this many seconds." },
+            ],
+        },
         { title: "Other settings the control code reads", rest: true, items: [] },
     ];
+
+    // Read by the control code but with no effect on a replay, so not offered:
+    // update_frequency_hz: the replay steps once per recorded row, whatever the rate.
+    // inflation_target_percent: only the inflation check on the device's screen.
+    var NOT_USED = ["update_frequency_hz", "inflation_target_percent"];
 
     var state = {
         core: null, info: null, meta: null,
@@ -97,6 +124,7 @@
     };
     var controls = {}; // key -> {item, show(value, baseValue)}
     var special = {};
+    var conditional = []; // {node, key, when}: the controls shown only while they matter
     var chart = null;
     var pending = false;
 
@@ -785,6 +813,7 @@
         var info = state.info;
         var root = $("controls");
         root.textContent = "";
+        conditional = [];
         var placed = {};
         GROUPS.forEach(function (group) {
             group.items.forEach(function (item) {
@@ -795,7 +824,7 @@
             var items = group.items;
             if (group.rest) {
                 items = info.controlKeys.filter(function (key) {
-                    return !placed[key] && info.settings[key].kind !== "string";
+                    return !placed[key] && NOT_USED.indexOf(key) < 0 && info.settings[key].kind !== "string";
                 }).map(function (key) {
                     return { key: key, label: key };
                 });
@@ -805,11 +834,12 @@
                 var node = item.special ? buildSpecial(item.special)
                     : info.settings[item.key] && info.settings[item.key].kind !== "string" ? buildControl(item) : null;
                 if (node) body.push(node);
+                if (node && item.when) conditional.push({ node: node, key: item.key || null, when: item.when });
             });
             if (!body.length) return;
-            var box = el("details", { class: "group" }, [
-                el("summary", {}, [group.title, el("span", { class: "count" })]),
-            ].concat(body));
+            var head = [el("summary", {}, [group.title, el("span", { class: "count" })])];
+            if (group.note) head.push(el("p", { class: "note group-note", text: group.note }));
+            var box = el("details", { class: "group" }, head.concat(body));
             if (group.open) box.open = true;
             root.appendChild(box);
         });
@@ -1004,6 +1034,13 @@
             special.scale.slider.value = String(Math.min(Math.max(percent, 50), 200));
             special.scale.value.textContent = clench > 0 && reference > 0 ? percent + " %" : "no calibration";
         }
+        // A setting shown only while it matters: hidden otherwise, unless it was changed here.
+        conditional.forEach(function (entry) {
+            var changedHere = entry.key && Object.prototype.hasOwnProperty.call(state.overrides, entry.key);
+            entry.node.hidden = !(changedHere || entry.when(function (key) {
+                return settings.get(key);
+            }));
+        });
         // How many settings of each group are changed, for the groups that are closed.
         Array.prototype.forEach.call(document.querySelectorAll("#controls .group"), function (group) {
             var count = group.querySelectorAll(".item.changed").length;

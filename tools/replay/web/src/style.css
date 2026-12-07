@@ -353,7 +353,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; bo
 .group { border-top: 1px solid var(--border); padding: 6px 0 4px; }
 .group > summary { color: var(--text); font-size: 1rem; font-weight: 600; padding: 8px 0; }
 .group > summary .count { color: var(--accent-ink); font-weight: 600; font-size: var(--fs-small); margin-left: 8px; }
-.group .group-note { margin: 0 0 4px; }
+.group .group-note { margin: 0 0 4px; color: var(--muted); font-size: var(--fs-small); }
 .item { padding: 8px 0 8px 10px; margin-left: -10px; border-left: 3px solid transparent; }
 .item.changed { border-left-color: var(--accent); }
 .item .label { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }

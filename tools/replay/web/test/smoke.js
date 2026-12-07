@@ -151,10 +151,25 @@ const check = function (good, what) {
         slider.dispatchEvent(new Event("input", { bubbles: true }));
     }));
     check((await page.locator("#changed").innerText()).indexOf("cal_clench") >= 0, "the scale slider changes no setting");
+    await page.evaluate(() => { document.querySelector("#controls details:has(#special-allAuto)").open = true; });
     await afterRun(() => page.check("#special-allAuto"));
     check((await page.locator("#changed").innerText()).indexOf("automatic mode for the whole recording") >= 0, "automatic mode for the whole recording is not named");
     await afterRun(() => page.click("#reset"));
     check(!(await page.isChecked("#special-allAuto")), "reset leaves automatic mode for the whole recording on");
+
+    // Settings are shown only while they matter: the series settings only in series mode, the
+    // sustained fallback not in it; settings a replay cannot use are not offered at all.
+    await page.evaluate(() => { document.querySelector("#controls details:has(#set-od_mode)").open = true; });
+    check(await page.locator("#set-od_series_min_rise").isHidden(), "a series setting shows outside series mode");
+    check(await page.locator("#set-od_sustained_fallback_ms").isVisible(), "the sustained fallback is hidden in auto mode");
+    await afterRun(() => page.selectOption("#set-od_mode", "3"));
+    check(await page.locator("#set-od_series_min_rise").isVisible(), "the series settings stay hidden in series mode");
+    check(await page.locator("#set-od_sustained_fallback_ms").isHidden(), "the sustained fallback shows in series mode");
+    await afterRun(() => page.click("#reset"));
+    check(await page.locator("#set-od_series_min_rise").isHidden(), "the series settings stay after a reset to auto mode");
+    for (const key of ["update_frequency_hz", "inflation_target_percent"]) {
+        check((await page.locator("#set-" + key).count()) === 0, key + " is offered, but a replay does not use it");
+    }
 
     // A limit changed during the recording: found, and taken from the recording.
     await afterRun(async function () {

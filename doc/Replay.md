@@ -257,8 +257,19 @@ What is on the page, from top to bottom:
   them.
 - **Try other settings:** sliders and switches for the settings the control code reads, under
   their menu names with a line of help and the `config.json` name, in groups (arousal and the
-  limit, Limit Scaling, the orgasm detector, motor and cooldown, and the rest). Every change
-  replays the whole recording. A changed setting is marked and shows a button that puts it back;
+  limit, Limit Scaling, the orgasm detector, motor and cooldown, motor speed). Every change
+  replays the whole recording.
+  - A setting is shown only while it can change the replay: Boost Amount with Clench Boost on,
+    the calibration values with Limit Scaling on, the rhythm settings outside sustained mode, the
+    sustained fallback in auto and sustained mode, the series settings in series mode, Relax Gate
+    Level with Relax Gate on (or in series mode), Pressure Smoothing with averaged pressure on,
+    the Limit Floor while the limit is taken from the recording. A setting changed on the page
+    stays shown.
+  - Motor Max Speed, Min Speed and Ramp Time sit apart: with the recorded pressure, they change
+    only the motor line, not when the device stops or reports an orgasm (unless Max Speed is 0
+    or below Min Speed: the motor then hardly runs and nothing is stopped).
+  - `update_frequency_hz` (the replay steps once per recorded row) and
+    `inflation_target_percent` (the inflation check on the screen) are not offered. A changed setting is marked and shows a button that puts it back;
   "Undo all changes" puts back all of them. The box above the groups lists what is changed.
   - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
     is not the one in the settings (you turned the knob); turn it off to try one limit for the

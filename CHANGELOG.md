@@ -5,6 +5,15 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## Unreleased
+
+### Changed
+- Replay page: a setting is shown only while it can change the replay (for example the series
+  settings only in series mode, Boost Amount only with Clench Boost on). Motor Max/Min Speed and
+  Ramp Time moved to their own group: with the recorded pressure they change only the motor line.
+  `update_frequency_hz` and `inflation_target_percent`, which a replay does not use, are no
+  longer offered.
+
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
 <!-- release-notes -->
