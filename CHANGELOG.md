@@ -297,11 +297,12 @@ calls itself (directly or through others) now stops after 10 nested levels with 
 handler that raises its own event again (a `mode_set` handler calling `request_motor_control`)
 now runs at most 16 more times per dispatch, one after another, instead of nesting until the
 stack overflowed. Events the firmware sends to every plugin (`mode_set`, `speed_change`, ...),
-when raised by a plugin's handler, now reach the other plugins after that handler has returned
-instead of inside it: two plugins answering each other's `mode_set` with `request_motor_control`
-used to run 612 handlers, three about 31,000 (overflowing the main task's stack), four about
-2 million (hours of logging, buttons unread); now 17 per plugin, then the rest is dropped with one
-warning. The motor change itself is made at once as before. A full event queue logs one line per
+when raised by a plugin's handler, now reach the plugins after that handler has returned instead
+of inside it, and still before the next plugin's handler for the same event runs (so it sees the
+new mode). Two plugins answering each other's `mode_set` with `request_motor_control` used to
+run 612 handlers, three about 31,000 (overflowing the main task's stack), four about 2 million
+(hours of logging, buttons unread); now 66, 147 and 260, then the rest is dropped with one
+warning naming the plugin. The motor change itself is made at once as before. A full event queue logs one line per
 drain instead of one per event. The plugin task (Bluetooth driver plugins) has 6 KB of stack
 instead of 4 KB, for the error at the nesting limit: 2 KB less free memory. No known plugin nests
 more than 7 levels or answers its own `mode_set` in a loop.

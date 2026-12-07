@@ -342,9 +342,12 @@ static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
 
     if (!plugin_event) return;
 
-    // Raised from inside a plugin's handler (an instance setting the motor speed sends
-    // EVT_SPEED_CHANGE): sent to the instances once that handler has returned, as
-    // action_manager_dispatch_event does for plugins.
+    // Raised from inside a plugin's handler: sent to the instances once that handler has
+    // returned (before the next instance's handler, when it came from one), as
+    // action_manager_dispatch_event does for plugins. None of these events is raised from a
+    // handler today (EVT_SPEED_CHANGE comes from the control step, outside any). Keep it so:
+    // past mt-actions' budget a kept dispatch is dropped, and a dropped speed_change(0) would
+    // leave a toy running.
     if (mta_defer_dispatch(plugin_driver_dispatch_event, event, event_arg_int)) return;
 
     mta_driver_instance_dispatch_all(plugin_event, event_arg_int);

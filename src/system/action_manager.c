@@ -782,7 +782,9 @@ void action_manager_dispatch_event(const char* event, int arg) {
     // sends EVT_MODE_SET): dispatched on this task once that handler has returned, not inside it.
     // Inside it, every plugin's handler would start every other's afresh, without end when they
     // answer each other's event. The motor change itself is already made; only the plugins hear
-    // of it later.
+    // of it later. "Later" is still before this loop (if the handler ran from it) goes on to the
+    // next plugin: mt-actions makes the kept dispatch when the handler's own invoke returns, so
+    // the next plugin's handler sees the mode it announced, as before.
     if (mta_defer_dispatch(action_manager_dispatch_event, event, arg)) return;
 
     // evt_name will hold the string representation of the event name in snake_case.
@@ -807,9 +809,6 @@ void action_manager_dispatch_event(const char* event, int arg) {
     plugin_entry_t* entry = NULL;
 
     action_manager_read_begin();
-    // What these handlers raise in turn is dispatched after every plugin has had this event,
-    // with one budget for all of it (mt-actions drops the rest, with a warning).
-    mta_dispatch_begin();
     list_foreach(_plugins, entry) {
         const char* type = mta_plugin_get_type(entry->plugin);
         if (type && strcmp(type, "ble_driver") == 0) continue;
@@ -831,7 +830,6 @@ void action_manager_dispatch_event(const char* event, int arg) {
             NULL
         );
     }
-    mta_dispatch_end();
     action_manager_read_end();
 
     if (evt_name != evt_name_buf) free(evt_name);
