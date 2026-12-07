@@ -57,7 +57,9 @@ if n > 0:
     meta_parts.append(sha)
 
 on_main = branch in ("main", "master")
-if not on_main:
+# A release build checks out its tag, which leaves HEAD detached ("HEAD"): no branch to name.
+on_release_tag = branch == "HEAD" and n == 0
+if not on_main and not on_release_tag:
     meta_parts.append(sanitize_meta(branch))
 
 if meta_parts:

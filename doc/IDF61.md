@@ -5,7 +5,7 @@ The firmware builds for two ESP-IDF versions:
 | Env | ESP-IDF | PlatformIO platform | Compiler | Status |
 |---|---|---|---|---|
 | `eom3k` (default) | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | the release image |
-| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | builds; **not yet run on a device** |
+| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | runs on a bench unit (Wi-Fi, web page, recordings, restarts, crash handling); **not yet used in a session or with a Bluetooth accessory**; not published |
 
 The 6.1 env changes nothing in the 4.4 build: every IDF 6 difference in the source sits behind
 `ESP_IDF_VERSION_MAJOR` checks or in `include/util/idf_compat.h`, which defines nothing that changes
@@ -100,30 +100,18 @@ PlatformIO then rebuilds every env once, because the project configuration chang
   cancelled) after 30 s of main-loop activity (`src/main.c`). That proves the main loop ran for
   30 s, not that Bluetooth, Wi-Fi, the web page, plugins or a session work. Check those yourself
   before relying on the 6.1 image.
-- **Bluetooth bonds (`ble_secure`) do not carry over.** NimBLE keeps each bond in NVS (namespace
-  `nimble_bond`, keys `peer_sec_N` and `our_sec_N`) as a `struct ble_store_value_sec`: 80 bytes on
-  4.4, 88 bytes on 6.1 (6.1 added `bond_count` and `sign_counter`; measured with each version's
-  compiler). After a switch, pair again in each plugin that uses `ble_secure`.
-  - 6.1 checks the size and refuses records of another size ("NVS data size mismatch",
-    `ble_store_nvs.c` `get_nvs_db_value`). 4.4 does not: it reads each record whole into an
-    80-byte union on the stack (`populate_db_from_nvs`, at Bluetooth start-up), so an 88-byte 6.1
-    record writes 8 bytes past it at every start with Bluetooth on.
-  - So at every start, before Bluetooth starts (on or off in Config), both builds look for bond
-    records whose size is not the size that build uses for that key (`src/util/ble_bond_purge.c`;
-    keys `peer_sec_N`, `our_sec_N`, `cccd_sec_N`, on 6.1 also `csfc_sec_N`, `local_irk_N`,
-    `rpa_rec_N`). If there is one, they erase the whole `nimble_bond` namespace: **all bonds are
-    cleared**, so a peer's other records (its CCCDs, `p_dev_rec_N`) do not stay behind without
-    their bond. Nothing else in NVS is touched: not the HAL's settings, not the configuration. The
-    log says how many stale records were found. `p_dev_rec_N` (host-based privacy, on in both
-    builds) is not checked itself: it is 44 bytes on both. The build fails if any of these sizes
-    changes in a new ESP-IDF, rather than clearing valid bonds at every start.
-  - **Going back from 6.1 is safe with 2.1.1 or later** (2.1.1 as re-released with this clean-up).
-    **To go back to 2.0.x or the stock firmware, install 2.1.1 first and let it start once**: it
-    clears the 6.1 records, which those versions would overflow on.
-  - **Not covered: a rollback to an original 2.1.0 or 2.1.1.** A device on a 2.1.0 or 2.1.1 from
-    before the re-release that installs a 6.1 image, pairs a `ble_secure` accessory within the
-    30 s before the update is confirmed, and then rolls back to that original image runs it with
-    an 88-byte bond record and no clean-up. Install the re-released 2.1.1 before trying 6.1.
+- **Bluetooth bonds (`ble_secure`) do not carry over.** A bond record in NVS (`nimble_bond`) is
+  80 bytes on 4.4 and 88 on 6.1. 6.1 refuses a record of the wrong size; 4.4 reads it into an
+  80-byte stack buffer and overruns it each time Bluetooth starts. So at every start, before
+  Bluetooth starts, both builds check the record sizes (`src/util/ble_bond_purge.c`) and, if any is
+  wrong, erase the whole `nimble_bond` namespace and log how many were stale. Nothing else in NVS is
+  touched. Pair again in each plugin that uses `ble_secure`. The build fails if a checked size
+  changes in a new ESP-IDF.
+  - **Going back from 6.1:** safe to 2.1.1 or later (the re-released 2.1.0 too). To go back to
+    2.0.x or the stock firmware, install 2.1.1 first and let it start once.
+  - **Not covered:** an original (not re-released) 2.1.0 or 2.1.1 that installs a 6.1 image, pairs
+    a `ble_secure` accessory in the 30 s before the update is confirmed, and then rolls back. Install
+    the re-released 2.1.1 before trying 6.1.
 - **Testing the clean-up without a Bluetooth accessory.** Build with
   `PLATFORMIO_BUILD_FLAGS=-DEOM_BOND_PURGE_TEST` (never for a release image; the compiler warns
   "test build, not for release"). **It clears every bond on the device.** Before the clean-up, that

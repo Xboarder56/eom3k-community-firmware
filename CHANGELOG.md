@@ -5,19 +5,54 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## 2.1.2 (unreleased)
+## 2.1.2 (unreleased): crash motor stop, Wi-Fi drop fix
+
+<!-- release-notes -->
+**Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
+Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Maus-Tec support.
+
+### Installing
+- **From 2.1.1:** Update menu, as usual.
+- **From 2.1.0 or older:** install by hand once (USB, or the SD card with
+  `eom3k-firmware-2.1.2.bin`); 2.1.0's update feed address no longer works.
+- No setting changes value.
+
+### In short
+- **Safety: a crash no longer leaves the motor running.** On a crash the device halts, as the stock
+  firmware does; the motor used to keep its last speed until the power was pulled. It now stops
+  first. A Bluetooth or wired accessory stops only when its link does.
+- **Fixed: the device froze when Wi-Fi dropped** with mDNS on (the default): after a router restart,
+  out of range, or on the restart after an update (the screen stayed on "Restarting..."). Inherited
+  from 2.0.x and the stock firmware.
+- **Fixes:**
+  - Motor Min Speed can no longer end up above Motor Max Speed from the device menus (the motor
+    slowed to a stop in automatic mode and no denial came).
+  - The record symbol keeps blinking on the edging screens.
+  - A lost WebSocket readings broadcast could stop readings until the web server restarted.
+  - The version no longer shows as `2.1.1+HEAD`.
+- **Replay page:** shows a setting only while it can change the replay.
+- **For developers:** the firmware also builds for ESP-IDF 6.1.1 (`eom3k-idf61`, doc/IDF61.md).
+  That image is not published; this release is the ESP-IDF 4.4 image.
+
+### Tried on a bench unit
+Restarts over the network (the Wi-Fi drop fix), the crash motor stop (on the ESP-IDF 6.1 build),
+recordings and the web page. Not yet tried on a device: a real Wi-Fi drop (router restart, out of
+range), the crash motor stop on this ESP-IDF 4.4 image, the motor speed menu check and the record
+symbol fix.
+
+Full list: [CHANGELOG.md](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/CHANGELOG.md).
+<!-- /release-notes -->
 
 ### Added
-- Builds for ESP-IDF 6.1.1 (not yet run on a device): a second build, `eom3k-idf61`, next to the
-  ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
-  Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode: channels 12 and 13 are scanned only
-  passively (4.4: all of 1-13 actively).
-- Bluetooth bonds from a build on another ESP-IDF are cleared at start-up, before Bluetooth starts
-  (whether or not it is on): a bond record is 80 bytes on ESP-IDF 4.4 and 88 on 6.1, and the 4.4
-  Bluetooth stack overflows its stack reading an 88-byte one. When either build finds a record of
-  the other size it clears all bonds, which then have to be paired again. Going back from the 6.1
-  build is safe with 2.1.1 or later; to go back to 2.0.x or the stock firmware, install 2.1.1
-  first and let it start once (doc/IDF61.md).
+- An ESP-IDF 6.1.1 build, `eom3k-idf61`, next to the ESP-IDF 4.4 one, which stays the release
+  image and is unchanged (doc/IDF61.md). It has run on a bench unit (Wi-Fi, web page, recordings,
+  restarts, crash handling), not yet in a session or with a Bluetooth accessory, and is not
+  published. Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode (channels 12 and 13 scanned
+  only passively), and it has about 6 KB less free memory than the 4.4 build.
+- Bluetooth bonds saved by a build on another ESP-IDF are cleared at start-up (6.1 saves them
+  8 bytes larger, and 4.4 overran a stack buffer reading one); pair again after switching. Also in
+  the re-released 2.1.0 and 2.1.1. To go back from a 6.1 build to 2.0.x or the stock firmware,
+  install 2.1.1 or later first and let it start once (doc/IDF61.md).
 
 ### Changed
 - Replay page: a setting is shown only while it can change the replay (for example the series
@@ -49,8 +84,18 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   mailbox holds 6 and also carries session closes; on ESP-IDF 4.4 a broadcast queued into a full
   mailbox was lost without an error, and a lost readings broadcast stopped readings until the web
   server restarted. Readings take at most one place, so 3 are left for events.
+- Release images named themselves `2.1.1+HEAD` (2.1.0 too): a build checked out on its release
+  tag now carries the plain version.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
+
+**Re-released 2026-12-07 with one fix:** at start-up the firmware checks the saved Bluetooth bonds
+(`nimble_bond` in NVS). If any record has the wrong size for this build, saved by a build on another
+ESP-IDF version (the ESP-IDF 6.1 build of 2.1.2 saves them 8 bytes larger, and reading one overran a
+stack buffer each time Bluetooth started), all Bluetooth bonds are cleared; pair again where needed.
+Nothing else is touched, and nothing changes when every record fits. Nothing else changed.
+To go back from an ESP-IDF 6.1 build to 2.0.x or Maus-Tec's firmware, install
+this re-released 2.1.1 first and let it start once.
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
@@ -749,6 +794,14 @@ submodule were never part of a release image. The native tests now take cJSON 1.
 `test/vendor/cjson` instead of the WAMR submodule, so CI fetches no submodule for them.
 
 ## 2.1.0 (2026-12-02): first stable release of this fork
+
+**Re-released 2026-12-07 with one fix:** at start-up the firmware checks the saved Bluetooth bonds
+(`nimble_bond` in NVS). If any record has the wrong size for this build, saved by a build on another
+ESP-IDF version (the ESP-IDF 6.1 build of 2.1.2 saves them 8 bytes larger, and reading one overran a
+stack buffer each time Bluetooth started), all Bluetooth bonds are cleared; pair again where needed.
+Nothing else is touched, and nothing changes when every record fits. Nothing else changed.
+To go back from an ESP-IDF 6.1 build to 2.0.x or Maus-Tec's firmware, install
+2.1.1 or this re-released 2.1.0 first and let it start once.
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
 Edge-o-Matic 3000 firmware, based on Maus-Tec's 2.1.0-rc.1. Please report problems on this
