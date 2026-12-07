@@ -3,9 +3,9 @@
  * still uses an old name keeps its value under the new one. Also the update address migrations
  * (src/config/system/migrate.c, 5 and 6).
  *
- * Runs on the real cJSON: the copy in the WAMR submodule (1.7.16; the firmware uses ESP-IDF's
- * 1.7.15, whose object functions used here behave the same). It is always checked out, so the
- * native tests need no ESP-IDF download.
+ * Runs on the real cJSON: the copy in test/vendor/cjson (1.7.16; the firmware uses ESP-IDF's
+ * 1.7.15, whose object functions used here behave the same), so the native tests need no
+ * ESP-IDF download and no submodule.
  *
  * The range checks that follow on the device (src/config_defs.c) need the device's libraries and
  * are not run here; a carried-over value reaches them by the same path as the new key.
@@ -20,7 +20,7 @@
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#include "../../components/wamr/test-tools/host-tool/external/cJSON/cJSON.c"
+#include "../vendor/cjson/cJSON.c"
 #pragma GCC diagnostic pop
 
 // The real cJSON.h is in; skip the stand-in header (stubs/cJSON.h) that config_rename.h would

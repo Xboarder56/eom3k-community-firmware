@@ -26,7 +26,6 @@
 #include "update_mode.h"
 #include "util/i18n.h"
 #include "version.h"
-#include "wasm_runtime.h"
 #include "wifi_manager.h"
 #include <esp_bt.h>
 #include <esp_heap_caps.h>

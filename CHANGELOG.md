@@ -497,6 +497,11 @@ menu change before flashing. It finds the menus itself. `--check` (about 2 s) ru
 and fails on a blank screen, a menu that no longer opens or a UI file that stops compiling. See
 tools/ui-render/README.md.
 
+Unused code removed. The WebAssembly runtime (WAMR, `components/wamr`), the app runtime built
+on it, the Applications menu it fed (only in the `eom3k-wasm` build, now gone) and the tlibmp
+submodule were never part of a release image. The native tests now take cJSON 1.7.16 from
+`test/vendor/cjson` instead of the WAMR submodule, so CI fetches no submodule for them.
+
 ## 2.1.0 (2026-12-02): first stable release of this fork
 
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the

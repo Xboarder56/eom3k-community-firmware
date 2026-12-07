@@ -18,7 +18,7 @@ device and no ESP-IDF. Use it to see what a menu change looks like before flashi
    differ from the default state.
 
 There are no lists of menus or items to keep up to date. The layout is the release build (no
-`EOM_BETA`, no `EOM_WASM_APPS_ENABLED`).
+`EOM_BETA`).
 
 ## Running it
 

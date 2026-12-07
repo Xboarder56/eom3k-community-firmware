@@ -21,6 +21,8 @@ serials.yml
 .vscode/launch.json
 .vscode/ipch
 vendor/
+# ...but not the copies the native tests use (test/vendor/cjson).
+!test/vendor/
 tmp/
 *.code-workspace
 __pycache__/

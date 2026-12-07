@@ -32,14 +32,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # The native tests need only WAMR's cJSON (test_config_rename.c); no ESP-IDF, no eom-hal.
+      # The native tests need no submodule (cJSON for test_config_rename.c is in test/vendor/cjson),
+      # no ESP-IDF and no eom-hal.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Fetch the submodule the native tests use
-        run: git submodule update --init components/wamr
 
       - name: Cache PlatformIO
         uses: actions/cache@v6

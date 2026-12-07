@@ -619,7 +619,6 @@ stored upside down.
 - loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
   time, and its `/plugincfg` file;
 - choosing a language in the menu (the language file);
-- the Applications menu, only in the `eom3k-wasm` test build (lists and loads apps);
 - installing an update from the card (the Update menu; the device does nothing else then);
 - a restart from the Update menu waits up to 3 s for saves still running;
 - every settings change from a menu asks the HAL whether a card is there

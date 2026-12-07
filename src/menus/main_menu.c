@@ -53,9 +53,6 @@ static void on_info(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
 }
 
 static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
-#ifdef EOM_WASM_APPS_ENABLED
-    ui_menu_add_menu(m, &APPLICATIONS_MENU);
-#endif
     ui_menu_add_menu(m, &EDGING_SETTINGS_MENU);
     ui_menu_add_menu(m, &ORGASM_SETTINGS_MENU);
     ui_menu_add_menu(m, &UI_SETTINGS_MENU);
