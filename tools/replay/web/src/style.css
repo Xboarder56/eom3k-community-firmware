@@ -119,8 +119,8 @@ footer p { max-width: 80ch; }
   position: absolute; left: 0; top: 0;
   width: 30px; height: 30px; border-radius: 50%;
   display: grid; place-items: center;
-  font-weight: 700; font-size: 0.9rem; color: var(--accent);
-  border: 1.5px solid var(--accent);
+  font-weight: 700; font-size: 0.9rem; color: var(--accent-ink);
+  border: 1.5px solid var(--accent-ink);
 }
 .steps b { display: block; color: var(--text); font-size: 1rem; }
 body.loaded .intro { display: none; }
@@ -273,6 +273,7 @@ body.loaded .drop-hint { display: none; }
 @media (max-width: 1039px) and (min-height: 600px) {
   /* On a narrow screen the chart and the counts stay in view while the settings below them are
      changed (not on one too low for both, like a phone held sideways). */
+  html { scroll-padding-top: calc(var(--sticky-h, 0px) + 8px); }
   #charts { position: sticky; top: 0; z-index: 2; margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: var(--shadow); }
 }
 
@@ -335,7 +336,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; bo
 .legend .box.hatched { background: repeating-linear-gradient(-45deg, var(--muted) 0 1px, transparent 1px 5px); }
 @media (max-width: 1039px) {
   /* In the sticky chart the legend takes no room unless it is opened. */
-  .legend-box[open] .legend { max-height: 30vh; overflow-y: auto; }
+  .legend-body { max-height: 20vh; overflow-y: auto; }
 }
 
 /* ---- the settings ---- */

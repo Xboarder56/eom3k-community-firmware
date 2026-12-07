@@ -118,8 +118,24 @@
         $("open-loop").textContent = L.OPEN_LOOP;
         $("not-advice").textContent = L.NOT_ADVICE;
         chart = new ReplayChart($("chart"), readout);
-        // On a narrow screen the legend starts folded, to leave the room to the charts.
-        if (window.matchMedia && window.matchMedia("(max-width: 1039px)").matches) $("legend-box").open = false;
+        // On a narrow screen the legend starts folded, to leave the room to the charts, and it
+        // folds again whenever the screen becomes narrow.
+        if (window.matchMedia) {
+            var narrow = window.matchMedia("(max-width: 1039px)");
+            if (narrow.matches) $("legend-box").open = false;
+            var fold = function () {
+                if (narrow.matches) $("legend-box").open = false;
+            };
+            if (narrow.addEventListener) narrow.addEventListener("change", fold);
+            else if (narrow.addListener) narrow.addListener(fold);
+        }
+        // The sticky chart covers the top of a narrow screen: what is scrolled to or focused (a
+        // setting) is placed below it, not under it (style.css, scroll-padding-top).
+        if (window.ResizeObserver) {
+            new ResizeObserver(function () {
+                document.documentElement.style.setProperty("--sticky-h", $("charts").offsetHeight + "px");
+            }).observe($("charts"));
+        }
         listen();
         return ReplayCore.load(bytesOf("replay-wasm")).then(function (core) {
             state.core = core;
