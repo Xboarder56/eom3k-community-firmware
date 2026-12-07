@@ -99,7 +99,10 @@ so there is no moment in between, and no `setMode` is sent. Until N is known the
 - After a STOP it ends the hold, as any speed above 0 does: the user's choice.
 - From automatic mode, a control step already under way can write its own speed just after the
   command. The page checks the readings 0.5 s later and sends `setMotor` once more if the device is
-  in manual mode, not held, at another speed; never after a STOP or another speed set from the
+  in manual mode, not held, at another speed above 0: at most once per press, and the check after
+  that only says what the device reports. Never when the motor reads 0 (the device's STOP button,
+  the knob or another client stopped it), never after a STOP (the page's, or a `user_stop` event
+  from the device or another client), another mode (`mode_set`) or another speed set from the
   page. A plugin that takes the motor back is not fought: the page says so and sends nothing more.
 - During a firmware update the device refuses it (`busy`) and the page says so. Not connected: it
   sends nothing and says so.

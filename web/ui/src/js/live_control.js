@@ -60,6 +60,11 @@ const liveCtl = {
     // 0.5 s for the plugin's name. At most one getState per 0.5 s for those: a plugin that asks
     // for the motor on every tick sends a mode_set each time.
     store.on('event', (e) => {
+      // After Orgasm (orgasmCheck): a STOP (the device's button, another page or app) ends the
+      // check of that press; another mode (a plugin, automatic) leaves it only saying what the
+      // device reports. The press's own switch to manual is no news.
+      if (e.name === 'user_stop') this.press = null;
+      else if (e.name === 'mode_set' && e.runMode !== 'MANUAL_CONTROL' && this.press) this.press.resent = true;
       if (e.name === 'lock_changed') refreshState().catch(() => undefined);
       else if ((e.name === 'mode_set' || e.name === 'plugin_installed') && !this.refreshT) {
         this.refreshT = setTimeout(() => {
@@ -188,6 +193,8 @@ const liveCtl = {
     this.cancelMotor();
     const gen = this.gen;
     const t = performance.now();
+    const press = { t, v, resent: false };
+    this.press = press;
     stopCtl.userAt = t;
     this.touchedAt = t;
     this.slider.value = v;
@@ -201,30 +208,33 @@ const liveCtl = {
       return;
     }
     toast('Manual, motor at ' + v + '. STOP stops it.', 'ok', 3000);
-    setTimeout(() => this.orgasmCheck(gen, t, v, 0), 500);
+    setTimeout(() => this.orgasmCheck(gen, press, 0), 500);
   },
   // The readings then show whether it took. A step of automatic mode already under way can write
-  // its own speed just after the command (manual then keeps that speed): sent once more. Never
-  // after a STOP or another speed from this page (gen), and never against a plugin that took the
-  // motor back: that is said, not fought.
-  orgasmCheck(gen, t, v, tries) {
-    if (gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== t || stopCtl.at > t || !conn.open) return;
+  // its own speed just after the command (manual then keeps that speed): sent once more, at most
+  // once per press; the check after that only says what the device reports. Never when the motor
+  // reads 0 (the device's STOP button, the knob or another client stopped it), never after a STOP
+  // (this page's, or a user_stop event: nothing more is checked), another mode (mode_set) or
+  // another speed from this page (gen), and never against a plugin that took the motor back: that
+  // is said, not fought.
+  orgasmCheck(gen, p, tries) {
+    if (p !== this.press || gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== p.t || stopCtl.at > p.t || !conn.open) return;
     const r = store.reading;
-    if (!r || r.at < t + 250) {
-      if (tries < 4) setTimeout(() => this.orgasmCheck(gen, t, v, tries + 1), 300);
+    if (!r || r.at < p.t + 250) {
+      if (tries < 4) setTimeout(() => this.orgasmCheck(gen, p, tries + 1), 300);
       return;
     }
-    if (r.runMode === 'MANUAL_CONTROL' && r.motor === v) return;
-    if (r.runMode === 'MANUAL_CONTROL' && !r.stopLatched && !this.resent) {
-      this.resent = true;
-      conn.request('setMotor', v, { timeout: 4000 }).catch(() => undefined).then(() => {
-        this.resent = false;
-        setTimeout(() => this.orgasmCheck(gen, t, v, 4), 500);
+    const manual = r.runMode === 'MANUAL_CONTROL';
+    if (manual && r.motor === p.v) return;
+    if (manual && !r.stopLatched && r.motor !== 0 && !p.resent) {
+      p.resent = true;
+      conn.request('setMotor', p.v, { timeout: 4000 }).catch(() => undefined).then(() => {
+        setTimeout(() => this.orgasmCheck(gen, p, 4), 500);
       });
       return;
     }
     toast(r.runMode === 'PLUGIN_CONTROL' ? 'A plugin took the motor back: the speed did not hold.'
-      : 'The device reports ' + modeName(r.runMode) + ' mode with the motor at ' + r.motor + ', not ' + v + '.', 'warn', 8000);
+      : 'The device reports ' + modeName(r.runMode) + ' mode with the motor at ' + r.motor + ', not ' + p.v + '.', 'warn', 8000);
   },
 
   // ---- quick settings ----

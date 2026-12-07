@@ -12,6 +12,12 @@ not redirect the old `https://xboarder56.github.io/edge-o-matic-3000` address, s
 with one trailing slash); any other value is kept. A device still on 2.1.0 cannot find this version through its
 old feed: install it by hand once. Older entries below keep the address as it was then.
 
+Web page, Orgasm: the check after a press no longer undoes a stop made elsewhere. It used to send
+the speed again whenever the device read another one, over and over, so the device's own STOP
+button (which does not hold the stop), the knob or another client setting 0 was undone. Now it
+sends again at most once per press, never when the motor reads 0, and not after a `user_stop` event
+or another mode (`mode_set`); STOP itself is unchanged.
+
 **Device menus reorganised.** No setting, key or value changes; only where the rows are and four
 labels. STOP is not changed.
 
