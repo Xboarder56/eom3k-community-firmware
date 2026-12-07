@@ -274,7 +274,7 @@ function recordingChart(card, rec, name, close) {
   const stopped = rec.rounds.filter((r) => !r.fin);
   const lens = stopped.map((r) => r.stop - r.start);
   const longest = lens.indexOf(Math.max.apply(null, lens));
-  const facts = [['Length', fmtDur(len)], ['Stops', String(stopped.length)]];
+  const facts = [['Length', fmtDur(len)], ['Denials', String(stopped.length)]];
   if (stopped.length) {
     facts.push(['Average round', fmtRound(lens.reduce((s, v) => s + v, 0) / lens.length)]);
     facts.push(['Longest round', fmtRound(lens[longest]) + ' (round ' + stopped[longest].n + ')']);

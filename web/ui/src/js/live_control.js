@@ -1,5 +1,5 @@
 // live_control.js: the controls of the Live page: run mode (the switch also says what the mode is
-// doing), motor speed, the Orgasm button, the stop count's reset and quick settings. Built by
+// doing), motor speed, the Orgasm button, the denial count's reset and quick settings. Built by
 // page_live.js into its card. While the device's buttons are locked (setLock) all of them are
 // off: the lock is for the wearer, on the page as on the device. STOP is not one of them; Unlock
 // is on the Device page (the lock pill in the top bar opens it), and each group of controls that
@@ -269,18 +269,18 @@ const liveCtl = {
     }
   },
 
-  // ---- the stop count (denials) and the lock ----
+  // ---- the denial count and the lock ----
   async askReset() {
     if (isLocked()) return;
     const r = store.reading;
     const n = r ? r.denials : 0;
-    const ok = await confirmDialog('Reset the stop count?', 'The device has counted ' + n + (n === 1 ? ' stop' : ' stops') +
-      ' (denials) since it started or the count was last reset: the number on its screen. Reset sets it to 0. A session\'s own figures on this page stay.', 'Reset to 0');
+    const ok = await confirmDialog('Reset the denial count?', 'The device has counted ' + n + (n === 1 ? ' denial' : ' denials') +
+      ' since it started or the count was last reset: the number on its screen. Reset sets it to 0. A session\'s own figures on this page stay.', 'Reset to 0');
     // The lock can have come while the question was open.
     if (!ok || isLocked()) return;
     try {
       await conn.request('resetDenials');
-      toast('Stop count reset.', 'ok');
+      toast('Denial count reset.', 'ok');
     } catch (e) {
       toastError(e, 'Reset');
     }

@@ -341,10 +341,10 @@ pressure above rest in its own lane (can be hidden), with cooldowns as grey band
 stops, marks, a calibration, limit changes and the orgasm along the top. Tap or hover to read every
 lane at one moment. A recording's chart zooms (buttons, drag, pinch, ctrl+wheel) and lists its
 rounds ("Round 2 · 0:45, peak 177, stopped at 170"; a tap zooms to it); its summary gives the
-stops, the average and the longest round, the orgasm and the firmware that recorded it (from
+denials, the average and the longest round, the orgasm and the firmware that recorded it (from
 `recording_start=`). `orgasm|series` counts as one orgasm. The Live page's first card shows a ring
-for arousal against the limit (glowing from 85 %), the motor, the round, the stops and the time since
-the last stop, with the session's figures, once each; the chart offers the last 30 s, 2 or 10
+for arousal against the limit (glowing from 85 %), the motor, the round, the denials and the time since
+the last denial, with the session's figures, once each; the chart offers the last 30 s, 2 or 10
 minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window.
 
 Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tabs 52 px with
@@ -354,7 +354,7 @@ centred over the page and at most 720 px wide (about twice a phone's); only on a
 does it go into the top bar, to keep the height for the page. The top
 bar is one 48 px row: the connection is a dot with one word, shown only while not connected, and the name becomes "EOM" rather than
 being cut off when the Demo badge, the recording pill, the lock and the knob light are all shown.
-Every button, tab, switch and "more" is at least 44 px. The Live page counts stops once: the
+Every button, tab, switch and "more" is at least 44 px. The Live page counts denials once: the
 session's count while a session runs (the device's count since start-up differed when the page
 joined a session part-way).
 
@@ -382,7 +382,8 @@ held, or which plugin has the motor), the new **Orgasm** button, and in manual m
 (slider with − and +). Quick settings and Limit Scaling are folded sections of Live. **Orgasm**
 switches to manual and runs the motor at Motor Max Speed (255 if that is 0) with **one click**: one
 `setMotor`, no `setMode`; a double click or a key held down sends once (doc/WebUI.md, "Orgasm").
-**Stops** is now always the device's count (the number on its screen), with the reset behind a tap;
+**Denials** (the figure was called Stops, now named as on the device's screen and in the API) is
+always the device's count, with the reset behind a tap, and **Last denial** the time since the last;
 the round is that count plus one, and the session's own count is in "Last session". The highest
 arousal of a session is a tick on the ring. **Locked buttons:** while the device's buttons are
 locked, the page's controls that change the device are off, except STOP; each group says

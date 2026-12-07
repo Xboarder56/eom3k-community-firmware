@@ -64,9 +64,9 @@ const pageLive = {
       this.chart.redraw();
     } });
     const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
-    // The stop count is the device's (the number on its screen); a tap offers its reset.
-    const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Stops: reset the count', onclick: () => liveCtl.askReset() },
-      h('div.stat-l', { text: 'Stops' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('span.tot', { text: 'total \u00b7 ' }), h('u', { text: 'reset' })));
+    // The denial count is the device's (the number on its screen); a tap offers its reset.
+    const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Denials: reset the count', onclick: () => liveCtl.askReset() },
+      h('div.stat-l', { text: 'Denials' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('span.tot', { text: 'total \u00b7 ' }), h('u', { text: 'reset' })));
     liveCtl.build();
     liveCtl.resetBtn = stops;
     add(fs,
@@ -77,7 +77,7 @@ const pageLive = {
             h('div.hs', null, h('div.stat-l', { text: 'Motor' }), (v.motor = h('div.hs-v', { text: '-' })), h('div.meter.thin', null, this.motorBar)),
             hs('round', 'Round'),
             stops,
-            hs('since', 'Last stop')),
+            hs('since', 'Last denial')),
           liveCtl.el),
         liveCtl.note,
         this.infl,
@@ -166,7 +166,7 @@ const pageLive = {
     this.renderNow(r);
     if (had !== !!c && onPage('live')) this.renderSession();
   },
-  // One count of stops: the device's, since start-up or its reset (the number on its screen),
+  // One count of denials: the device's, since start-up or its reset (the number on its screen),
   // and the round is the one after it. The times are the session's as this page saw it; a "+"
   // marks one that had begun before the page opened. Each figure has one short line under it,
   // empty when there is nothing to say, so the controls below stay where they are.
@@ -204,7 +204,7 @@ const pageLive = {
         session.forget();
         this.renderSession();
       } })),
-      h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] === 'Denials' ? 'Stops' : f[0] }), h('dd', { text: f[1] })))),
+      h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
       h('p.small.muted', { text: 'Ended ' + (today ? 'today' : d.toLocaleDateString()) + ' at ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (s.joined ? '; this page joined it part-way' : '') + '. Counted by this page while it was open.' }));
   },
   event(e) {
