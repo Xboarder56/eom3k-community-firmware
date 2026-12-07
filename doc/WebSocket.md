@@ -619,6 +619,10 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
   request has arrived, as the page is cut off then; several loads queued one after another add up;
 - any connection whose request or frame arrives only in part: the server waits up to 5 s for each
   further piece (its receive timeout) before it gives up on it.
+- `serialCmd`: up to 10 s, waiting for the console command's result (`src/api/serial.c`);
+- the end of a `pluginInstall` that loads the plugin at once: up to 3 s for the main task to take
+  the load, then up to 20 s for the load itself;
+- a reply to a client that has stopped reading: up to 3 s (the server's send timeout).
 
 Commands from **different** clients are not run in the order they arrived. After the server has
 been busy, ESP-IDF 4.4 serves the connections with something waiting in the order of their slots
