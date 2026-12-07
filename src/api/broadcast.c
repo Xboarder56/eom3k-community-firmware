@@ -185,8 +185,10 @@ void api_broadcast_knob_light(void) {
     static knob_light_report_t report;
     uint32_t colour = knob_light_get();
     // Nobody to tell: the colour is reported to the next client in getState, and as an event from
-    // its first change after that.
-    if (websocket_client_count() <= 0) {
+    // its first change after that. This runs on the main loop, so it reads the session counter:
+    // the client list is the httpd task's alone (it frees a client when its session closes). A
+    // plain HTTP session counts too; the event then just finds no subscriber.
+    if (websocket_session_count() <= 0) {
         report.sent_any = true;
         report.sent = colour;
         return;

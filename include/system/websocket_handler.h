@@ -99,6 +99,10 @@ uint32_t websocket_readings_skipped(void);
 int websocket_client_count(void);
 int websocket_readings_subscriber_count(void);
 
+// Sessions open now, WebSocket or plain HTTP. Any task: it only reads a counter the httpd task
+// keeps, never the client list.
+int websocket_session_count(void);
+
 /**
  * Append one object per WebSocket connection to `array`, `self` marked "you": true. Call on the
  * httpd task (command handlers run there): the client list is only ever touched on it.

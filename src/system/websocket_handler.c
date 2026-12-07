@@ -74,6 +74,11 @@ static uint32_t _next_client_id = 1;
 // decide whether to build a readings frame at all.
 static volatile int _readings_subscribers = 0;
 
+// Sessions in _client_list (WebSocket or not). Written on the httpd task when a session opens or
+// closes; other tasks (the main loop) read this instead of walking the list, which only the httpd
+// task may touch: it frees a client when its session closes.
+static volatile int _sessions = 0;
+
 // Samples turned down by websocket_readings_wanted or websocket_broadcast while someone was
 // subscribed. Only the main loop writes it.
 static volatile uint32_t _readings_skipped = 0;
@@ -447,6 +452,10 @@ int websocket_client_count(void) {
     return count;
 }
 
+int websocket_session_count(void) {
+    return _sessions;
+}
+
 int websocket_readings_subscriber_count(void) {
     return _readings_subscribers;
 }
@@ -656,7 +665,7 @@ esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
     client->port = port;
     client->connected_ms = esp_timer_get_time() / 1000;
     client->last_command_ms = 0;
-    list_add(&_client_list, client);
+    if (list_add(&_client_list, client) != NULL) _sessions++;
     // Let ESP-IDF handle cleanup of client context on socket close:
     httpd_sess_set_ctx(hd, sockfd, client, free);
     return ESP_OK;
@@ -669,6 +678,7 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
         if (client->fd == sockfd) {
             websocket_client_set_readings(client, false, 0);
             list_remove(&_client_list, client);
+            if (_sessions > 0) _sessions--;
             break;
         }
     }
