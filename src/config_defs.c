@@ -19,6 +19,7 @@
 #include "util/config_rename.h"
 #include "util/i18n.h"
 #include "util/inflation.h"
+#include "util/motor_speed_range.h"
 #include "util/wall_clock.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -365,11 +366,8 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
         if (!quiet) ESP_LOGW(TAG, "pressure_smoothing 0 out of range, using 1");
         cfg->pressure_smoothing = 1;
     }
-    if (cfg->motor_min_speed > cfg->motor_max_speed) {
-        if (!quiet) {
-            ESP_LOGW(TAG, "motor_min_speed above motor_max_speed, using %d", cfg->motor_max_speed);
-        }
-        cfg->motor_min_speed = cfg->motor_max_speed;
+    if (motor_speed_range_fix(&cfg->motor_min_speed, cfg->motor_max_speed) && !quiet) {
+        ESP_LOGW(TAG, "motor_min_speed above motor_max_speed, using %d", cfg->motor_max_speed);
     }
 
     CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SERIES);

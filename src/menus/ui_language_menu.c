@@ -6,6 +6,7 @@
 #include "util/fs.h"
 #include "util/i18n.h"
 #include <string.h>
+#include "util/idf_compat.h"
 
 static const char* TAG = "menu:ui_language";
 

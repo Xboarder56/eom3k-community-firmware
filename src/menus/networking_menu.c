@@ -11,6 +11,7 @@
 #include "util/i18n.h"
 #include "wifi_manager.h"
 #include <stdio.h>
+#include "util/idf_compat.h"
 
 #define WIFI_TIMEOUT_TICKS 1000
 

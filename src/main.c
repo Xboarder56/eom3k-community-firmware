@@ -9,6 +9,7 @@
 #include "console.h"
 #include "drivers/plugin_driver.h"
 #include "eom-hal.h"
+#include "esp_chip_info.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"
@@ -25,6 +26,7 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "update_mode.h"
+#include "util/ble_bond_purge.h"
 #include "util/i18n.h"
 #include "version.h"
 #include "wifi_manager.h"
@@ -336,6 +338,9 @@ void app_main() {
 
     // Initialize HAL and storage first
     eom_hal_init();
+    // Bluetooth bond records written by a build on another ESP-IDF, before NimBLE can read them
+    // (util/ble_bond_purge.h). eom_hal_init has initialised NVS.
+    ble_bond_purge_run();
     storage_init();
 
     // Initialize core subsystems (networking initializes after SD plugin parsing below)
@@ -421,6 +426,10 @@ void app_main() {
     } else {
         ui_set_icon(UI_ICON_BT, -1);
     }
+
+#ifdef EOM_BOND_PURGE_TEST
+    ui_toast("Bond purge test:\n%s", ble_bond_purge_test_result());
+#endif
 
     // Boot complete - fade LED to off
     vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);

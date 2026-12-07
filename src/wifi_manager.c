@@ -11,7 +11,12 @@
 #include "lwip/sys.h"
 #include "mdns.h"
 #include "nvs_flash.h"
+#include "esp_idf_version.h"
+#if ESP_IDF_VERSION_MAJOR >= 5
+#include "esp_sntp.h"
+#else
 #include "sntp.h"
+#endif
 #include "system/http_server.h"
 #include <stdbool.h>
 #include <string.h>
@@ -52,12 +57,13 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 esp_wifi_connect();
             }
         } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
-            // Stop mDNS when disconnecting to free memory
-            if (s_mdns_running) {
-                mdns_free();
-                s_mdns_running = false;
-                ESP_LOGI(TAG, "mDNS stopped (disconnect)");
-            }
+            // mDNS stays up: it follows the link through its own WIFI_EVENT/IP_EVENT handler and
+            // announces again on the next IP. Never mdns_free() here. This runs on the event loop
+            // while it walks the WIFI_EVENT handlers, and ESP-IDF 4.4's loop has already read the
+            // next node, mDNS's own handler, which mdns_free() frees: the loop then called freed
+            // memory and the device halted on every Wi-Fi drop with mDNS on, a restart included
+            // (esp_wifi_stop). ESP-IDF 5+ defers such removals. A requested disconnect
+            // (wifi_manager_disconnect) still stops mDNS, outside the loop.
             if (s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 return;
@@ -116,10 +122,17 @@ void wifi_manager_init(void) {
     ESP_ERROR_CHECK(esp_wifi_start());
 
     // Use Internet Time
+#if ESP_IDF_VERSION_MAJOR >= 5
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0, "pool.ntp.org");
+    sntp_set_time_sync_notification_cb(_on_time_sync);
+    esp_sntp_init();
+#else
     sntp_setoperatingmode(SNTP_OPMODE_POLL);
     sntp_setservername(0, "pool.ntp.org");
     sntp_set_time_sync_notification_cb(_on_time_sync);
     sntp_init();
+#endif
 
     s_initialized = true;
 }

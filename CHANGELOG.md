@@ -5,7 +5,19 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## Unreleased
+## 2.1.2 (unreleased)
+
+### Added
+- Builds for ESP-IDF 6.1.1 (not yet run on a device): a second build, `eom3k-idf61`, next to the
+  ESP-IDF 4.4 one, which stays the release image and is unchanged (doc/IDF61.md).
+  Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode: channels 12 and 13 are scanned only
+  passively (4.4: all of 1-13 actively).
+- Bluetooth bonds from a build on another ESP-IDF are cleared at start-up, before Bluetooth starts
+  (whether or not it is on): a bond record is 80 bytes on ESP-IDF 4.4 and 88 on 6.1, and the 4.4
+  Bluetooth stack overflows its stack reading an 88-byte one. When either build finds a record of
+  the other size it clears all bonds, which then have to be paired again. Going back from the 6.1
+  build is safe with 2.1.1 or later; to go back to 2.0.x or the stock firmware, install 2.1.1
+  first and let it start once (doc/IDF61.md).
 
 ### Changed
 - Replay page: a setting is shown only while it can change the replay (for example the series
@@ -13,6 +25,30 @@ at the top of its section (tools/release_notes.py); write it before tagging.
   Ramp Time moved to their own group: with the recorded pressure they change only the motor line.
   `update_frequency_hz` and `inflation_target_percent`, which a replay does not use, are no
   longer offered.
+
+### Fixed
+- A crash left the motor running: the device halts on a crash (as the stock firmware does), and
+  the motor's PWM kept its last speed with the buttons dead until the power was pulled. The crash
+  handler now switches the motor off first. A Bluetooth or wired accessory stops only when its
+  link does.
+- The device halted when Wi-Fi dropped while mDNS was on (the default): a router restart,
+  going out of range, or the restart after an update (the screen stayed on "Restarting..."). On
+  the ESP-IDF 4.4 build the Wi-Fi disconnect handler stopped mDNS from inside the event loop,
+  which then called mDNS's freed handler. mDNS now stays up across a drop and follows the link
+  itself. Inherited from 2.0.x.
+- The record symbol stopped blinking on the edging screens when nothing else changed there, for
+  example after STOP during a recording's post-roll in manual mode; it changed only with a button
+  press. Those screens now redraw when the dot blinks.
+- Motor Min Speed above Motor Max Speed: in automatic mode (Ramp/Stop) the motor slowed to a stop
+  and no denial came. Lowering Motor Max Speed below Motor Min Speed in the device menus now
+  lowers Motor Min Speed to it, and raising Motor Min Speed above Motor Max Speed puts it back to
+  Motor Max Speed, with a message, as configSet, `config set`, plugins and config.json already did.
+  Ramp/Stop also ramps from the lower of the two, as Pattern does, should a minimum above the
+  maximum get past that check (a replay's `--set`).
+- WebSocket: at most 4 broadcasts wait for the web server again (was 8, since 2.1.0-rc.3). Its
+  mailbox holds 6 and also carries session closes; on ESP-IDF 4.4 a broadcast queued into a full
+  mailbox was lost without an error, and a lost readings broadcast stopped readings until the web
+  server restarted. Readings take at most one place, so 3 are left for events.
 
 ## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 

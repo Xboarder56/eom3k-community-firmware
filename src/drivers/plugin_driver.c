@@ -150,7 +150,7 @@ static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
     // EBUSY backoff: don't hammer NimBLE while a prior GATT op is finishing
     if (ctx->retry_after && xTaskGetTickCount() < ctx->retry_after) return;
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_RATE_MS)) {
+    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
         char buffer[PLUGIN_DRIVER_TX_MAX];
         int len = ctx->pending_len;
         bool use_no_rsp = ctx->use_write_no_rsp;
@@ -255,7 +255,7 @@ static int ble_io_write(void* device, const void* data, size_t len, bool wait_re
         len = PLUGIN_DRIVER_TX_MAX - 1;
     }
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_RATE_MS)) {
+    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
         memcpy(ctx->pending_tx, data, len);
         ctx->pending_tx[len] = '\0';
         ctx->pending_len = (int)len;

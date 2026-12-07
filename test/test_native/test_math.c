@@ -281,6 +281,10 @@ void test_bl_repeated_or_unknown_disconnect_is_not_counted(void);
 void test_bl_link_without_a_peer_just_ends(void);
 void test_bl_only_the_latest_abandoned_peer_is_tracked(void);
 void test_bl_table_holds_the_stack_maximum(void);
+// test_ble_bond_record.c
+void test_ble_bond_record_other_idf_size_is_stale(void);
+void test_ble_bond_record_own_size_is_kept(void);
+void test_ble_bond_record_unknown_key_is_kept(void);
 
 // test_arousal_limit.c
 void test_arousal_limit_off_is_unchanged(void);
@@ -436,6 +440,13 @@ void test_name_cut_short_names_are_copied_whole(void);
 void test_name_cut_long_names_end_at_the_limit(void);
 void test_name_cut_never_splits_a_character(void);
 void test_name_cut_small_buffers(void);
+// test_ramp_stop.c
+void test_ramp_stop_ramps_from_min_to_max(void);
+void test_ramp_stop_min_above_max_holds_max(void);
+// test_motor_speed_range.c
+void test_motor_speed_range_min_above_max_is_lowered_to_max(void);
+void test_motor_speed_range_min_equal_to_max_is_kept(void);
+void test_motor_speed_range_normal_values_are_unchanged(void);
 // test_tscode_speed.c
 void test_tscode_speed_percentage_in_range(void);
 void test_tscode_speed_percentage_out_of_range(void);
@@ -723,6 +734,10 @@ int main(void) {
     RUN_TEST(test_bl_link_without_a_peer_just_ends);
     RUN_TEST(test_bl_only_the_latest_abandoned_peer_is_tracked);
     RUN_TEST(test_bl_table_holds_the_stack_maximum);
+    // test_ble_bond_record.c
+    RUN_TEST(test_ble_bond_record_other_idf_size_is_stale);
+    RUN_TEST(test_ble_bond_record_own_size_is_kept);
+    RUN_TEST(test_ble_bond_record_unknown_key_is_kept);
     RUN_TEST(test_toast_same_task_replaces_its_toast);
     RUN_TEST(test_toast_other_task_does_not_overwrite_a_refusal);
     RUN_TEST(test_toast_ui_does_not_overwrite_a_plugin_message);
@@ -830,6 +845,13 @@ int main(void) {
     RUN_TEST(test_name_cut_long_names_end_at_the_limit);
     RUN_TEST(test_name_cut_never_splits_a_character);
     RUN_TEST(test_name_cut_small_buffers);
+    // test_ramp_stop.c
+    RUN_TEST(test_ramp_stop_ramps_from_min_to_max);
+    RUN_TEST(test_ramp_stop_min_above_max_holds_max);
+    // test_motor_speed_range.c
+    RUN_TEST(test_motor_speed_range_min_above_max_is_lowered_to_max);
+    RUN_TEST(test_motor_speed_range_min_equal_to_max_is_kept);
+    RUN_TEST(test_motor_speed_range_normal_values_are_unchanged);
     RUN_TEST(test_tscode_speed_percentage_in_range);
     RUN_TEST(test_tscode_speed_percentage_out_of_range);
     RUN_TEST(test_tscode_speed_plain_values);

@@ -63,7 +63,14 @@ static SemaphoreHandle_t _server_lock = NULL;
 
 // Broadcast jobs waiting to run on the httpd task. Readings are coalesced (at most one pending)
 // and the total is capped, so a busy or stalled httpd task cannot accumulate a backlog.
-#define WS_BROADCAST_MAX_PENDING 8
+// The cap must stay below the httpd control mailbox, CONFIG_LWIP_UDP_RECVMBOX_SIZE (6), which
+// also carries the session closes httpd_sess_trigger_close() queues. On ESP-IDF 4.4 lwIP drops a
+// datagram to a full mailbox while httpd_queue_work() still returns ESP_OK (lwip api_msg.c
+// recv_udp(), lines 283-285): the job would never run nor be freed, and a lost readings job would
+// leave _readings_pending set, stopping readings until the server restarts. ESP-IDF 6.1 reserves
+// a slot first and returns ESP_FAIL instead (esp_http_server httpd_main.c:160-171). 4 leaves room
+// for two closes.
+#define WS_BROADCAST_MAX_PENDING 4
 static uint8_t _pending_jobs = 0;
 static bool _readings_pending = false;
 

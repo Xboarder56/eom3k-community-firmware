@@ -1,0 +1,7 @@
+## ESP-IDF 6 only (doc/IDF61.md). ESP-IDF 4.4 ships both of these as built-in components.
+dependencies:
+  idf: ">=6.0"
+  # cJSON left ESP-IDF in 6.0 (it was components/json).
+  espressif/cjson: "^1.7.19"
+  # mDNS left ESP-IDF in 5.0.
+  espressif/mdns: "^1.4.0"

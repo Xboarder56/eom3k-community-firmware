@@ -11,6 +11,7 @@
 #include "util/arousal_limit.h"
 #include "util/i18n.h"
 #include "util/inflation.h"
+#include "util/motor_speed_range.h"
 #include "util/unit_str.h"
 #include <math.h>
 #include <stdio.h>
@@ -64,8 +65,18 @@ static const ui_input_select_t VIBRATION_MODE_INPUT = {
     .input.help = VIBRATION_MODE_HELP,
 };
 
+// A menu save writes Config directly, past the range check that configSet, `config set`, plugins
+// and config.json go through: keep Motor Min Speed at or below Motor Max Speed here as well
+// (util/motor_speed_range.h), and say so when the minimum moved, below on_config_save's own
+// message ("Saved!" or the no-SD-card warning), which must stay visible.
+static void on_motor_speed_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
+    bool lowered = final && motor_speed_range_fix(&Config.motor_min_speed, Config.motor_max_speed);
+    on_config_save(value, final, arg);
+    if (lowered) ui_toast_append("%s", _("Min Speed lowered to Max Speed."));
+}
+
 static const ui_input_byte_t MOTOR_MAX_SPEED_INPUT = {
-    ByteInputValues("Motor Max Speed", &Config.motor_max_speed, UNIT_PERCENT, on_config_save),
+    ByteInputValues("Motor Max Speed", &Config.motor_max_speed, UNIT_PERCENT, on_motor_speed_save),
     .input.help = MOTOR_MAX_SPEED_HELP
 };
 
@@ -77,7 +88,7 @@ static const ui_input_numeric_t MOTOR_RAMP_TIME_INPUT = {
 };
 
 static const ui_input_byte_t MOTOR_MIN_SPEED_INPUT = {
-    ByteInputValues("Motor Min Speed", &Config.motor_min_speed, UNIT_PERCENT, on_config_save),
+    ByteInputValues("Motor Min Speed", &Config.motor_min_speed, UNIT_PERCENT, on_motor_speed_save),
     .input.help = MOTOR_MIN_SPEED_HELP
 };
 

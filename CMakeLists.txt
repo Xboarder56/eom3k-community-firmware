@@ -14,4 +14,13 @@ if(DEFINED ENV{EOM_VERSION})
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+
+# ESP-IDF 6 (the eom3k-idf61 env, doc/IDF61.md): ESP-IDF no longer ships cJSON and mDNS; the
+# component in components-idf6 fetches them from the component registry. Its own lock file keeps
+# dependencies.lock (ESP-IDF 4.4) as it is. An ESP-IDF 4.4 build skips all of this.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/components-idf6")
+    idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_LIST_DIR}/dependencies.idf61.lock")
+endif()
+
 project(edge-o-matic-3000)
