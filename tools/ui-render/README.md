@@ -49,6 +49,8 @@ Output goes to `--out`, or to `build/ui-render/` by default:
   - dead rows (no handler);
   - rows inside `#if` blocks;
   - labels that scroll or are cut off. A plain row fits 19 characters; a toggle row fits 18.
+  - (a problem, also with `--check`) a row that opens a submenu whose label runs into its ">"
+    (`UI_MENU_MARKER_X` in `include/ui/menu.h`).
 - `rows.tsv`, `roots.tsv`, `shots/index.tsv`: the raw data behind `MENUS.md`.
 
 To compare two renders side by side (each menu's first screen):

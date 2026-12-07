@@ -31,6 +31,7 @@ labels. STOP is not changed.
 - Labels: "Clench Arousal Boost" is "Clench Boost", "Series Context Gate" "Series Gate", "Reverse
   Menu Scroll" "Reverse Scroll", "Connected Accessories" "Accessories" (so none scrolls). The
   example language files use the key "Orgasm Detection".
+- A row that opens a submenu ends in ">" (also a plugin with settings in Plugin Settings).
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).

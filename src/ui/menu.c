@@ -163,6 +163,7 @@ ui_menu_item_t* ui_menu_add_item(
     strncpy(item->label, label, UI_MENU_TITLE_MAX);
     item->arg = arg;
     item->flags.translate_title = 0;
+    item->flags.opens_menu = 0;
     item->on_select = on_select;
     item->on_option = NULL;
     item->on_render = NULL;
@@ -190,12 +191,14 @@ ui_menu_item_t* ui_menu_add_page(const ui_menu_t* m, const ui_page_t* page) {
 ui_menu_item_t* ui_menu_add_menu(const ui_menu_t* m, const ui_menu_t* menu) {
     if (m == NULL || menu == NULL) return NULL;
 
-    return ui_menu_add_item(
+    ui_menu_item_t* item = ui_menu_add_item(
         m,
         menu->flags.translate_title ? _(menu->title) : menu->title,
         ui_menu_cb_open_menu,
         (void*)menu
     );
+    if (item != NULL) item->flags.opens_menu = 1;
+    return item;
 }
 
 ui_menu_item_t* ui_menu_add_input(const ui_menu_t* m, const ui_input_t* input) {
@@ -450,6 +453,7 @@ ui_render_flag_t ui_menu_handle_loop(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 struct _menu_item_render_flags {
     uint8_t item_selected : 1;
     uint8_t item_disabled : 1;
+    uint8_t opens_menu : 1;
 };
 
 static void
@@ -503,6 +507,16 @@ _render_menu_item(u8g2_t* d, uint8_t y, const char* label, struct _menu_item_ren
         u8g2_DrawLine(d, text_x + 4, 14 + text_y, line_x2, 14 + text_y);
     }
 
+    // A row that opens a submenu ends in ">", in the row's colours. A scrolling label runs under
+    // it, so the marker's cell is cleared first.
+    if (flags.opens_menu) {
+        u8g2_SetDrawColor(d, flags.item_selected ? 1 : 0);
+        u8g2_DrawBox(d, UI_MENU_MARKER_X - 1, 10 + text_y, EOM_DISPLAY_WIDTH - 3 - (UI_MENU_MARKER_X - 1), 9);
+        u8g2_SetDrawColor(d, flags.item_selected ? 0 : 1);
+        u8g2_DrawGlyph(d, UI_MENU_MARKER_X, 10 + text_y, '>');
+        u8g2_SetDrawColor(d, 1);
+    }
+
     u8g2_SetFont(d, UI_FONT_SMALL);
 
     switch (label_prefix) {
@@ -536,6 +550,7 @@ void ui_menu_handle_render(const ui_menu_t* m, u8g2_t* d, UI_MENU_ARG_TYPE arg) 
                 struct _menu_item_render_flags flags = {
                     .item_disabled = item->on_select == NULL ? 1 : 0,
                     .item_selected = 0,
+                    .opens_menu = item->flags.opens_menu,
                 };
 
                 if (item->on_render != NULL) item->on_render(m, item, arg);

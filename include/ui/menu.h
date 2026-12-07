@@ -32,7 +32,13 @@ typedef struct ui_menu_render_flags {
 typedef struct ui_menu_item_render_flags {
     uint8_t translate_title : 1;
     uint8_t translate_buttons : 1;
+    // The row opens a submenu: drawn with a ">" at its right end (ui_menu_add_menu() sets it).
+    uint8_t opens_menu : 1;
 } ui_menu_item_render_flags_t;
+
+// Where the ">" of a row that opens a submenu starts: a label must end left of it (x is the pixel
+// column; the row is 125 px wide, then the scrollbar).
+#define UI_MENU_MARKER_X 120
 
 typedef struct ui_menu_item {
     char label[UI_MENU_TITLE_MAX];

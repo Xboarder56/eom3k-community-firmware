@@ -200,10 +200,13 @@ static bool reopen(int n) {
 }
 static void row_line(const char* sheet, const ui_menu_t* m, int r, size_t n, const ui_menu_item_t* it,
                      const char* kind, const char* target, const char* key, const char* result) {
-    if (check_only) return;
     int box; const char* l = visible_label(it, &box);
     u8g2_SetFont(&host_display, UI_FONT_DEFAULT);
     int x = box ? 8 : 1, w = u8g2_GetUTF8Width(&host_display, l);
+    // A row that opens a submenu ends in ">" (menu.c): its label must end before it.
+    if (it->flags.opens_menu && strlen(l) < 20 && x + w > UI_MENU_MARKER_X - 1)
+        PROBLEM("%s: \"%s\" runs into the submenu marker (ends at x=%d, marker at %d)", m->title, l, x + w, UI_MENU_MARKER_X);
+    if (check_only) return;
     fprintf(rows_f, "%s\t%s\t%s\t%d\t%zu\t%s\t%s\t%s\t%s\t%s\t%s\t%zu\t%d\t%d\t%s\t%s\t%s\n", state_name, sheet, m->title, r, n,
             box ? (box == MENU_ICON_CHECKBOX_ON ? "[x]" : "[ ]") : "", l, kind, target ? target : "", key ? key : "",
             it->on_select == NULL ? "DEAD" : "", strlen(l), w, x + w, it->select_str[0] ? it->select_str : "ENTER",

@@ -261,7 +261,9 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 
         if (name) {
             ESP_LOGD(TAG, "Adding plugin to menu: %s", name);
-            ui_menu_add_item(m, name, on_plugin_select, plugin);
+            ui_menu_item_t* item = ui_menu_add_item(m, name, on_plugin_select, plugin);
+            // A plugin with settings opens a submenu of them.
+            if (item != NULL && mta_plugin_has_config_schema(plugin)) item->flags.opens_menu = 1;
         } else {
             ESP_LOGW(TAG, "Plugin %zu has no name", i);
         }
