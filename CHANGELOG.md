@@ -395,8 +395,12 @@ Calibrate from the web page. The Control page's Limit Scaling card now runs the 
 calibration through the `calibrate` command: the preconditions (Limit Scaling on, manual mode,
 motor off, buttons unlocked), the rest step with its countdown, then the device's own prompt
 ("Clench now", "Relax", "Too fast") and a live bar of the clench against the rise that counts, the
-result with the device screen's values and the reason a result is not used, and Apply and Set
-Reference, each with a confirm. Stop works at any time; the device shows the same run and its
+result with the device screen's values and the reason a result is not used, and **Use this
+adjustment** and **Make this my reference** (the device's APPLY and Set Reference), each with a
+confirm. The card says in plain terms what Limit Scaling does, always with the direction: "Your
+limit of 172 works as 168 today: your last calibration clench (300) was 2 % weaker than your
+reference (307)"; a result reads "Today's clench: 300 (reference 307)", "Adjustment: x0.98 (2 %
+lower)", "Your limit: 172 → works as 168", the other values under Details. Stop works at any time; the device shows the same run and its
 buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
 clenches are measured. The Settings page's hint points there (or to Calibrate Limit on the device).
 

@@ -498,6 +498,8 @@ details.group > summary .tag { margin-left: 6px; font-weight: 400; }
 .cal-result { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0; }
 .cal-result dt { color: var(--muted); }
 .cal-result dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cal-details { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-small); }
+.cal-details + .cal-result { margin-top: 2px; font-size: var(--fs-small); }
 .cal-reject { color: var(--warn); font-weight: 600; }
 .cal-ok { color: var(--ok); font-weight: 600; }
 .cal-actions { flex-wrap: wrap; gap: 8px; margin-top: 8px; }

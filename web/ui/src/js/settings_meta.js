@@ -150,7 +150,7 @@ const GROUPS = [
   {
     title: 'Limit calibration',
     short: 'Calibration',
-    intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps the limit you have and scales it to today\'s clench.',
+    intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps your limit and adjusts it to today\'s clench: lower when you clench weaker than your reference, higher when stronger.',
     parts: [{ keys: ['inflation_target_percent', 'calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
   },
   {

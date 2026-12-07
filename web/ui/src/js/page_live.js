@@ -247,7 +247,7 @@ const pageLive = {
     const r = store.reading;
     const cs = s.calScale;
     const lim = [];
-    if (cs && cs.enabled && cs.scalePermille !== 1000 && s.threshold != null) lim.push('Limit Scaling x' + (cs.scalePermille / 1000).toFixed(2) + ' makes it ' + s.threshold);
+    if (cs && cs.enabled && cs.scalePermille !== 1000 && s.threshold != null) lim.push('Limit Scaling (today\'s clench, ' + calDirection(cs.scalePermille) + ') makes it ' + s.threshold);
     if (r && r.threshold != null && s.threshold != null && r.threshold !== s.threshold && performance.now() - r.at < 1500) {
       lim.push('a plugin has moved it by ' + (r.threshold > s.threshold ? '+' : '') + (r.threshold - s.threshold));
     }

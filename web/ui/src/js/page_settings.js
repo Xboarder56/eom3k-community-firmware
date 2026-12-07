@@ -36,7 +36,7 @@ const pageSettings = {
       h('p.intro', { text: 'The settings most people change. All of them, with orgasm detection and calibration, are under Advanced.' }),
       this.basicBox,
       h('div.row.calrow', null,
-        h('span.grow', null, h('b', { text: 'Limit Scaling' }), h('span.small.muted', { text: ' Calibrate the limit to today\'s clench: on the Live page, or Calibrate Limit in Edging Settings on the device.' })),
+        h('span.grow', null, h('b', { text: 'Limit Scaling' }), h('span.small.muted', { text: ' Adjust your Arousal Limit to today\'s clench: on the Live page, or Calibrate Limit in Edging Settings on the device.' })),
         h('button', { type: 'button', text: 'Open on Live', onclick: openCalibration })),
       h('p.small.muted', { text: 'Recordings start and stop on the Recordings page.' }));
     add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.index, this.body);

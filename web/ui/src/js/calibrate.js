@@ -23,7 +23,7 @@ const CAL_REJECT = {
   small: 'the clenches were too small (under 50). Clench firmly.',
   noisy: 'there was too much movement at rest for the size of the clench. Keep still for the first 20 s.',
   uneven: 'the largest clench was more than twice the smallest. Clench the same way each time.',
-  out_of_range: 'the scale is outside x0.5 to x2. If the plug or its inflation changed, set the Arousal Limit again and then Set Reference.',
+  out_of_range: 'the adjustment would be more than double or less than half. If the plug or its inflation changed a lot, tune your Arousal Limit again, then Make this my reference.',
 };
 
 const CAL_REFUSED = {
@@ -44,6 +44,13 @@ const CAL_PROMPT = {
   relax: ['Relax', 'and wait for the next one.'],
   tooFast: ['Too fast. Relax', 'one clench at a time, 2 s apart.'],
 };
+
+// "2 % lower" / "2 % higher" / "none": what an adjustment (permille, 1000 = x1) does to the limit.
+function calDirection(permille) {
+  const pct = Math.round(Math.abs(permille - 1000) / 10);
+  if (permille === 1000 || !pct) return permille === 1000 ? 'none' : 'under 1 % ' + (permille < 1000 ? 'lower' : 'higher');
+  return pct + ' % ' + (permille < 1000 ? 'lower' : 'higher');
+}
 
 const calib = {
   st: null, // last calibrate status
@@ -151,10 +158,10 @@ const calib = {
     setText(this.tag, !cs.enabled ? 'off' : cs.clench ? 'x' + (cs.scalePermille / 1000).toFixed(2) : 'not calibrated');
     this.tag.dataset.on = String(!!cs.enabled);
     setText(this.summary, !cs.enabled
-      ? 'Off: the Arousal Limit is used as set. With it on, a calibration measures how firmly you clench today and scales the limit to match.'
+      ? 'Off: your Arousal Limit is used exactly as set. Turn it on to adjust the limit to how the plug fits today: a short calibration measures your clench and moves the limit to match.'
       : cs.clench
-        ? 'Your Arousal Limit' + (saved != null ? ' of ' + saved : '') + ' acts as ' + s.threshold + ': the last calibration measured a clench of ' + cs.clench + ' against the reference ' + cs.ref + '.'
-        : 'On, but nothing is calibrated yet, so the limit is used as set.');
+        ? this.summaryText(saved, s.threshold, cs)
+        : 'On, but not calibrated yet, so your limit is used as set. Calibrate to adjust it.');
     if (!this.supported()) {
       clear(this.body, h('p.small.muted', { text: 'To calibrate, choose Calibrate Limit in Edging Settings on the device (manual mode, motor off).' }));
       return;
@@ -165,6 +172,18 @@ const calib = {
     if (st && st.scaleRun && phase === 'result' && st.result) return this.renderResult(st);
     if (st && st.scaleRun && phase === 'failed') return this.renderFailed(st);
     this.renderIdle(st, cs);
+  },
+
+  // "Your limit of 172 works as 168 today: your last calibration clench (300) was 2 % weaker than
+  // your reference (307)."
+  summaryText(saved, inUse, cs) {
+    const p = cs.scalePermille != null ? cs.scalePermille : 1000;
+    const lim = 'Your limit' + (saved != null ? ' of ' + saved : '');
+    const clench = 'your last calibration clench (' + cs.clench + ')';
+    if (p === 1000) return lim + ' works as set today: ' + clench + ' matched your reference (' + cs.ref + ').';
+    const pct = Math.round(Math.abs(p - 1000) / 10);
+    return lim + ' works as ' + inUse + ' today: ' + clench + ' was ' + (pct ? pct + ' %' : 'slightly') + ' ' + (p < 1000 ? 'weaker' : 'stronger') +
+      ' than your reference (' + cs.ref + ').';
   },
 
   buttons(...b) {
@@ -179,7 +198,7 @@ const calib = {
   },
   refBtn() {
     if (!this.cal().clench) return null;
-    return h('button', { type: 'button', text: 'Set Reference', onclick: () => this.setReference() });
+    return h('button', { type: 'button', text: 'Make this my reference', onclick: () => this.setReference() });
   },
 
   renderIdle(st, cs) {
@@ -189,7 +208,7 @@ const calib = {
       onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') });
     const other = st && !st.scaleRun && phase_open(st.phase);
     clear(this.body,
-      h('p.small.muted', { text: 'Wear it as in a session. 20 s at rest, then three firm clenches, one at a time. The motor stays off. It also shows on the device, where any button stops it.' }),
+      h('p.small.muted', { text: 'Wear it as in a session. Stay still for 20 s, then clench firmly three times, one at a time. The motor stays off; any button on the device cancels.' }),
       this.checkList,
       other ? h('p.small', { text: 'The device shows a Calibrate Limit without Limit Scaling: finish or close it there first.' }) : null,
       this.buttons(this.startBtn, pending ? this.abortBtn('Cancel') : null, cs.enabled ? this.refBtn() : null));
@@ -238,16 +257,18 @@ const calib = {
     const held = Math.max(500, Math.min(2000, permille));
     const actsAs = limit != null ? Math.max(1, Math.round((limit * held) / 1000)) : null;
     const ok = !r.reject;
-    const rows = [
-      ['Scale', 'x' + (permille / 1000).toFixed(2)],
-      ok && actsAs != null ? ['Limit', limit + ' acts as ' + actsAs] : null,
-      ['Clench', r.squeeze + (ref ? ', reference ' + ref : ' (becomes the reference)')],
-      ['Clenches', r.smallest + ' to ' + r.largest],
+    const dl = (rows) => h('dl.cal-result', null, rows.filter(Boolean).map(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })]).flat());
+    const main = dl([
+      ['Today\'s clench', r.squeeze + (ref ? ' (reference ' + ref + ')' : ' (becomes your reference)')],
+      ['Adjustment', 'x' + (permille / 1000).toFixed(2) + ' (' + calDirection(permille) + ')'],
+      ok && actsAs != null ? ['Your limit', actsAs === limit ? limit + ', works as set' : limit + ' → works as ' + actsAs] : null,
+    ]);
+    const details = dl([
+      ['Clench range', r.smallest + ' to ' + r.largest],
       ['Rest', r.rest + ', noise ' + r.noise],
       ['Highest reading', r.maxReading + ' of 4095'],
-    ].filter(Boolean);
-    const table = h('dl.cal-result', null, rows.map(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })]).flat());
-    const kids = [h('p.cal-step', { text: '3/3 Result' }), table];
+    ]);
+    const kids = [h('p.cal-step', { text: '3/3 Result' }), main, h('p.cal-details', { text: 'Details' }), details];
     if (!ok) {
       kids.push(h('p.cal-reject', { role: 'alert', text: 'Not used: ' + (CAL_REJECT[r.reject] || r.reject) + ' Nothing was changed.' }));
       kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Try again', onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') }), this.abortBtn('Close')));
@@ -255,8 +276,8 @@ const calib = {
       kids.push(h('p.cal-ok', { text: '✓ Applied and saved.' }));
       kids.push(this.buttons(this.abortBtn('Close'), this.refBtn()));
     } else {
-      kids.push(h('p.small.muted', { text: 'Nothing is stored until you apply it (APPLY on the device does the same).' }));
-      kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Apply', onclick: () => this.apply(r, limit, actsAs) }), this.abortBtn('Discard')));
+      kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Use this adjustment', onclick: () => this.apply(r, limit, actsAs) }), this.abortBtn('Discard')));
+      kids.push(h('p.small.muted', { text: 'Nothing changes until you use it (APPLY on the device does the same).' }));
     }
     clear(this.body, kids);
   },
@@ -270,10 +291,10 @@ const calib = {
   },
 
   async apply(r, limit, actsAs) {
-    const go = await confirmDialog('Apply this calibration?',
-      'The device stores clench ' + r.squeeze + ', rest ' + r.rest + ' and noise ' + r.noise + ', and saves.' +
-      (actsAs != null ? ' Your Arousal Limit of ' + limit + ' then acts as ' + actsAs + '.' : ''), 'Apply');
-    if (go && (await this.send('apply', 'Apply'))) await this.refresh();
+    const go = await confirmDialog('Use this adjustment?',
+      'The device stores today\'s clench (' + r.squeeze + '), rest ' + r.rest + ' and noise ' + r.noise + ', and saves.' +
+      (actsAs != null ? ' Your Arousal Limit of ' + limit + (actsAs === limit ? ' then works as set.' : ' then works as ' + actsAs + '.') : ''), 'Use this adjustment');
+    if (go && (await this.send('apply', 'Use this adjustment'))) await this.refresh();
   },
   // After apply or setReference: the scale and the stored values, which the device saves.
   async refresh() {
@@ -282,12 +303,14 @@ const calib = {
     await refreshConfig().catch(() => undefined);
   },
   async setReference() {
-    const go = await confirmDialog('Set Reference?',
-      'Makes the last calibration\'s clench (' + this.cal().clench + ') the reference, so the scale is x1.00 from now on and your Arousal Limit acts as set. Do this after you have set the limit for how firmly you clench now.', 'Set Reference');
+    const saved = store.config && store.config.sensitivity_threshold;
+    const go = await confirmDialog('Make this my reference?',
+      'Use today\'s clench (' + this.cal().clench + ') as your reference? Do this only right after you\'ve tuned your Arousal Limit, so the limit works as set when you clench like today.' +
+      (saved != null ? ' Your limit stays ' + saved + '.' : ''), 'Make this my reference');
     if (!go) return;
-    if (!(await this.send('setReference', 'Set Reference'))) return;
+    if (!(await this.send('setReference', 'Make this my reference'))) return;
     await this.refresh();
-    toast('Reference set: the scale is x1.00.', 'ok');
+    toast('Reference set: your limit works as set.', 'ok');
   },
 };
 
