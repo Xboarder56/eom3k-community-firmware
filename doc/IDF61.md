@@ -76,5 +76,8 @@ rebuilds every env once, because the project configuration changed.
 
 - `python3 tools/radio_lock.py --built eom3k-idf61` checks the 6.1 build's radio settings against
   `tools/radio-config.lock`, as for `eom3k`.
-- CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`) when the HAL
-  tag exists.
+- CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`). The job fails
+  when the HAL tag is missing, so the weekly run notices a tag that went away.
+- `PROJECT_VER` from `bin/pio/build_flags.py` goes to the firmware's own sources only
+  (`build_src_flags`): ESP-IDF also defines it for `esp_app_desc.c`, and without `EOM_VERSION` the
+  two values differ, which ESP-IDF 6.1 (GCC 15, `-Werror`) refuses.
