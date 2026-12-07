@@ -472,9 +472,9 @@ motor off, buttons unlocked), the rest step with its countdown, then the device'
 result with the device screen's values and the reason a result is not used, and **Use this
 adjustment** and **Make this my reference** (the device's APPLY and Set Reference), each with a
 confirm. The card says in plain terms what Limit Scaling does, always with the direction: "Your
-limit of 172 works as 168 today: your last calibration clench (300) was 2 % weaker than your
-reference (307)"; a result reads "Today's clench: 300 (reference 307)", "Adjustment: x0.98 (2 %
-lower)", "Your limit: 172 → works as 168", the other values under Details. Stop works at any time; the device shows the same run and its
+limit of 200 works as 196 today: your last calibration clench (294) was 2 % weaker than your
+reference (300)"; a result reads "Today's clench: 294 (reference 300)", "Adjustment: x0.98 (2 %
+lower)", "Your limit: 200 → works as 196", the other values under Details. Stop works at any time; the device shows the same run and its
 buttons stop it too. The `calibrate` status gains `rise`, `riseNeeded` and `prompt` while the
 clenches are measured. The Settings page's hint points there (or to Calibrate Limit on the device).
 

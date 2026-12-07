@@ -174,8 +174,8 @@ const calib = {
     this.renderIdle(st, cs);
   },
 
-  // "Your limit of 172 works as 168 today: your last calibration clench (300) was 2 % weaker than
-  // your reference (307)."
+  // "Your limit of 200 works as 196 today: your last calibration clench (294) was 2 % weaker than
+  // your reference (300)."
   summaryText(saved, inUse, cs) {
     const p = cs.scalePermille != null ? cs.scalePermille : 1000;
     const lim = 'Your limit' + (saved != null ? ' of ' + saved : '');
