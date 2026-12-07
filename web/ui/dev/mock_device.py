@@ -29,6 +29,8 @@ each answering JSON:
                                      pluginControlBy), owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
+                                     drops=N (N more readings dropped for every client that
+                                     has readings on: getState readingsDropped)
                                      knob=1 (a turn of the knob: ends the hold, and in manual
                                      mode moves the motor by delta, default 10)
                                      busy=ms (the device is busy for ms: every command waits,
@@ -1317,6 +1319,10 @@ def mock_hook(path, q):
                 d.hooks["noload"] = v or None
             elif k == "time_valid":
                 d.time_offset = (time.time() - time.monotonic()) if v == "1" else None
+            elif k == "drops":
+                for c in d.clients:
+                    if c.readings_ms:
+                        c.dropped += int(v)
             elif k in ("reason", "delta", "owner"):
                 pass
             else:

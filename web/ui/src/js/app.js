@@ -3,8 +3,15 @@
 const conn = new Conn(wsUrl());
 
 let readingsRate = 10;
-let fastRefused = false;
-let dropBase = null;
+// Readings at 30 a second fall back to 10 when the device drops at least FAST_DROP_MAX of them
+// within FAST_DROP_SPAN_MS (5 % of the 300 due), as getState readingsDropped shows; 30 is tried
+// again after FAST_RETRY_MS. One dropped now and then (a phone's Wi-Fi) is not a reason.
+const FAST_DROP_SPAN_MS = 10000;
+const FAST_DROP_MAX = 15;
+const FAST_RETRY_MS = 120000;
+let fastRefusedUntil = 0; // Date.now() until which 30 a second is not asked for
+let fastToldOnce = false;
+let dropHist = []; // [Date.now(), readingsDropped] from the state polls at 30 a second
 let lastPoll = 0;
 let hiddenTimer = 0;
 
@@ -12,16 +19,16 @@ function readingsHz() {
   return readingsRate;
 }
 
-// Readings: 10 a second; 30 while the Live page shows its 30 s window, unless the device has
-// dropped readings at that rate on this page (then 10 until the page is loaded again).
+// Readings: 10 a second; 30 while the Live page shows its 30 s window, unless the device kept
+// dropping readings at that rate (then 10 for FAST_RETRY_MS, and 30 tried again).
 function wantHz() {
-  return !fastRefused && pageLive.chart && pageLive.chart.visible && pageLive.chart.windowMs <= 30000 ? 30 : 10;
+  return Date.now() >= fastRefusedUntil && pageLive.chart && pageLive.chart.visible && pageLive.chart.windowMs <= 30000 ? 30 : 10;
 }
 
 function setReadingsHz(hz) {
   if (hz === readingsRate) return;
   readingsRate = hz;
-  dropBase = null;
+  dropHist = [];
   subscribe();
 }
 
@@ -126,7 +133,7 @@ async function refreshSchemaLimits() {
 // ---- after every connect: read everything again ----
 
 async function onOpen() {
-  dropBase = null;
+  dropHist = [];
   try {
     const info = await conn.request('info', {}, { timeout: 5000 });
     store.set('info', info);
@@ -247,6 +254,10 @@ function onVisibility() {
 
 function tick() {
   if (conn.state === 'waiting') renderConn();
+  if (fastRefusedUntil && Date.now() >= fastRefusedUntil) {
+    fastRefusedUntil = 0;
+    setReadingsHz(wantHz());
+  }
   renderStatusPills();
   if (onPage('recordings')) pageRecordings.renderStatus();
   if (!conn.open || document.hidden) return;
@@ -288,12 +299,20 @@ function init() {
   store.on('state', (s) => {
     renderStatusPills();
     if (typeof s.readingsDropped !== 'number') return;
-    if (dropBase != null && s.readingsDropped > dropBase && readingsRate > 10) {
-      fastRefused = true;
-      setReadingsHz(10);
-      toast('The device dropped readings at the higher rate: back to 10 a second.', 'warn');
+    // The count (this connection's, since it opened) against the oldest poll at 30 a second within
+    // the last FAST_DROP_SPAN_MS: the first poll after the switch is the base.
+    if (readingsRate > 10) {
+      const now = Date.now();
+      dropHist.push([now, s.readingsDropped]);
+      while (now - dropHist[0][0] > FAST_DROP_SPAN_MS) dropHist.shift();
+      if (s.readingsDropped - dropHist[0][1] >= FAST_DROP_MAX) {
+        fastRefusedUntil = now + FAST_RETRY_MS;
+        setReadingsHz(10);
+        // Said once per page: the Device page counts the drops.
+        if (!fastToldOnce) toast("Readings at 10 a second: the connection couldn't keep up with 30.", '', 6000);
+        fastToldOnce = true;
+      }
     }
-    dropBase = s.readingsDropped;
   });
   store.on('deviceRestarted', () => {
     toast('The device has restarted.', 'ok');

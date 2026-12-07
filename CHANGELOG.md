@@ -421,7 +421,8 @@ denials, the average and the longest round, the orgasm and the firmware that rec
 `recording_start=`). `orgasm|series` counts as one orgasm. The Live page's first card shows a ring
 for arousal against the limit (glowing from 85 %), the motor, the round, the denials and the time since
 the last denial, with the session's figures, once each; the chart offers the last 30 s, 2 or 10
-minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window.
+minutes. The readings-rate menu is gone: 10 a second, 30 for the 30 s window (back to 10 for 2
+minutes only when the connection keeps dropping readings, then 30 again).
 
 Web page layout for every screen. On phones the dock is slimmer (STOP 52 px, tabs 52 px with
 11 px labels) and keeps clear of the home bar; no page content is left under it. From 900 px wide,
