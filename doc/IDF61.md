@@ -5,7 +5,7 @@ The firmware builds for two ESP-IDF versions:
 | Env | ESP-IDF | PlatformIO platform | Compiler | Status |
 |---|---|---|---|---|
 | `eom3k` (default) | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | the release image |
-| `eom3k-idf61` | 6.1.0 | espressif32 8.0.0 | GCC 15.2 | builds; **not yet run on a device** |
+| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | builds; **not yet run on a device** |
 
 The 6.1 env changes nothing in the 4.4 build: every IDF 6 difference in the source sits behind
 `ESP_IDF_VERSION_MAJOR` checks or in `include/util/idf_compat.h`, which defines nothing that changes
@@ -18,7 +18,7 @@ has been worked through.
 pio run -e eom3k-idf61
 ```
 
-The first build downloads the espressif32 8.0.0 platform (ESP-IDF 6.1 and its toolchain, about
+The first build downloads the espressif32 9.0.0 platform (ESP-IDF 6.1.1 and its toolchain, about
 1.7 GB unpacked) and the components ESP-IDF 6 no longer ships (cJSON and mDNS, from the component registry,
 into `managed_components/`, which git ignores).
 
@@ -39,7 +39,7 @@ into `managed_components/`, which git ignores).
   `dependencies.lock`.
 - **The HAL:** `lib/eom-hal` is the 4.4 build of the HAL. The 6.1 env takes the 6.1 build of the
   same HAL from eom-hal-dist (branch `idf-6.1`), pinned in `[idf61] hal` in `platformio.ini` to the
-  commit of tag `v2.4.1+xb.1.idf61` (`f9bf182`), because a tag can be moved and a commit cannot;
+  commit of tag `v2.4.1+xb.2.idf61` (`c647c1b`), because a tag can be moved and a commit cannot;
   `[idf61] hal_tag` names the tag. For a new HAL release change both. Both packages are called
   `eom-hal-dist`, so the env turns the Library Dependency Finder off (`lib_ldf_mode = off`) and
   lists its libraries in `lib_deps`. **A new library under `lib/` must be added to that list** or
@@ -52,6 +52,15 @@ into `managed_components/`, which git ignores).
   where 4.4 started as `"CN"` (1-13 active). The firmware keeps the 6.1 default and does not call
   `esp_wifi_set_country` (owner decision, 2026-12-07). It is not a Kconfig key, so
   `tools/radio_lock.py` does not see it.
+- **Updates over the internet (6.1.1):** `esp_https_ota` refuses an image URL that is not https
+  (`ESP_ERR_INVALID_ARG`, the Update menu shows "Failed"), unless `CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP`
+  is set, which it is not. The default update URL and the release feed are https. The version
+  check and the feed are read with `esp_http_client` and still accept http. 4.4 and 6.1.0 would
+  download an image over plain http.
+- **New in 6.1.1, kept at the default:** stricter NimBLE re-pairing (`SMP_HARDENED_REPAIRING`,
+  bond removed after a failed pairing as central), connection events deferred until connected,
+  and certificate-bundle checks of cross-signed roots (`CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY`,
+  about 1 KB more heap during a TLS handshake).
 
 ## A local HAL build
 
