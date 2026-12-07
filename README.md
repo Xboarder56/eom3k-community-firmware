@@ -2,10 +2,94 @@
 
 Unofficial community firmware for the Maus-Tec Edge-o-Matic 3000 (EOM3000) automated edging
 device. Not affiliated with or endorsed by Maus-Tec. This repository was called
-`Xboarder56/edge-o-matic-3000` until 2026-12-06; old GitHub links redirect here, but the old
-update feed address (`xboarder56.github.io/edge-o-matic-3000`) does not: 2.1.1 moves a device's
-setting to the new address by itself, and a device still on 2.1.0 needs one manual install (USB or
-SD card) to get there.
+`Xboarder56/edge-o-matic-3000` until 2026-12-06; old GitHub links redirect here.
+
+## How this firmware differs from stock
+
+"Stock" is Maus-Tec's last official firmware; this fork started from its 2.1.0-rc.1. Items marked
+*2.1.1* are in test builds; the rest are in the 2.1.0 release. Details are in
+[CHANGELOG.md](CHANGELOG.md), and [doc/UserGuide.md](doc/UserGuide.md) explains them for device
+owners.
+
+**Features**
+
+* *2.1.1* A control page served by the device itself (see Web page below).
+* *2.1.1* Early Stop (off by default): stops the motor as soon as a squeeze would take arousal over
+  the limit, instead of after it peaks. Tried in simulation, not yet with a person.
+* *2.1.1* Calibrate Limit: measures your rest level and squeezes and suggests an Arousal Limit;
+  nothing changes until you apply it. Not yet tried on a device.
+* *2.1.1* Limit Floor (off by default): a plugin can no longer lower the limit below a percentage
+  of your Arousal Limit. Not yet tried on a device.
+* *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
+  stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
+* *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
+  series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
+  pressure change.
+* *2.1.1* Inflation check (off by default): the resting pressure against a target, to inflate a
+  plug to the same level each time. The on-screen part is not yet tried on a device.
+* Recordings: correct CSV columns, saved every 15 seconds, and an events column (edges, denials,
+  orgasms, mode changes). *2.1.1* Optional automatic recording of every automatic session (with
+  three minutes after it), marks from a knob click or the API, the firmware version in each
+  recording, and download over the network.
+* *2.1.1* Device menus reorganised by what you change during a session and what you set up once;
+  every setting is documented in [doc/Configuration.md](doc/Configuration.md).
+* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
+
+**Fixes**
+
+* The HTTP/WebSocket server no longer locks up, and boot no longer freezes.
+* A bad setting (in `config.json`, over WebSocket or from a plugin) is rejected instead of crashing
+  the device, which for `config.json` meant a crash at every boot.
+* Average pressure works; in stock it was always 0, so with "Use average values" arousal never
+  built up.
+* Bluetooth: two accessories can stay connected, and a failed connection no longer freezes the
+  device. *2.1.1* An accessory disconnecting no longer risks a crash.
+* Much more free memory: the lowest during boot with three plugins went from 5.7 KB to 47.7 KB.
+  *2.1.1* About 21 KB more at all times, from smaller SD-card buffers (measured on a device).
+* *2.1.1* Edging timing (decay, ramp, detector) follows the real clock, so it no longer changes
+  when the device is busy (screen, Wi-Fi, SD logging); saved settings keep their effect.
+* *2.1.1* Screen: messages no longer overwrite each other, and the first press on a dimmed screen
+  only wakes it.
+* *2.1.1* Saving a plugin's settings and taking a screenshot no longer pause the control loop.
+
+**Safety**
+
+* Updates: a bad update rolls back on its own, a failed SD-card install can be retried, and the
+  motor and accessories stay stopped during an update.
+* *2.1.1* The stop button on the main screen always stops the motor, even while a message is
+  showing; in stock the first press only closed the message.
+* *2.1.1* A STOP that ends a session is reported to clients and in the recording.
+* *2.1.1* Turning Bluetooth off or checking for updates disconnects accessories first, with the
+  motor stopped while it waits.
+* *2.1.1* Out-of-range values are held to range: a TS-code vibrate speed (which could give any
+  speed), the knob raising the Arousal Limit (stops at 2048) and the clench boost amount.
+* *2.1.1* A restart over the API is refused while a session runs or the motor is on.
+* The Wi-Fi password no longer appears in the serial log.
+
+**Web page** (*2.1.1*)
+
+* Open `http://<device address>/` on a phone or computer: the Live page (arousal against the
+  limit, a chart of the last 30 s, 2 or 5 minutes, Manual / Automatic, the motor speed and an
+  Orgasm button), every setting in the device's menu order, recordings (start, stop, marks,
+  download, charts by round), plugins, diagnostics, and a STOP button on every page.
+* Pressure calibration for Limit Scaling can run from the page.
+* Like the WebSocket API, it has no password: anyone on your network can use it.
+  See [doc/WebUI.md](doc/WebUI.md).
+
+**Plugins and API**
+
+* Plugin functions for HTTP(S) requests, Bluetooth reads, notifications and encryption, byte and
+  crypto helpers, a session-only limit offset, starting automatic mode, and the denial count
+  ([doc/PluginHostAPI.md](doc/PluginHostAPI.md)).
+* *2.1.1* Plugins install over the network (`tools/plugin_install.py`) and load without a restart
+  (tried on a device with one plugin), and need much less memory while loading (smart-lock: 37 KB
+  instead of 105 KB, measured on a computer with the device's heap model).
+* WebSocket API: a state snapshot, denial reset, button lock, plugin triggers, connected devices
+  and more events. *2.1.1* A readings rate per client (up to every control sample), every setting
+  described by the device (`configSchema`), recording list and download, marks, calibration,
+  the reason for a denial, and error codes. Existing clients keep working, except that
+  `configLoad` (which did nothing) is gone and `restart` is refused during a session
+  ([doc/WebSocket.md](doc/WebSocket.md)).
 
 ## About this fork
 
@@ -29,50 +113,6 @@ This fork keeps it buildable and self-hosted:
 
 This is community firmware, not an official Maus-Tec release: report problems here, not to
 Maus-Tec support.
-
-### What's different from upstream
-
-The full list, with details, is in [CHANGELOG.md](CHANGELOG.md). For device owners,
-[doc/UserGuide.md](doc/UserGuide.md) explains what this fork adds and how to use it. The main points:
-
-**2.1.0** (stable)
-
-* **Stability:** the HTTP/WebSocket server no longer locks up, boot no longer freezes, a bad
-  setting (in `config.json`, over WebSocket or from a plugin) is rejected instead of crashing the
-  device, and a failed Bluetooth connection no longer freezes it.
-* **Updates:** a bad update rolls back on its own, SD-card installs handle errors and can be
-  retried, the motor and accessories stay stopped during an update, and a separate test channel
-  carries numbered test builds (below).
-* **Memory:** much more free memory, enough to run several plugins.
-* **Bluetooth:** two accessories can stay connected; pairing a second no longer drops the first.
-* **Plugins:** HTTP(S) requests, Bluetooth reads, notifications and encryption, byte and crypto
-  helpers, a session-only threshold offset, and access to automatic mode and the denial count
-  ([doc/PluginHostAPI.md](doc/PluginHostAPI.md)).
-* **WebSocket API:** a state snapshot, denial reset, button lock, plugin triggers, connected
-  devices and more events ([doc/WebSocket.md](doc/WebSocket.md)).
-* **Recordings:** correct CSV columns, a save every 15 seconds, an events column (edges, denials,
-  orgasms, mode changes), and working average pressure.
-
-**2.1.1** (in test builds)
-
-* **Edging timing:** decay, ramp and detector timing follow the real clock, so the feel no longer
-  changes when the device is busy (screen, Wi-Fi, SD logging). Profiles tuned on 2.1.0 feel the
-  same.
-* **Orgasm detector:** optional Auto Re-zero un-sticks a detector stuck after a lasting pressure
-  change (a re-inflated plug, a change of position).
-* **Edging:** optional Early Stop (stops as soon as a squeeze would cross the limit, instead of
-  after it peaks) and Calibrate Limit (measures your rest level and squeezes and suggests an Arousal
-  Limit; nothing changes without your OK).
-* **Recordings:** optional automatic recording of every automatic session (with three minutes
-  after it ends), marks set with a knob click or over WebSocket, `recording` in the WebSocket
-  state, and download over the network (`python3 tools/recording_download.py <device-ip>`).
-* **Bluetooth:** an accessory disconnecting no longer crashes the device, and turning Bluetooth
-  off or checking for updates disconnects accessories first.
-* **Safety:** the stop button on the main screen works even while a message is showing.
-* **Web page:** the device serves its own control page at `http://<device address>/`: live
-  chart, mode and motor, every setting, recordings, plugins, diagnostics, and a STOP button on
-  every page ([doc/WebUI.md](doc/WebUI.md)).
-* Every setting is documented in [doc/Configuration.md](doc/Configuration.md).
 
 ### Update channels and test builds
 
