@@ -187,7 +187,7 @@ const liveCtl = {
   // ---- Orgasm: manual mode and the motor at Motor Max Speed (255 if that is 0) ----
   //
   // One command: setMotor enters manual mode by itself. One click (or Enter or Space) sends it,
-  // at once and without asking: the owner's choice. A second click within ORGASM_REPEAT_MS is the
+  // at once and without asking: by design. A second click within ORGASM_REPEAT_MS is the
   // same press and sends nothing. A speed above 0 ends a STOP's hold, as the slider does: that is
   // the user's choice.
   setMax(v) {

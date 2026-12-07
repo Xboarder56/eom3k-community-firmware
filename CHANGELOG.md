@@ -3,7 +3,7 @@
 Releases of this fork (Xboarder56/eom3k-community-firmware, called Xboarder56/edge-o-matic-3000 until 2026-12-06).
 Upstream history is in the git log.
 
-## 2.1.1 (in development; test builds 2.1.1-dev.N)
+## 2.1.1 (2026-12-07): Live page, menus, plugin safety and fixes
 
 Repository renamed to `Xboarder56/eom3k-community-firmware`. The update feed moved with it: `remote_update_url`
 now defaults to `https://xboarder56.github.io/eom3k-community-firmware` (test channel: `/test`). GitHub Pages does
