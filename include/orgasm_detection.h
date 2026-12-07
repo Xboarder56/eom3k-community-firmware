@@ -30,7 +30,7 @@ extern "C" {
  * specific features.
  *
  * Users who wish to contribute to this investigation are encouraged to review the various
- * settings available in the "Orgasm Settings" menu, which allow you to adjust thresholds, timing
+ * settings available in the "Orgasm Detection" menu, which allow you to adjust thresholds, timing
  * windows, and other parameters of the detection algorithm. The data recording module SHOULD log
  * and record the detection state and relevant metrics.
  */

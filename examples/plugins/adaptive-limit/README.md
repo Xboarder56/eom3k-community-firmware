@@ -29,7 +29,7 @@ Times are counted in whole seconds, so a window is right to about one second.
 
 ## Before you turn it on: set a Limit Floor
 
-Set **Edging Settings > Limit Floor** on the device (`arousal_limit_floor_percent`, see
+Set **Edging Settings > Arousal Tuning > Limit Floor** on the device (`arousal_limit_floor_percent`, see
 [doc/Configuration.md](../../../doc/Configuration.md)) to 100 minus **Max Lower %**: 90 % with
 the defaults. The floor is kept by
 the firmware, whatever this or any other plugin asks for: the limit in use never goes below that

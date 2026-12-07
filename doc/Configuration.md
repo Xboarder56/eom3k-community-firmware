@@ -62,21 +62,21 @@ time and are unchanged.
 | `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
 | `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit, as always. |
 | `arousal_early_stop` | false | Early Stop. Stop as soon as the squeeze in progress would take arousal over the limit, instead of at its peak. See "Early Stop" below. |
-| `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings: "Limit Scaling". See "Pressure calibration" below. |
+| `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings > Sensor & Scaling: "Limit Scaling". See "Pressure calibration" below. |
 | `cal_ref_clench` | 0 | The reference clench size, sensor counts (0: none yet). Set by the first applied pressure calibration and by "Set Reference". 0-4095. |
 | `cal_clench` | 0 | The clench size of the last applied pressure calibration, sensor counts. Kept across restarts. 0-4095. |
 | `cal_rest` | 0 | Resting pressure of the last applied pressure calibration (for information). 0-4095. |
 | `cal_noise` | 0 | Resting noise (peak to peak) of the last applied pressure calibration (for information). 0-4095. |
 | `inflation_target_percent` | 0 | Inflation check (Edging Settings: "Inflation Target"). The resting pressure you want, as a percentage of the sensor's full scale; the main screen shows the at-rest pressure with a check (within 2 points), an arrow up (inflate a little) or down (let some out). 0 off; otherwise 50-95. Display only. See "Inflation check" below. |
 | `calibrate_limit_percent` | 100 | "Calibrate Limit" (Edging Settings) suggests an Arousal Limit of this percentage of your measured squeeze. 25-300. Config file and API only, not in the menu. See "Calibrating your limit" below. |
-| `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
+| `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings > Arousal Tuning). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
 | `arousal_drift_follow_s` | 0 | Optional. The low point squeezes are measured from slowly follows the pressure upward over this many seconds, so a slow drift (a plug settling) is not counted as a squeeze. 0 off; otherwise 5 or more. |
 
 ### Early Stop (`arousal_early_stop`)
 
 A squeeze adds its height to arousal only when the pressure turns down again. So a squeeze that
 takes arousal over the limit stops the motor at its peak, and the motor runs at full speed while
-the squeeze builds. With `arousal_early_stop` on (Edging Settings: "Early Stop"), the motor
+the squeeze builds. With `arousal_early_stop` on (Edging Settings > Arousal Tuning: "Early Stop"), the motor
 stops as soon as arousal plus the rise so far is over the limit. Off by default.
 
 - A single squeeze is never stopped later: the old test (arousal over the limit) still applies
@@ -172,7 +172,7 @@ What to know:
 ### Pressure calibration (`cal_enabled`)
 
 The same squeeze reads differently from day to day: how far the plug is inflated, how it sits,
-how tired you are. **Limit Scaling** (Edging Settings, `cal_enabled`, off by default) keeps your
+how tired you are. **Limit Scaling** (Edging Settings > Sensor & Scaling, `cal_enabled`, off by default) keeps your
 Arousal Limit meaning the same thing: once a session, run Calibrate Limit, and the limit is scaled
 by how today's clench compares with a reference clench.
 
@@ -209,7 +209,7 @@ by how today's clench compares with a reference clench.
   `od_sustained_threshold`, `od_peak_min_amplitude` and `od_relax_gate_counts` (rounded, a setting
   of 0 stays 0, `od_relax_gate_counts` at most 500). The other `od_*` settings are times, a
   percentage of the limit, or arousal points, and are not scaled.
-- **"Set Reference"** (Edging Settings) makes the last applied clench the reference: the scale
+- **"Set Reference"** (Edging Settings > Sensor & Scaling) makes the last applied clench the reference: the scale
   goes back to x1 and your Arousal Limit means "today's clench" from then on. Use it after you
   change the Arousal Limit to suit a new plug or inflation.
 - The values are saved, so the last scale stays in effect across restarts until the next applied
@@ -261,7 +261,7 @@ an offset, and the motor stops at the Arousal Limit plus that offset (the plugin
 `set_arousal_threshold_offset`). The offset is never saved and goes back to 0 on the return to
 manual. Until now the only lower end was 10, whatever your Arousal Limit.
 
-`arousal_limit_floor_percent` (Edging Settings: "Limit Floor", in steps of 5) sets a lower end
+`arousal_limit_floor_percent` (Edging Settings > Arousal Tuning: "Limit Floor", in steps of 5) sets a lower end
 that follows your own setting: the limit in use never goes below that percentage of the Arousal
 Limit. With an Arousal Limit of 600 and a floor of 50, a plugin can bring the limit down to 300
 and no further, whatever offset it asks for. 100 means a plugin cannot lower it at all.
@@ -300,17 +300,17 @@ works". The keys:
 | `od_rhythmic_interval_min_ms`, `_max_ms` | 500, 1200 | Allowed time between contractions. |
 | `od_rhythmic_interval_variance_ms` | 200 | How regular the series must be. |
 | `od_rhythmic_timeout_ms` | 1500 | No contraction for this long: back to the sustained path. |
-| `od_relax_gate` | false | Relaxation rule (opt-in, for testing): a contraction counts toward the rhythm only if the pressure came back below the baseline + `od_relax_gate_counts` since the contraction counted before it. Orgasm Settings: "Relax Gate". |
-| `od_relax_gate_counts` | 50 | The level for `od_relax_gate`, in sensor counts above the baseline (0-500, the range the menu offers). Orgasm Settings: "Relax Gate Level". |
-| `od_episode_tracking` | false | Episode tracking (opt-in, for testing): a clench also lasts while contractions keep coming, and the contraction that starts it is counted. See "Episode tracking" below. Orgasm Settings: "Episode Tracking". |
+| `od_relax_gate` | false | Relaxation rule (opt-in, for testing): a contraction counts toward the rhythm only if the pressure came back below the baseline + `od_relax_gate_counts` since the contraction counted before it. Orgasm Detection > Extras: "Relax Gate". |
+| `od_relax_gate_counts` | 50 | The level for `od_relax_gate`, in sensor counts above the baseline (0-500, the range the menu offers). Orgasm Detection > Extras: "Relax Gate Level". |
+| `od_episode_tracking` | false | Episode tracking (opt-in, for testing): a clench also lasts while contractions keep coming, and the contraction that starts it is counted. See "Episode tracking" below. Orgasm Detection > Extras: "Episode Tracking". |
 | `od_recovery_ms` | 3000 | Time back at the baseline after a detection before the detector is idle again. |
-| `od_auto_rezero_ms` | 0 | Auto Re-zero: un-stick the detector, see below. 0 off; otherwise 30000 or more. Orgasm Settings: "Auto Re-zero" (Off, 1 min, 2 min, 5 min). |
+| `od_auto_rezero_ms` | 0 | Auto Re-zero: un-stick the detector, see below. 0 off; otherwise 30000 or more. Orgasm Detection > Extras: "Auto Re-zero" (Off, 1 min, 2 min, 5 min). |
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
-| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. |
+| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. Edging Settings > Arousal Tuning: "Clench Boost". |
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
-| `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Settings: "Series Min Rise". |
-| `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Settings: "Series Max Width". |
-| `od_series_context_gate` | false | Series mode only: report only while automatic mode has had the motor on within the last 15 s. Orgasm Settings: "Series Context Gate". |
+| `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Detection > Series (exp.): "Series Min Rise". |
+| `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Detection > Series (exp.): "Series Max Width". |
+| `od_series_context_gate` | false | Series mode only: report only while automatic mode has had the motor on within the last 15 s. Orgasm Detection > Series (exp.): "Series Gate". |
 
 ### Raising `od_sustained_dropout_ms`
 
@@ -370,7 +370,7 @@ Costs, in simulation of a few real recordings (not tested on a device):
 
 ### Series mode (`od_mode` 3, experimental)
 
-Off unless selected (Orgasm Settings > Detection Mode > "Series (exp.)"). With any other mode the
+Off unless selected (Orgasm Detection > Detection Mode > "Series (exp.)"). With any other mode the
 settings below are not read and the detector behaves exactly as before.
 
 A second detector that looks only for a **series of short contractions with relaxation in
@@ -403,7 +403,7 @@ told apart where that adds nothing old tools read: the recording's `events` colu
 series detection, `"source": "series"`.
 
 In series mode the rest of the detector still runs: its states (clench, rhythm) are shown and
-recorded as before, `edge_start` is sent when a clench starts, and Clench Arousal Boost adds
+recorded as before, `edge_start` is sent when a clench starts, and Clench Boost (`od_clench_arousal_boost`) adds
 arousal while the state is clench or rhythm. Its own two orgasm reports, the long-clench fallback
 and the rhythm confirmation, are left out: only a series is reported. So a clench or rhythm can
 last longer than in Auto, which those reports would have ended, or end sooner, at a series report
@@ -411,7 +411,7 @@ last longer than in Auto, which those reports would have ended, or end sooner, a
 
 **What it changes.** Only the reports: the recording's events, the WebSocket `orgasm_start`
 event and plugins. It never stops or starts the motor itself; denials are arousal against the
-limit as in every mode. With Clench Arousal Boost off (the default) it does not affect the motor
+limit as in every mode. With Clench Boost off (the default) it does not affect the motor
 at all: the motor and every stop are the same as in Auto. With the boost on, arousal rises while
 the detector's state is "clench" or "rhythm", and series mode changes how long that state lasts:
 longer, because the long-clench fallback and the rhythm confirmation that end it in Auto are left
@@ -467,7 +467,7 @@ for about 10 seconds and then resume, the detector reports them as a new event (
 `EVT_EDGE_START`, possibly a second `EVT_ORGASM_START`). A longer value makes that less likely.
 Leave it off if a plugin counts orgasm events.
 
-On the device it is **Auto Re-zero** in Orgasm Settings, after "Recovery Time": Off, 1 min,
+On the device it is **Auto Re-zero** in Orgasm Detection > Extras, after "Recovery Time": Off, 1 min,
 2 min or 5 min. Any other time set in the config file or over the API (90000, say) stays as it
 is: the input then opens on an extra row, "Keep 90 s", and the value only changes if you pick one
 of the other rows. `od_auto_rezero_before_orgasm` is not in the menu.

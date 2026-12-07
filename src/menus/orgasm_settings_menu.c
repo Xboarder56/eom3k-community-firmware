@@ -122,19 +122,7 @@ static const ui_input_toggle_t DETECTION_ARMED_INPUT = {
     .input.help = OD_DETECTION_ARMED_HELP,
 };
 
-static const ui_input_toggle_t CLENCH_BOOST_INPUT = {
-    ToggleInputValues("Clench Arousal Boost", &Config.od_clench_arousal_boost, on_config_save),
-    .input.help = OD_CLENCH_AROUSAL_BOOST_HELP,
-};
-
 // ---- Numeric Inputs
-
-static const ui_input_numeric_t AROUSAL_DECAY_RATE_INPUT = {
-    UnsignedInputValues("Arousal Decay Rate", &Config.arousal_decay_rate, "%", on_config_save),
-    .max = 99,
-    .step = 5,
-    .input.help = AROUSAL_DECAY_RATE_HELP,
-};
 
 static const ui_input_numeric_t SUSTAINED_THRESHOLD_INPUT = {
     UnsignedInputValues("Sustained Threshold", &Config.od_sustained_threshold, "", on_config_save),
@@ -256,7 +244,7 @@ static const ui_input_numeric_t SERIES_MAX_WIDTH_INPUT = {
 };
 
 static const ui_input_toggle_t SERIES_CONTEXT_GATE_INPUT = {
-    ToggleInputValues("Series Context Gate", &Config.od_series_context_gate, on_config_save),
+    ToggleInputValues("Series Gate", &Config.od_series_context_gate, on_config_save),
     .input.help = OD_SERIES_CONTEXT_GATE_HELP,
 };
 
@@ -274,55 +262,65 @@ static const ui_input_numeric_t RECOVERY_MS_INPUT = {
     .input.help = OD_RECOVERY_MS_HELP,
 };
 
-static const ui_input_numeric_t CLENCH_BOOST_AMOUNT_INPUT = {
-    UnsignedInputValues("Boost Amount", &Config.od_clench_arousal_boost_amount, "", on_config_save),
-    .max = 50,
-    .step = 1,
-    .input.help = OD_CLENCH_AROUSAL_BOOST_AMOUNT_HELP,
-};
-
 // ---- Menu
+//
+// The parts follow the Settings page (web/ui/src/js/settings_meta.js) and doc/UserGuide.md, "How
+// orgasm detection works". The top level holds the switch, the mode and what wakes the detector;
+// each rule, the extras and Series mode have a submenu. Arousal Decay Rate and the clench boost
+// are in Edging Settings: they change when the motor stops.
 
-static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
-    // Core settings (most commonly adjusted)
-    ui_menu_add_input(m, (ui_input_t*)&DETECT_MODE_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&DETECTION_ARMED_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_DECAY_RATE_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_GATE_INPUT);
-
-    // Sustained detection settings
-    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_THRESHOLD_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_FALLBACK_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_DROPOUT_INPUT);
-
-    // Rhythmic detection settings
-    ui_menu_add_input(m, (ui_input_t*)&PEAK_MIN_AMPLITUDE_INPUT);
+static void on_rhythm_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_MIN_PEAKS_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&PEAK_MIN_AMPLITUDE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_INTERVAL_MIN_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_INTERVAL_MAX_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_VARIANCE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&RHYTHMIC_TIMEOUT_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_COUNTS_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&EPISODE_TRACKING_INPUT);
+}
 
-    // Series mode (experimental)
-    ui_menu_add_input(m, (ui_input_t*)&SERIES_MIN_RISE_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&SERIES_MAX_WIDTH_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&SERIES_CONTEXT_GATE_INPUT);
+static void on_clench_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_FALLBACK_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_DROPOUT_INPUT);
+}
 
-    // Recovery and boost
+// After a report, and the rules that are off by default and for testing.
+static void on_extras_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&RECOVERY_MS_INPUT);
     ui_menu_item_t* rezero_item = ui_menu_add_input(m, (ui_input_t*)&AUTO_REZERO_INPUT);
     if (rezero_item != NULL) rezero_item->on_select = on_rezero_open;
-    ui_menu_add_input(m, (ui_input_t*)&CLENCH_BOOST_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&CLENCH_BOOST_AMOUNT_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&RELAX_GATE_COUNTS_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&EPISODE_TRACKING_INPUT);
+}
+
+// Used by Detection Mode "Series (exp.)" only.
+static void on_series_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_MIN_RISE_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_MAX_WIDTH_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&SERIES_CONTEXT_GATE_INPUT);
+}
+
+DYNAMIC_MENU(OD_RHYTHM_MENU, "Rhythm Rule", on_rhythm_open);
+DYNAMIC_MENU(OD_CLENCH_MENU, "Long Clench Rule", on_clench_open);
+DYNAMIC_MENU(OD_EXTRAS_MENU, "Extras", on_extras_open);
+DYNAMIC_MENU(OD_SERIES_MENU, "Series (exp.)", on_series_open);
+
+static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_add_input(m, (ui_input_t*)&DETECTION_ARMED_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&DETECT_MODE_INPUT);
+    // A clench wakes the detector
+    ui_menu_add_input(m, (ui_input_t*)&SUSTAINED_THRESHOLD_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_GATE_INPUT);
+    ui_menu_add_menu(m, &OD_RHYTHM_MENU);
+    ui_menu_add_menu(m, &OD_CLENCH_MENU);
+    ui_menu_add_menu(m, &OD_EXTRAS_MENU);
+    ui_menu_add_menu(m, &OD_SERIES_MENU);
 }
 
 /**
  * @brief You asked for better orgasm settings, you get better orgasm settings.
- * 
+ *
  * This menu is a playground for testing new orgasm detection features, so a lot of different
  * experimental parameters were exposed. Consider it "Advanced".
  */
-DYNAMIC_MENU(ORGASM_SETTINGS_MENU, "Orgasm Settings", on_open);
+DYNAMIC_MENU(ORGASM_SETTINGS_MENU, "Orgasm Detection", on_open);

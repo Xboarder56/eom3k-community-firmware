@@ -13,7 +13,7 @@
 # Guard rails:
 # - It uses set_arousal_threshold_offset(): the change is for this session only and is never
 #   saved. The firmware clears it when the device returns to manual mode.
-# - Set Edging Settings > Limit Floor on the device before you enable this. The floor is kept by
+# - Set Edging Settings > Arousal Tuning > Limit Floor on the device before you enable this. The floor is kept by
 #   the firmware whatever a plugin asks for; "Max Lower %" is this plugin's own bound, and a bug in
 #   a plugin cannot get past the floor.
 # - A rule like this feeds itself: a lower limit makes the next stop come sooner, which counts as

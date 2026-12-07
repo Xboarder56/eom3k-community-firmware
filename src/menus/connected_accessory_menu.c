@@ -51,4 +51,4 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_toast_clear();
 }
 
-DYNAMIC_MENU(CONNECTED_ACCESSORIES_MENU, "Connected Accessories", on_open);
+DYNAMIC_MENU(CONNECTED_ACCESSORIES_MENU, "Accessories", on_open);

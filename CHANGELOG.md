@@ -12,6 +12,26 @@ not redirect the old `https://xboarder56.github.io/edge-o-matic-3000` address, s
 with one trailing slash); any other value is kept. A device still on 2.1.0 cannot find this version through its
 old feed: install it by hand once. Older entries below keep the address as it was then.
 
+**Device menus reorganised.** No setting, key or value changes; only where the rows are and four
+labels. STOP is not changed.
+
+- **Left button, Edging Menu** (what you change during a session): Arousal Limit, Motor Max Speed,
+  Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count, Auto CSV Record, Knob
+  Marks. The first three are the same settings as in Edging Settings. Start/Stop Recording keeps
+  the cursor on its row. Denial Display moved to UI Settings.
+- **Main Menu > Edging Settings:** Arousal Limit, Motor Max Speed, Calibrate Limit, Cooldown Delay,
+  Vibration Mode, Inflation Target, then Motor & Cooldown > (Motor Min Speed, Motor Ramp Time,
+  Cooldown Jitter, Arousal Hold-Off), Arousal Tuning > (Early Stop, Clench Boost, Boost Amount,
+  Arousal Decay Rate, Limit Floor) and Sensor & Scaling > (Limit Scaling, Set Reference, Sensor
+  Sensitivity). Clench Boost, Boost Amount and Arousal Decay Rate came from the orgasm menu: they
+  act on arousal.
+- **Main Menu > Orgasm Detection** (was "Orgasm Settings"): Detection Armed, Detection Mode,
+  Sustained Threshold, Arousal Gate, then Rhythm Rule >, Long Clench Rule >, Extras > (Recovery
+  Time, Auto Re-zero, Relax Gate, Relax Gate Level, Episode Tracking) and Series (exp.) >.
+- Labels: "Clench Arousal Boost" is "Clench Boost", "Series Context Gate" "Series Gate", "Reverse
+  Menu Scroll" "Reverse Scroll", "Connected Accessories" "Accessories" (so none scrolls). The
+  example language files use the key "Orgasm Detection".
+
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).
 

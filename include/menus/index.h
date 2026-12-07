@@ -33,6 +33,11 @@ extern const ui_menu_t EDGING_MODE_MENU;
 
 // Re-opens Main Menu > Edging Settings after the "Calibrate Limit" page (edging_settings_menu.c).
 void edging_settings_menu_return(bool on_arousal_limit);
+// Adds Arousal Limit, [Motor Max Speed], [Calibrate Limit] and Cooldown Delay to a menu, in this
+// order; `rows` is a mask of the EDGING_ROW_* in brackets (edging_settings_menu.c).
+#define EDGING_ROW_MOTOR_MAX_SPEED (1u << 0)
+#define EDGING_ROW_CALIBRATE_LIMIT (1u << 1)
+void edging_settings_add_session_rows(const ui_menu_t* m, unsigned rows);
 
 #ifdef __cplusplus
 }

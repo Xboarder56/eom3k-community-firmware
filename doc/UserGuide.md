@@ -9,15 +9,20 @@ use it. Every setting is described in more detail in [Configuration.md](Configur
 
 On the main screen (the one with the arousal bar):
 
-- **Click the knob** to open the **Main Menu** (Edging Settings, Orgasm Settings, Networking,
-  Update and more).
-- **Left button (MENU)** opens the **Edging Menu** (recording and the denial count).
+- **Click the knob** to open the **Main Menu** (Edging Settings, Orgasm Detection, UI Settings,
+  Networking, Update and more).
+- **Left button (MENU)** opens the **Edging Menu**, what you change during a session: Arousal
+  Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
+  Auto CSV Record and Knob Marks.
 - **Middle button (STOP)** stops the motor and switches to manual.
 - **Right button (AUTO / MANUAL)** switches between automatic edging and manual control.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
 In a menu, BACK goes up one level.
+
+Arousal Limit, Motor Max Speed and Cooldown Delay are in both the Edging Menu and Edging Settings:
+the same settings, so a change in one shows in the other.
 
 ## Updates
 
@@ -70,11 +75,17 @@ you have.
 
 ## Edging Settings
 
-Main Menu > Edging Settings
+Main Menu > Edging Settings. The first screen holds what is changed most; three submenus hold the
+rest:
+
+- Arousal Limit, Motor Max Speed, Calibrate Limit, Cooldown Delay, Vibration Mode, Inflation Target
+- **Motor & Cooldown >**: Motor Min Speed, Motor Ramp Time, Cooldown Jitter, Arousal Hold-Off
+- **Arousal Tuning >**: Early Stop, Clench Boost, Boost Amount, Arousal Decay Rate, Limit Floor
+- **Sensor & Scaling >**: Limit Scaling, Set Reference, Sensor Sensitivity
 
 ### Arousal Limit
 
-Main Menu > Edging Settings > **Arousal Limit**
+Main Menu > Edging Settings > **Arousal Limit** (also the first row of the Edging Menu)
 
 The arousal level at which the motor stops (a denial). Lower stops sooner. The menu goes up to
 2048; a value below 10 works as 10. In automatic mode you can also turn the knob on the main
@@ -83,7 +94,7 @@ raised further by the knob, and stays as it is until you turn the knob down.
 
 ### Calibrate Limit
 
-Main Menu > Edging Settings > **Calibrate Limit** (just below Arousal Limit)
+Main Menu > Edging Settings > **Calibrate Limit** (below Motor Max Speed)
 
 How big a squeeze looks to the device depends on you, the plug, how far it is inflated and the
 sensor sensitivity. Calibrate Limit measures your resting pressure and three squeezes and
@@ -127,7 +138,7 @@ and plugins see them.
 
 #### Limit Scaling (pressure calibration)
 
-Main Menu > Edging Settings > **Limit Scaling** (just below Calibrate Limit). Off by default; with
+Main Menu > Edging Settings > Sensor & Scaling > **Limit Scaling**. Off by default; with
 it off, nothing above changes.
 
 With Limit Scaling on, Calibrate Limit does not suggest a new limit. It measures how hard you
@@ -155,7 +166,7 @@ including what plugins see: [Configuration.md](Configuration.md), "Pressure cali
 
 ### Inflation check
 
-Main Menu > Edging Settings > **Inflation Target** (just below Set Reference). Off by default.
+Main Menu > Edging Settings > **Inflation Target** (below Vibration Mode). Off by default.
 
 How hard a squeeze looks to the device depends on how far the plug is inflated, so the same
 Arousal Limit means something different on a day you pump it more. The inflation check helps you
@@ -182,7 +193,7 @@ the choices (set in `config.json` or from the control page, 78 say) shows as an 
 
 ### Early Stop
 
-Main Menu > Edging Settings > **Early Stop** (off by default)
+Main Menu > Edging Settings > Arousal Tuning > **Early Stop** (off by default)
 
 Normally a squeeze is counted when it peaks and the pressure starts to fall, so the motor stops
 at the top of the squeeze that crosses the limit. With Early Stop on, the motor stops as soon as
@@ -190,9 +201,10 @@ the squeeze in progress would take arousal over the limit, a fraction of a secon
 stops to come sooner and possibly a few more denials (for squeezes that would only just have been
 let through). It has not yet been tried on a person; see [Configuration.md](Configuration.md#early-stop-arousal_early_stop).
 
-## Orgasm Settings
+## Orgasm Detection
 
-Main Menu > Orgasm Settings
+Main Menu > Orgasm Detection: Detection Armed, Detection Mode, Sustained Threshold and Arousal
+Gate, then **Rhythm Rule >**, **Long Clench Rule >**, **Extras >** and **Series (exp.) >**.
 
 ### How orgasm detection works
 
@@ -223,7 +235,7 @@ Tracking on:
   count toward Sustained Fallback.
 
 Expect more orgasm reports, also for a deliberate hold with wobbles in it (combine it with Relax
-Gate to avoid that) and, as without it, for a deliberate train of squeezes. Clench Arousal Boost
+Gate to avoid that) and, as without it, for a deliberate train of squeezes. Clench Boost
 applies for as long as the longer clench lasts. Tested in simulation on one person's recordings
 only; see [Configuration.md](Configuration.md#episode-tracking-od_episode_tracking).
 
@@ -231,7 +243,7 @@ only; see [Configuration.md](Configuration.md#episode-tracking-od_episode_tracki
 contractions with the pressure relaxing in between: Rhythmic Min Peaks of them, each Rhythm
 Interval Min to Max after the one before, each narrower than Series Max Width. A held clench, a
 long hold and single firm clenches are not reported, and contractions on top of a held clench still
-count. A quick run of deliberate squeezes about a second apart **is** reported (Series Context Gate
+count. A quick run of deliberate squeezes about a second apart **is** reported (Series Gate
 stops that at rest and in manual mode). It only changes the orgasm report; it never stops the
 motor. Its values come from the existing settings and published measurements, not from anyone's
 recordings; see [Configuration.md](Configuration.md#series-mode-od_mode-3-experimental).
@@ -250,39 +262,41 @@ anything or not.
   can act on them, for example to change what happens after an orgasm; the firmware itself does
   nothing more. With Detection Armed off nothing is reported, but the detector's columns are
   still recorded.
-- **Clench Arousal Boost**, if you turn it on: while the detector sees a clench (or a rhythm
+- **Clench Boost** (Edging Settings > Arousal Tuning), if you turn it on: while the detector sees a clench (or a rhythm
   starting), arousal goes up faster, so a clench brings the stop sooner. This is the only way the
   detector can affect the motor.
 
-**The settings**, Main Menu > Orgasm Settings, in the order you would look at them:
+**The settings**, Main Menu > Orgasm Detection, in the order the menu has them:
 
 | Menu item | Config key | Default | What it does | When to change it |
 |---|---|---|---|---|
 | ***Start here*** | | | | |
 | Detection Armed | `od_detection_armed` | On | Send the edge and orgasm reports. | Off to only record what the detector does, without plugins or apps reacting. |
 | Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. Series (exp.) only reports a series of short contractions that relax in between (experimental, see below). | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports; Series to test it. |
-| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). | Lower if real orgasms come at low arousal; 0 to always watch. |
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
-| ***Rhythm rule*** | | | | |
-| Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
+| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). | Lower if real orgasms come at low arousal; 0 to always watch. |
+| ***Rhythm Rule >*** | | | | |
 | Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported. | Higher for fewer false reports, at the cost of a later report. |
+| Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
 | Rhythm Interval Min | `od_rhythmic_interval_min_ms` | 500 ms | The shortest time between two contractions. | Rarely. |
 | Rhythm Interval Max | `od_rhythmic_interval_max_ms` | 1200 ms | The longest time between two contractions. | Higher if your contractions are slower (see the example below). |
 | Rhythm Variance | `od_rhythmic_interval_variance_ms` | 200 ms | How uneven the spacing may be (standard deviation). | Higher if your rhythm is less regular. |
 | Rhythm Timeout | `od_rhythmic_timeout_ms` | 1500 ms | No contraction for this long: the series is over. | Higher together with Rhythm Interval Max. |
+| ***Long Clench Rule >*** | | | | |
+| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
+| Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |
+| ***Extras >*** | | | | |
+| Recovery Time | `od_recovery_ms` | 3000 ms | Time back near rest after a report before watching again. | Rarely. |
+| Auto Re-zero | `od_auto_rezero_ms` | Off | Take a new, steady resting pressure as rest, so the detector cannot get stuck. | 2 min if the resting pressure drifts up during a session; see below. |
 | Relax Gate | `od_relax_gate` | Off | The relaxation rule: a contraction counts only after the pressure came back near rest. | On to test it if long holds are reported as rhythm. |
 | Relax Gate Level | `od_relax_gate_counts` | 50 | How near rest the pressure must come, above your resting pressure. | Lower is stricter. |
 | Episode Tracking | `od_episode_tracking` | Off | Contractions keep a clench going even under the threshold; the first one counts. | On to test it if real contractions are not reported. |
+| ***Series (exp.) >*** | | | | |
 | Series Min Rise | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as a contraction. 0 uses Peak Min Amplitude. | Higher if small movements are counted. |
 | Series Max Width | `od_series_max_width_ms` | 1000 ms | Series mode only: a rise wider than this is a squeeze, not a contraction. | Rarely. |
-| Series Context Gate | `od_series_context_gate` | Off | Series mode only: report only while automatic mode runs the motor (or did in the last 15 s). | On if quick squeezes at rest are reported. |
-| ***Long-clench rule*** | | | | |
-| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
-| Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |
-| ***Advanced*** | | | | |
-| Recovery Time | `od_recovery_ms` | 3000 ms | Time back near rest after a report before watching again. | Rarely. |
-| Auto Re-zero | `od_auto_rezero_ms` | Off | Take a new, steady resting pressure as rest, so the detector cannot get stuck. | 2 min if the resting pressure drifts up during a session; see below. |
-| Clench Arousal Boost | `od_clench_arousal_boost` | Off | Add to arousal while a clench is seen. | On if clenching should bring the stop sooner. |
+| Series Gate | `od_series_context_gate` | Off | Series mode only: report only while automatic mode runs the motor (or did in the last 15 s). | On if quick squeezes at rest are reported. |
+| ***In Edging Settings > Arousal Tuning*** (they act on arousal, not on detection) | | | | |
+| Clench Boost | `od_clench_arousal_boost` | Off | Add to arousal while a clench is seen. | On if clenching should bring the stop sooner. |
 | Boost Amount | `od_clench_arousal_boost_amount` | 5 | How much is added each control step (about 35 a second). | With Boost on, to taste. |
 | Arousal Decay Rate | `arousal_decay_rate` | 60 | Not a detector setting: how slowly arousal fades (see [Configuration.md](Configuration.md)). | It changes edging, not detection: rarely. |
 
@@ -296,7 +310,7 @@ Every key, with its range, is also in [Configuration.md](Configuration.md), "Org
 >   the default allows; a held clench in the same recording varied by about 440 ms.
 > - Sustained Fallback **8000 ms**: a deliberate hold of a few seconds in that recording no
 >   longer counted as an orgasm; the real one was reported by its rhythm.
-> - Clench Arousal Boost **on**, Boost Amount **5**: a clench brings the stop a little sooner.
+> - Clench Boost **on**, Boost Amount **5**: a clench brings the stop a little sooner.
 >
 > The trade-off: an orgasm less regular than that one may be reported late or not at all, and
 > deliberate rhythmic squeezing still counts as a rhythm. Start from the defaults and change one
@@ -312,7 +326,7 @@ and `orgasm` events. A WebSocket app sees the same live in each reading: `detect
 
 ### Auto Re-zero
 
-Main Menu > Orgasm Settings > **Auto Re-zero** (after Recovery Time). Choices: Off (default),
+Main Menu > Orgasm Detection > Extras > **Auto Re-zero** (after Recovery Time). Choices: Off (default),
 1 min, 2 min, 5 min.
 
 The detector measures clenches against your resting pressure. If your resting pressure rises and
@@ -329,7 +343,7 @@ If a value that is not one of the choices was set in `config.json`, the list sho
 
 ### Sustained Dropout
 
-Main Menu > Orgasm Settings > **Sustained Dropout** (default 500 ms)
+Main Menu > Orgasm Detection > Long Clench Rule > **Sustained Dropout** (default 500 ms)
 
 A clench that lasts 5 seconds (Sustained Fallback) counts as an orgasm. Sustained Dropout is how
 long the pressure may dip during that time without the count starting again.
@@ -337,11 +351,11 @@ long the pressure may dip during that time without the count starting again.
 **Keep it at about 1000 ms or less.** Above that, the gaps between separate squeezes are bridged
 too: steady, deliberate squeezing (about one squeeze a second) then counts as one long clench, and
 after 5 seconds the detector reports an orgasm that did not happen. This matters if a plugin acts
-on orgasm reports, or if Clench Arousal Boost is on.
+on orgasm reports, or if Clench Boost is on.
 
-### Clench Arousal Boost
+### Clench Boost
 
-Main Menu > Orgasm Settings > **Clench Arousal Boost** (off by default) and **Boost Amount**
+Main Menu > Edging Settings > Arousal Tuning > **Clench Boost** (off by default) and **Boost Amount**
 (0-50, default 5)
 
 While the detector sees a clench, add to arousal, so a clench brings the stop sooner. Boost Amount
@@ -440,7 +454,7 @@ Only accessories that one of your installed plugins can drive appear in the list
 **Two accessories at once:** pair the second one the same way. Pairing a second accessory no
 longer disconnects the first.
 
-To disconnect one: Main Menu > Networking > **Connected Accessories**, choose it (DISC).
+To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC).
 
 ### Turning Bluetooth off, and Check for Updates
 

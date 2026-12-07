@@ -44,7 +44,7 @@ CONFIG_DEFS {
     CFG_RESTART(CFG_STRING(language_file_name, ""));
     CFG_BOOL(reverse_menu_scroll, false);
 
-    // Orgasm Settings
+    // Orgasm Detection
     CFG_NUMBER(motor_max_speed, 128);
     CFG_NUMBER(motor_min_speed, 10);
     CFG_NUMBER(cooldown_delay_ms, 1000);

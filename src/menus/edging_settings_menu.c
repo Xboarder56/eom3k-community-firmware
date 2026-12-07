@@ -17,6 +17,11 @@
 
 static const char* TAG = "eding_settings_menu";
 
+// Submenus of Edging Settings, defined at the end of this file.
+extern const ui_menu_t EDGING_MOTOR_MENU;
+extern const ui_menu_t EDGING_STOP_MENU;
+extern const ui_menu_t EDGING_SENSOR_MENU;
+
 void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg);
 
 void on_vibrate_select(const ui_input_select_option_t* option, int final, UI_INPUT_ARG_TYPE arg) {
@@ -124,6 +129,28 @@ static const ui_input_numeric_t AROUSAL_LIMIT_FLOOR_INPUT = {
     .input.help = AROUSAL_LIMIT_FLOOR_PERCENT_HELP
 };
 
+// Arousal Decay Rate and the clench boost are arousal settings: they change when the motor stops.
+// (The boost reads the orgasm detector's state; everything else about the detector is in Orgasm
+// Detection.)
+static const ui_input_numeric_t AROUSAL_DECAY_RATE_INPUT = {
+    UnsignedInputValues("Arousal Decay Rate", &Config.arousal_decay_rate, "%", on_config_save),
+    .max = 99,
+    .step = 5,
+    .input.help = AROUSAL_DECAY_RATE_HELP,
+};
+
+static const ui_input_toggle_t CLENCH_BOOST_INPUT = {
+    ToggleInputValues("Clench Boost", &Config.od_clench_arousal_boost, on_config_save),
+    .input.help = OD_CLENCH_AROUSAL_BOOST_HELP,
+};
+
+static const ui_input_numeric_t CLENCH_BOOST_AMOUNT_INPUT = {
+    UnsignedInputValues("Boost Amount", &Config.od_clench_arousal_boost_amount, "", on_config_save),
+    .max = 50,
+    .step = 1,
+    .input.help = OD_CLENCH_AROUSAL_BOOST_AMOUNT_HELP,
+};
+
 // Pressure calibration (calibration.h): with it on, Calibrate Limit's APPLY scales the limit.
 static const ui_input_toggle_t CAL_ENABLED_INPUT = {
     ToggleInputValues("Limit Scaling", &Config.cal_enabled, on_config_save),
@@ -135,7 +162,7 @@ static const ui_input_toggle_t CAL_ENABLED_INPUT = {
 // inflation_target_percent as a choice: Off, or 50 % to 95 % in steps of 5. The config file and the
 // API accept any value from 50 to 95 (78, say); such a value gets a row of its own, "Keep 78%",
 // shown when the input opens, and saving that row writes nothing (as Auto Re-zero in Orgasm
-// Settings). The input works on inflation_choice, never on the setting itself.
+// Detection). The input works on inflation_choice, never on the setting itself.
 
 #define INFLATION_PRESETS 11
 #define INFLATION_KEEP (-1)
@@ -255,24 +282,58 @@ static const ui_input_byte_t SENSOR_SENSITIVITY_INPUT = {
     .chart_getter = get_sensor_reading
 };
 
-static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
-    ui_menu_add_input(m, (ui_input_t*)&VIBRATION_MODE_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&MOTOR_MAX_SPEED_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&MOTOR_RAMP_TIME_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&MOTOR_MIN_SPEED_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&COOLDOWN_DELAY_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&COOLDOWN_RANDOM_INPUT);
-    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_HOLDOFF_INPUT);
+// The rows most often changed. The same inputs (so the same settings) fill the first screen of
+// Edging Settings and lead the Edging Menu on the left button (edging_mode_menu.c). Arousal Limit
+// and Cooldown Delay are always added; `rows` says which of the others.
+void edging_settings_add_session_rows(const ui_menu_t* m, unsigned rows) {
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_LIMIT_INPUT);
-    // The page pointer only marks the row for edging_settings_menu_return().
-    ui_menu_add_item(m, _("Calibrate Limit"), on_calibrate, (void*)&PAGE_CALIBRATE);
-    ui_menu_add_input(m, (ui_input_t*)&CAL_ENABLED_INPUT);
-    ui_menu_add_item(m, _("Set Reference"), on_cal_reference, NULL);
+    if (rows & EDGING_ROW_MOTOR_MAX_SPEED) {
+        ui_menu_add_input(m, (ui_input_t*)&MOTOR_MAX_SPEED_INPUT);
+    }
+    if (rows & EDGING_ROW_CALIBRATE_LIMIT) {
+        // The page pointer only marks the row for edging_settings_menu_return().
+        ui_menu_add_item(m, _("Calibrate Limit"), on_calibrate, (void*)&PAGE_CALIBRATE);
+    }
+    ui_menu_add_input(m, (ui_input_t*)&COOLDOWN_DELAY_INPUT);
+}
+
+// Edging Settings: the four rows most often changed fill the first screen, then Vibration Mode
+// and Inflation Target (changed often too: the web page's quick and Basic settings). Under them,
+// three submenus hold the rest by what it is for: the motor and its timing, how arousal builds
+// toward the stop, and what is set once (scaling and the sensor).
+// Calibrate Limit is only here (it returns here: edging_settings_menu_return()).
+static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    edging_settings_add_session_rows(m, EDGING_ROW_MOTOR_MAX_SPEED | EDGING_ROW_CALIBRATE_LIMIT);
+    ui_menu_add_input(m, (ui_input_t*)&VIBRATION_MODE_INPUT);
     ui_menu_item_t* inflation_item = ui_menu_add_input(m, (ui_input_t*)&INFLATION_TARGET_INPUT);
     if (inflation_item != NULL) inflation_item->on_select = on_inflation_open;
+    ui_menu_add_menu(m, &EDGING_MOTOR_MENU);
+    ui_menu_add_menu(m, &EDGING_STOP_MENU);
+    ui_menu_add_menu(m, &EDGING_SENSOR_MENU);
+}
+
+static void on_motor_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_add_input(m, (ui_input_t*)&MOTOR_MIN_SPEED_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&MOTOR_RAMP_TIME_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&COOLDOWN_RANDOM_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_HOLDOFF_INPUT);
+}
+
+static void on_stop_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_EARLY_STOP_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&CLENCH_BOOST_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&CLENCH_BOOST_AMOUNT_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&AROUSAL_DECAY_RATE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&AROUSAL_LIMIT_FLOOR_INPUT);
+}
+
+static void on_sensor_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_add_input(m, (ui_input_t*)&CAL_ENABLED_INPUT);
+    ui_menu_add_item(m, _("Set Reference"), on_cal_reference, NULL);
     ui_menu_add_input(m, (ui_input_t*)&SENSOR_SENSITIVITY_INPUT);
 }
 
 DYNAMIC_MENU(EDGING_SETTINGS_MENU, "Edging Settings", on_open);
+DYNAMIC_MENU(EDGING_MOTOR_MENU, "Motor & Cooldown", on_motor_open);
+DYNAMIC_MENU(EDGING_STOP_MENU, "Arousal Tuning", on_stop_open);
+DYNAMIC_MENU(EDGING_SENSOR_MENU, "Sensor & Scaling", on_sensor_open);

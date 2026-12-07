@@ -46,12 +46,36 @@ static const ui_input_byte_t LED_BRIGHTNESS_INPUT = {
     .input.help = LED_BRIGHTNESS_HELP,
 };
 
+// How the denial count on the main screen is written.
+static void on_denial_mode_save(const ui_input_select_option_t* option, int final, UI_INPUT_ARG_TYPE arg) {
+    if (final) {
+        Config.denial_count_mode = option->ival;
+        config_enqueue_save(0);
+    }
+}
+
+static const ui_input_select_option_t denial_count_modes[] = {
+    { .label = "Decimal",  .ival = DENIAL_COUNT_DECIMAL },
+    { .label = "8-Bit",    .ival = DENIAL_COUNT_8BIT },
+    { .label = "Hex",      .ival = DENIAL_COUNT_HEX },
+};
+
+static const ui_input_select_t DENIAL_COUNT_MODE_INPUT = {
+    SelectInputValues(
+        "Denial Display",
+        &Config.denial_count_mode,
+        &denial_count_modes,
+        sizeof(denial_count_modes) / sizeof(denial_count_modes[0]),
+        on_denial_mode_save
+    ),
+};
+
 static const ui_input_toggle_t SCREENSAVER_INPUT = {
     ToggleInputValues("Screensaver", &Config.enable_screensaver, on_config_save), .input.help = NULL
 };
 
 static const ui_input_toggle_t REVERSE_MENU_SCROLL_INPUT = {
-    ToggleInputValues("Reverse Menu Scroll", &Config.reverse_menu_scroll, on_config_save),
+    ToggleInputValues("Reverse Scroll", &Config.reverse_menu_scroll, on_config_save),
     .input.help = REVERSE_MENU_SCROLL_HELP,
 };
 
@@ -60,6 +84,7 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&SCREEN_DIM_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&SCREEN_TIMEOUT_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&LED_BRIGHTNESS_INPUT);
+    ui_menu_add_input(m, (ui_input_t*)&DENIAL_COUNT_MODE_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&SCREENSAVER_INPUT);
     ui_menu_add_input(m, (ui_input_t*)&REVERSE_MENU_SCROLL_INPUT);
 }
