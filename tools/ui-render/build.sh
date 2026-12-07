@@ -30,7 +30,7 @@ W="$(cd "$TREE" 2>/dev/null && pwd)" || { echo "ui-render: no tree at $TREE" >&2
 [ -f "$W/src/ui/ui.c" ] || { echo "ui-render: $W does not look like the firmware tree (no src/ui/ui.c)" >&2; exit 2; }
 # submodules: from the tree, or from --deps where the tree's folder is empty
 dep() { if [ -n "$(ls -A "$W/$1" 2>/dev/null)" ] || [ -z "$DEPS" ]; then echo "$W/$1"; else echo "$(cd "$DEPS" && pwd)/$1"; fi; }
-HAL=$(dep lib/eom-hal); SEMVER=$(dep lib/semver); TLIBMP=$(dep lib/tlibmp); MTA=$(dep lib/mt-actions); MTAC=$(dep lib/mt-accessory-common)
+HAL=$(dep lib/eom-hal); SEMVER=$(dep lib/semver); MTA=$(dep lib/mt-actions); MTAC=$(dep lib/mt-accessory-common)
 U="$(dep components/u8g2)/csrc"
 [ -f "$HAL/eom-hal.h" ] && [ -f "$U/u8g2.h" ] || { echo "ui-render: lib/eom-hal or components/u8g2 is empty: check out the submodules, or pass --deps" >&2; exit 2; }
 B="${TMPDIR:-/tmp}/ui-render-$(printf %s "$W" | cksum | cut -d' ' -f1)"
@@ -63,7 +63,7 @@ CFLAGS="-O1 -g -std=gnu11 -w -fcommon
  -Dsniprintf=snprintf -Dasiprintf=asprintf -Dpow10f(x)=powf(10.0f,(x)) -DPROJECT_VER=\"$VER\"
  -include stdio.h -include stdlib.h -include string.h -include unistd.h -include limits.h -include math.h -include libgen.h -include assert.h -include dirent.h -include sys/stat.h
  -include freertos/FreeRTOS.h -include freertos/task.h -include esp_timer.h
- -I$H/stubs/include -I$H/stubs -I$B -I$W/include -I$HAL -I$SEMVER -I$TLIBMP
+ -I$H/stubs/include -I$H/stubs -I$B -I$W/include -I$HAL -I$SEMVER
  -I$MTA/include -I$MTAC/include -I$U $CJI -I$H/stubs/fallback"
 export CFLAGS B
 FATAL=$( { ls "$W"/src/ui/*.c | grep -v '/ui\.c$'; ls "$W"/src/menus/*.c; } )

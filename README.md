@@ -20,8 +20,7 @@ This fork keeps it buildable and self-hosted:
   protected by an `eom3k-v2.1.0-rc.1` tag in each fork:
   [eom-hal-dist](https://github.com/Xboarder56/eom-hal-dist) (precompiled HAL),
   [ts-code](https://github.com/Xboarder56/ts-code),
-  [mt-accessory-common](https://github.com/Xboarder56/mt-accessory-common),
-  [tlibmp](https://github.com/Xboarder56/tlibmp).
+  [mt-accessory-common](https://github.com/Xboarder56/mt-accessory-common).
 * Third-party submodules (u8g2, semver.c, wasm-micro-runtime) still point at their upstreams.
 * CI builds on every push and weekly (to catch a vanished dependency early). Tags `v*`
   publish a GitHub Release and update both update channels (see below) with the app image (`eom3k-firmware-<version>.bin` since 2.1.0-rc.5,
