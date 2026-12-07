@@ -427,6 +427,9 @@ Settings, Advanced: the row of group buttons at the top is gone; each group's he
 closes it (tap or keyboard), as before.
 The motor slider's round thumb now sits on its line in Safari (WebKit): the slider had no
 `appearance: none`, so WebKit drew its own thumb above the line and Chromium its own control.
+The on/off switches' knob is now centred: 4 px from the track's edge on every side, off and on
+(it was 3 px from the top and 5 px from the bottom, and 5 px from the end when on). One rule serves
+every switch on the page.
 
 `getState` gains `plugins` (the names of the plugins loaded, in load order, at most 16, each cut
 to 32 bytes) and `pluginControlBy` (the plugin that took the motor with `request_motor_control`,
