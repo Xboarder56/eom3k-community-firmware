@@ -26,7 +26,7 @@ host_get_system_config(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
     int ret = mta_read_args(plugin, scope, args, count, specs, 1, v, "get_system_config");
     if (ret != 0) return ret;
 
-    char buffer[256];
+    char buffer[256] = "";
 
     // TODO: Figure out config type and return accordingly.
     if (get_config_value(v[0].val.s, buffer, sizeof(buffer))) {
