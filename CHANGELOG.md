@@ -19,7 +19,9 @@ run after the update (see "Vibration mode Pattern" below).
 **Not yet tried on a device** (checked on a computer, in simulation or with the native tests only):
 Limit Floor; Calibrate Limit; the HTTPS server's larger stack (`use_ssl`); the stronger screen dim;
 the inflation check on the device's screen (its `getState` report was read from a device); Early
-Stop with a person (simulation only). Loading a plugin without a restart was tried on a device with
+Stop with a person (simulation only); Pattern mode running the motor; the first press on a dimmed
+screen only waking it; calibration from the web page; the motor stop before a Wi-Fi or Bluetooth
+connect from the menus. Loading a plugin without a restart was tried on a device with
 one plugin only.
 
 Web page, Orgasm: the check after a press no longer undoes a stop made elsewhere. It used to send
@@ -270,6 +272,11 @@ display command is shown as it is; a `%` in it used to be read as a format instr
 Stop button. The stop button on the main screen now always stops the motor, even while a message
 is showing. Before, the first press only closed the message and the motor kept running. Other
 buttons still only close the message.
+
+Connecting from the menus. Connecting to Wi-Fi (Networking menu) or to a Bluetooth accessory (its
+scan list) blocks the screen, the buttons and the control loop until it succeeds or fails, which
+can take tens of seconds. The device now stops the motor and switches to manual mode first; before,
+the motor kept running at its speed meanwhile, with no button and no edging control to stop it.
 
 STOP reported. When a STOP ends a running session (automatic or plugin control, or the motor
 on), the device now says so: a `user_stop` event to WebSocket clients, with `source` `"button"`

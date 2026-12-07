@@ -22,6 +22,7 @@ owners.
   of your Arousal Limit. Not yet tried on a device.
 * *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
   stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
+  Not yet tried on a device.
 * *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
   series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
   pressure change.
@@ -49,7 +50,7 @@ owners.
 * *2.1.1* Edging timing (decay, ramp, detector) follows the real clock, so it no longer changes
   when the device is busy (screen, Wi-Fi, SD logging); saved settings keep their effect.
 * *2.1.1* Screen: messages no longer overwrite each other, and the first press on a dimmed screen
-  only wakes it.
+  only wakes it (not yet tried on a device).
 * *2.1.1* Saving a plugin's settings and taking a screenshot no longer pause the control loop.
 
 **Safety**
@@ -63,6 +64,8 @@ owners.
   motor stopped while it waits.
 * *2.1.1* Out-of-range values are held to range: a TS-code vibrate speed (which could give any
   speed), the knob raising the Arousal Limit (stops at 2048) and the clench boost amount.
+* *2.1.1* Connecting to Wi-Fi or a Bluetooth accessory from the menus, which holds up the buttons
+  and edging control, stops the motor and switches to manual first. Not yet tried on a device.
 * *2.1.1* A restart over the API is refused while a session runs or the motor is on.
 * The Wi-Fi password no longer appears in the serial log.
 
@@ -72,7 +75,7 @@ owners.
   limit, a chart of the last 30 s, 2 or 5 minutes, Manual / Automatic, the motor speed and an
   Orgasm button), every setting in the device's menu order, recordings (start, stop, marks,
   download, charts by round), plugins, diagnostics, and a STOP button on every page.
-* Pressure calibration for Limit Scaling can run from the page.
+* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
 * Like the WebSocket API, it has no password: anyone on your network can use it.
   See [doc/WebUI.md](doc/WebUI.md).
 
