@@ -34,6 +34,7 @@ labels. STOP is not changed.
 - A row that opens a submenu ends in ">" (also a plugin with settings in Plugin Settings).
 - The web page's Settings use the same names (Clench Boost, Series Gate, Reverse Scroll, Denial
   Display, the Orgasm Detection group).
+- Screensaver and Denial Display have help texts (HELP on the device, "more" on the web page).
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
 with the new contract test against reply shapes recorded from 2.1.0).

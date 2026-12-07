@@ -555,6 +555,10 @@ dim delay, the screen goes straight to off or the screensaver. The screensaver r
 level. The first press of any button brings full brightness back (and does nothing else; see Knob
 Marks).
 
+Also in UI Settings, **Denial Display** (`denial_count_mode`) sets how the denial count on the main
+screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 000 again) or Hex
+(00 to FF).
+
 Dimming lowers the panel's contrast, its pre-charge time and its drive voltage together: the
 contrast alone, as before 2.1.1-dev.17, made the screen only slightly darker, hard to tell apart
 from lit.

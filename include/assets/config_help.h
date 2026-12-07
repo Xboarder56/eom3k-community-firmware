@@ -42,6 +42,8 @@ extern "C" {
 #define SCREEN_DIM_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen dims. 0 to disable.")
 #define SCREEN_TIMEOUT_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen turns off. 0 to disable.")
 #define REVERSE_MENU_SCROLL_HELP _HELPSTR("Reverse the direction of the scroll wheel when navigating menus.")
+#define ENABLE_SCREENSAVER_HELP _HELPSTR("When Screen Timeout runs out, show a screensaver at the dim level instead of turning the screen off. Does nothing while Screen Timeout is 0.")
+#define DENIAL_COUNT_MODE_HELP _HELPSTR("How the denial count on the main screen is written. Decimal: the count. 8-Bit: three digits, 000 to 255, then from 000 again. Hex: two hex digits, 00 to FF, then from 00 again.")
 #define PRESSURE_SMOOTHING_HELP _HELPSTR("Number of samples to take an average of. Higher results in lag and lower resolution!")
 #define LOG_WS_COMMANDS_HELP _HELPSTR("Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB.")
 #define CLASSIC_SERIAL_HELP _HELPSTR("Output continuous stream of arousal data over serial for backwards compatibility with other software.")

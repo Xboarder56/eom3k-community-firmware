@@ -68,10 +68,12 @@ static const ui_input_select_t DENIAL_COUNT_MODE_INPUT = {
         sizeof(denial_count_modes) / sizeof(denial_count_modes[0]),
         on_denial_mode_save
     ),
+    .input.help = DENIAL_COUNT_MODE_HELP,
 };
 
 static const ui_input_toggle_t SCREENSAVER_INPUT = {
-    ToggleInputValues("Screensaver", &Config.enable_screensaver, on_config_save), .input.help = NULL
+    ToggleInputValues("Screensaver", &Config.enable_screensaver, on_config_save),
+    .input.help = ENABLE_SCREENSAVER_HELP,
 };
 
 static const ui_input_toggle_t REVERSE_MENU_SCROLL_INPUT = {
