@@ -18,9 +18,10 @@ extern "C" {
  * stored in NVS, so an 88-byte record from a 6.1 build overflows it at Bluetooth start. ESP-IDF 6.1
  * checks the size and fails to load the records instead.
  *
- * At every start each build deletes the records whose stored size is not the size this build uses
- * for that key, before NimBLE starts. Those bonds are lost: the peer pairs again. Only this
- * namespace is touched; keys whose type this build does not know are left alone.
+ * At every start, before NimBLE starts, each build looks for records whose stored size is not the
+ * size this build uses for that key (keys of a kind it does not know never count). If there is
+ * one, it erases the whole namespace: every bond is lost and each peer pairs again, but no record
+ * of a half-removed bond stays behind. Nothing outside this namespace is touched.
  */
 
 /** One kind of bond record: the key prefix ("peer_sec" for "peer_sec_1") and its size. */
@@ -38,11 +39,12 @@ bool ble_bond_record_is_stale(
 );
 
 /**
- * Delete the stale bond records (ble_bond_record_is_stale with this build's record sizes). Call
- * after nvs_flash_init and before NimBLE starts, whether or not Bluetooth is on. Logs the number
- * deleted.
+ * Erase all bonds if any record is stale (ble_bond_record_is_stale with this build's record
+ * sizes). Call after nvs_flash_init and before NimBLE starts, whether or not Bluetooth is on.
+ * Logs the result.
  *
- * @return the number of records deleted, or -1 if the namespace could not be read.
+ * @return the number of stale records found (all bonds were then erased), 0 if none, or -1 if the
+ *         namespace could not be read or erased.
  */
 int ble_bond_purge_run(void);
 
