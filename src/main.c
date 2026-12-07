@@ -40,7 +40,10 @@ static const char* TAG = "main";
 
 // Static buffers for FreeRTOS tasks
 #define MAIN_TASK_STACK_SIZE (8 * 1024)
-#define PLUGIN_TASK_STACK_SIZE (4 * 1024)
+// ble_driver plugins' handlers run here. 6 KB: an error raised at mt-actions' nesting limit
+// (10 levels of 208 bytes, about 500 bytes in use when a handler starts) takes about 1.8 KB more
+// for mta_raise and the log's vfprintf, which overflowed 4 KB.
+#define PLUGIN_TASK_STACK_SIZE (6 * 1024)
 
 // Free internal heap required before starting Bluetooth. Measured on 2.1.0-rc.5 with three
 // plugins: the BLE controller + NimBLE host take about 38 KB, and the rest of the system needs
