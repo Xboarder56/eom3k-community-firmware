@@ -22,7 +22,8 @@ const pageSettings = {
   build(fs) {
     this.search = h('input.search', { type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', oninput: () => this.filter() });
     this.body = h('div', null, h('p.muted', { text: 'Waiting for the device...' }));
-    // Basic: a handful of settings. Advanced: all of them, in groups. Searching looks in all.
+    // Basic: each menu's own rows. Advanced: its submenus too, and what only this page has.
+    // Searching looks in all.
     this.all = !!store_get('settingsAll', false);
     this.levels = [false, true].map((all) => h('button', { type: 'button', text: all ? 'Advanced' : 'Basic', onclick: () => {
       this.all = all;
@@ -30,15 +31,8 @@ const pageSettings = {
       this.search.value = '';
       this.filter();
     } }));
-    this.basicBox = h('div.part');
-    this.basic = h('div.card', { hidden: true },
-      h('p.intro', { text: 'The settings most people change. All of them, with orgasm detection and calibration, are under Advanced.' }),
-      this.basicBox,
-      h('div.row.calrow', null,
-        h('span.grow', null, h('b', { text: 'Limit Scaling' }), h('span.small.muted', { text: ' Adjust your Arousal Limit to today\'s clench: on the Live page, or Calibrate Limit in Edging Settings on the device.' })),
-        h('button', { type: 'button', text: 'Open on Live', onclick: openCalibration })),
-      h('p.small.muted', { text: 'Recordings start and stop on the Recordings page.' }));
-    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.basic, this.body);
+    this.note = h('p.small.muted.levelnote', { text: 'The device\'s menus, in its order. Basic shows each menu\'s own rows; Advanced adds its submenus and the settings only this page has.' });
+    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.note, this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
     store.on('reading', (r) => this.detectNow(r));
@@ -51,63 +45,83 @@ const pageSettings = {
     $('#savebar').hidden = true;
     document.body.classList.remove('has-savebar');
   },
+  // A device row with no setting of its own: a button to where the page does it (TREE).
+  linkRow(r) {
+    const go = r.act === 'cal' ? openCalibration : r.act === 'reset' ? () => liveCtl.askReset() : () => (location.hash = r.go);
+    const name = r.name || r.row;
+    return h('div.field.link' + (r.act === 'cal' ? '.calrow' : ''), { 'data-row': r.row, 'data-find': (r.row + ' ' + name + ' ' + r.text).toLowerCase() },
+      h('div.frow', null, h('span.name', { text: name }), h('div.ctl', null, h('button.small', { type: 'button', text: r.btn, onclick: go }))),
+      h('p.small.muted', { text: r.text }));
+  },
+  // One part: the rows (keys or links) that exist on this device, or null.
+  part(rows, shared, cls) {
+    const box = h('div.part' + (cls || ''));
+    for (const r of rows) {
+      if (typeof r !== 'string') {
+        box.appendChild(this.linkRow(r));
+        continue;
+      }
+      if (!store.schema[r]) continue;
+      const f = makeField(store.schema[r], (x) => this.changed(x));
+      f.el.dataset.find = (r + ' ' + labelOf(r) + ' ' + (HINTS[r] || '')).toLowerCase();
+      if (!cls) f.el.dataset.row = labelOf(r);
+      if (shared) this.twins.push(f);
+      else this.fields[r] = f;
+      box.appendChild(f.el);
+    }
+    return box.children.length ? box : null;
+  },
+  // Settings only this page has, after the device's rows, under a line that says so.
+  webPart(keys) {
+    const box = this.part(keys, false, '.webonly');
+    return box ? [h('p.webhead', { text: 'Only on this page' }), box] : null;
+  },
   render() {
     this.fields = {};
+    this.twins = [];
     clear(this.body);
-    const grouped = new Set();
-    const groups = GROUPS.map((g) => {
-      const parts = g.parts.map((p) => {
-        for (const k of p.keys) grouped.add(k);
-        return Object.assign({}, p, { keys: p.keys.filter((k) => store.schema[k]) });
-      }).filter((p) => p.keys.length);
-      return Object.assign({}, g, { parts });
-    });
-    const other = store.schemaOrder.filter((k) => !grouped.has(k));
-    if (other.length) groups.push({ title: 'Other', parts: [{ keys: other }] });
-    const open = store_get('openGroups', { Edging: true });
-    for (const g of groups) {
-      if (!g.parts.length) continue;
-      const body = h('div.body', null, g.intro ? h('p.intro', { text: g.intro }) : null);
-      if (g.detect) body.appendChild((this.now = h('p.now', { text: '' })));
-      for (const p of g.parts) {
-        const box = h('div.part', null, p.intro ? h('p.intro', { text: p.intro }) : null);
-        for (const k of p.keys) {
-          const f = makeField(store.schema[k], () => this.updateBar());
-          this.fields[k] = f;
-          box.appendChild(f.el);
-        }
-        if (p.fold) body.appendChild(h('details.sub', null, h('summary', { text: p.title }), box));
-        else add(body, p.title ? h('h3', { text: p.title }) : null, box);
+    const tree = TREE.slice();
+    const known = new Set();
+    for (const s of tree) for (const p of [s].concat(s.subs || [])) for (const r of p.rows.concat(p.web || [])) known.add(r);
+    const other = store.schemaOrder.filter((k) => !known.has(k));
+    if (other.length) tree.push({ title: 'Other', rows: [], web: other });
+    const open = store_get('openGroups', { 'Edging Menu': true, 'Edging Settings': true });
+    for (const s of tree) {
+      const body = h('div.body', null, s.intro ? h('p.intro', { text: s.intro }) : null);
+      if (s.detect) body.appendChild((this.now = h('p.now', { text: '' })));
+      add(body, this.part(s.rows, s.shared));
+      for (const sub of s.subs || []) {
+        const box = this.part(sub.rows);
+        const web = this.webPart(sub.web || []);
+        if (!box && !web) continue;
+        body.appendChild(h('details.sub', null, h('summary', { text: sub.title }), sub.intro ? h('p.intro', { text: sub.intro }) : null, box, web));
       }
-      const det = h('details.group', { open: !!open[g.title] }, h('summary', { text: g.title }), body);
+      add(body, this.webPart(s.web || []));
+      if (!body.querySelector('.field')) continue;
+      const det = h('details.group', { open: !!open[s.title] }, h('summary', { text: s.title }), body);
       det.addEventListener('toggle', () => {
         const o = store_get('openGroups', {});
-        o[g.title] = det.open;
+        o[s.title] = det.open;
         store_put('openGroups', o);
       });
       this.body.appendChild(det);
     }
-    // Where the Basic settings sit among the others, to put them back there.
-    this.basicFields = BASIC.map((k) => this.fields[k]).filter(Boolean);
-    for (const f of this.basicFields) {
-      f.home = f.el.parentNode;
-      f.homeAt = Array.prototype.indexOf.call(f.home.children, f.el);
-    }
-    this.basicFields.sort((a, b) => a.homeAt - b.homeAt);
+    // A copy whose setting is nowhere else is the setting.
+    this.twins = this.twins.filter((t) => {
+      if (this.fields[t.key]) return true;
+      this.fields[t.key] = t;
+      return false;
+    });
     if (store.config) this.fill(store.config, true);
     this.filter();
   },
-  // Shows the Basic card or the groups, and moves the Basic settings' rows to where they show.
-  layout(all) {
-    for (let i = 0; i < this.levels.length; i++) this.levels[i].setAttribute('aria-pressed', String(!!i === this.all));
-    const fields = this.basicFields || [];
-    this.basic.hidden = all || !fields.length;
-    this.body.hidden = !all && fields.length > 0;
-    for (const f of fields) {
-      if (all) f.home.insertBefore(f.el, f.home.children[f.homeAt] || null);
-      else this.basicBox.appendChild(f.el);
-      if (!all) f.el.hidden = false;
-    }
+  // The copies of one setting show the same value; only the one in this.fields is saved.
+  changed(f) {
+    for (const g of this.copies(f.key)) if (g !== f) g.put(f.get());
+    this.updateBar();
+  },
+  copies(key) {
+    return [this.fields[key]].concat(this.twins.filter((t) => t.key === key)).filter(Boolean);
   },
   // What the detector sees now, for setting Sustained Threshold: the pressure above rest, and
   // the highest of the last 10 s (squeeze, then read it off).
@@ -123,8 +137,8 @@ const pageSettings = {
   },
   // all: also over what has been edited (after a save, or on first render).
   fill(c, all) {
-    for (const k in this.fields) {
-      const f = this.fields[k];
+    for (const f of Object.values(this.fields).concat(this.twins || [])) {
+      const k = f.key;
       if (!(k in c) && !f.item.secret) continue;
       if (!all && f.dirty()) f.base = c[k];
       else f.set(c[k]);
@@ -133,24 +147,30 @@ const pageSettings = {
   },
   filter() {
     const q = this.search.value.trim().toLowerCase();
-    this.layout(this.all || !!q);
+    const all = this.all || !!q;
+    for (let i = 0; i < this.levels.length; i++) this.levels[i].setAttribute('aria-pressed', String(!!i === this.all));
+    this.note.hidden = all;
+    this.body.classList.toggle('basic', !all);
     for (const det of this.body.querySelectorAll('details.group')) {
       let any = false;
       for (const part of det.querySelectorAll('.part')) {
         let some = false;
         for (const el of part.querySelectorAll('.field')) {
-          const k = el.dataset.key;
-          const hit = !q || k.includes(q) || labelOf(k).toLowerCase().includes(q) || (HINTS[k] || '').toLowerCase().includes(q);
+          const hit = !q || el.dataset.find.includes(q);
           el.hidden = !hit;
           some = some || hit;
         }
-        // A part's heading (or its fold) goes with its settings.
-        const fold = part.parentNode.matches('details.sub') ? part.parentNode : null;
-        const head = fold || part.previousElementSibling;
-        if (fold && q && some) fold.open = true;
-        if (head && (fold || head.tagName === 'H3')) head.hidden = !some;
         part.hidden = !some;
-        any = any || some;
+        // The "Only on this page" line goes with its settings.
+        const web = part.classList.contains('webonly');
+        if (web) part.previousElementSibling.hidden = !some;
+        // Basic: a section with none of its own rows (Update) is not shown.
+        any = any || (some && (all || (!web && !part.closest('details.sub'))));
+      }
+      for (const sub of det.querySelectorAll('details.sub')) {
+        const some = !!sub.querySelector('.part:not([hidden])');
+        sub.hidden = !some;
+        if (q && some) sub.open = true;
       }
       det.hidden = !any;
       if (q && any) det.open = true;
@@ -161,7 +181,7 @@ const pageSettings = {
   },
   updateBar() {
     const d = this.dirty();
-    for (const k in this.fields) this.fields[k].el.classList.toggle('dirty', this.fields[k].dirty());
+    for (const f of Object.values(this.fields)) for (const g of this.copies(f.key)) g.el.classList.toggle('dirty', f.dirty());
     const bar = $('#savebar');
     // Not while the device's buttons are locked: nothing is saved then (ui.js syncFs).
     bar.hidden = !d.length || !onPage('settings') || isLocked();
@@ -173,7 +193,7 @@ const pageSettings = {
       h('button.primary', { type: 'button', text: 'Save', disabled: !conn.open, onclick: (e) => busy(e.currentTarget, () => this.save(), 'Not saved') }));
   },
   discard() {
-    for (const f of this.dirty()) f.set(f.base);
+    for (const f of this.dirty()) for (const g of this.copies(f.key)) g.set(f.base);
     this.updateBar();
   },
   async save() {

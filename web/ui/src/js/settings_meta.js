@@ -59,7 +59,7 @@ const LABELS = {
   enable_screensaver: 'Screensaver',
   reverse_menu_scroll: 'Reverse Scroll',
   denial_count_mode: 'Denial Display',
-  language_file_name: 'Language File',
+  language_file_name: 'Language',
   wifi_on: 'Enable WiFi',
   wifi_ssid: 'WiFi Network',
   wifi_key: 'WiFi Password',
@@ -138,57 +138,84 @@ const HINTS = {
 const MEASURED = { cal_clench: 1, cal_rest: 1, cal_noise: 1 };
 
 /*
- * Groups of the Settings page. A group has parts: {title, intro, keys, fold}; a part with fold
- * starts closed. The orgasm-detection parts follow doc/UserGuide.md, "How orgasm detection works".
+ * The Settings page follows the device's menus: one section per menu, in the order and with the
+ * names of the device's Main Menu, after the Edging Menu (the left button). In a section the
+ * menu's own rows come first, in the device's order, then its submenus, folded. A row is a
+ * setting's key, or a device row with no setting of its own: {row: the device's name for it,
+ * name: what the page calls it (row if left out), text, btn: the button, go: a page to open, or
+ * act: 'cal' (Live's Limit Scaling card) or 'reset' (the denial count, as on Live)}. web: settings
+ * the device's menus do not have, after them. Device rows the page has nothing for (Plugin
+ * Settings, Accessory Port, Accessories, Check for Updates) are left out. shared: the section's
+ * settings are the same ones as elsewhere on the page (the device's Edging Menu repeats rows of
+ * Edging Settings), and a change in one place shows in the other.
+ * The tests compare this with the device's menus as tools/ui-render draws them.
  */
-const GROUPS = [
+const TREE = [
   {
-    title: 'Edging',
-    parts: [
-      { keys: ['sensitivity_threshold', 'motor_max_speed', 'motor_min_speed', 'motor_ramp_time_s', 'cooldown_delay_ms',
-        'cooldown_random_ms', 'arousal_holdoff_ms', 'arousal_early_stop', 'vibration_mode', 'arousal_limit_floor_percent'] },
+    title: 'Edging Menu',
+    shared: true,
+    intro: 'What the device\'s left button opens. Its settings are the ones in Edging Settings: a change here shows there too.',
+    rows: ['sensitivity_threshold', 'motor_max_speed', 'cooldown_delay_ms',
+      { row: 'Start Recording', name: 'Start/Stop Recording', text: 'On the Recordings page.', btn: 'Open', go: 'recordings' },
+      { row: 'Arousal Chart', text: 'The chart on the Live page.', btn: 'Open', go: 'live' },
+      { row: 'Reset Denial Count', text: 'Sets the count on the device\'s screen to 0, after asking.', btn: 'Reset', act: 'reset' },
+      'record_auto_sessions', 'record_knob_marks'],
+  },
+  {
+    title: 'Edging Settings',
+    rows: ['sensitivity_threshold', 'motor_max_speed',
+      { row: 'Calibrate Limit', text: 'Adjust your Arousal Limit to today\'s clench: on the Live page.', btn: 'Open on Live', act: 'cal' },
+      'cooldown_delay_ms', 'vibration_mode', 'inflation_target_percent'],
+    subs: [
+      { title: 'Motor & Cooldown', rows: ['motor_min_speed', 'motor_ramp_time_s', 'cooldown_random_ms', 'arousal_holdoff_ms'] },
+      {
+        title: 'Arousal Tuning',
+        rows: ['arousal_early_stop', 'od_clench_arousal_boost', 'od_clench_arousal_boost_amount', 'arousal_decay_rate', 'arousal_limit_floor_percent'],
+        web: ['arousal_decay_mode', 'arousal_peak_min_amplitude', 'arousal_drift_follow_s'],
+      },
+      {
+        title: 'Sensor & Scaling',
+        intro: 'Calibrate Limit measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps your limit and adjusts it to today\'s clench: lower when you clench weaker than your reference, higher when stronger.',
+        rows: ['cal_enabled', { row: 'Set Reference', text: 'Make today\'s clench your reference: on the Live page.', btn: 'Open on Live', act: 'cal' }, 'sensor_sensitivity'],
+        web: ['calibrate_limit_percent', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz'],
+      },
     ],
-  },
-  {
-    title: 'Limit calibration',
-    intro: 'Calibrate Limit (on the device: Edging Settings) measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps your limit and adjusts it to today\'s clench: lower when you clench weaker than your reference, higher when stronger.',
-    parts: [{ keys: ['inflation_target_percent', 'calibrate_limit_percent', 'cal_enabled', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise'] }],
-  },
-  {
-    title: 'Arousal and sensor',
-    parts: [{ keys: ['sensor_sensitivity', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz', 'arousal_decay_rate',
-      'arousal_decay_mode', 'arousal_peak_min_amplitude', 'arousal_drift_follow_s'] }],
   },
   {
     title: 'Orgasm Detection',
     detect: true,
-    intro: 'The detector reports an orgasm, by one of two rules, once a clench has woken it. The motor stops when arousal reaches the Arousal Limit, not on a report; but Clench Boost (at the end; on the device in Edging Settings > Arousal Tuning) adds arousal during a clench, which brings that stop sooner, and a plugin can act on a report.',
-    parts: [
-      { title: '1. A clench wakes it', intro: 'Pressure rises Sustained Threshold above rest, with arousal at the Arousal Gate or higher.',
-        keys: ['od_detection_armed', 'od_mode', 'od_sustained_threshold', 'od_arousal_gate_percent'] },
-      { title: '2. Rhythm rule', intro: 'Reports after Rhythmic Min Peaks contractions in a row, each Interval Min to Max after the one before, evenly spaced.',
-        keys: ['od_rhythmic_min_peaks', 'od_peak_min_amplitude', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
+    intro: 'The detector reports an orgasm, by the Rhythm Rule or the Long Clench Rule, once a clench has woken it: pressure Sustained Threshold above rest, with arousal at the Arousal Gate or higher. The motor stops when arousal reaches the Arousal Limit, not on a report; but Clench Boost (Edging Settings > Arousal Tuning) adds arousal during a clench, which brings that stop sooner, and a plugin can act on a report.',
+    rows: ['od_detection_armed', 'od_mode', 'od_sustained_threshold', 'od_arousal_gate_percent'],
+    subs: [
+      { title: 'Rhythm Rule', intro: 'Reports after Rhythmic Min Peaks contractions in a row, each Interval Min to Max after the one before, evenly spaced.',
+        rows: ['od_rhythmic_min_peaks', 'od_peak_min_amplitude', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
           'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms'] },
-      { title: '3. Long-clench rule', intro: 'Reports when one clench lasts Sustained Fallback, not counting gaps shorter than Sustained Dropout.',
-        keys: ['od_sustained_fallback_ms', 'od_sustained_dropout_ms'] },
-      { title: 'After a report, and extras', fold: true, intro: 'Leave these alone unless the guide sends you here. The first three are off by default and for testing.',
-        keys: ['od_relax_gate', 'od_relax_gate_counts', 'od_episode_tracking', 'od_recovery_ms', 'od_auto_rezero_ms',
-          'od_auto_rezero_before_orgasm', 'od_clench_arousal_boost', 'od_clench_arousal_boost_amount'] },
+      { title: 'Long Clench Rule', intro: 'Reports when one clench lasts Sustained Fallback, not counting gaps shorter than Sustained Dropout.',
+        rows: ['od_sustained_fallback_ms', 'od_sustained_dropout_ms'] },
+      { title: 'Extras', intro: 'Leave these alone unless the guide sends you here. Relax Gate and Episode Tracking are off by default and for testing.',
+        rows: ['od_recovery_ms', 'od_auto_rezero_ms', 'od_relax_gate', 'od_relax_gate_counts', 'od_episode_tracking'],
+        web: ['od_auto_rezero_before_orgasm'] },
+      { title: 'Series (exp.)', intro: 'Used only by the experimental series detection (Detection Mode: series).',
+        rows: ['od_series_min_rise', 'od_series_max_width_ms', 'od_series_context_gate'] },
     ],
   },
-  { title: 'Recording', parts: [{ keys: ['record_auto_sessions', 'record_knob_marks'] }] },
   {
-    title: 'Display and buttons',
-    parts: [{ keys: ['led_brightness', 'screen_dim_seconds', 'screen_timeout_seconds', 'enable_screensaver', 'reverse_menu_scroll',
-      'denial_count_mode', 'language_file_name'] }],
+    title: 'UI Settings',
+    rows: ['language_file_name', 'screen_dim_seconds', 'screen_timeout_seconds', 'led_brightness', 'denial_count_mode', 'enable_screensaver', 'reverse_menu_scroll'],
   },
   {
-    title: 'Network',
+    title: 'Networking',
     intro: 'Most of these take effect only after a restart. A changed network or host name can move the device to another address: this page may not find it again.',
-    parts: [{ keys: ['wifi_on', 'wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_on',
-      'bt_display_name', 'force_bt_coex', 'use_ssl', 'ssl_cacert_path', 'ssl_prvtkey_path', 'remote_console_enabled'] }],
+    rows: ['bt_on', 'wifi_on', { row: 'Connection Status', text: 'Wi-Fi network and signal: on the Device page.', btn: 'Open', go: 'device' }, 'remote_console_enabled'],
+    web: ['wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_display_name', 'force_bt_coex', 'use_ssl',
+      'ssl_cacert_path', 'ssl_prvtkey_path'],
   },
-  { title: 'Console and system', parts: [{ keys: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands', 'remote_update_url'] }] },
+  { title: 'Update', rows: [], web: ['remote_update_url'] },
+  {
+    title: 'System Info',
+    rows: [{ row: 'System Info', name: 'Firmware and device', text: 'Version, memory, card and clock: on the Device page.', btn: 'Open', go: 'device' }],
+    web: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands'],
+  },
 ];
 
 const LOCAL_HINT = {
@@ -196,10 +223,8 @@ const LOCAL_HINT = {
 };
 
 // The Live page's quick settings, applied as soon as they change. Steps for the - and + buttons.
-// The Basic view of the Settings page: the few settings most people ever change. Everything is
-// under Advanced (these too, in their groups). Among the quick settings the first two are shown;
-// the rest of QUICK folds away.
-const BASIC = ['sensitivity_threshold', 'motor_max_speed', 'inflation_target_percent', 'record_auto_sessions', 'record_knob_marks'];
+// QUICK_SHOWN are in view; the rest of QUICK folds away.
+const QUICK_SHOWN = ['sensitivity_threshold', 'motor_max_speed'];
 
 const QUICK = {
   sensitivity_threshold: 10,
@@ -293,13 +318,17 @@ function makeField(it, onChange, opts) {
     if (it.type === 'int') return input.value.trim() === '' ? NaN : Number(input.value);
     return input.value;
   };
-  f.set = (v) => {
-    f.base = v;
+  // put: shows v without making it the saved value (a copy of this setting elsewhere changed).
+  f.put = (v) => {
     if (ro) setText(ro, valueText(it, v));
     else if (it.secret) input.value = '';
     else if (it.type === 'bool') input.checked = !!v;
-    else input.value = v == null ? '' : String(v);
+    else input.value = v == null || Number.isNaN(v) ? '' : String(v);
     renote();
+  };
+  f.set = (v) => {
+    f.base = v;
+    f.put(v);
   };
   f.dirty = () => {
     if (!input) return false;

@@ -670,7 +670,7 @@ Leave it off when you do not need it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `log_ws_commands` | false | Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB. Web page: Settings > Console and system. |
+| `log_ws_commands` | false | Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB. Web page: Settings > System Info. |
 
 Each byte written to the serial port at 115200 baud takes about 0.1 ms, and the server answers
 nothing else meanwhile: with it on, a `logGet` of a 2 KB piece of a recording takes about 25 ms

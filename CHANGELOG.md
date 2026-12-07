@@ -32,8 +32,12 @@ labels. STOP is not changed.
   Menu Scroll" "Reverse Scroll", "Connected Accessories" "Accessories" (so none scrolls). The
   example language files use the key "Orgasm Detection".
 - A row that opens a submenu ends in ">" (also a plugin with settings in Plugin Settings).
-- The web page's Settings use the same names (Clench Boost, Series Gate, Reverse Scroll, Denial
-  Display, the Orgasm Detection group).
+- The web page's Settings follow the same tree: the device's sections in its order (Edging Menu,
+  Edging Settings, Orgasm Detection, UI Settings, Networking, Update, System Info), each menu's
+  rows in its order, its submenus folded under their names, and the device's labels (Clench
+  Boost, Series Gate, Reverse Scroll, Denial Display, Language). Settings the menus do not have
+  follow under "Only on this page". The Edging Menu's three settings are the ones in Edging
+  Settings, kept in step. Basic shows each section's own rows; Advanced adds the submenus.
 - Screensaver and Denial Display have help texts (HELP on the device, "more" on the web page).
 
 WebSocket API additions. Nothing is removed or renamed; existing clients work unchanged (checked
@@ -280,7 +284,7 @@ with an error in the log. Passing an event to the plugins no longer takes and fr
 memory each time (it did on every pass of the main loop, for `tick`).
 
 Serial log of WebSocket commands. **New setting `log_ws_commands`, off by default** (web page:
-Settings > Console and system, "Log WebSocket Commands"): the device wrote every WebSocket
+Settings > System Info, "Log WebSocket Commands"): the device wrote every WebSocket
 command, its reply and each frame's type to the USB serial log, and at 115200 baud each byte takes
 about 0.1 ms during which the server answers nothing else (about 25 ms of every `logGet`). Now it
 does only with the setting on. Warnings and errors are logged as before. Applies at once.

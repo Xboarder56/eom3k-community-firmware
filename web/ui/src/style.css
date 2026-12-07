@@ -469,7 +469,6 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .lc-note { margin: 10px 0 0; color: var(--warn); }
 .lc > .lockhint { flex: 0 0 100%; margin: 0; }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
-.calrow { align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 details.group > summary .tag { margin-left: 6px; font-weight: 400; }
 @media (min-width: 700px) {
   /* The motor, the one figure with a bar, gets the room of two. */
@@ -577,6 +576,10 @@ details.group > summary { cursor: pointer; padding: 12px var(--pad); font-weight
 details.group > .body { padding: 0 var(--pad) 8px; }
 details.sub { border-top: 1px solid var(--border); margin-top: 6px; }
 details.sub > summary { cursor: pointer; padding: 12px 0; font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+.basic details.sub, .basic .webhead, .basic .webonly { display: none; }
+.webhead { margin: 14px 0 0; padding-top: 10px; border-top: 1px dashed var(--border); color: var(--muted); font-size: var(--fs-small); font-weight: 600; }
+.levelnote { margin: 0 0 8px; }
+.field.link p { margin: 0 0 6px; }
 .body h3 { margin: 18px 0 2px; color: var(--text); }
 .intro { color: var(--muted); font-size: var(--fs-small); margin: 0 0 8px; }
 .now { font-size: var(--fs-small); margin: 0 0 4px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--surface-2); font-variant-numeric: tabular-nums; }

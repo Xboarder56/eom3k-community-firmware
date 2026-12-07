@@ -236,11 +236,11 @@ const liveCtl = {
       this.qf[k] = f;
       return f.el;
     };
-    // The Basic ones in view, the others one tap away.
+    // QUICK_SHOWN in view, the others one tap away.
     const more = h('details.sub', { open: !!store_get('quickMore', false) }, h('summary', { text: 'More quick settings' }),
-      list.filter((k) => !BASIC.includes(k)).map(row));
+      list.filter((k) => !QUICK_SHOWN.includes(k)).map(row));
     more.addEventListener('toggle', () => store_put('quickMore', more.open));
-    clear(this.quick, list.filter((k) => BASIC.includes(k)).map(row), more);
+    clear(this.quick, list.filter((k) => QUICK_SHOWN.includes(k)).map(row), more);
     if (store.config) this.fillQuick(store.config);
   },
   fillQuick(c) {
