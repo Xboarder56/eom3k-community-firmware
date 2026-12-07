@@ -1,0 +1,17 @@
+# ESP-IDF 6.1 only (env eom3k-idf61, doc/IDF61.md), applied after sdkconfig.defaults.
+# sdkconfig.defaults is the ESP-IDF 4.4 configuration; ESP-IDF 6.1 migrates its renamed keys
+# itself (sdkconfig.rename). This file holds only what 6.1 needs on top of it.
+
+# The prebuilt HAL is compiled for 100 Hz (I2C/display timeouts are N / portTICK_PERIOD_MS).
+CONFIG_FREERTOS_HZ=100
+
+# Heap tuning carried over from the IDF 5.4 trial on hardware (2026-11-30), where the untuned build
+# had ~18 KB less free heap than 4.4 and these three cut the gap to ~7 KB:
+#  - NimBLE mbuf pools as in ESP-IDF 4.4: MSYS_1 12 x 292 B and no MSYS_2 (the IDF 5+/6 defaults
+#    are 12 x 256 B plus 24 x 320 B; os_msys_init.c skips pool 2 when its count is 0).
+#  - Wi-Fi management RX buffers allocated on demand instead of 5 static ones.
+# Hardware test item: Lovense pairing failed on the tuned 5.4 build (link drop during service
+# discovery); whether this tuning plays a part is not known (doc/IDF61.md).
+CONFIG_BT_NIMBLE_MSYS_1_BLOCK_SIZE=292
+CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=0
+CONFIG_ESP_WIFI_DYNAMIC_RX_MGMT_BUFFER=y

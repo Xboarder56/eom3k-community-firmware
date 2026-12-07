@@ -34,6 +34,7 @@ platformio.log
 sdkconfig.*
 !sdkconfig.defaults
 !sdkconfig.debug
+!sdkconfig.idf61
 .envrc
 compile_commands.json
 .idea/
@@ -42,3 +43,7 @@ compile_commands.json
 web/ui/build-dev/
 # the standalone demo page (web/ui/build_page.py --demo)
 web/ui/dist/
+
+# ESP-IDF 6.1 build (doc/IDF61.md): local platformio overrides and the component registry download
+platformio_override.ini
+managed_components/
