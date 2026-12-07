@@ -156,7 +156,8 @@ note that the motor may run again. If the hold was ended in a way the page canno
 after the stop), the button shows STOPPED with a note that plugins may take the motor again.
 
 A speed or a mode set from the page just after a STOP ends the page's checking: that action is
-the user's. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
+the user's. A slider drag still going when STOP is pressed is not such an action: the slider sends
+nothing more until it is touched again (or used from the keyboard); − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
 2.5 s after the checking ended when the action did not end the hold (a speed of 0).
 
 What it cannot do:

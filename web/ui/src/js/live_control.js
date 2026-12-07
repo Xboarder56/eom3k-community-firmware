@@ -34,6 +34,9 @@ const liveCtl = {
       return this.modeBtns[m[2]];
     }), this.pluginSeg);
     this.slider = h('input', { type: 'range', min: 0, max: 255, step: 1, value: 0, 'aria-label': 'Motor speed', oninput: () => this.motorInput() });
+    // A drag still going when STOP was pressed sends nothing more: only a new touch (or key) on
+    // the slider does.
+    for (const ev of ['pointerdown', 'keydown']) this.slider.addEventListener(ev, () => (this.afterStop = false));
     this.motorVal = h('b', { text: '-' });
     const step = (d, text, label) => h('button.step', { type: 'button', text, 'aria-label': label, onclick: () => this.motorPreset(Math.max(0, Math.min(255, Number(this.slider.value) + d))) });
     this.steps = [step(-MOTOR_STEP, '−', 'Motor speed down'), step(MOTOR_STEP, '+', 'Motor speed up')];
@@ -78,7 +81,10 @@ const liveCtl = {
       this.fillQuick(c);
       this.setMax(c.motor_max_speed);
     });
-    store.on('stop', () => this.cancelMotor());
+    store.on('stop', () => {
+      this.cancelMotor();
+      this.afterStop = true;
+    });
   },
 
   // ---- mode and motor ----
@@ -118,13 +124,14 @@ const liveCtl = {
     if (idle) setText(this.motorVal, r.motor);
   },
   motorInput() {
-    if (this.locked) return;
+    if (this.locked || this.afterStop) return;
     this.touchedAt = performance.now();
     setText(this.motorVal, this.slider.value);
     this.want = Number(this.slider.value);
     this.pump();
   },
   motorPreset(v) {
+    this.afterStop = false;
     this.slider.value = v;
     this.motorInput();
   },

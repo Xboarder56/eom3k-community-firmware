@@ -18,6 +18,9 @@ button (which does not hold the stop), the knob or another client setting 0 was 
 sends again at most once per press, never when the motor reads 0, and not after a `user_stop` event
 or another mode (`mode_set`); STOP itself is unchanged.
 
+Web page, motor slider: a drag still going when STOP is pressed no longer sends a speed (which
+ended the stop's hold); the slider sends again after a new touch or key on it.
+
 **Device menus reorganised.** No setting, key or value changes; only where the rows are and four
 labels. STOP is not changed.
 
