@@ -291,6 +291,21 @@ a percentage above 100 % (`V2`, for example) runs the motor at 255 and one below
 number stops it. Before, a value out of range was converted as it was, which C leaves undefined: it
 could give any speed. A percentage is now rounded (50 % gives 128, was 127).
 
+Plugin runtime (mt-actions), limits against plugins that never stop. A plugin function that
+calls itself (directly or through others) now stops after 10 nested levels with one
+`cycle-detected` error; it used to nest until the stack overflowed and the device restarted. A
+handler that raises its own event again (a `mode_set` handler calling `request_motor_control`)
+now runs at most 16 more times per dispatch, one after another, instead of nesting until the
+stack overflowed. Events the firmware sends to every plugin (`mode_set`, `speed_change`, ...),
+when raised by a plugin's handler, now reach the other plugins after that handler has returned
+instead of inside it: two plugins answering each other's `mode_set` with `request_motor_control`
+used to run 612 handlers, three about 31,000 (overflowing the main task's stack), four about
+2 million (hours of logging, buttons unread); now 17 per plugin, then the rest is dropped with one
+warning. The motor change itself is made at once as before. A full event queue logs one line per
+drain instead of one per event. The plugin task (Bluetooth driver plugins) has 6 KB of stack
+instead of 4 KB, for the error at the nesting limit: 2 KB less free memory. No known plugin nests
+more than 7 levels or answers its own `mode_set` in a loop.
+
 Plugin runtime (mt-actions). An event raised from inside a running handler runs when that
 handler has finished. A text argument made while the handler ran (by `concat`, `to_string` or a
 host function) was gone by then; it now travels with the event. The firmware's own events carry

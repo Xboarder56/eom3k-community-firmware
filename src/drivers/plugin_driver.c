@@ -322,12 +322,7 @@ static const mta_io_backend_t _ble_io_backend = {
     .close = ble_io_close,
 };
 
-static void plugin_driver_event_handler(
-    const char* event, void* event_arg_ptr, int event_arg_int, void* handler_arg
-) {
-    (void)event_arg_ptr;
-    (void)handler_arg;
-
+static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
     // Map firmware event names to plugin event names
     const char* plugin_event = NULL;
 
@@ -347,7 +342,20 @@ static void plugin_driver_event_handler(
 
     if (!plugin_event) return;
 
+    // Raised from inside a plugin's handler (an instance setting the motor speed sends
+    // EVT_SPEED_CHANGE): sent to the instances once that handler has returned, as
+    // action_manager_dispatch_event does for plugins.
+    if (mta_defer_dispatch(plugin_driver_dispatch_event, event, event_arg_int)) return;
+
     mta_driver_instance_dispatch_all(plugin_event, event_arg_int);
+}
+
+static void plugin_driver_event_handler(
+    const char* event, void* event_arg_ptr, int event_arg_int, void* handler_arg
+) {
+    (void)event_arg_ptr;
+    (void)handler_arg;
+    plugin_driver_dispatch_event(event, event_arg_int);
 }
 
 void plugin_driver_init(void) {
