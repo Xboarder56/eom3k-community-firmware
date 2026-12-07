@@ -14,48 +14,79 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#files">Skip to the files</a>
 <header class="top">
-  <h1>Edge-o-Matic replay</h1>
-  <p class="muted small">Runs an SD-card recording through the firmware's own control code, here in your browser, with the settings you choose. <span id="version"></span></p>
+  <div class="brand-row">
+    <h1><span class="brand">Edge-o-Matic</span> replay</h1>
+    <p class="build small muted" id="version"></p>
+  </div>
 </header>
 
 <main>
-  <section class="card" id="files">
-    <h2>Recording <span class="tag" id="example-badge" hidden>Example data</span></h2>
-    <p class="small muted">Files you open are read by this page only. Nothing is uploaded: the page cannot make network connections at all, and it remembers nothing when you close it.</p>
-    <div class="row">
-      <label class="pick">
-        <span>Recording (log-….csv)</span>
-        <input type="file" id="file-recording" accept=".csv,text/csv,text/plain">
-      </label>
-      <label class="pick">
-        <span>Settings (config.json)</span>
-        <input type="file" id="file-config" accept=".json,application/json">
-      </label>
-      <label class="pick" id="assume-box" hidden>
-        <span>Mode at the start</span>
-        <select id="assume">
-          <option value="">as the file says</option>
-          <option value="auto">automatic</option>
-          <option value="manual">manual</option>
-        </select>
-      </label>
-      <div class="pick" id="example-box">
-        <span>No recording at hand?</span>
-        <button type="button" id="example">Load example</button>
-      </div>
+  <!-- Shown until a recording is open: what the page is for, and the three steps. -->
+  <section class="intro" id="intro" aria-labelledby="intro-title">
+    <h2 id="intro-title">What would your device have done with other settings?</h2>
+    <p class="lede">Open a recording from the device's SD card. This page runs it through the firmware's own control code, checks that the replay matches what the device really did, and then lets you change settings and compare.</p>
+    <ol class="steps">
+      <li><b>Open a recording</b><span>The <code>log-….csv</code> and <code>config.json</code> from the SD card.</span></li>
+      <li><b>Check the replay</b><span>A pass means the replay reproduces your recording row by row.</span></li>
+      <li><b>Try other settings</b><span>Move a slider: the chart and the counts of stops and reports follow.</span></li>
+    </ol>
+  </section>
+
+  <section class="card files" id="files" aria-labelledby="files-title" tabindex="-1">
+    <div class="files-head">
+      <h2 id="files-title">Recording <span class="tag" id="example-badge" hidden>Example data</span></h2>
+      <p class="small muted privacy"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Your files stay in this browser. Nothing is uploaded: the page cannot connect to the network, and it forgets everything when you close it.</p>
     </div>
-    <p class="small muted" id="example-note">Made-up example session; not from a person. It shows how the page works: try changing a setting once it has loaded.</p>
-    <p class="small muted" id="drop-hint">Both files are on the SD card. You can also drop them anywhere on the page. Without a config.json the firmware's defaults are used.</p>
+    <div class="files-body">
+      <div class="picks">
+        <label class="pick primary" for="file-recording">
+          <span class="pick-title">Recording <span class="muted">(required)</span></span>
+          <span class="pick-file" id="name-recording">Choose a <code>log-….csv</code></span>
+          <input class="visually-hidden" type="file" id="file-recording" accept=".csv,text/csv,text/plain">
+        </label>
+        <label class="pick" for="file-config">
+          <span class="pick-title">Settings <span class="muted">(optional)</span></span>
+          <span class="pick-file" id="name-config">Choose <code>config.json</code></span>
+          <input class="visually-hidden" type="file" id="file-config" accept=".json,application/json">
+        </label>
+        <label class="pick mode" id="assume-box" hidden>
+          <span class="pick-title">Mode at the start</span>
+          <select id="assume">
+            <option value="">as the file says</option>
+            <option value="auto">automatic</option>
+            <option value="manual">manual</option>
+          </select>
+        </label>
+        <p class="small muted drop-hint" id="drop-hint">Both files are in the top folder of the SD card. You can also drop them anywhere on this page. Without a config.json the firmware's defaults are used.</p>
+        <div class="example-box" id="example-box">
+          <button type="button" id="example">Load example</button>
+          <p class="small muted" id="example-note">Made-up example session; not from a person. It shows how the page works: try changing a setting once it has loaded.</p>
+        </div>
+      </div>
+      <div class="about small" id="about" aria-live="polite"></div>
+    </div>
     <div class="error" id="error" role="alert" hidden></div>
-    <div id="about" class="small"></div>
   </section>
 
   <section class="banner" id="banner" hidden aria-live="polite">
-    <div class="verdict"><span class="badge" id="verdict-badge"></span> <span id="verdict-text"></span></div>
-    <details>
+    <div class="verdict">
+      <span class="badge" id="verdict-badge"></span>
+      <div class="verdict-words">
+        <p class="verdict-title" id="verdict-title"></p>
+        <p class="verdict-text" id="verdict-text"></p>
+      </div>
+    </div>
+    <details class="fold">
       <summary>What was compared</summary>
       <pre id="check-lines"></pre>
+    </details>
+    <details class="fold" id="changes-box">
+      <summary>Settings changed during the recording</summary>
+      <p class="small muted">A setting that was changed while the recording ran (not the Arousal Limit: that is in the recording). One per line: <code>seconds:setting=value</code>, for example <code>70:motor_max_speed=250</code>. These describe the recording, so the check uses them too.</p>
+      <textarea id="changes" rows="3" spellcheck="false" autocomplete="off" aria-label="Settings changed during the recording"></textarea>
+      <div class="error" id="changes-error" role="alert" hidden></div>
     </details>
   </section>
 
@@ -64,17 +95,30 @@
       <span><span id="repairs-version"></span> <span id="repairs-repaired"><span id="repairs-text"></span></span></span>
       <button type="button" class="small" id="repairs-close" aria-label="Dismiss the note on repairs">Dismiss</button>
     </div>
-    <details id="repairs-details">
+    <details class="fold" id="repairs-details">
       <summary>Details</summary>
       <pre id="repairs-lines"></pre>
     </details>
   </section>
 
   <div class="work" id="work" hidden>
-    <section class="card charts" id="charts">
+    <section class="card charts" id="charts" aria-label="Chart and counts">
+      <div class="compare" id="compare" aria-live="polite"></div>
       <div class="toolbar">
-        <details id="legend-box" open>
-        <summary>Legend</summary>
+        <div class="seg" role="group" aria-label="Stops">
+          <button type="button" class="small" id="stop-prev" title="Previous stop" aria-label="Previous stop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Stop</span></button>
+          <button type="button" class="small" id="stop-next" title="Next stop" aria-label="Next stop"><span>Stop</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <div class="seg" role="group" aria-label="Zoom">
+          <button type="button" class="small" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+          <button type="button" class="small" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" class="small" id="zoom-all" title="Show the whole recording">All</button>
+        </div>
+      </div>
+      <canvas id="chart" tabindex="0" role="img" aria-label="Charts of the recording and the replay: events, pressure, arousal with the limit, and motor speed over time. The table of stops below gives the same events as text."></canvas>
+      <div class="readout small" id="readout" aria-hidden="true"></div>
+      <details class="fold legend-box" id="legend-box" open>
+        <summary>What the chart shows</summary>
         <div class="legend">
           <span><i class="line" style="background:var(--c-pressure)"></i>pressure</span>
           <span><i class="line thin" style="background:var(--c-baseline)"></i>detector baseline</span>
@@ -89,41 +133,28 @@
           <span><i class="box"></i>not in automatic mode</span>
           <span><i class="box hatched"></i>break: restart or gap</span>
         </div>
-        </details>
-        <div class="buttons">
-          <button type="button" class="small" id="stop-prev" title="Previous stop">&#9664; stop</button>
-          <button type="button" class="small" id="stop-next" title="Next stop">stop &#9654;</button>
-          <button type="button" class="small" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
-          <button type="button" class="small" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-          <button type="button" class="small" id="zoom-all">All</button>
-        </div>
-      </div>
-      <canvas id="chart" tabindex="0" role="img" aria-label="Charts of the recording and the replay: events, pressure, arousal with the limit, and motor speed over time. The table of stops below gives the same events as text."></canvas>
-      <div class="readout small" id="readout" aria-hidden="true"></div>
-      <p class="small muted hint-mouse">Drag across the chart to zoom in, double-click for the whole recording. On a touch screen: two fingers. The values are those at the line you last pointed at; they follow when you change a setting.</p>
-    </section>
-
-    <section class="card" id="whatif">
-      <div class="head">
-        <h2>What if</h2>
-        <button type="button" class="small" id="reset" disabled>Back to the recording's settings</button>
-      </div>
-      <p class="small" id="changed"></p>
-      <div id="controls"></div>
-      <details class="group" id="changes-box">
-        <summary>Changed during the recording</summary>
-        <p class="small muted">A setting that was changed while the recording ran (not the Arousal Limit: that is in the recording). One per line: <code>seconds:setting=value</code>, for example <code>70:motor_max_speed=250</code>. These belong to the recording, so the check above uses them too.</p>
-        <textarea id="changes" rows="3" spellcheck="false" autocomplete="off" aria-label="Settings changed during the recording"></textarea>
-        <div class="error" id="changes-error" role="alert" hidden></div>
+        <p class="small muted">The replay is drawn in colour over the recording in grey. In the top lane the replay's events are on the upper line, the recording's on the lower. <span class="hint-mouse">Drag across the chart to zoom in, double-click for the whole recording.</span> On a touch screen: two fingers. With the chart focused: arrow keys, + and &minus;, 0.</p>
       </details>
     </section>
 
-    <section class="card" id="result">
-      <h2>What the replay did</h2>
-      <div id="summary"></div>
-      <div class="table-wrap"><table id="stops"></table></div>
-      <p class="small muted" id="open-loop"></p>
-      <p class="small muted" id="not-advice"></p>
+    <section class="card whatif" id="whatif" aria-labelledby="whatif-title">
+      <div class="head">
+        <h2 id="whatif-title">Try other settings</h2>
+        <button type="button" class="small" id="reset" disabled>Undo all changes</button>
+      </div>
+      <p class="changed small" id="changed"></p>
+      <div id="controls"></div>
+    </section>
+
+    <section class="card result" id="result" aria-labelledby="result-title">
+      <h2 id="result-title">What the replay did</h2>
+      <div class="summary" id="summary"></div>
+      <h3>Stops in this replay</h3>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Table of stops"><table id="stops"></table></div>
+      <div class="caveats small muted">
+        <p id="open-loop"></p>
+        <p id="not-advice"></p>
+      </div>
       <p><button type="button" class="small" id="save-rows">Save the replayed rows (CSV)</button></p>
     </section>
   </div>

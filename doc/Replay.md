@@ -228,32 +228,42 @@ To use it, either
   space you have and it works there too. Whoever opens it there still only reads their own files
   in their own browser.
 
-What is on the page:
+What is on the page, from top to bottom:
 
-- **Recording:** the two files (or drop them on the page). Without a `config.json` the firmware's
-  defaults are used. For a recording in an older format the page asks for the mode. A damaged
-  recording is read with repairs, as `replay.py run` reads it (see
+- **Recording:** before a file is open, the three steps (open a recording, check the replay, try
+  other settings) and two pickers: the recording (required) and its `config.json` (optional;
+  without it the firmware's defaults are used). You can also drop both files anywhere on the page.
+  Once open, the pickers name the files and the card lists the recording's length, modes, recorded
+  events and where its settings came from. For a recording in an older format the page asks for
+  the mode. A damaged recording is read with repairs, as `replay.py run` reads it (see
   [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
   lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
   a damaged file the same way; `replay.py check` refuses it.
 - **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
-  with the recorded limit, or FAIL with the usual causes. "What was compared" lists the same
-  lines `replay.py check` prints. The check is always of the recording as it is, whatever you
-  change further down.
-- **Charts:** pressure (with the detector's resting baseline), arousal against the limit, and the
-  motor; the replay in colour over the recording in grey. Above them a lane of events: stops (S),
-  orgasm reports (O), clench starts and your marks, the replay's on the upper line and the
-  recording's on the lower. Drag across to zoom in, double-click for the whole recording; on a
-  touch screen use two fingers. The line under the charts gives the values at the pointer.
-- **What if:** sliders and switches for the settings the control code reads, in groups (arousal
-  and the limit, Limit Scaling, the orgasm detector, motor and cooldown, and the rest). Every
-  change replays the whole recording. A changed setting shows a button that puts it back.
+  with the recorded limit, or FAIL with the usual causes, each with a sentence on what it means.
+  "What was compared" lists the same lines `replay.py check` prints. The check is always of the
+  recording as it is, whatever you change further down. "Settings changed during the recording"
+  takes what `--at` takes, one `seconds:setting=value` a line; these describe the recording, so
+  the check uses them too.
+- **Counts and chart:** above the chart, the stops and orgasm reports of the replay (in colour)
+  next to the recording's (grey), marked when they differ, and how long the motor ran in automatic
+  mode. The chart has the pressure (with the detector's resting baseline), arousal against the
+  limit, and the motor; the replay in colour over the recording in grey. Above them a lane of
+  events: stops (S), orgasm reports (O), clench starts and your marks, the replay's on the upper
+  line and the recording's on the lower. "What the chart shows" is the legend. Drag across to zoom
+  in, double-click for the whole recording; on a touch screen use two fingers; with the chart
+  focused, the arrow keys, + and -, and 0. The line under the chart gives the values at the
+  pointer. On a phone the counts and the chart stay at the top while the settings scroll under
+  them.
+- **Try other settings:** sliders and switches for the settings the control code reads, under
+  their menu names with a line of help and the `config.json` name, in groups (arousal and the
+  limit, Limit Scaling, the orgasm detector, motor and cooldown, and the rest). Every change
+  replays the whole recording. A changed setting is marked and shows a button that puts it back;
+  "Undo all changes" puts back all of them. The box above the groups lists what is changed.
   - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
     is not the one in the settings (you turned the knob); turn it off to try one limit for the
     whole recording.
   - "Automatic mode for the whole recording" is `--all-auto`.
-  - "Changed during the recording" takes what `--at` takes, one `seconds:setting=value` a line.
-    These describe the recording, so the check uses them too.
 - **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
   button to save the replayed rows as a CSV file (made in the page; it contains your recording).
 

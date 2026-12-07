@@ -31,55 +31,55 @@
     var GROUPS = [
         {
             title: "Arousal and the limit", open: true, items: [
-                { key: "sensitivity_threshold", label: "Arousal Limit", min: 10, max: 1200 },
+                { key: "sensitivity_threshold", label: "Arousal Limit", min: 10, max: 1200, note: "Arousal at which the motor stops. Lower stops sooner." },
                 { special: "follow" },
-                { key: "arousal_peak_min_amplitude", label: "Smallest squeeze counted (gate)", min: 0, max: 200, note: "0: a tenth of the limit" },
-                { key: "od_clench_arousal_boost", label: "Clench boost" },
-                { key: "od_clench_arousal_boost_amount", label: "Boost amount", min: 0, max: 50 },
-                { key: "arousal_decay_rate", label: "Decay rate", min: 0, max: 100 },
-                { key: "arousal_decay_mode", label: "Decay mode", choices: { 0: "0: as always", 1: "1: plain exponential" } },
-                { key: "arousal_early_stop", label: "Early Stop" },
-                { key: "arousal_drift_follow_s", label: "Drift follow", min: 0, max: 120, note: "seconds; 0: off" },
-                { key: "arousal_holdoff_ms", label: "Hold-off after a stop", min: 0, max: 5000, step: 50, note: "ms" },
+                { key: "arousal_peak_min_amplitude", label: "Smallest squeeze counted", min: 0, max: 200, note: "The smallest squeeze that adds to arousal. 0: a tenth of the limit." },
+                { key: "od_clench_arousal_boost", label: "Clench Boost", note: "Add to arousal while a clench is seen, so a clench brings the stop sooner." },
+                { key: "od_clench_arousal_boost_amount", label: "Boost Amount", min: 0, max: 50, note: "How much is added each control step (about 35 a second)." },
+                { key: "arousal_decay_rate", label: "Arousal Decay Rate", min: 0, max: 100, note: "How slowly arousal fades: the share kept per 1.42 s." },
+                { key: "arousal_decay_mode", label: "Decay mode", choices: { 0: "0: as always", 1: "1: plain exponential" }, note: "Plain exponential fades faster and needs re-tuning." },
+                { key: "arousal_early_stop", label: "Early Stop", note: "Stop as soon as the squeeze in progress would cross the limit, not at its peak." },
+                { key: "arousal_drift_follow_s", label: "Drift follow", min: 0, max: 120, note: "Seconds over which a slow rise of the pressure is followed, not counted as a squeeze. 0: off." },
+                { key: "arousal_holdoff_ms", label: "Arousal Hold-Off", min: 0, max: 5000, step: 50, note: "ms after the motor restarts during which arousal is not checked against the limit." },
             ],
         },
         {
             title: "Limit Scaling", items: [
-                { key: "cal_enabled", label: "Limit Scaling" },
+                { key: "cal_enabled", label: "Limit Scaling", note: "Scale the limit by how today's clench compares with the reference clench." },
                 { special: "scale" },
-                { key: "cal_clench", label: "Clench of the last calibration", min: 0, max: 1500 },
-                { key: "cal_ref_clench", label: "Reference clench", min: 0, max: 1500 },
-                { key: "arousal_limit_floor_percent", label: "Limit floor", min: 0, max: 100, note: "percent" },
+                { key: "cal_clench", label: "Clench of the last calibration", min: 0, max: 1500, note: "Sensor counts." },
+                { key: "cal_ref_clench", label: "Reference clench", min: 0, max: 1500, note: "Sensor counts." },
+                { key: "arousal_limit_floor_percent", label: "Limit Floor", min: 0, max: 100, note: "Percent of the Arousal Limit the limit never goes below. 0: off." },
             ],
         },
         {
             title: "Orgasm detector", items: [
-                { key: "od_mode", label: "Mode" },
-                { key: "od_arousal_gate_percent", label: "Arousal gate", min: 0, max: 100, note: "percent of the limit" },
-                { key: "od_sustained_threshold", label: "Clench level", min: 0, max: 1000, note: "above the baseline" },
-                { key: "od_sustained_fallback_ms", label: "A clench this long is an orgasm", min: 0, max: 15000, step: 100, note: "ms" },
-                { key: "od_sustained_dropout_ms", label: "Dropout", min: 0, max: 3000, step: 50, note: "ms" },
-                { key: "od_peak_min_amplitude", label: "Smallest contraction", min: 0, max: 400 },
-                { key: "od_rhythmic_min_peaks", label: "Contractions in a series", min: 1, max: 8 },
-                { key: "od_rhythmic_interval_min_ms", label: "Shortest interval", min: 0, max: 3000, step: 50, note: "ms" },
-                { key: "od_rhythmic_interval_max_ms", label: "Longest interval", min: 0, max: 5000, step: 50, note: "ms" },
-                { key: "od_rhythmic_interval_variance_ms", label: "Interval variance", min: 0, max: 2000, step: 50, note: "ms" },
-                { key: "od_rhythmic_timeout_ms", label: "Series timeout", min: 0, max: 6000, step: 50, note: "ms" },
-                { key: "od_relax_gate", label: "Relax gate" },
-                { key: "od_relax_gate_counts", label: "Relax gate level", min: 0, max: 500 },
-                { key: "od_episode_tracking", label: "Episode tracking" },
-                { key: "od_recovery_ms", label: "Recovery", min: 0, max: 10000, step: 100, note: "ms" },
+                { key: "od_mode", label: "Detection Mode", note: "Auto uses both rules; the others use one." },
+                { key: "od_arousal_gate_percent", label: "Arousal Gate", min: 0, max: 100, note: "Percent of the limit arousal must reach before a clench is watched for." },
+                { key: "od_sustained_threshold", label: "Sustained Threshold", min: 0, max: 1000, note: "How far above rest the pressure must rise to count as a clench." },
+                { key: "od_sustained_fallback_ms", label: "Sustained Fallback", min: 0, max: 15000, step: 100, note: "ms: a clench this long is reported as an orgasm." },
+                { key: "od_sustained_dropout_ms", label: "Sustained Dropout", min: 0, max: 3000, step: 50, note: "ms the pressure may dip during a clench without it starting again." },
+                { key: "od_peak_min_amplitude", label: "Peak Min Amplitude", min: 0, max: 400, note: "The smallest rise that counts as one contraction." },
+                { key: "od_rhythmic_min_peaks", label: "Rhythmic Min Peaks", min: 1, max: 8, note: "Contractions in a regular series before an orgasm is reported." },
+                { key: "od_rhythmic_interval_min_ms", label: "Rhythm Interval Min", min: 0, max: 3000, step: 50, note: "ms: the shortest time between two contractions." },
+                { key: "od_rhythmic_interval_max_ms", label: "Rhythm Interval Max", min: 0, max: 5000, step: 50, note: "ms: the longest time between two contractions." },
+                { key: "od_rhythmic_interval_variance_ms", label: "Rhythm Variance", min: 0, max: 2000, step: 50, note: "ms: how uneven the spacing may be." },
+                { key: "od_rhythmic_timeout_ms", label: "Rhythm Timeout", min: 0, max: 6000, step: 50, note: "ms without a contraction after which the series is over." },
+                { key: "od_relax_gate", label: "Relax Gate", note: "A contraction counts only after the pressure came back near rest." },
+                { key: "od_relax_gate_counts", label: "Relax Gate Level", min: 0, max: 500, note: "How near rest the pressure must come. Lower is stricter." },
+                { key: "od_episode_tracking", label: "Episode Tracking", note: "Contractions keep a clench going even under the threshold." },
+                { key: "od_recovery_ms", label: "Recovery Time", min: 0, max: 10000, step: 100, note: "ms back near rest after a report before watching again." },
             ],
         },
         {
             title: "Motor and cooldown", items: [
                 { special: "allAuto" },
-                { key: "vibration_mode", label: "Vibration mode" },
-                { key: "motor_max_speed", label: "Highest speed", min: 0, max: 255 },
-                { key: "motor_min_speed", label: "Lowest speed", min: 0, max: 255 },
-                { key: "motor_ramp_time_s", label: "Ramp time", min: 0, max: 300, note: "the ramp takes about 1.4 times this many seconds" },
-                { key: "cooldown_delay_ms", label: "Cooldown", min: 0, max: 30000, step: 100, note: "ms" },
-                { key: "cooldown_random_ms", label: "Random part of the cooldown", min: 0, max: 30000, step: 100, note: "ms" },
+                { key: "vibration_mode", label: "Vibration Mode" },
+                { key: "motor_max_speed", label: "Motor Max Speed", min: 0, max: 255, note: "Top of the automatic ramp (0-255)." },
+                { key: "motor_min_speed", label: "Motor Min Speed", min: 0, max: 255, note: "Bottom of the automatic ramp (0-255)." },
+                { key: "motor_ramp_time_s", label: "Motor Ramp Time", min: 0, max: 300, note: "The ramp takes about 1.4 times this many seconds." },
+                { key: "cooldown_delay_ms", label: "Cooldown Delay", min: 0, max: 30000, step: 100, note: "ms of pause after a stop before the motor restarts." },
+                { key: "cooldown_random_ms", label: "Cooldown Jitter", min: 0, max: 30000, step: 100, note: "Up to this many ms added at random to each cooldown. Where the recording does not show it, the replay uses half." },
             ],
         },
         { title: "Other settings the control code reads", rest: true, items: [] },
@@ -218,6 +218,20 @@
         });
     }
 
+    /** The names of the files in use, on the two pickers. */
+    function showFiles() {
+        var show = function (id, file, empty) {
+            var box = $(id);
+            box.textContent = "";
+            if (file) box.textContent = file.name;
+            else box.innerHTML = empty;
+            box.parentNode.classList.toggle("chosen", !!file);
+        };
+        show("name-recording", state.recording, "Choose a <code>log-….csv</code>");
+        show("name-config", state.config, state.recording ? "None: the firmware's defaults. Choose <code>config.json</code>"
+            : "Choose <code>config.json</code>");
+    }
+
     /** Files chosen or dropped. as: "recording" or "config"; without it the name decides. */
     function take(files, as) {
         var kindOf = function (file) {
@@ -248,6 +262,7 @@
             });
         });
         Promise.all(jobs).then(open, function (error) {
+            showFiles();
             fail("The file could not be read: " + error.message);
         });
     }
@@ -280,6 +295,7 @@
     function open() {
         if (!state.info) return;
         fail("");
+        showFiles();
         if (!state.recording) {
             if (state.config) $("about").textContent = "Settings: " + state.config.name + ". Now choose the recording.";
             return;
@@ -311,12 +327,14 @@
             $("repairs").hidden = true;
             $("work").hidden = true;
             $("about").textContent = "";
+            document.body.classList.remove("loaded");
             fail(error.message);
             return;
         }
         state.overrides = {};
         state.allAuto = false;
         $("work").hidden = false;
+        document.body.classList.add("loaded");
         about();
         repairs();
         baseline(true);
@@ -341,16 +359,20 @@
             return counts[name] + " " + name;
         });
         var lines = [
-            rec.name + ": " + rec.count + " rows, " + L.clock(rec.ms[rec.count - 1] - rec.ms[0]) + ", " +
+            ["Recording", rec.name],
+            ["Length", L.clock(rec.ms[rec.count - 1] - rec.ms[0]) + ", " + rec.count + " rows, " +
                 L.fixed1(seconds > 0 ? (rec.count - 1) / seconds : 0) + " rows a second" +
-                (rec.kind === "full" ? "" : " (older format: " + rec.kind + ")"),
-            "Modes: " + parts.join(", ") + (modes.length > 8 ? " ..." : ""),
-            "Recorded events: " + (listed.join(", ") || "none"),
-            "Settings: " + base.source,
+                (rec.kind === "full" ? "" : " (older format: " + rec.kind + ")")],
+            ["Modes", parts.join(", ") + (modes.length > 8 ? " ..." : "")],
+            ["Recorded events", listed.join(", ") || "none"],
+            ["Settings", base.source],
         ];
+        var list = el("dl");
         lines.forEach(function (line) {
-            box.appendChild(el("p", { text: line }));
+            list.appendChild(el("dt", { text: line[0] }));
+            list.appendChild(el("dd", { text: line[1] }));
         });
+        box.appendChild(list);
         rec.notes.concat(base.notes).forEach(function (note) {
             box.appendChild(el("p", { class: "note", text: "Note: " + note }));
         });
@@ -429,13 +451,15 @@
         var box = $("banner");
         box.hidden = false;
         box.className = "banner " + checked.verdict;
-        var badge, text;
+        var badge, title, text;
         if (checked.verdict === "pass") {
             badge = "PASS";
-            text = "The replay reproduces this recording. What-if runs start from a replay that is known to be right.";
+            title = "The replay reproduces this recording.";
+            text = "What-if runs start from a replay that is known to be right.";
         } else if (checked.verdict === "pass-limit") {
             badge = "PASS with the recorded limit";
-            text = "The replay reproduces this recording once the limit is taken from it. ";
+            title = "The replay reproduces this recording once the limit is taken from it.";
+            text = "";
             if (checked.stretches.length === 1) {
                 text += "The recording has the limit at " + checked.stretches[0][1] + " throughout, the settings give " +
                     checked.settingsLimit + ": the Arousal Limit was changed after the recording, or the config.json " +
@@ -448,9 +472,11 @@
             }
         } else {
             badge = "FAIL";
-            text = "The replay does not reproduce this recording, so what-if results for it are not to be trusted.";
+            title = "The replay does not reproduce this recording.";
+            text = "What-if results for it are not to be trusted until the cause below is found.";
         }
         $("verdict-badge").textContent = badge;
+        $("verdict-title").textContent = title;
         var verdict = $("verdict-text");
         verdict.textContent = text;
         var old = box.querySelector("ul");
@@ -458,12 +484,12 @@
         var points = [];
         checked.check.hints.forEach(function (hint) {
             points.push(hint.text + " If it was changed during the recording, add the line " + hint.seconds +
-                ":motor_max_speed=" + hint.value + " under \"Changed during the recording\" (the time of the " +
+                ":motor_max_speed=" + hint.value + " under \"Settings changed during the recording\", below (the time of the " +
                 "change, at the latest); if after, the config.json is not the recording's.");
         });
         if (checked.verdict === "fail") {
             points.push("Usual cause: the config.json is not the one the recording was made with (a setting was " +
-                "changed since, or during the recording: see \"Changed during the recording\").");
+                "changed since, or during the recording: see \"Settings changed during the recording\", below).");
             points.push("Or the recording was made by a firmware version whose control code differs from this " +
                 "page's (built from firmware " + state.meta.firmware + "): use the page built from that version." +
                 (state.rec.recordedVersion ? " The recording names firmware " + state.rec.recordedVersion + "." : ""));
@@ -562,7 +588,9 @@
         $("changed").textContent = parts.length
             ? "What if: " + parts.join("; ") + "."
             : "No setting changed: this is the replay the check compares with the recording.";
+        $("changed").classList.toggle("some", parts.length > 0);
         $("reset").disabled = !parts.length;
+        compare(range);
 
         var summary = $("summary");
         summary.textContent = "";
@@ -631,6 +659,37 @@
         if (inForce) {
             inForce.textContent = "In force at the start of this replay: " + res.threshold[0] +
                 (state.follow ? " (from the recording)." : ".");
+        }
+    }
+
+    /** The counts above the chart: the replay (in colour) against the recording (grey). The same
+     *  numbers as the sentences of the summary, only laid out to be read at a glance. */
+    function compare(range) {
+        var outcome = state.outcome;
+        var box = $("compare");
+        box.textContent = "";
+        var stat = function (what, now, was, more) {
+            var differs = was !== null && now !== was;
+            var nums = [el("span", { class: "now", text: String(now) })];
+            if (was !== null) {
+                if (differs) {
+                    var delta = now - was;
+                    nums.push(el("span", { class: "delta", text: (delta > 0 ? "+" : "\u2212") + Math.abs(delta) }));
+                }
+                nums.push(el("span", { class: "was", text: "recorded " + was }));
+            }
+            var kids = [el("span", { class: "what", text: what }), el("span", { class: "nums" }, nums)];
+            if (more) kids.push(el("span", { class: "more", text: more }));
+            box.appendChild(el("div", { class: "stat" + (differs ? " differs" : "") }, kids));
+        };
+        var spread = range && (range[0] !== outcome.stops.length || range[1] !== outcome.stops.length)
+            ? range[0] + " to " + range[1] + " with other random cooldowns" : "";
+        stat("Stops", outcome.stops.length, outcome.recordedStops.length, spread);
+        stat("Orgasm reports", outcome.reports.length, outcome.recordedReports.length, "");
+        if (outcome.autoMs) {
+            stat("Motor on", outcome.motorPercent() + "%", null, "of " + L.clock(outcome.autoMs) + " in automatic mode");
+        } else {
+            stat("Motor on", "\u2013", null, "no automatic mode");
         }
     }
 
@@ -764,7 +823,7 @@
             });
             node.appendChild(el("div", { class: "inputs" }, [
                 el("label", { class: "check", for: id }, [box, el("span", { text: item.label })]),
-                el("span", { class: "key", style: "margin-left:auto", text: item.label === key ? "" : key }), undo,
+                el("span", { style: "margin-left:auto" }), undo,
             ]));
             node.classList.add("switch");
             show = function (value) {
@@ -772,7 +831,7 @@
             };
         } else {
             node.appendChild(el("div", { class: "label" }, [
-                el("label", { for: id, text: item.label }), el("span", { class: "key", text: item.label === key ? "" : key }),
+                el("label", { for: id, class: item.label === key ? "key" : "", text: item.label }),
             ]));
             var choices = item.choices || null;
             if (names) {
@@ -833,7 +892,14 @@
                 };
             }
         }
-        if (item.note) node.appendChild(el("div", { class: "note", text: item.note }));
+        // The help, and the setting's name in config.json (as replay.py and the summary name it).
+        var help = el("div", { class: "note", id: id + "-help" }, item.note ? [item.note] : []);
+        if (item.label !== key) help.appendChild(el("span", { class: "key", text: key }));
+        if (help.childNodes.length) {
+            node.appendChild(help);
+            var field = node.querySelector("#" + id);
+            if (field) field.setAttribute("aria-describedby", id + "-help");
+        }
         if (key === "sensitivity_threshold") {
             special.inForce = el("div", { class: "note" });
             node.appendChild(special.inForce);

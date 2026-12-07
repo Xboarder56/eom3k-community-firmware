@@ -574,6 +574,12 @@ builds put it at `/replay/test/`, releases at `/replay/`, from the same commit. 
 names a different firmware (`recording_start=`) gets a note that results may differ. Every change
 to the firmware runs the replay and page tests.
 
+The replay page is laid out again for a first visit: three steps (open a recording, check it, try
+other settings), larger file pickers that name the chosen files, the check's verdict in plain
+words, the stops and orgasm reports of the replay next to the recording's above the chart (also on
+a phone, where the chart stays in view), and the settings under their menu names with a line of
+help each. The numbers are unchanged.
+
 Menu renderer (a computer program, not part of the firmware image): `tools/ui-render/build.sh`
 draws every on-device menu and screen as images with the firmware's own UI code, for reviewing a
 menu change before flashing. It finds the menus itself. `--check` (about 2 s) runs on every build
