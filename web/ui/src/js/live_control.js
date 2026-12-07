@@ -244,7 +244,8 @@ const liveCtl = {
   // wearer's, the knob or the device's STOP button, or another client's). Never when the motor reads
   // 0, never after a STOP (this page's, or a user_stop event), another mode (mode_set), another
   // speed from this page (gen) or a lost connection, and never against a plugin that took the motor
-  // back: that is said, not fought. A change after it took is not said (a plugin's is).
+  // back: that is said, not fought. Nothing is said of manual at 0 (a STOP) or of a change after it
+  // took (a plugin's is).
   orgasmCheck(gen, p, tries) {
     if (p !== this.press || gen !== this.gen || this.want != null || this.inflight || this.touchedAt !== p.t || stopCtl.at > p.t || !conn.open) return;
     const r = store.reading;
@@ -253,7 +254,8 @@ const liveCtl = {
       return;
     }
     const manual = r.runMode === 'MANUAL_CONTROL';
-    if (manual && r.motor === p.v) return;
+    // Manual at 0 is a STOP (the device's button, another client): the user's, not a failure.
+    if (manual && (r.motor === p.v || r.motor === 0)) return;
     if (p.took && r.runMode !== 'PLUGIN_CONTROL') return;
     if (manual && !r.stopLatched && r.motor !== 0 && p.fromAuto && !p.resent) {
       p.resent = true;
