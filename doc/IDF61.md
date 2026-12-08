@@ -5,7 +5,7 @@ The firmware builds for two ESP-IDF versions:
 | Env | ESP-IDF | PlatformIO platform | Compiler | Status |
 |---|---|---|---|---|
 | `eom3k` (default) | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | the release image |
-| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | runs on a bench unit (Wi-Fi, web page, recordings, restarts, crash handling); **not yet used in a session or with a Bluetooth accessory**; not published |
+| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | runs on a bench unit (Wi-Fi, web page, recordings, restarts, crash handling, a Lovense Domi paired and driven through its plugin); **not yet used in a session**; not published |
 
 The 6.1 env changes nothing in the 4.4 build: every IDF 6 difference in the source sits behind
 `ESP_IDF_VERSION_MAJOR` checks or in `include/util/idf_compat.h`, which defines nothing that changes

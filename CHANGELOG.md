@@ -50,8 +50,8 @@ Full list: [CHANGELOG.md](https://github.com/Xboarder56/eom3k-community-firmware
 ### Added
 - An ESP-IDF 6.1.1 build, `eom3k-idf61`, next to the ESP-IDF 4.4 one, which stays the release
   image and is unchanged (doc/IDF61.md). It has run on a bench unit (Wi-Fi, web page, recordings,
-  restarts, crash handling), not yet in a session or with a Bluetooth accessory, and is not
-  published. Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode (channels 12 and 13 scanned
+  restarts, crash handling, a Lovense Domi paired and driven through its plugin), not yet in a
+  session, and is not published. Its Wi-Fi starts in ESP-IDF 6.1's world-safe country mode (channels 12 and 13 scanned
   only passively), and it has about 6 KB less free memory than the 4.4 build.
 - Bluetooth bonds saved by a build on another ESP-IDF are cleared at start-up (6.1 saves them
   8 bytes larger, and 4.4 overran a stack buffer reading one); pair again after switching. Also in
