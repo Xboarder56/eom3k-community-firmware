@@ -12,7 +12,10 @@ at the top of its section (tools/release_notes.py); write it before tagging.
 Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Maus-Tec support.
 
 ### Installing
-- **From 2.1.1:** Update menu, as usual.
+- **From 2.1.1:** Update menu, as usual. With mDNS on (the default) the screen then stays on "Update successful.
+  Restarting...": that is the Wi-Fi freeze this release fixes, in the old firmware one last time.
+  Turn the power off and on, then leave it on for a minute: a new version keeps itself only after
+  30 seconds of running, and a power cut before that goes back to 2.1.1 (update again if so).
 - **From 2.1.0 or older:** install by hand once (USB, or the SD card with
   `eom3k-firmware-2.1.2.bin`); 2.1.0's update feed address no longer works.
 - No setting changes value.
