@@ -18,6 +18,7 @@
 #include "esp_system.h"
 #include "nvs.h"
 #include "system/event_manager.h"
+#include "system/plugin_config_remote.h"
 #include "system/sd_writer.h"
 #include "ui/toast.h"
 #include "util/json_scan.h"
@@ -1074,6 +1075,8 @@ static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report)
 
 void action_manager_poll(void) {
     free_retired();
+    // pluginConfig and pluginConfigSet (system/plugin_config_remote.h).
+    plugin_config_poll();
 
     portENTER_CRITICAL(&_live_lock);
     bool taken = plugin_live_take(&_live_box);
