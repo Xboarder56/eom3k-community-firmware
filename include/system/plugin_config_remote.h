@@ -68,7 +68,8 @@ void plugin_config_check(
  *
  * Turning off ("enabled" true to false) the plugin that has the motor (request_motor_control)
  * then stops the motor as the WebSocket "stop" does (orgasm_control_stop;
- * plugin_config_off_stops_motor).
+ * plugin_config_off_stops_motor). Turning off a plugin whose lock_controls was the last to lock
+ * the controls unlocks them (control_lock_release_if_owner); a setLock lock stays.
  *
  * @param locked  the controls are locked (plugin_config_lock_allows)
  * @param need_sd refuse a change with no SD card (PLUGIN_CONFIG_NO_SD)

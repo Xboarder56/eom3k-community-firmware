@@ -13,8 +13,20 @@ extern "C" {
  */
 
 void control_lock_init(void);
+/** Locks with no owner (setLock): control_lock_release_if_owner() never releases it. */
 void control_lock_engage(const char* reason);
+/**
+ * Locks for the plugin `owner` (lock_controls). The last engager wins: a later engage, with or
+ * without an owner, replaces the owner.
+ */
+void control_lock_engage_owned(const char* reason, const char* owner);
+/** Unlocks, whoever locked (unlock_controls, setLock, the escape hatch); forgets the owner. */
 void control_lock_release(void);
+/**
+ * Unlocks only if the plugin `owner` was the last to engage the lock (a plugin turned off,
+ * plugin_config_change()). Returns whether it unlocked; reported as any unlock (lock_changed).
+ */
+bool control_lock_release_if_owner(const char* owner);
 bool control_lock_is_locked(void);
 const char* control_lock_get_reason(void);
 

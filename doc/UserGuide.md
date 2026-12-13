@@ -480,7 +480,8 @@ controls. While locked, **all buttons and the knob are ignored, including STOP**
 not show the lock, so if nothing responds, the controls may be locked. To unlock, **hold the left
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
-lock.
+lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the
+control page's Plugins page) also unlocks them.
 
 **"Pressure sensor fault: motor stopped."** The device could not read the pressure sensor for
 about 0.3 s (since 2.1.3, on the ESP-IDF 6.1 build; the 4.4 build cannot detect it). Without
@@ -512,8 +513,9 @@ Text settings, which the device cannot edit (Smart Lock's Timer Address), can be
   switch). A plugin cannot be turned on, or otherwise changed, until the controls are unlocked.
 - Changes are taken in automatic mode too, as Plugin Settings on the device are.
 - Turning off the plugin that has the motor (the one the control page names while it runs the
-  motor) stops the motor as STOP does, here and in Plugin Settings on the device. Turning off any
-  other plugin changes nothing else.
+  motor) stops the motor as STOP does, here and in Plugin Settings on the device. Turning off the
+  plugin that locked the controls (such as smart-lock) unlocks them, unless something else (an
+  app, or another plugin) locked them after it. Turning off any other plugin changes nothing else.
 - Plugin settings are not secret: anyone on your network can read them, as everything else the
   page shows. Don't keep a password in one.
 

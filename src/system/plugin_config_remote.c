@@ -380,6 +380,11 @@ void plugin_config_change(
         ESP_LOGI(TAG, "'%s' turned off while it had the motor: stopped", name);
         orgasm_control_stop();
     }
+    // Turned off while its lock_controls holds the controls: unlocked (only if it was the last to
+    // lock them; a setLock lock stays). Outside the plugin's lock, as the stop.
+    if (was_on && !now_on && control_lock_release_if_owner(mta_plugin_get_name(plugin))) {
+        ESP_LOGI(TAG, "'%s' turned off while it held the control lock: unlocked", name);
+    }
 }
 
 bool plugin_config_read_value(mta_plugin_t* plugin, const char* key, mta_config_value_t* out) {

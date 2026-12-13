@@ -89,7 +89,8 @@ host_lock_controls(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, ui
 
     ESP_LOGD(TAG, "Locking controls for reason: %s", reason);
 
-    control_lock_engage(reason);
+    // The owner: turning this plugin off releases its lock (plugin_config_change()).
+    control_lock_engage_owned(reason, plugin_name);
     return mta_return_void(plugin, scope);
 }
 

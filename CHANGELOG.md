@@ -44,8 +44,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
   Smart Lock's Timer Address, can now be edited. While the controls are locked, the only change
   taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
-  STOP does (also in Plugin Settings on the device); turning off any other plugin changes nothing
-  else.
+  STOP does (also in Plugin Settings on the device), and turning off the plugin that locked the
+  controls (such as Smart Lock) unlocks them; turning off any other plugin changes nothing else.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
@@ -69,7 +69,9 @@ load, the pressure sensor fault stop on a device, and a real session.
   (doc/WebSocket.md). Turning off the plugin that has the motor (`pluginControlBy`) stops the motor
   as `stop` does, reported as `user_stop` `"remote"`; the device's Plugin Settings menu does the
   same. A WebSocket `stop` sent while one of these runs waits at most 1 s (0.5 s for the main task
-  to take it, 0.5 s for the answer; `busy` and `timeout` otherwise).
+  to take it, 0.5 s for the answer; `busy` and `timeout` otherwise). Turning off the plugin whose
+  `lock_controls` was the last to lock the controls unlocks them (`lock_changed` 0), here and in
+  the device's menu; a `setLock` lock, or one another plugin took after it, stays.
 - Web page: the Plugins page has a settings form per plugin (switches, number fields with the
   plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
   there; the device's menu cannot edit them (doc/WebUI.md).

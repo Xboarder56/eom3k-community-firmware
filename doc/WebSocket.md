@@ -1176,6 +1176,10 @@ nothing to save, nothing written).
   until a user action. It is reported as a user stop (`user_stop`, as for `stop`). Turning off a
   plugin that does not have the motor changes nothing else. The same applies to Plugin Settings
   on the device.
+- **Turning off the plugin that locked the controls** (`enabled` from `true` to `false` for the
+  plugin whose `lock_controls` was the last to lock them) unlocks them as `setLock` false does,
+  reported as `lock_changed` 0; `getState` `lock` then says unlocked. A lock taken with `setLock`,
+  or by another plugin after this one, stays. The same applies to Plugin Settings on the device.
 - The device and the WebSocket change settings one at a time, on the device's main task, while
   none of the plugin's handlers runs (under the plugin's own lock, which the plugin holds while
   it runs): a handler never sees a setting half changed. If the device's menu has a setting open
