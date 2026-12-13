@@ -1055,12 +1055,12 @@ void orgasm_control_stop(void) {
     _stop();
 }
 
-// The number of the last stop made for a sensor fault (0: none). Written by the control task,
-// read by the main loop on the same task.
-static uint32_t sensor_fault_stop_seq;
+// How many stops were made for a sensor fault. Written by the control task, read by the main loop
+// on the same task.
+static uint32_t sensor_fault_stops;
 
-uint32_t orgasm_control_sensor_fault_stop_seq(void) {
-    return sensor_fault_stop_seq;
+uint32_t orgasm_control_sensor_fault_stop_count(void) {
+    return sensor_fault_stops;
 }
 
 bool orgasm_control_sensor_fault(void) {
@@ -1082,7 +1082,8 @@ bool orgasm_control_sample_faulted(void) {
  * a stop.
  *
  * EVT_SENSOR_FAULT (1 stopped, 0 recovered) tells the screen (a message), the WebSocket clients
- * and plugins.
+ * and plugins, once per fault: 1 when it becomes active, 0 when it clears. A restart stopped again
+ * meanwhile is logged only.
  */
 static void _sensor_fault_step(void) {
     pressure_fault_result_t result = arousal_state.fault_result;
@@ -1099,10 +1100,11 @@ static void _sensor_fault_step(void) {
                 (unsigned long)PRESSURE_FAULT_TRIP_MS
             );
         }
-        sensor_fault_stop_seq = _stop();
+        _stop();
+        sensor_fault_stops++;
         // The control task's part of the stop at once, not at the next pass.
         _apply_stop();
-        event_manager_dispatch(EVT_SENSOR_FAULT, NULL, 1);
+        if (!restart) event_manager_dispatch(EVT_SENSOR_FAULT, NULL, 1);
     } else if (result == PRESSURE_FAULT_RECOVERED) {
         sensor_fault_active = false;
         ESP_LOGI(TAG, "Pressure sensor readings are back; start again by hand");

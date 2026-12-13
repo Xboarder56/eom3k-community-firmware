@@ -203,10 +203,10 @@ bool orgasm_control_sensor_fault(void);
 /** The last control step's reading was a sensor fault (left out). Control task. */
 bool orgasm_control_sample_faulted(void);
 /**
- * The number (orgasm_control_stop_count) of the last stop made for a sensor fault, 0 if none: the
- * main loop does not report that stop as a user's (EVT_USER_STOP). Control task.
+ * How many of the stops (orgasm_control_stop_count) were made for a sensor fault: the main loop
+ * does not report those as a user's (EVT_USER_STOP). Control task.
  */
-uint32_t orgasm_control_sensor_fault_stop_seq(void);
+uint32_t orgasm_control_sensor_fault_stop_count(void);
 
 /// @deprecated Use data_logger_start_recording() from data_logger.h instead.
 __attribute__((deprecated("Use data_logger_start_recording() instead"))) void

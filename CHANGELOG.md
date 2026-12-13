@@ -107,11 +107,12 @@ load, the pressure sensor fault stop on a device, and a real session.
   plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
   motor stopped." and an error in the log. Nothing restarts when the readings come back;
   automatic or plugin control started again before the fault has cleared (1 s of good
-  readings) is stopped again. The 4.4 build
+  readings) is stopped again, without the message again. The 4.4 build
   cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
   without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
   serial stream leaves those steps out), WebSocket clients and plugins get the event
-  `sensor_fault` (1 stopped, 0 back) and `getState` has `sensorFault`. The replay tool replays
+  `sensor_fault` once per fault (1 stopped, 0 back) and `getState` has `sensorFault`. A user's
+  stop in the same control-loop pass as a fault stop is still reported as `user_stop`. The replay tool replays
   `sensor_fault` rows as faults. Bench builds can simulate it with `-DEOM_ADC_FAULT_TEST=<s>`.
 
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix

@@ -270,6 +270,7 @@ static void main_task(void* args) {
     TickType_t previous_loop = xTaskGetTickCount();
     TickType_t healthy_since = previous_loop;
     uint32_t stops_seen = orgasm_control_stop_count();
+    uint32_t fault_stops_seen = orgasm_control_sensor_fault_stop_count();
     bool was_running = false;
 
     for (;;) {
@@ -288,12 +289,16 @@ static void main_task(void* args) {
         uint32_t stops = orgasm_control_stop_count();
         bool remote_stop = api_edging_take_remote_stop();
         if (stops != stops_seen) {
-            stops_seen = stops;
-            calibration_stop_motor();
             // A stop for a pressure sensor fault is not a user's: it has its own event
-            // (EVT_SENSOR_FAULT, the recording's sensor_fault).
-            bool fault_stop = stops == orgasm_control_sensor_fault_stop_seq();
-            if ((was_running || running) && !fault_stop) remote_stop = true;
+            // (EVT_SENSOR_FAULT, the recording's sensor_fault). Counted, not compared with the
+            // last stop's number, so a user's stop in the same pass as a fault stop (before or
+            // after it) is still reported. Fault stops are made on this task only.
+            uint32_t fault_stops = orgasm_control_sensor_fault_stop_count();
+            bool user_stop = stops - stops_seen > fault_stops - fault_stops_seen;
+            stops_seen = stops;
+            fault_stops_seen = fault_stops;
+            calibration_stop_motor();
+            if ((was_running || running) && user_stop) remote_stop = true;
         }
         if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
         was_running = running && !remote_stop;
