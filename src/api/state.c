@@ -3,6 +3,7 @@
  * reset, control lock, plugin listing and plugin remote events, and bound Bluetooth devices.
  */
 #include "api/index.h"
+#include "bluetooth_manager.h"
 #include "calibration.h"
 #include "config.h"
 #include "data_logger.h"
@@ -168,6 +169,9 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
 
     cJSON_AddBoolToObject(response, "wifiOn", Config.wifi_on);
     cJSON_AddBoolToObject(response, "btOn", Config.bt_on);
+    // 2.1.3: whether Bluetooth is actually running. btOn is the setting, which stays on when a
+    // start failed (low memory, init error) and while Check for Updates has paused Bluetooth.
+    cJSON_AddBoolToObject(response, "btRunning", bluetooth_manager_is_running());
     cJSON_AddNumberToObject(
         response, "freeHeap", heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
     );

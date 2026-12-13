@@ -25,6 +25,14 @@ function stackText(v) {
   return v + ' B' + (v < 512 ? ' (very low)' : '');
 }
 
+// btOn is the setting; btRunning (2.1.3+) whether Bluetooth actually runs. Older firmware has
+// only btOn.
+function btText(s) {
+  if (s.btRunning === undefined) return s.btOn ? 'on' : 'off';
+  if (s.btRunning) return 'on';
+  return s.btOn ? 'on in settings, not running' : 'off';
+}
+
 const pageDevice = {
   id: 'device',
   title: 'Device',
@@ -119,7 +127,7 @@ const pageDevice = {
       ['Least free stack: recorder', s.recordingWriterStackMin ? s.recordingWriterStackMin + ' B' : null],
       ['SD card', s.sdCard === false ? 'none (read at power-on)' : 'present'],
       ['Detection', s.detection ? (s.detection.armed ? 'armed, ' : 'not armed, ') + (DETECT_NAMES[s.detection.state] || s.detection.state).toLowerCase() : null],
-      ['Radios', 'Wi-Fi ' + (s.wifiOn ? 'on' : 'off') + ', Bluetooth ' + (s.btOn ? 'on' : 'off')],
+      ['Radios', 'Wi-Fi ' + (s.wifiOn ? 'on' : 'off') + ', Bluetooth ' + btText(s), s.btOn && s.btRunning === false ? 'warn-text' : null],
       ['Limit Scaling', s.calScale ? (s.calScale.enabled ? 'on, x' + (s.calScale.scalePermille / 1000).toFixed(2) : 'off') + (s.calScale.clench ? '; clench ' + s.calScale.clench + ', reference ' + s.calScale.ref : '; not calibrated') : null],
     ]));
   },

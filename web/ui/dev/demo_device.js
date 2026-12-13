@@ -562,7 +562,7 @@
       inflation: inflation(),
       knobLight: knobText(),
       calScale: { enabled: !!D.config.cal_enabled, scalePermille: scalePermille(), clench: D.config.cal_clench || 0, ref: D.config.cal_ref_clench || 0, rest: D.config.cal_rest || 0, noise: D.config.cal_noise || 0 },
-      wifiOn: true, btOn: false, freeHeap: 61234, minFreeHeap: 38211, largestFreeBlock: 30708, wifiRssi: -58,
+      wifiOn: true, btOn: false, btRunning: false, freeHeap: 61234, minFreeHeap: 38211, largestFreeBlock: 30708, wifiRssi: -58,
       resetReason: D.boots > 1 ? 'sw' : 'poweron', controlGapMaxMs: D.gapMax, controlGapMaxAt: 0,
       stacks: { main: 1840, plugin: null, httpd: 1210 }, readingsDropped: 0, readingsSkipped: 0,
       clients: D.clients.length, readingsSubscribers: D.clients.filter((x) => x.readingsMs).length, fwVersion: FW,

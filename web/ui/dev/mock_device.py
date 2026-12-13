@@ -27,7 +27,9 @@ each answering JSON:
                                      nostop=1 (firmware before the "stop" command),
                                      nostateplugins=1 (firmware before getState's plugins and
                                      pluginControlBy), nopluginconfig=1 (firmware before
-                                     pluginConfig: no hasSettings, no feature), owner=<name> (with mode=plugin: the plugin
+                                     pluginConfig: no hasSettings, no feature), btfail=1 (with
+                                     cfg_bt_on=1: Bluetooth set on but not running, getState
+                                     btRunning false), owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
                                      drops=N (N more readings dropped for every client that
@@ -283,7 +285,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
@@ -745,7 +747,8 @@ class Device:
                          "rest": self.config.get("cal_rest", 0), "noise": self.config.get("cal_noise", 0)},
             "inflation": self.inflation(),
             "knobLight": "#%06x" % (self.knob if self.config.get("led_brightness", 1) else 0),
-            "wifiOn": True, "btOn": False, "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
+            "wifiOn": True, "btOn": bool(self.config.get("bt_on", False)),
+            "btRunning": bool(self.config.get("bt_on", False)) and not self.hooks["btfail"], "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
@@ -1361,7 +1364,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):

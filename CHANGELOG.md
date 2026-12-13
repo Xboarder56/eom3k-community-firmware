@@ -75,6 +75,9 @@ load, the pressure sensor fault stop on a device, and a real session.
 - Web page: the Plugins page has a settings form per plugin (switches, number fields with the
   plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
   there; the device's menu cannot edit them (doc/WebUI.md).
+- `getState` `btRunning`: whether Bluetooth is actually running. `btOn` stays the setting, which
+  is still on when Bluetooth did not start or Check for Updates has paused it. The web page's
+  Device page shows "Bluetooth on in settings, not running" then (doc/WebSocket.md, doc/WebUI.md).
 
 ### Changed
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
@@ -117,10 +120,16 @@ load, the pressure sensor fault stop on a device, and a real session.
   stop in the same control-loop pass as a fault stop is still reported as `user_stop`. The replay tool replays
   `sensor_fault` rows as faults. Bench builds can simulate it with `-DEOM_ADC_FAULT_TEST=<s>`.
 
-- **Bluetooth icon when Bluetooth failed to start** (ESP-IDF 6.1 build). If NimBLE could not start
-  at boot (`nimble_port_init` failed, logged as "NimBLE init failed"), the status bar still showed
-  the Bluetooth icon. It now shows only when Bluetooth is running. The 4.4 build, where this start
-  reports no failure, is unchanged. `getState` `btOn` stays the configured setting.
+- **Bluetooth icon shows whether Bluetooth runs.** The status-bar icon was set only at boot, and
+  there even when NimBLE could not start (ESP-IDF 6.1 build: `nimble_port_init` failed, logged as
+  "NimBLE init failed"). Turning Bluetooth on or off in Networking, and Check for Updates pausing
+  and restarting it, left the icon as it was. The icon now follows every start, stop and failed
+  start. `getState` `btOn` stays the configured setting (see `btRunning` under Added).
+
+- **"Bluetooth off" message names the cause.** When Bluetooth would not start from Networking >
+  Enable Bluetooth or on leaving Check for Updates, the message always said "low memory". It now
+  says "low memory" only when too little memory was free, and "start failed" when the Bluetooth
+  stack itself failed to start (ESP-IDF 6.1 build; the 4.4 build reports no such failure).
 
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
