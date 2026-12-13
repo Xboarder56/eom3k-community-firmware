@@ -39,9 +39,10 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.platformio
-          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          # pio-idf44-, not pio-: a bare pio- prefix also restores the idf61 and native caches.
+          key: ${{ runner.os }}-pio-idf44-${{ hashFiles('platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-
+            ${{ runner.os }}-pio-idf44-
 
       - name: Setup Python
         uses: actions/setup-python@v7
