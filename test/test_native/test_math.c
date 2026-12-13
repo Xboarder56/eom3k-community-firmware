@@ -215,6 +215,7 @@ void test_plain_mode_is_unchanged_by_the_new_fields(void);
 void test_row_has_as_many_columns_as_the_header(void);
 void test_serial_line_is_the_readings_columns(void);
 void test_event_names(void);
+void test_carried_markers_leave_out_sensor_fault(void);
 void test_user_mark_bits(void);
 void test_user_mark_names(void);
 void test_marks_follow_events_in_one_row(void);
@@ -671,6 +672,7 @@ int main(void) {
     RUN_TEST(test_row_has_as_many_columns_as_the_header);
     RUN_TEST(test_serial_line_is_the_readings_columns);
     RUN_TEST(test_event_names);
+    RUN_TEST(test_carried_markers_leave_out_sensor_fault);
     RUN_TEST(test_user_mark_bits);
     RUN_TEST(test_user_mark_names);
     RUN_TEST(test_marks_follow_events_in_one_row);

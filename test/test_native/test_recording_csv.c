@@ -215,3 +215,12 @@ void test_row_recording_start_event(void) {
     recording_csv_start_event(event, sizeof(event), "1234567890123456789012345678901");
     TEST_ASSERT_EQUAL_STRING("recording_start=1234567890123456789012345678901", event);
 }
+
+void test_carried_markers_leave_out_sensor_fault(void) {
+    // A row the ring had no room for passes on its events and marks, not its sensor_fault: the
+    // next row's reading says for itself whether it was faulted.
+    uint32_t events = REC_MARK_EDGE | REC_MARK_USER_STOP | recording_csv_user_mark(3);
+    TEST_ASSERT_EQUAL_UINT32(events, recording_csv_carried_markers(events | REC_MARK_SENSOR_FAULT));
+    TEST_ASSERT_EQUAL_UINT32(events, recording_csv_carried_markers(events));
+    TEST_ASSERT_EQUAL_UINT32(0, recording_csv_carried_markers(REC_MARK_SENSOR_FAULT));
+}

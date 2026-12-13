@@ -918,6 +918,9 @@ void data_logger_tick(unsigned long tick_ms) {
     sample.pressure = orgasm_control_get_last_pressure();
     sample.markers = take_markers();
     if (faulted) sample.markers |= REC_MARK_SENSOR_FAULT;
-    // A full ring drops this row; its events and marks go into the next one.
-    if (!sample_ring_push(&writer.ring, &sample)) add_markers(sample.markers);
+    // A full ring drops this row; its events and marks go into the next one, but not
+    // sensor_fault: it belongs to this row's reading only, and the next row says for itself.
+    if (!sample_ring_push(&writer.ring, &sample)) {
+        add_markers(recording_csv_carried_markers(sample.markers));
+    }
 }

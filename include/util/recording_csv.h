@@ -65,6 +65,12 @@ extern const char RECORDING_CSV_HEADER[];
 uint16_t recording_csv_user_mark(int id);
 
 /**
+ * The markers of a row the ring had no room for, to carry onto the next row: its events and
+ * marks, without REC_MARK_SENSOR_FAULT, which describes that row's own reading.
+ */
+uint32_t recording_csv_carried_markers(uint32_t markers);
+
+/**
  * The columns from avg_pressure to last_interval_ms: the classic serial protocol line. Writes no
  * line terminator. Returns a negative value on a write error.
  */

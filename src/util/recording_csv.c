@@ -28,6 +28,10 @@ uint16_t recording_csv_user_mark(int id) {
     return (uint16_t)(1u << (USER_MARK_FIRST_BIT + id - REC_USER_MARK_MIN));
 }
 
+uint32_t recording_csv_carried_markers(uint32_t markers) {
+    return markers & ~(uint32_t)REC_MARK_SENSOR_FAULT;
+}
+
 int recording_csv_write_readings(FILE* file, const recording_sample_t* sample) {
     return fprintf(
         file, "%d,%d,%d,%d,%d,%c,%ld,%ld,%d,%d",
