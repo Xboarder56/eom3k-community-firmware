@@ -161,12 +161,24 @@ static void load_marker_names(void) {
     }
 }
 
+// Events this build does not know (a recording from a newer firmware): left out, counted, and
+// reported once at the end of reading (replay.py also leaves them out and says so in its notes).
+static long unknown_events;
+static long unknown_first_row;
+static char unknown_first[24];
+
 static uint32_t parse_markers(char* text, long line) {
     uint32_t markers = 0;
     for (char* token = strtok(text, "|"); token; token = strtok(NULL, "|")) {
         int bit = 0;
         while (bit < MARKER_BITS && strcmp(marker_names[bit], token)) bit++;
-        if (bit == MARKER_BITS) die("row %ld: unknown event \"%s\"", line, token);
+        if (bit == MARKER_BITS) {
+            if (unknown_events++ == 0) {
+                unknown_first_row = line;
+                snprintf(unknown_first, sizeof(unknown_first), "%s", token);
+            }
+            continue;
+        }
         markers |= 1u << bit;
     }
     return markers;
@@ -275,6 +287,12 @@ static void read_rows(FILE* in) {
         row->markers = parse_markers(field[12], number);
     }
     if (row_count < 2) die("the recording has fewer than two rows");
+    if (unknown_events) {
+        fprintf(stderr,
+                "replay-host: warning: %ld unknown event(s) left out, the first \"%s\" on row %ld "
+                "(a recording from a newer firmware?)\n",
+                unknown_events, unknown_first, unknown_first_row);
+    }
 }
 
 #define MODE_MARKERS (REC_MARK_MODE_MANUAL | REC_MARK_MODE_AUTO | REC_MARK_MODE_PLUGIN)
@@ -582,6 +600,8 @@ static void record_step(unsigned long tick_ms) {
     sample.elapsed_ms = recording_csv_elapsed_ms(&recording.start_ms, tick_ms);
     sample.pressure = orgasm_control_get_last_pressure();
     sample.markers = recording.pending | step_markers;
+    // As src/data_logger.c marks it: the step's reading was the HAL's fault value.
+    if (orgasm_control_sample_faulted()) sample.markers |= REC_MARK_SENSOR_FAULT;
     recording.pending = 0;
     recording_csv_write_row(recording.file, &sample);
 }
@@ -633,11 +653,13 @@ static int cmd_record(int argc, char** argv) {
     size_t capacity = 1 << 18, length = 0;
     uint16_t* trace = malloc(capacity * sizeof(uint16_t));
     char number[32];
-    while (fgets(number, sizeof(number), in)) { // one value a line
+    while (fgets(number, sizeof(number), in)) { // one value a line; "fault": no reading
         int value = atoi(number);
         if (length == capacity) trace = realloc(trace, (capacity *= 2) * sizeof(uint16_t));
         if (!trace) die("out of memory");
-        trace[length++] = (uint16_t)(value < 0 ? 0 : value > 4095 ? 4095 : value);
+        trace[length++] = !strncmp(number, "fault", 5)
+                              ? EOM_HAL_PRESSURE_FAULT
+                              : (uint16_t)(value < 0 ? 0 : value > 4095 ? 4095 : value);
     }
     fclose(in);
     if (length < 1000) die("the trace is shorter than a second");

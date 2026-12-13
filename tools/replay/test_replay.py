@@ -13,6 +13,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -364,6 +365,44 @@ class ReplayTest(unittest.TestCase):
         code, out, _ = run("check", self.write("newer.csv", "\n".join(lines) + "\n"), config)
         self.assertEqual(code, 0, out)
         self.assertIn("something_new", out)
+
+    def test_the_host_leaves_out_an_unknown_event_with_a_warning(self):
+        # replay.py leaves unknown events out before the host sees them; the host, given one
+        # directly (another front end, an older replay.py), leaves it out too and counts it.
+        settings = replay.load_settings(self.files["session"][1], self.info)
+        lines = self.lines()
+        command = [self.info.binary, "replay", "--card=-"]
+        command += ["%s=%s" % item for item in settings.values.items()]
+        plain = subprocess.run(command, input="\n".join(lines) + "\n", capture_output=True, text=True)
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        for k in (20, 21):
+            fields = lines[k].split(",")
+            fields[12] = "|".join([n for n in fields[12].split("|") if n] + ["something_new"])
+            lines[k] = ",".join(fields)
+        newer = subprocess.run(command, input="\n".join(lines) + "\n", capture_output=True, text=True)
+        self.assertEqual(newer.returncode, 0, newer.stderr)
+        self.assertEqual(newer.stdout, plain.stdout)
+        self.assertIn('2 unknown event(s) left out, the first "something_new" on row 21',
+                      newer.stderr)
+
+    def test_record_marks_a_trace_fault_sensor_fault(self):
+        # "fault" in a trace is a step without a reading: the recording marks it sensor_fault, as
+        # the device's recording does, and keeps the last good pressure.
+        trace = [500] * 3000
+        for ms in range(1500, 1560):
+            trace[ms] = "fault"
+        trace_path = self.write("fault.trace", "\n".join(str(v) for v in trace) + "\n")
+        out_path = os.path.join(self.dir, "fault-record.csv")
+        done = subprocess.run([self.info.binary, "record", "--trace=" + trace_path,
+                               "--out=" + out_path, "--do=0:record"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(out_path) as handle:
+            rows = [line.split(",") for line in handle.read().splitlines()[1:]]
+        faulted = [row for row in rows if "sensor_fault" in row[12].split("|")]
+        self.assertTrue(faulted)
+        self.assertTrue(all(1500 <= int(row[0]) < 1560 + 30 for row in faulted))
+        self.assertTrue(all(int(row[1]) == 500 for row in faulted))
 
     def test_settings_files(self):
         csv, config = self.files["session"]
