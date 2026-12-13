@@ -26,7 +26,8 @@ each answering JSON:
                                      time_valid, synced, fail_next (a code),
                                      nostop=1 (firmware before the "stop" command),
                                      nostateplugins=1 (firmware before getState's plugins and
-                                     pluginControlBy), owner=<name> (with mode=plugin: the plugin
+                                     pluginControlBy), nopluginconfig=1 (firmware before
+                                     pluginConfig: no hasSettings, no feature), owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
                                      drops=N (N more readings dropped for every client that
@@ -83,7 +84,7 @@ FEATURES = [
     "recordingState", "mark", "calibration", "configSchema", "readingsFull", "denialReason",
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
-    "calibrate", "inflation", "knobLight", "statePlugins",
+    "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -251,8 +252,27 @@ class Device:
         }
         self.plugins = [
             {"name": "smart-lock", "displayName": "Smart Lock", "type": "feature",
-             "description": "Locks the device buttons during a session"},
+             "description": "Locks the device buttons during a session", "hasSettings": True},
+            {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "type": "feature",
+             "description": "Lowers the limit a little after each denial", "hasSettings": True},
         ]
+        # pluginConfig: the settings as the firmware describes them (from the eom-plugins files).
+        self.plugin_settings = {
+            "smart-lock": [
+                {"key": "enabled", "label": "Enable Smart Lock", "type": "bool", "value": True, "default": False},
+                {"key": "host", "label": "Timer Address", "type": "string", "value": "smarttimer.local", "default": "smarttimer.local", "maxLength": 128},
+                {"key": "game_goal", "label": "Edge Goal (0=off)", "type": "int", "value": 0, "default": 0, "min": 0, "max": 100},
+                {"key": "lock_min", "label": "Lock Time min (0=no)", "type": "int", "value": 30, "default": 30, "min": 0, "max": 240},
+                {"key": "orgasm_unlock", "label": "Unlock After Orgasm", "type": "bool", "value": False, "default": False},
+                {"key": "show_toasts", "label": "Show Messages", "type": "bool", "value": True, "default": True},
+            ],
+            "sensitivity-per-denial": [
+                {"key": "enabled", "label": "Enable Sensitivity Per Denial", "type": "bool", "value": True, "default": False},
+                {"key": "step_pct", "label": "Lower Per Denial %", "type": "int", "value": 5, "default": 5, "min": 1, "max": 25},
+                {"key": "max_pct", "label": "Max Total Lower %", "type": "int", "value": 30, "default": 30, "min": 1, "max": 80},
+                {"key": "use_device_count", "label": "Use Device Denial Count", "type": "bool", "value": False, "default": False},
+            ],
+        }
         self.skipped = [{"path": "/plugins/broken/plugin.json", "reason": "crash", "turnedOff": True}]
         self.plugin_files = {}  # installed, loaded at the next restart (the noload hook)
         self.removed = set()
@@ -263,7 +283,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
@@ -704,7 +724,8 @@ class Device:
         return {"device": "Edge-o-Matic 3000", "serial": "MOCK0001", "hwVersion": "2.4.1",
                 "fwVersion": "2.1.1-dev.15+mock", "apiLevel": 1,
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
-                             and not (f == "statePlugins" and self.hooks["nostateplugins"])], "readingsMaxHz": 50,
+                             and not (f == "statePlugins" and self.hooks["nostateplugins"])
+                             and not (f == "pluginConfig" and self.hooks["nopluginconfig"])], "readingsMaxHz": 50,
                 "maxFrame": 4096, "maxDepth": 8}
 
     def cmd_getState(self, arg, c):
@@ -1061,7 +1082,66 @@ class Device:
                 "next": nxt, "eof": nxt >= len(data), "data": base64.b64encode(piece).decode()}
 
     def cmd_pluginList(self, arg, c):
-        return {"plugins": self.plugins, "skipped": self.skipped}
+        plugins = self.plugins
+        if self.hooks["nopluginconfig"]:
+            plugins = [{k: v for k, v in p.items() if k != "hasSettings"} for p in plugins]
+        return {"plugins": plugins, "skipped": self.skipped}
+
+    def plugin_settings_of(self, arg):
+        if self.hooks["nopluginconfig"]:
+            raise Refused("unknown_command")
+        name = arg.get("name") if isinstance(arg, dict) else None
+        if not isinstance(name, str) or not 1 <= len(name.encode()) <= 32:
+            raise Refused("invalid_argument", "name must be a plugin's name")
+        if name not in self.plugin_settings:
+            raise Refused("not_found", "No plugin of this name is loaded", name=name)
+        return name, self.plugin_settings[name]
+
+    def cmd_pluginConfig(self, arg, c):
+        name, settings = self.plugin_settings_of(arg)
+        disp = next((p["displayName"] for p in self.plugins if p["name"] == name), name)
+        return {"name": name, "displayName": disp, "settings": [dict(s) for s in settings]}
+
+    def cmd_pluginConfigSet(self, arg, c):
+        """As the firmware: every value checked first (all or nothing), exact keys, the lock lets
+        only enabled true -> false through, a repeated value is no change."""
+        name, settings = self.plugin_settings_of(arg)
+        values = arg.get("values")
+        if not isinstance(values, dict) or not values:
+            raise Refused("invalid_argument", "values must be an object of settings")
+        by_key = {s["key"]: s for s in settings}
+        locked = self.lock_state.get("locked")
+        changes = {}
+        for k, v in values.items():
+            s = by_key.get(k)
+            if s is None:
+                raise Refused("unknown_key", "The plugin has no setting " + k, name=name, key=k)
+            t = s["type"]
+            if t == "bool" and not isinstance(v, bool):
+                raise Refused("wrong_type", k + ": wrong type", name=name, key=k)
+            if t == "int":
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
+                    raise Refused("wrong_type", k + ": wrong type", name=name, key=k)
+                lo = min(x for x in (s.get("min", -2**31), s["default"], s["value"]))
+                hi = max(x for x in (s.get("max", 2**31 - 1), s["default"], s["value"]))
+                if not lo <= v <= hi:
+                    raise Refused("out_of_range", "%s must be from %d to %d" % (k, lo, hi), name=name, key=k, min=lo, max=hi)
+                v = int(v)
+            if t == "string":
+                if not isinstance(v, str):
+                    raise Refused("wrong_type", k + ": wrong type", name=name, key=k)
+                if len(v.encode()) > 128:
+                    raise Refused("too_long", k + ": at most 128 bytes", name=name, key=k)
+            changed = v != s["value"]
+            if locked and changed and not (k == "enabled" and t == "bool" and v is False):
+                raise Refused("locked", "The controls are locked: only turning the plugin off (enabled false) is allowed", name=name, key=k)
+            if changed:
+                changes[k] = v
+        if changes and not self.hooks["sd"]:
+            raise Refused("no_sd", "No SD card", name=name)
+        for k, v in changes.items():
+            by_key[k]["value"] = v
+        return {"name": name, "changed": len(changes)}
 
     def plugin_guard(self):
         if not self.hooks["sd"]:
@@ -1281,7 +1361,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):

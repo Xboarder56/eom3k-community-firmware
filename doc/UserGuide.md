@@ -480,6 +480,20 @@ button (MENU on the main screen, BACK in menus) and the right button together fo
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock.
 
+## Plugin settings from the control page
+
+Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, can also be read and
+changed on the control page's Plugins page (and by apps: `pluginConfig`, `pluginConfigSet` in
+[WebSocket.md](WebSocket.md)). The same ranges apply as on the device, the values are saved to the
+SD card as the device saves them, and a plugin uses a new value the next time it reads the setting.
+Text settings, which the device cannot edit (Smart Lock's Timer Address), can be changed there.
+
+- While the controls are locked, the only change taken is turning a plugin off (its "Enable ..."
+  switch). A plugin cannot be turned on, or otherwise changed, until the controls are unlocked.
+- Changes are taken in automatic mode too, as Plugin Settings on the device are.
+- Plugin settings are not secret: anyone on your network can read them, as everything else the
+  page shows. Don't keep a password in one.
+
 ## Installing a plugin without a restart
 
 A plugin installed from the control page or an app (`pluginInstall`) is loaded straight away: the

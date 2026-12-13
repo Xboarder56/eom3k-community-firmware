@@ -66,7 +66,7 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation", "knobLight", "statePlugins"],
+                 "inflation", "knobLight", "statePlugins", "pluginConfig"],
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -940,7 +940,9 @@ on the device always unlocks. Responds with the resulting `locked` and `reason`;
 
 ### `pluginList`
 Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "type",
-"description"}]}`. `type` is `feature` or `ble_driver`.
+"description", "hasSettings"}]}`. `type` is `feature` or `ble_driver`. `hasSettings` (since 2.1.3,
+feature `pluginConfig`): the plugin declares settings (a non-empty `config` block); `pluginConfig`
+has them.
 
 Their names alone, and which of them has the motor, are in `getState` (`plugins`,
 `pluginControlBy`; feature `statePlugins`), so a client that polls the state needs no
@@ -1107,6 +1109,87 @@ loaded plugin `foo`, with `restartNeeded`, and ends an upload of `foo`.
 ```json
 "pluginRemove": {"name": "smart-lock", "paths": ["/plugins/smart-lock/plugin.off"],
                  "removed": true, "restartNeeded": true}
+```
+
+### `pluginConfig`
+Since 2.1.3 (`info.features` has `pluginConfig`). A plugin's settings, as its `config` block
+declares them, with their values now: what the device shows in Main Menu > Plugin Settings.
+`{"name"}`: the plugin's `"name"`, exactly (letter case counts). Works at any time but during a
+firmware update, also while the controls are locked.
+
+The reply has `name`, `displayName` and `settings`, in the order the plugin declares them, each:
+
+|Key|Description|
+|---|---|
+|key|The setting's name, for `pluginConfigSet` and the plugin's `get_config`|
+|label|What the device shows; the key if the plugin gives no label|
+|type|`bool`, `int` (a whole number) or `string`. Settings of another type, or with none, are left out|
+|value|The value now: the saved one, or the default|
+|default|The plugin's default|
+|description|Only if the plugin gives one|
+|min, max|`int` only, each only if the plugin declares it: the range `pluginConfigSet` and the device's number field take. If the default or the value now lies outside the declared range, the range is widened to include it, as on the device|
+|maxLength|`string` only: the longest text `pluginConfigSet` takes, in bytes (128). A longer text from the plugin's own file is shown as it is|
+
+A plugin without settings has `settings: []`. Plugin settings have no secret marking: anything a
+plugin keeps in its settings (an address, a key) is readable by every WebSocket client, as the
+rest of the API is: the WebSocket has no password. Refused with `code`: `not_found` (no
+plugin of this name is loaded), `invalid_argument` (no name, or longer than 32 bytes), `updating`,
+`busy`, `timeout`, `no_memory` (see `pluginConfigSet`).
+```json
+"pluginConfig": {"name": "smart-lock"}
+```
+```json
+"pluginConfig": {"name": "smart-lock", "displayName": "MagBound Smart Lock", "settings": [
+    {"key": "enabled", "label": "Enable Smart Lock", "type": "bool", "value": false, "default": false},
+    {"key": "host", "label": "Timer Address", "type": "string", "value": "smarttimer.local",
+     "default": "smarttimer.local", "maxLength": 128},
+    {"key": "lock_min", "label": "Lock Time min (0=no)", "type": "int", "value": 30, "default": 30,
+     "min": 0, "max": 240}]}
+```
+
+### `pluginConfigSet`
+Since 2.1.3 (`info.features` has `pluginConfig`). Changes some of a plugin's settings, as Plugin
+Settings on the device does, and saves them to `/plugincfg/<name>.json` on the SD card, where the
+device reads them at start-up. `{"name", "values": {<key>: <value>, …}}`: any of the settings
+`pluginConfig` lists, by their exact key; a JSON `true`/`false` for a `bool`, a whole number within
+`min`..`max` for an `int`, a text of at most 128 bytes for a `string`. A plugin reads its settings
+when it uses them, so a change takes effect from then on; nothing restarts. Text settings, which
+the device's menu cannot edit (Smart Lock's Timer Address), can be set here.
+
+All or nothing: every value is checked before any is set. If one is refused, nothing changes and
+the reply names it in `key`. A value that repeats the one the setting has is no change, so a client
+may send back the whole form. The reply has `name` and `changed` (how many settings changed; 0:
+nothing to save, nothing written).
+
+- **Control lock**: while the controls are locked (`setLock`, a plugin's `lock_controls`), only
+  turning the plugin off is allowed: `enabled` from `true` to `false`, the switch every feature
+  plugin of eom-plugins has. Anything else that would change is refused with `locked`. The
+  firmware has no on/off of its own for plugins: a plugin without an `enabled` setting cannot be
+  turned off this way (`pluginRemove` turns it off from the next restart).
+- **Automatic mode**: allowed, as on the device, where Plugin Settings opens in any mode.
+- The device and the WebSocket change settings one at a time, on the device's main task. If the
+  device's menu has a setting open while a client changes it, the one saved last wins.
+- The settings file is written a moment later by the device's card writer. If that write fails,
+  the device shows "Save failed"; the new values are in use until the next restart.
+
+Refused with `code`: `invalid_argument` (no name, or `values` not an object with at least one
+member), `not_found`, `no_settings` (the plugin declares none), `unknown_key` (no setting of this
+exact name), `duplicate_key` (the same key twice), `wrong_type`, `out_of_range` (the reply adds
+the `min` and `max` that apply), `too_long`, `locked`, `updating` (a firmware update is running),
+`no_sd` (no SD card: the change would be lost at the next restart), `save_failed` (the save could
+not be queued, the card writer being full or out of memory: the settings were put back),
+`no_memory`, `busy` (the device's main task did not get to the request within 2 s: it is not
+carried out), `timeout` (it got to it but did not finish within 2 s more, which should not happen:
+read the settings to see).
+```json
+"pluginConfigSet": {"name": "smart-lock", "values": {"enabled": false, "host": "timer.lan"}}
+```
+```json
+"pluginConfigSet": {"name": "smart-lock", "changed": 2}
+```
+```json
+"pluginConfigSet": {"name": "smart-lock", "key": "lock_min", "min": 0, "max": 240,
+                    "error": "lock_min must be from 0 to 240", "code": "out_of_range"}
 ```
 
 ### `logList`

@@ -5,7 +5,7 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## 2.1.3 (unreleased): ESP-IDF 6.1.1 image
+## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
@@ -40,6 +40,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
     official update channels already are.
   - **Plugins:** a plugin's HTTPS request may be refused while a recording runs (less free memory
     than on 4.4); plain HTTP is unaffected. No shipped plugin uses HTTPS.
+- **Plugin settings on the web page:** the Plugins page has a settings form for each plugin, and the
+  WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
+  Smart Lock's Timer Address, can now be edited. While the controls are locked, the only change
+  taken is turning a plugin off.
 
 ### Tried on a bench unit
 The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
@@ -51,6 +55,16 @@ inter-processor call stacks), the Update-menu install from 2.1.2, a power cut wi
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
 load, and a real session.
 <!-- /release-notes -->
+
+### Added
+- Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
+  value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
+  all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a
+  plugin off (`enabled` false) is taken. `pluginList` gains `hasSettings`; feature `pluginConfig`
+  (doc/WebSocket.md).
+- Web page: the Plugins page has a settings form per plugin (switches, number fields with the
+  plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
+  there; the device's menu cannot edit them (doc/WebUI.md).
 
 ### Changed
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,

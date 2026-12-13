@@ -5,6 +5,7 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
+#include "util/plugin_config.h"
 #include <esp_log.h>
 #include <stdlib.h>
 #include <string.h>
@@ -128,18 +129,15 @@ on_config_field_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_A
 
         _plugin_config_input.numeric.unit = "";
         _plugin_config_input.numeric.value = &_plugin_config_value.int_val;
-        int lo = ctx->has_min ? ctx->min : INT_MIN;
-        int hi = ctx->has_max ? ctx->max : INT_MAX;
-        int cur = current_value.value.int_value;
-
         // A plugin whose default (or saved value) lies outside its own declared range would
         // otherwise trap the setting: the first turn snaps it to the bound and the default can
-        // never be reached again (lovense-driver: max_level default 20, max 5). Widen the range
-        // to include both.
-        if (ctx->default_int < lo) lo = ctx->default_int;
-        if (ctx->default_int > hi) hi = ctx->default_int;
-        if (cur < lo) lo = cur;
-        if (cur > hi) hi = cur;
+        // never be reached again (lovense-driver: max_level default 20, max 5). The range is
+        // widened to include both, as pluginConfigSet checks it (util/plugin_config.h).
+        int lo, hi;
+        plugin_config_int_range(
+            ctx->has_min, ctx->min, ctx->has_max, ctx->max, ctx->default_int,
+            current_value.value.int_value, &lo, &hi
+        );
 
         if (lo != (ctx->has_min ? ctx->min : INT_MIN) || hi != (ctx->has_max ? ctx->max : INT_MAX)) {
             ESP_LOGW(
