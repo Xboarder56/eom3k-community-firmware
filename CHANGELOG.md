@@ -30,15 +30,26 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - No setting changes value.
 
 ### In short
-- **Built on ESP-IDF 6.1.1** instead of 4.4 (Espressif's 4.4 is no longer maintained). The device
-  works as before; what you may notice:
+- **Built on ESP-IDF 6.1.1** instead of 4.4 (Espressif's 4.4 is no longer maintained). The switch
+  itself changes no setting, menu, web page or WebSocket command, and no control code (it is built
+  with a newer compiler). What you may notice:
   - **Wi-Fi:** a network on channel 12 or 13 is found only when its beacon is heard (passive scan),
     so joining it can take longer. Channels 1 to 11 are unchanged.
   - **Updates from your own server:** a custom `remote_update_url` whose image address is `http://`
     no longer installs (the Update menu shows "Failed"); image addresses must be `https://`. The
     official update channels already are.
   - **Plugins:** a plugin's HTTPS request may be refused while a recording runs (less free memory
-    than on 4.4); plain HTTP is unaffected. No plugin in eom-plugins uses HTTPS.
+    than on 4.4); plain HTTP is unaffected. No shipped plugin uses HTTPS.
+
+### Tried on a bench unit
+The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
+restarts, crash handling (the motor stops), a Lovense Domi paired and driven through its plugin,
+installing from the SD card from 4.4 to 6.1 and back, the Bluetooth pairing clean-up on both, and
+a new image keeping itself after 30 seconds.
+Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
+inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
+the first start (the automatic way back), an online update from a 6.1 image, stack readings under
+load, and a real session.
 <!-- /release-notes -->
 
 ### Changed
