@@ -5,6 +5,54 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## 2.1.3 (unreleased): ESP-IDF 6.1.1 image
+
+<!-- release-notes -->
+**Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
+Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Maus-Tec support.
+
+### Installing
+- **Before you update, put `eom3k-firmware-2.1.2.bin` on the SD card** (from the
+  [2.1.2 release](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2)).
+  It is the way back if 2.1.3 misbehaves: install it from the SD card like any update. On a device
+  that never had a bootloader from 2.0.1 or later flashed over USB (for example one that came
+  with 2.0.0 and was only updated over the air), a failed update is not rolled back by itself, and
+  this file is the only way back.
+- **From 2.1.2:** Update menu, as usual.
+- **From 2.1.1 or older:** with mDNS on (the default) the screen stays on "Update successful.
+  Restarting...", the Wi-Fi freeze fixed in 2.1.2, in the old firmware one last time. Turn the
+  power off and on, then leave it on for a minute: a new version keeps itself only after 30 seconds
+  of running. From 2.1.0 or older, install by hand once (USB, or the SD card with
+  `eom3k-firmware-2.1.3.bin`); 2.1.0's update feed address no longer works.
+- **Bluetooth:** the first start of 2.1.3 clears the pairings of plugins that use encrypted
+  Bluetooth (`ble_secure`). Pair those accessories again. To go back to 2.0.x or the stock firmware
+  later, install 2.1.1 or 2.1.2 first and let it start once.
+- No setting changes value.
+
+### In short
+- **Built on ESP-IDF 6.1.1** instead of 4.4 (Espressif's 4.4 is no longer maintained). The device
+  works as before; what you may notice:
+  - **Wi-Fi:** a network on channel 12 or 13 is found only when its beacon is heard (passive scan),
+    so joining it can take longer. Channels 1 to 11 are unchanged.
+  - **Updates from your own server:** a custom `remote_update_url` whose image address is `http://`
+    no longer installs (the Update menu shows "Failed"); image addresses must be `https://`. The
+    official update channels already are.
+  - **Plugins:** a plugin's HTTPS request may be refused while a recording runs (less free memory
+    than on 4.4); plain HTTP is unaffected. No plugin in eom-plugins uses HTTPS.
+<!-- /release-notes -->
+
+### Changed
+- The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
+  env `eom3k-idf61` (doc/IDF61.md); it is also the default env. The ESP-IDF 4.4 build (`eom3k`)
+  is still built by CI, so merges from upstream keep compiling, but is no longer published; the
+  last 4.4 image is 2.1.2's. A release's `bootloader.bin` stays the ESP-IDF 4.4 bootloader every
+  release has shipped (CI checks its SHA-256); updates never change the bootloader.
+- ESP-IDF 6.1 build: Wi-Fi dynamic RX buffers capped at 10 (was 16). A burst of mDNS packets from
+  the network used to hold about 27 KB of memory for a few milliseconds and took the lowest free
+  memory during a recording to about 20 KB; the cap holds about 10 KB less.
+- ESP-IDF 6.1 build: the two inter-processor call task stacks are 1536 bytes (was 1024); one had
+  only 192 bytes left at idle, and flash writes go through it.
+
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->

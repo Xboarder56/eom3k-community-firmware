@@ -4,13 +4,25 @@ The firmware builds for two ESP-IDF versions:
 
 | Env | ESP-IDF | PlatformIO platform | Compiler | Status |
 |---|---|---|---|---|
-| `eom3k` (default) | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | the release image |
-| `eom3k-idf61` | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | runs on a bench unit (Wi-Fi, web page, recordings, restarts, crash handling, a Lovense Domi paired and driven through its plugin); **not yet used in a session**; not published |
+| `eom3k-idf61` (default) | 6.1.1 | espressif32 9.0.0 | GCC 15.2 | **the release image since 2.1.3** (GitHub releases, stable and test update channels) |
+| `eom3k` | 4.4.6 | espressif32 5.3.0 | GCC 8.4 | built by CI only, so merges from upstream (which builds on 4.4) keep compiling; not published since 2.1.3. The last 4.4 release image is 2.1.2's |
 
 The 6.1 env changes nothing in the 4.4 build: every IDF 6 difference in the source sits behind
 `ESP_IDF_VERSION_MAJOR` checks or in `include/util/idf_compat.h`, which defines nothing that changes
-the 4.4 code. Do not flash a 6.1 image as a release until the hardware checklist in the port report
-has been worked through.
+the 4.4 code, and every 6.1-only setting is in `sdkconfig.idf61`.
+
+Before 2.1.3 the 6.1 build ran on a bench unit only (Wi-Fi, web page, recordings, restarts, crash
+handling, a Lovense Domi paired and driven through its plugin).
+
+**Bootloader.** A release's `bootloader.bin` is the ESP-IDF 4.4 bootloader (built by the
+`bootloader-idf44` job in `.github/workflows/release.yml`, checked against the SHA-256 of the one
+every earlier release shipped), not the one the 6.1 build makes. Online and SD card updates write
+only the app, so every device keeps the bootloader it was flashed with over USB, and the 4.4
+bootloader is the only one that has started a 6.1 app on hardware. ESP-IDF 6.1's own bootloader
+has not run on a device; `pio run -e eom3k-idf61 -t upload` writes it (with the partition table,
+which is the same for both builds). Devices whose bootloader predates 2.0.1 (the stock 2.0.0 and
+1.3.0 firmware turned rollback off) start a new image without the automatic rollback described
+below.
 
 ## Building
 
@@ -30,6 +42,17 @@ into `managed_components/`, which git ignores).
   6.x defaults that 4.4 did not have and the firmware does not use, turned off (server events,
   NimBLE sample GATT services and test mode, mDNS console and browsing, mbedTLS self tests, OWE,
   SAE-PK, soft-AP SAE): about 25 KB less flash.
+  Two of them were added for 2.1.3:
+  - **Wi-Fi dynamic RX buffers: at most 10** (4.4 and the 6.1 port before 2.1.3: 16). A burst of
+    mDNS packets from the LAN fills every dynamic RX buffer (about 1.7 KB each) until the mdns task
+    frees them a few milliseconds later. With 16 that is about 27 KB, and 6.1 starts with about
+    6 KB less free heap than 4.4, so a recording's lowest free heap fell to about 20 KB (4.4: about
+    27 KB). With 10 a burst holds about 10 KB less. The AMPDU RX window stays 4 (it must not exceed
+    the dynamic buffer count or twice the 4 static ones; ESP-IDF checks both when it compiles).
+  - **Inter-processor call (ipc) task stacks: 1536 bytes** (default 1024). After 60 s idle, ipc0 had
+    192 bytes of 1024 left on 6.1 (4.4: 584), and flash writes (updates, NVS) go through it. It
+    costs 2 x 512 bytes of heap.
+
   The generated config is `sdkconfig.eom3k-idf61`. An existing generated file wins over a changed
   defaults file, so **delete `sdkconfig.eom3k-idf61` after you change `sdkconfig.idf61`** (PlatformIO
   only notices a change to `sdkconfig.defaults`).
@@ -93,9 +116,12 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 
 ## Switching between 4.4 and 6.1 on a device
 
-- **Keep a 4.4 image on the SD card** (the release `.bin` of the version you came from) before you
-  install a 6.1 image. It is the way back if the 6.1 image misbehaves after it has been marked
-  valid: install it from the SD card like any update.
+- **Keep a 4.4 image on the SD card** before you install a 6.1 image (2.1.3 or later): the
+  release `.bin` of the version you came from, or
+  [2.1.2's](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2)
+  (`eom3k-firmware-2.1.2.bin`, the last 4.4 release image). It is the way back if the 6.1 image
+  misbehaves after it has been marked valid: install it from the SD card like any update. On a
+  device whose bootloader predates 2.0.1 it is the only way back (no automatic rollback).
 - **Marked valid means little.** An update is confirmed (and the rollback to the previous image
   cancelled) after 30 s of main-loop activity (`src/main.c`). That proves the main loop ran for
   30 s, not that Bluetooth, Wi-Fi, the web page, plugins or a session work. Check those yourself
@@ -126,9 +152,12 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 
 - `python3 tools/radio_lock.py --built eom3k-idf61` checks the 6.1 build's radio settings against
   `tools/radio-config.lock`, as for `eom3k`.
-- CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`). The job fails
-  when `hal_tag` is missing from eom-hal-dist, names another commit than `hal`, or eom-hal-dist
-  cannot be reached, so the weekly run notices a tag that went away or moved.
+- CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`), and the
+  release and test-build workflows build it as the published image. Each first runs
+  `tools/hal_tag_check.sh`, which fails when `hal_tag` is missing from eom-hal-dist, names another
+  commit than `hal`, or eom-hal-dist cannot be reached, so the weekly run notices a tag that went
+  away or moved and a release never builds against one.
+- There is no 6.1 debug env; `eom3k-debug` is 4.4 only.
 - `PROJECT_VER` from `bin/pio/build_flags.py` goes to the firmware's own sources only
   (`build_src_flags`): ESP-IDF also defines it for `esp_app_desc.c`, and without `EOM_VERSION` the
   two values differ, which ESP-IDF 6.1 (GCC 15, `-Werror`) refuses.

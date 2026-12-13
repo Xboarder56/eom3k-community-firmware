@@ -113,6 +113,10 @@ This fork keeps it buildable and self-hosted:
   publish a GitHub Release and update both update channels (see below) with the app image (`eom3k-firmware-<version>.bin` since 2.1.0-rc.5,
   `firmware.bin` before), `bootloader.bin`, `partitions.bin` and `plugin-api.json`. The app image
   is what USB flashing writes at `0x10000` and what the on-device updater downloads.
+  Since 2.1.3 the app image is the ESP-IDF 6.1.1 build (env `eom3k-idf61`, [doc/IDF61.md](doc/IDF61.md));
+  `bootloader.bin` is still the ESP-IDF 4.4 bootloader that every release has shipped. The last
+  ESP-IDF 4.4 app image is
+  [2.1.2's](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2).
 
 This is community firmware, not an official Maus-Tec release: report problems here, not to
 Maus-Tec support.
@@ -144,19 +148,26 @@ USB).
 
 ### Building
 
-Requirements: git, Python 3.11, about 2 GB of disk for the PlatformIO ESP-IDF 4.4.6 toolchain,
-and **a checkout path without spaces** (ESP-IDF 4.4 refuses to build from one, even through a
-symlink).
+Requirements: git, Python 3.11, about 2 GB of disk for the PlatformIO ESP-IDF 6.1.1 toolchain
+(about 2 GB more for the ESP-IDF 4.4.6 one if you also build `eom3k`), and **a checkout path
+without spaces** (ESP-IDF 4.4 refuses to build from one, even through a symlink; ESP-IDF 6.1 has
+not been tried from one).
 
 ```sh
 git clone --recurse-submodules https://github.com/Xboarder56/eom3k-community-firmware.git
 cd eom3k-community-firmware
 python3.11 -m venv .venv
 .venv/bin/pip install platformio
-.venv/bin/pio run -e eom3k                 # -> .pio/build/eom3k/firmware.bin
-.venv/bin/pio run -e eom3k -t upload       # flash over USB (app only)
+.venv/bin/pio run -e eom3k-idf61           # -> .pio/build/eom3k-idf61/firmware.bin (the release image)
+.venv/bin/pio run -e eom3k                 # the ESP-IDF 4.4 build (not released since 2.1.3)
 .venv/bin/pio device monitor -b 115200     # serial console
 ```
+
+To install your build, copy `firmware.bin` to the SD card and use the device's SD card update, as
+for a release image. `pio run -e <env> -t upload` writes more than the app: the env's
+bootloader, the partition table and an empty OTA data partition too (so the device starts the
+app in the first slot). For `eom3k-idf61` that bootloader is ESP-IDF 6.1's own, which has not run
+on a device yet; releases publish the ESP-IDF 4.4 one (doc/IDF61.md).
 
 The firmware version comes from `git describe` (`bin/pio/build_flags.py`). Building exactly
 on a tag in a detached checkout gives e.g. `2.1.0-rc.1+HEAD`; commits after a tag add
