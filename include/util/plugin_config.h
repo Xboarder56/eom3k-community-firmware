@@ -65,6 +65,19 @@ bool plugin_config_whole(double value, int* out);
  */
 bool plugin_config_lock_allows(const char* key, bool is_bool, bool value, bool changed);
 
+/**
+ * Turning a plugin off while it has the motor (request_motor_control, the plugin control mode
+ * named after it) stops the motor, as the WebSocket "stop" does: a plugin turned off may stop
+ * running its own code with the motor still where it left it. Turning off a plugin that does not
+ * have the motor changes nothing else.
+ *
+ * @param name   the plugin's name, cut as orgasm_control_get_plugin_owner cuts it (name_cut)
+ * @param was_on its "enabled" setting was true before the change
+ * @param now_on and is true after it
+ * @param owner  orgasm_control_get_plugin_owner: the plugin that has the motor, "" if none
+ */
+bool plugin_config_off_stops_motor(const char* name, bool was_on, bool now_on, const char* owner);
+
 #ifdef __cplusplus
 }
 #endif

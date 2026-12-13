@@ -93,6 +93,15 @@ int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, 
  */
 bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data);
 
+/**
+ * As action_manager_save_plugin_config, for settings serialized already (cJSON_PrintUnformatted
+ * of the plugin's settings): queues `json_str` to be written to /plugincfg/<name>.json. For a
+ * caller that serialized them under the plugin's lock (system/plugin_lock.h).
+ *
+ * @return true if queued, false if it could not be (no memory, the queue is full)
+ */
+bool action_manager_save_plugin_config_text(mta_plugin_t* plugin, const char* json_str);
+
 #ifdef __cplusplus
 }
 #endif

@@ -51,3 +51,19 @@ void test_plugin_config_lock(void) {
     TEST_ASSERT_TRUE(plugin_config_lock_allows("lock_min", false, false, false));
     TEST_ASSERT_TRUE(plugin_config_lock_allows("enabled", true, true, false));
 }
+
+void test_plugin_config_off_stops_motor(void) {
+    // The plugin that has the motor, turned off: the motor stops.
+    TEST_ASSERT_TRUE(plugin_config_off_stops_motor("smart-lock", true, false, "smart-lock"));
+    // Another plugin has the motor, or none does: nothing else happens.
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", true, false, "post-orgasm-torture"));
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", true, false, ""));
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", true, false, NULL));
+    // Not turned off: left on, turned on, or already off.
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", true, true, "smart-lock"));
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", false, true, "smart-lock"));
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", false, false, "smart-lock"));
+    // The exact name.
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart-lock", true, false, "Smart-Lock"));
+    TEST_ASSERT_FALSE(plugin_config_off_stops_motor("smart", true, false, "smart-lock"));
+}

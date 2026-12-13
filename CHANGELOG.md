@@ -43,7 +43,9 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Plugin settings on the web page:** the Plugins page has a settings form for each plugin, and the
   WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
   Smart Lock's Timer Address, can now be edited. While the controls are locked, the only change
-  taken is turning a plugin off.
+  taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
+  STOP does (also in Plugin Settings on the device); turning off any other plugin changes nothing
+  else.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
@@ -64,7 +66,9 @@ load, the pressure sensor fault stop on a device, and a real session.
   value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
   all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a
   plugin off (`enabled` false) is taken. `pluginList` gains `hasSettings`; feature `pluginConfig`
-  (doc/WebSocket.md).
+  (doc/WebSocket.md). Turning off the plugin that has the motor (`pluginControlBy`) stops the motor
+  as `stop` does, reported as `user_stop` `"remote"`; the device's Plugin Settings menu does the
+  same.
 - Web page: the Plugins page has a settings form per plugin (switches, number fields with the
   plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
   there; the device's menu cannot edit them (doc/WebUI.md).
@@ -82,6 +86,15 @@ load, the pressure sensor fault stop on a device, and a real session.
   only 192 bytes left at idle, and flash writes go through it.
 
 ### Fixed
+
+- **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new
+  `pluginConfigSet`). The settings were changed on the main task while the plugin's handlers could
+  be reading them on another (a Bluetooth toy plugin with its toy connected reads its settings at
+  every tick), which could crash the device; a change that ran out of memory could leave the
+  plugin with its defaults. Settings are now read and changed under the plugin's own lock, and a
+  change that cannot be completed puts the previous settings back whole. If the plugin keeps
+  running for more than 0.1 s the change is refused ("Plugin busy" on the device, `busy` over the
+  WebSocket).
 
 - **Pressure sensor fault stops the motor** (ESP-IDF 6.1 build). When the ADC could take no
   sample, the 6.1 HAL returned 0, which reads as far below the baseline: arousal never rose and

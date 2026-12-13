@@ -29,3 +29,8 @@ bool plugin_config_lock_allows(const char* key, bool is_bool, bool value, bool c
     if (!changed) return true;
     return is_bool && !value && key != NULL && strcmp(key, PLUGIN_CONFIG_ENABLED_KEY) == 0;
 }
+
+bool plugin_config_off_stops_motor(const char* name, bool was_on, bool now_on, const char* owner) {
+    if (!was_on || now_on || name == NULL || owner == NULL) return false;
+    return owner[0] != '\0' && strcmp(name, owner) == 0;
+}

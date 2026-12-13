@@ -6,9 +6,13 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mt_actions_internal.h"
+#include "orgasm_control.h"
 #include "system/action_manager.h"
+#include "system/plugin_lock.h"
 #include "ui/control_lock.h"
 #include "update_mode.h"
+#include "util/name_cut.h"
 #include "util/plugin_live.h"
 #include <stdlib.h>
 #include <string.h>
@@ -241,28 +245,39 @@ static bool same_value(const mta_config_value_t* a, const mta_config_value_t* b)
     return false;
 }
 
-void plugin_config_apply(
-    mta_plugin_t* plugin, const cJSON* values, plugin_config_report_t* report
-) {
-    report->result = PLUGIN_CONFIG_OK;
-    if (report->changed == 0) return; // nothing to set, nothing to save
+// How long the main task waits for the plugin's lock (system/plugin_lock.h), held while one of
+// the plugin's handlers runs: normally a few milliseconds; a handler that waits (delay(), a
+// Bluetooth write) can hold it longer, and the request is then refused (busy) rather than holding
+// up the main loop.
+#define PLUGIN_LOCK_WAIT_MS 100
+// To put the settings back after the save could not be queued (rare: the card writer full or out
+// of memory). Longer, as the change is already in use; with PLUGIN_LOCK_WAIT_MS still within
+// CONFIG_RUN_MS.
+#define PLUGIN_RESTORE_WAIT_MS 300
 
-    // The settings as they are, to put back if the change cannot be completed.
-    cJSON* before = mta_plugin_serialize_config(plugin);
-    if (before == NULL) {
-        refuse(report, PLUGIN_CONFIG_NO_MEMORY, NULL);
-        return;
-    }
+static bool enabled_on(mta_plugin_t* plugin) {
+    mta_config_value_t v;
+    return mta_plugin_get_config_value(plugin, PLUGIN_CONFIG_ENABLED_KEY, &v) &&
+           v.type == MTA_CONFIG_TYPE_BOOL && v.value.bool_value;
+}
 
-    plugin_config_result_t failed = PLUGIN_CONFIG_OK;
-    const char* failed_key = NULL;
+/** Under the plugin's lock: puts `config` in as the plugin's settings and returns the old ones. */
+static cJSON* swap_config(mta_plugin_t* plugin, cJSON* config) {
+    cJSON* old = plugin->config;
+    plugin->config = config;
+    return old;
+}
 
+/**
+ * Under the plugin's lock: sets the members of `values` that change. False if one did not take
+ * (memory), with report->result and report->key saying so; the settings are then half changed.
+ */
+static bool set_values(mta_plugin_t* plugin, const cJSON* values, plugin_config_report_t* report) {
     for (const cJSON* member = values->child; member != NULL; member = member->next) {
         mta_config_value_t v, now;
         if (!to_value(member, &v)) {
-            failed = PLUGIN_CONFIG_WRONG_TYPE;
-            failed_key = member->string;
-            break;
+            refuse(report, PLUGIN_CONFIG_WRONG_TYPE, member->string);
+            return false;
         }
         // Only what changes: an unchanged setting keeps its place in the file.
         if (mta_plugin_get_config_value(plugin, member->string, &now) && same_value(&now, &v)) {
@@ -272,28 +287,117 @@ void plugin_config_apply(
         // add failed (memory): read it back.
         if (!mta_plugin_set_config_value(plugin, member->string, &v) ||
             !mta_plugin_get_config_value(plugin, member->string, &now) || !same_value(&now, &v)) {
-            failed = PLUGIN_CONFIG_NO_MEMORY;
-            failed_key = member->string;
-            break;
+            refuse(report, PLUGIN_CONFIG_NO_MEMORY, member->string);
+            return false;
         }
     }
+    return true;
+}
 
-    if (failed == PLUGIN_CONFIG_OK && !action_manager_save_plugin_config(plugin, NULL)) {
-        failed = PLUGIN_CONFIG_SAVE_FAILED;
+/** Under the plugin's lock: the settings as the save writes them, NULL if memory ran out. */
+static char* settings_text(mta_plugin_t* plugin) {
+    cJSON* config = mta_plugin_serialize_config(plugin);
+    char* text = config != NULL ? cJSON_PrintUnformatted(config) : NULL;
+    cJSON_Delete(config);
+    return text;
+}
+
+void plugin_config_change(
+    mta_plugin_t* plugin, const cJSON* values, bool locked, bool need_sd,
+    plugin_config_report_t* report
+) {
+    report->result = PLUGIN_CONFIG_OK;
+    report->key[0] = '\0';
+    report->changed = 0;
+
+    // Everything that reads or changes the settings tree, under the plugin's lock: a handler of
+    // the plugin (on the plugin task for a Bluetooth driver) reads its settings as it runs, and
+    // may change them itself (set_config).
+    if (!plugin_lock_take(plugin, PLUGIN_LOCK_WAIT_MS)) {
+        refuse(report, PLUGIN_CONFIG_BUSY, NULL);
+        return;
     }
 
-    if (failed != PLUGIN_CONFIG_OK) {
-        ESP_LOGW(TAG, "Settings of '%s' not changed (%d)", mta_plugin_get_name(plugin), failed);
-        refuse(report, failed, failed_key);
-        report->changed = 0;
-        mta_plugin_set_config(plugin, before);
-    } else {
-        ESP_LOGI(
-            TAG, "Settings of '%s' changed over the WebSocket: %u", mta_plugin_get_name(plugin),
-            report->changed
-        );
+    plugin_config_check(plugin, values, locked, report);
+    // The new values would be lost at the next restart.
+    if (report->result == PLUGIN_CONFIG_OK && report->changed > 0 && need_sd &&
+        eom_hal_get_sd_size_bytes() <= 0) {
+        refuse(report, PLUGIN_CONFIG_NO_SD, NULL);
     }
+    if (report->result != PLUGIN_CONFIG_OK || report->changed == 0) {
+        if (report->result != PLUGIN_CONFIG_OK) report->changed = 0;
+        plugin_lock_give(plugin);
+        return; // nothing to set, nothing to save
+    }
+
+    bool was_on = enabled_on(plugin), now_on = was_on;
+    // The settings as they are, to put back if the change cannot be completed: a whole tree, so
+    // putting it back needs no memory and leaves nothing half done.
+    cJSON* before = mta_plugin_serialize_config(plugin);
+    char* text = NULL;
+    if (before == NULL) {
+        refuse(report, PLUGIN_CONFIG_NO_MEMORY, NULL);
+    } else if (set_values(plugin, values, report) && (text = settings_text(plugin)) == NULL) {
+        refuse(report, PLUGIN_CONFIG_NO_MEMORY, NULL);
+    }
+    if (report->result == PLUGIN_CONFIG_OK) {
+        now_on = enabled_on(plugin);
+    } else if (before != NULL) {
+        before = swap_config(plugin, before); // now the half-changed tree, deleted below
+    }
+    plugin_lock_give(plugin);
+
+    // The save is queued with the lock given back (the card is written later by its own task).
+    if (report->result == PLUGIN_CONFIG_OK && !action_manager_save_plugin_config_text(plugin, text)) {
+        refuse(report, PLUGIN_CONFIG_SAVE_FAILED, NULL);
+        if (plugin_lock_take(plugin, PLUGIN_RESTORE_WAIT_MS)) {
+            before = swap_config(plugin, before);
+            plugin_lock_give(plugin);
+            now_on = was_on;
+        } else {
+            // The plugin held its lock all that time: the new values stay in use, unsaved, until
+            // the next restart.
+            ESP_LOGE(TAG, "Settings of '%s' could not be put back", mta_plugin_get_name(plugin));
+        }
+    }
+    free(text);
     cJSON_Delete(before);
+
+    if (report->result != PLUGIN_CONFIG_OK) {
+        ESP_LOGW(
+            TAG, "Settings of '%s' not changed (%d)", mta_plugin_get_name(plugin), report->result
+        );
+        report->changed = 0;
+        return;
+    }
+    ESP_LOGI(TAG, "Settings of '%s' changed: %u", mta_plugin_get_name(plugin), report->changed);
+
+    // Turned off while it has the motor: stopped as by the WebSocket "stop", with no lock held.
+    char name[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
+    name_cut(name, sizeof(name), mta_plugin_get_name(plugin));
+    orgasm_control_get_plugin_owner(owner, sizeof(owner));
+    if (plugin_config_off_stops_motor(name, was_on, now_on, owner)) {
+        ESP_LOGI(TAG, "'%s' turned off while it had the motor: stopped", name);
+        orgasm_control_stop();
+    }
+}
+
+bool plugin_config_read_value(mta_plugin_t* plugin, const char* key, mta_config_value_t* out) {
+    if (!plugin_lock_take(plugin, PLUGIN_LOCK_WAIT_MS)) return false;
+    bool found = mta_plugin_get_config_value(plugin, key, out);
+    plugin_lock_give(plugin);
+    // The text lives in the settings tree, which may be replaced once the lock is given.
+    if (found && out->type == MTA_CONFIG_TYPE_STRING) out->value.string_value = NULL;
+    return found;
+}
+
+bool plugin_config_iterate(
+    mta_plugin_t* plugin, mta_config_field_iterator_t iterator, void* user_data
+) {
+    if (!plugin_lock_take(plugin, PLUGIN_LOCK_WAIT_MS)) return false;
+    mta_plugin_iterate_config_fields(plugin, iterator, user_data);
+    plugin_lock_give(plugin);
+    return true;
 }
 
 // ---- Plugin settings over the WebSocket: the web server asks, the main task reads or changes ----
@@ -334,7 +438,20 @@ static void config_run(plugin_config_job_t* job) {
         if (reply != NULL && cJSON_AddStringToObject(reply, "displayName", display ? display : "")) {
             settings = cJSON_AddArrayToObject(reply, "settings");
         }
-        if (settings == NULL || !plugin_config_describe(plugin, settings)) {
+        if (settings == NULL) {
+            cJSON_Delete(reply);
+            report->result = PLUGIN_CONFIG_NO_MEMORY;
+            return;
+        }
+        // The values as a handler of the plugin sees them: under its lock.
+        if (!plugin_lock_take(plugin, PLUGIN_LOCK_WAIT_MS)) {
+            cJSON_Delete(reply);
+            report->result = PLUGIN_CONFIG_BUSY;
+            return;
+        }
+        bool described = plugin_config_describe(plugin, settings);
+        plugin_lock_give(plugin);
+        if (!described) {
             cJSON_Delete(reply);
             report->result = PLUGIN_CONFIG_NO_MEMORY;
             return;
@@ -343,15 +460,7 @@ static void config_run(plugin_config_job_t* job) {
         return;
     }
 
-    plugin_config_check(plugin, job->values, control_lock_is_locked(), report);
-    if (report->result != PLUGIN_CONFIG_OK) return;
-    // The new values would be lost at the next restart.
-    if (report->changed > 0 && eom_hal_get_sd_size_bytes() <= 0) {
-        report->result = PLUGIN_CONFIG_NO_SD;
-        report->changed = 0;
-        return;
-    }
-    plugin_config_apply(plugin, job->values, report);
+    plugin_config_change(plugin, job->values, control_lock_is_locked(), true, report);
 }
 
 void plugin_config_poll(void) {

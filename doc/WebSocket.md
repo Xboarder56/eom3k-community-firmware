@@ -1168,8 +1168,16 @@ nothing to save, nothing written).
   firmware has no on/off of its own for plugins: a plugin without an `enabled` setting cannot be
   turned off this way (`pluginRemove` turns it off from the next restart).
 - **Automatic mode**: allowed, as on the device, where Plugin Settings opens in any mode.
-- The device and the WebSocket change settings one at a time, on the device's main task. If the
-  device's menu has a setting open while a client changes it, the one saved last wins.
+- **Turning off the plugin that has the motor** (`enabled` from `true` to `false` for the plugin
+  `getState` names in `pluginControlBy`, the one that took the motor with
+  `request_motor_control`) stops the motor exactly as `stop` does: manual mode, motor 0, the hold
+  until a user action. It is reported as a user stop (`user_stop`, as for `stop`). Turning off a
+  plugin that does not have the motor changes nothing else. The same applies to Plugin Settings
+  on the device.
+- The device and the WebSocket change settings one at a time, on the device's main task, while
+  none of the plugin's handlers runs (under the plugin's own lock, which the plugin holds while
+  it runs): a handler never sees a setting half changed. If the device's menu has a setting open
+  while a client changes it, the one saved last wins.
 - The settings file is written a moment later by the device's card writer. If that write fails,
   the device shows "Save failed"; the new values are in use until the next restart.
 
@@ -1179,9 +1187,9 @@ exact name), `duplicate_key` (the same key twice), `wrong_type`, `out_of_range` 
 the `min` and `max` that apply), `too_long`, `locked`, `updating` (a firmware update is running),
 `no_sd` (no SD card: the change would be lost at the next restart), `save_failed` (the save could
 not be queued, the card writer being full or out of memory: the settings were put back),
-`no_memory`, `busy` (the device's main task did not get to the request within 2 s: it is not
-carried out), `timeout` (it got to it but did not finish within 2 s more, which should not happen:
-read the settings to see).
+`no_memory`, `busy` (the device's main task did not get to the request within 2 s, or one of
+the plugin's handlers kept running for more than 0.1 s: it is not carried out), `timeout` (it got
+to it but did not finish within 2 s more, which should not happen: read the settings to see).
 ```json
 "pluginConfigSet": {"name": "smart-lock", "values": {"enabled": false, "host": "timer.lan"}}
 ```
@@ -1425,7 +1433,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
-|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, or `setMotor` 0 while in automatic or plugin control. Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Not a plugin event.|
+|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Not a plugin event.|
 |value|Numeric|`sensor_fault` (2.1.3+): 1 when the pressure sensor has given no reading for about 300 ms and the motor was stopped for it (as by `stop`: manual mode, motor 0, plugins held off until a user action; the recording's `events` column has `sensor_fault` on each step without a reading), also each time automatic or plugin control started again before the fault has cleared is stopped again; 0 when it clears (the readings have been back for about 1 s). Nothing restarts at 0. Only the ESP-IDF 6.1 build can detect it. Not reported as `user_stop`. Plugins receive it too (`sensor_fault`, same value).|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
 |plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|

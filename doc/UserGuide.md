@@ -507,6 +507,9 @@ Text settings, which the device cannot edit (Smart Lock's Timer Address), can be
 - While the controls are locked, the only change taken is turning a plugin off (its "Enable ..."
   switch). A plugin cannot be turned on, or otherwise changed, until the controls are unlocked.
 - Changes are taken in automatic mode too, as Plugin Settings on the device are.
+- Turning off the plugin that has the motor (the one the control page names while it runs the
+  motor) stops the motor as STOP does, here and in Plugin Settings on the device. Turning off any
+  other plugin changes nothing else.
 - Plugin settings are not secret: anyone on your network can read them, as everything else the
   page shows. Don't keep a password in one.
 

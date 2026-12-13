@@ -430,6 +430,7 @@ void test_wake_press_tick_is_right_across_the_clock_wrap(void);
 void test_plugin_config_int_range(void);
 void test_plugin_config_whole(void);
 void test_plugin_config_lock(void);
+void test_plugin_config_off_stops_motor(void);
 void test_plugin_live_heap_floor(void);
 void test_plugin_live_codes(void);
 void test_plugin_live_box_normal_round(void);
@@ -850,6 +851,7 @@ int main(void) {
     RUN_TEST(test_plugin_config_int_range);
     RUN_TEST(test_plugin_config_whole);
     RUN_TEST(test_plugin_config_lock);
+    RUN_TEST(test_plugin_config_off_stops_motor);
     RUN_TEST(test_plugin_live_heap_floor);
     RUN_TEST(test_plugin_live_codes);
     RUN_TEST(test_plugin_live_box_normal_round);

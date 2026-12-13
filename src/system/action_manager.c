@@ -961,14 +961,21 @@ bool action_manager_save_plugin_config(mta_plugin_t* plugin, void* user_data) {
     char* json_str = cJSON_PrintUnformatted(config_json);
     cJSON_Delete(config_json);
 
+    bool queued = action_manager_save_plugin_config_text(plugin, json_str);
+    free(json_str);
+    return queued;
+}
+
+bool action_manager_save_plugin_config_text(mta_plugin_t* plugin, const char* json_str) {
+    const char* plugin_name = plugin ? mta_plugin_get_name(plugin) : NULL;
+    if (!plugin_name || !json_str) return false;
+
     char* config_path = NULL;
     asiprintf(
         &config_path, "%s/%s/%s.json", eom_hal_get_sd_mount_point(), PLUGINCFG_DIR, plugin_name
     );
 
-    bool queued = json_str != NULL && config_path != NULL &&
-                  sd_writer_put_text(config_path, json_str, "Save failed");
-    free(json_str);
+    bool queued = config_path != NULL && sd_writer_put_text(config_path, json_str, "Save failed");
     free(config_path);
     return queued;
 }

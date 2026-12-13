@@ -1,5 +1,6 @@
 #include "menus/index.h"
 #include "system/action_manager.h"
+#include "system/plugin_config_remote.h"
 #include "ui/input_helpers.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
@@ -55,13 +56,28 @@ static void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         return;
     }
 
-    mta_config_value_t config_val;
-    config_val.type = ctx->type;
-
+    // The same change as pluginConfigSet (system/plugin_config_remote.h): under the plugin's lock,
+    // put back whole if it cannot be completed, and turning off the plugin that has the motor
+    // stops it.
+    cJSON* values = cJSON_CreateObject();
+    bool added = false;
     switch (ctx->type) {
-    case MTA_CONFIG_TYPE_BOOL: config_val.value.bool_value = (value != 0); break;
-    case MTA_CONFIG_TYPE_INT: config_val.value.int_value = value; break;
-    default: ESP_LOGW(TAG, "on_config_save: unsupported config type %d", ctx->type); return;
+    case MTA_CONFIG_TYPE_BOOL:
+        added = values != NULL && cJSON_AddBoolToObject(values, ctx->field_name, value != 0) != NULL;
+        break;
+    case MTA_CONFIG_TYPE_INT:
+        added = values != NULL &&
+                cJSON_AddNumberToObject(values, ctx->field_name, (double)value) != NULL;
+        break;
+    default:
+        ESP_LOGW(TAG, "on_config_save: unsupported config type %d", ctx->type);
+        cJSON_Delete(values);
+        return;
+    }
+    if (!added) {
+        cJSON_Delete(values);
+        ui_toast(_("Update failed"));
+        return;
     }
 
     ESP_LOGD(
@@ -71,17 +87,26 @@ static void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         mta_plugin_get_name(ctx->plugin)
     );
 
-    if (!mta_plugin_set_config_value(ctx->plugin, ctx->field_name, &config_val)) {
-        ESP_LOGE(TAG, "Failed to set config value for field '%s'", ctx->field_name);
-        ui_toast(_("Update failed"));
-        return;
-    }
+    // No SD card: as before, the value is used until the next restart and the card writer says
+    // "Save failed".
+    plugin_config_report_t report;
+    plugin_config_change(ctx->plugin, values, false, false, &report);
+    cJSON_Delete(values);
 
-    if (!action_manager_save_plugin_config(ctx->plugin, NULL)) {
+    switch (report.result) {
+    case PLUGIN_CONFIG_OK: ESP_LOGD(TAG, "Saved config field '%s'", ctx->field_name); break;
+    case PLUGIN_CONFIG_SAVE_FAILED:
         ESP_LOGE(TAG, "Failed to save plugin config to SD card");
         ui_toast(_("Save failed"));
-    } else {
-        ESP_LOGD(TAG, "Successfully saved config for field '%s'", ctx->field_name);
+        break;
+    case PLUGIN_CONFIG_BUSY:
+        ESP_LOGW(TAG, "Plugin busy: field '%s' not changed", ctx->field_name);
+        ui_toast(_("Plugin busy"));
+        break;
+    default:
+        ESP_LOGE(TAG, "Failed to set field '%s' (%d)", ctx->field_name, report.result);
+        ui_toast(_("Update failed"));
+        break;
     }
 }
 
@@ -101,8 +126,9 @@ on_config_field_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_A
     }
 
     mta_config_value_t current_value;
-    if (!mta_plugin_get_config_value(ctx->plugin, ctx->field_name, &current_value)) {
+    if (!plugin_config_read_value(ctx->plugin, ctx->field_name, &current_value)) {
         ESP_LOGE(TAG, "Failed to get config value for field '%s'", ctx->field_name);
+        ui_toast(_("Plugin busy"));
         return;
     }
 
@@ -164,20 +190,25 @@ on_config_field_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_A
     ui_open_input(&_plugin_config_input.base, ctx);
 }
 
-// Context passed to the MTA iterator for generating menu items.
+// The settings found by the MTA iterator, added to the menu once the plugin's lock is given back
+// (ui_menu_add_item takes the menu's own lock). The labels are the schema's, kept with the plugin.
+#define POPULATE_FIELDS_MAX 32
 typedef struct {
-    const ui_menu_t* menu;
     mta_plugin_t* plugin;
+    size_t count;
+    config_field_context_t* fields[POPULATE_FIELDS_MAX];
+    const char* labels[POPULATE_FIELDS_MAX];
 } populate_context_t;
 
 /**
- * Called by the MTA iterator for each config field to populate the menu.
+ * Called by the MTA iterator for each config field, under the plugin's lock: notes it only.
  */
 static void populate_config_field(const mta_config_field_info_t* field_info, void* user_data) {
     populate_context_t* ctx = (populate_context_t*)user_data;
-    const char* label = field_info->label ? field_info->label : field_info->field_name;
-
-    ESP_LOGD(TAG, "Adding config field '%s' (type %d)", field_info->field_name, field_info->type);
+    if (ctx->count >= POPULATE_FIELDS_MAX) {
+        ESP_LOGW(TAG, "Too many config fields: '%s' left out", field_info->field_name);
+        return;
+    }
 
     // Allocate config item context
     config_field_context_t* field_ctx =
@@ -199,12 +230,8 @@ static void populate_config_field(const mta_config_field_info_t* field_info, voi
                                  ? field_info->default_value.value.int_value
                                  : 0;
 
-    // Add to menu
-    ui_menu_item_t* item = ui_menu_add_item(ctx->menu, label, on_config_field_select, field_ctx);
-    if (item) {
-        item->freer = free; // Auto-cleanup context
-        strncpy(item->select_str, _("EDIT"), UI_BUTTON_STR_MAX);
-    }
+    ctx->labels[ctx->count] = field_info->label ? field_info->label : field_info->field_name;
+    ctx->fields[ctx->count++] = field_ctx;
 }
 
 static void on_plugin_config_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
@@ -221,8 +248,26 @@ static void on_plugin_config_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         snprintf(PLUGIN_CONFIG_MENU.title, UI_MENU_TITLE_MAX, "%s Config", plugin_name);
     }
 
-    populate_context_t ctx = { .menu = m, .plugin = plugin };
-    mta_plugin_iterate_config_fields(plugin, populate_config_field, &ctx);
+    populate_context_t* ctx = calloc(1, sizeof(populate_context_t));
+    if (ctx == NULL) {
+        ui_toast(_("Update failed"));
+        return;
+    }
+    ctx->plugin = plugin;
+    if (!plugin_config_iterate(plugin, populate_config_field, ctx)) ui_toast(_("Plugin busy"));
+
+    for (size_t i = 0; i < ctx->count; i++) {
+        ESP_LOGD(TAG, "Adding config field '%s' (type %d)", ctx->fields[i]->field_name, ctx->fields[i]->type);
+        ui_menu_item_t* item =
+            ui_menu_add_item(m, ctx->labels[i], on_config_field_select, ctx->fields[i]);
+        if (item) {
+            item->freer = free; // Auto-cleanup context
+            strncpy(item->select_str, _("EDIT"), UI_BUTTON_STR_MAX);
+        } else {
+            free(ctx->fields[i]);
+        }
+    }
+    free(ctx);
 }
 
 static void on_plugin_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
