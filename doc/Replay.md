@@ -81,6 +81,16 @@ comes out with the other columns of the row.
 Small differences are expected: the file has whole milliseconds and whole numbers, the device
 works in microseconds and fractions.
 
+A detector state change one row late can still fail the arousal line. The detector reads the clock
+again after the arousal and motor updates, so on the device its time can be a millisecond later
+than the row's. When a timed rule ends exactly on a row (for example the pressure has been under
+`od_sustained_threshold` for exactly `od_sustained_dropout_ms`), the device may leave SUSTAINED one
+row before the replay does, and the replay adds one more Clench Arousal Boost step. Arousal then
+differs by about the boost for a second or two. If every event matches and the arousal difference
+starts at that one late state change, check it by moving the rule by 1 ms around that row: for a
+change at 100.0 s, `--at 99.9:od_sustained_dropout_ms=1299 --at 100.1:od_sustained_dropout_ms=1300`.
+The check should then pass, and what-if runs can be compared with and without these options.
+
 The exit code is 0 for PASS, 1 for FAIL and 2 when a file or option could not be used.
 
 **If it fails**, do not use what-if results for that recording. The usual causes, most likely
