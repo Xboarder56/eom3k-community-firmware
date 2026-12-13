@@ -16,6 +16,22 @@ CONFIG_BT_NIMBLE_MSYS_1_BLOCK_SIZE=292
 CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=0
 CONFIG_ESP_WIFI_DYNAMIC_RX_MGMT_BUFFER=y
 
+# Wi-Fi dynamic RX buffers: at most 10 instead of 16 (since 2.1.3).
+# A burst of mDNS packets from the LAN fills every dynamic RX buffer (about 1.7 KB each) until the
+# mdns task frees them a few ms later. With 16 that dip is about 27 KB, and 6.1 starts with about
+# 6 KB less free heap than 4.4, so a recording's lowest free heap fell to about 20 KB (4.4: about
+# 27 KB). With 10 the worst burst holds about 10 KB less (one bench run: recording low 35.9 KB).
+# Frames beyond the cap are dropped by the driver and resent by TCP. The AMPDU RX window
+# (CONFIG_ESP_WIFI_RX_BA_WIN, 4, from sdkconfig.defaults) stays at or below both this count and
+# twice the 4 static RX buffers, which esp_wifi's wifi_init.c checks at compile time; the TCP
+# receive window (4 x 1440 B) fits in 10 buffers too.
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=10
+
+# Inter-processor call task stacks (one per core): 1536 instead of 1024. On 6.1, ipc0 had only
+# 192 B left of 1024 after 60 s idle (4.4: 584 B), and flash writes (OTA, NVS, SD-to-flash updates)
+# run cache-disable calls through it. Costs 2 x 512 B of heap.
+CONFIG_ESP_IPC_TASK_STACK_SIZE=1536
+
 # Defaults that are new in ESP-IDF 5/6 and that ESP-IDF 4.4 did not have, turned off: the firmware
 # uses none of them, and each costs flash or RAM.
 #  - esp_http_server / esp_https_server events (esp_event posts per request; nothing subscribes).
