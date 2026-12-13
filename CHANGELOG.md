@@ -92,7 +92,8 @@ load, the pressure sensor fault stop on a device, and a real session.
   stopped through the WebSocket `stop` path in every mode, manual included (accessories and
   plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
   motor stopped." and an error in the log. Nothing restarts when the readings come back;
-  automatic or plugin control started again during the fault is stopped again. The 4.4 build
+  automatic or plugin control started again before the fault has cleared (1 s of good
+  readings) is stopped again. The 4.4 build
   cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
   without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
   serial stream leaves those steps out), WebSocket clients and plugins get the event

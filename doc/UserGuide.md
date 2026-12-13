@@ -489,8 +489,8 @@ the motor the same way STOP does, in every mode, manual included, and also stops
 or accessory was driving. A single missed reading changes nothing: the last good one is kept.
 
 - Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
-- While the readings are still missing, automatic mode or a plugin that is started again is
-  stopped again at once (with the same message). The motor in manual mode stays yours to set.
+- Until the fault has cleared, automatic mode or a plugin that is started again is stopped again
+  at once (with the same message). The motor in manual mode stays yours to set.
 - The fault clears after about 1 s of good readings in a row.
 - If it keeps happening, the sensor or its connection may be faulty: switch the device off and
   on, and report it if it comes back. Recordings mark the steps without a reading

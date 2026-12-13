@@ -1075,10 +1075,11 @@ bool orgasm_control_sample_faulted(void) {
  * Pressure sensor fault (util/pressure_fault.h), once per control step after the reading. When
  * the fault becomes active the motor is stopped exactly as by the WebSocket "stop" (manual mode,
  * motor 0, the vibration mode stopped, accessories and plugins told, plugins refused until a user
- * action), whatever the mode, manual included. While it stays active, automatic mode or plugin
- * control started again (a user action ends the stop's hold) is stopped again at the next step;
- * the motor in manual mode is the user's own and is left alone. When the sensor recovers nothing
- * restarts: the user starts again, as after a stop.
+ * action), whatever the mode, manual included. Until it clears (also during the second of good
+ * readings that clears it), automatic mode or plugin control started again (a user action ends
+ * the stop's hold) is stopped again at the next step; the motor in manual mode is the user's own
+ * and is left alone. When the sensor recovers nothing restarts: the user starts again, as after
+ * a stop.
  *
  * EVT_SENSOR_FAULT (1 stopped, 0 recovered) tells the screen (a message), the WebSocket clients
  * and plugins.
@@ -1091,7 +1092,7 @@ static void _sensor_fault_step(void) {
     if (result == PRESSURE_FAULT_TRIPPED || restart) {
         sensor_fault_active = true;
         if (restart) {
-            ESP_LOGW(TAG, "Pressure sensor fault persists: %s stopped again", orgasm_control_get_output_mode_str());
+            ESP_LOGW(TAG, "Pressure sensor fault not cleared: %s stopped again", orgasm_control_get_output_mode_str());
         } else {
             ESP_LOGE(
                 TAG, "Pressure sensor fault: no reading for %lu ms, motor stopped",
