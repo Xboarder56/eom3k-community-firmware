@@ -62,7 +62,7 @@ into `managed_components/`, which git ignores).
   `dependencies.lock`.
 - **The HAL:** `lib/eom-hal` is the 4.4 build of the HAL. The 6.1 env takes the 6.1 build of the
   same HAL from eom-hal-dist (branch `idf-6.1`), pinned in `[idf61] hal` in `platformio.ini` to the
-  commit of tag `v2.4.1+xb.2.idf61` (`c647c1b`), because a tag can be moved and a commit cannot;
+  commit of tag `v2.4.1+xb.3.idf61` (`313dce0`), because a tag can be moved and a commit cannot;
   `[idf61] hal_tag` names the tag. For a new HAL release change both. Both packages are called
   `eom-hal-dist`, so the env turns the Library Dependency Finder off (`lib_ldf_mode = off`) and
   lists its libraries in `lib_deps`. **A new library under `lib/` must be added to that list** or
