@@ -444,9 +444,8 @@ void app_main() {
                 "Heap after Bluetooth: free %u",
                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
             );
-            // Only if it started: on ESP-IDF 5+ nimble_port_init() can fail (logged there), and
-            // Bluetooth then stays off.
-            ui_set_icon(UI_ICON_BT, bluetooth_manager_is_running() ? BT_ICON_ACTIVE : -1);
+            // bluetooth_manager_init() sets the icon: on only if it started (on ESP-IDF 5+
+            // nimble_port_init() can fail, logged there, and Bluetooth then stays off).
         }
     } else {
         ui_set_icon(UI_ICON_BT, -1);

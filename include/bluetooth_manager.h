@@ -51,7 +51,8 @@ typedef void (*bluetooth_manager_scan_callback_t)(peer_t* peer, void* arg);
 // NimBLE asserts (halting the CPU) if it cannot allocate its controller and buffer pools.
 #define BLUETOOTH_MIN_FREE_HEAP (50 * 1024)
 
-// init/deinit do nothing when Bluetooth is already running / already stopped.
+// init/deinit do nothing when Bluetooth is already running / already stopped. Every start, stop
+// and failed start sets the status-bar Bluetooth icon from the running state (main task only).
 void bluetooth_manager_init(void);
 // Stops Bluetooth. Refuses (returns false, Bluetooth stays on) while a connection is up: a plugin
 // could still be calling NimBLE for it. Disconnect first with bluetooth_manager_disconnect_all().
@@ -60,6 +61,14 @@ bool bluetooth_manager_deinit(void);
 bool bluetooth_manager_is_running(void);
 // Start Bluetooth only if enough memory is free; returns whether it is running.
 bool bluetooth_manager_start(void);
+
+// Why the last bluetooth_manager_start() / bluetooth_manager_init() left Bluetooth off.
+typedef enum {
+    BLUETOOTH_START_OK = 0,
+    BLUETOOTH_START_LOW_MEMORY, // less than BLUETOOTH_MIN_FREE_HEAP free; NimBLE not started
+    BLUETOOTH_START_INIT_FAILED, // nimble_port_init() failed (ESP-IDF 5+ only; logged)
+} bluetooth_manager_start_error_t;
+bluetooth_manager_start_error_t bluetooth_manager_start_error(void);
 
 // bluetooth_manager_connect() returns this only if NimBLE never reported the outcome of the
 // attempt (not expected: it reports a timeout after 30 s). The caller must then NOT free the

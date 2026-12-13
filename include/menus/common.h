@@ -16,6 +16,10 @@ void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg);
 // on. Blocks the main task while waiting (up to 10 s), so the control loop does not run.
 bool menu_disconnect_accessories(void);
 
+// After bluetooth_manager_start() returned false: says why Bluetooth stayed off ("low memory" or
+// "start failed"), as far as bluetooth_manager can tell.
+void menu_toast_bluetooth_start_failed(void);
+
 #ifdef __cplusplus
 }
 #endif

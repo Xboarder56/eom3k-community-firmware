@@ -13,3 +13,17 @@ bool menu_disconnect_accessories(void) {
     if (!done) ui_toast("%s", _("Couldn't disconnect accessories. Try again."));
     return done;
 }
+
+void menu_toast_bluetooth_start_failed(void) {
+    switch (bluetooth_manager_start_error()) {
+    case BLUETOOTH_START_LOW_MEMORY:
+        ui_toast("%s", _("Bluetooth off:\nlow memory."));
+        break;
+    case BLUETOOTH_START_INIT_FAILED:
+        ui_toast("%s", _("Bluetooth off:\nstart failed."));
+        break;
+    default:
+        ui_toast("%s", _("Bluetooth off."));
+        break;
+    }
+}

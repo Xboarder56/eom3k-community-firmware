@@ -166,7 +166,7 @@ static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     update_mode_leave();
     if (bt_paused) {
         bt_paused = false;
-        if (!bluetooth_manager_start()) ui_toast("%s", _("Bluetooth off:\nlow memory."));
+        if (!bluetooth_manager_start()) menu_toast_bluetooth_start_failed();
     }
     // Update mode pauses plugin event delivery, so plugins may have missed mode changes while it
     // was on (prepare_update() switches to manual before and again after entering it; a plugin

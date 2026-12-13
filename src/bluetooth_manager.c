@@ -13,6 +13,8 @@
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "services/gap/ble_svc_gap.h"
+#include "assets/icons.h"
+#include "ui/graphics.h"
 #include "util/ble_links.h"
 #include <string.h>
 
@@ -22,6 +24,7 @@ static void* _scan_arg;
 static SemaphoreHandle_t _ble_connect_sem;
 // Changed only from the main task (boot, Networking menu, Update menu).
 static bool _running;
+static bluetooth_manager_start_error_t _start_error;
 // Outcome of the current connection attempt, written by the GAP event handler (NimBLE host task)
 // just before it signals _ble_connect_sem.
 static volatile int _connect_status;
@@ -72,6 +75,17 @@ bool bluetooth_manager_is_running(void) {
     return _running;
 }
 
+bluetooth_manager_start_error_t bluetooth_manager_start_error(void) {
+    return _start_error;
+}
+
+// The one place the Bluetooth icon follows the running state: called after every start, stop and
+// failed start. Those all run on the main task (see _running), which already sets the other
+// status icons; ui_set_icon() only stores the state and asks for a redraw.
+static void update_icon(void) {
+    ui_set_icon(UI_ICON_BT, _running ? BT_ICON_ACTIVE : -1);
+}
+
 bool bluetooth_manager_start(void) {
     if (_running) return true;
     size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -80,6 +94,8 @@ bool bluetooth_manager_start(void) {
             TAG, "Not enough heap for Bluetooth (%u < %u)", free_heap,
             (unsigned)BLUETOOTH_MIN_FREE_HEAP
         );
+        _start_error = BLUETOOTH_START_LOW_MEMORY;
+        update_icon();
         return false;
     }
     bluetooth_manager_init();
@@ -90,6 +106,7 @@ void bluetooth_manager_init(void) {
     esp_err_t err;
 
     if (_running) return;
+    _start_error = BLUETOOTH_START_OK;
     _ble_connect_sem = xSemaphoreCreateBinary();
     // Nothing is left over from the last run to clear here: when the stack stopped, deinit moved
     // every link that was still up to the plugin task's release queue (ble_links_stopped), and
@@ -102,6 +119,8 @@ void bluetooth_manager_init(void) {
         ESP_LOGE(TAG, "NimBLE init failed: %s", esp_err_to_name(err));
         vSemaphoreDelete(_ble_connect_sem);
         _ble_connect_sem = NULL;
+        _start_error = BLUETOOTH_START_INIT_FAILED;
+        update_icon();
         return;
     }
 #else
@@ -129,6 +148,7 @@ void bluetooth_manager_init(void) {
 
     nimble_port_freertos_init(blecent_host_task);
     _running = true;
+    update_icon();
 }
 
 bool bluetooth_manager_deinit(void) {
@@ -193,6 +213,7 @@ bool bluetooth_manager_deinit(void) {
 #endif
     vSemaphoreDelete(_ble_connect_sem);
     _ble_connect_sem = NULL;
+    update_icon();
     return true;
 }
 

@@ -63,7 +63,7 @@ static void on_bluetooth_state_save(int value, int final, UI_INPUT_ARG_TYPE arg)
         }
         Config.bt_on = false;
     } else if (!bluetooth_manager_start()) {
-        ui_toast("%s", _("Bluetooth off:\nlow memory."));
+        menu_toast_bluetooth_start_failed();
     }
 
     on_config_save(value, final, arg);
