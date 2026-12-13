@@ -16,6 +16,10 @@ permissions:
   contents: read
 
 jobs:
+  # The ESP-IDF 4.4 build (env eom3k). Not released since 2.1.3 (the release image is the 6.1 build,
+  # job build-idf61 below); still built so a merge from upstream, which builds on 4.4, keeps
+  # compiling here. Its bootloader is the one releases publish (release.yml, bootloader-idf44).
+  # The job keeps its id (build), which branch protection may name.
   build:
     runs-on: ubuntu-latest
 
@@ -63,16 +67,16 @@ jobs:
       - name: Device menus render (tools/ui-render --check)
         run: tools/ui-render/build.sh --check
 
-      - name: Build firmware
+      - name: Build firmware (ESP-IDF 4.4, not released)
         run: pio run -e eom3k
 
       - name: Radio settings lock (effective build config)
         run: python3 tools/radio_lock.py --built eom3k
 
-      - name: Upload firmware artifact
+      - name: Upload firmware artifact (ESP-IDF 4.4, not released)
         uses: actions/upload-artifact@v7
         with:
-          name: firmware
+          name: firmware-idf44
           path: |
             .pio/build/eom3k/firmware.bin
             .pio/build/eom3k/bootloader.bin
@@ -80,19 +84,11 @@ jobs:
             .pio/build/eom3k/firmware.elf
           if-no-files-found: error
 
-      - name: Upload plugin API artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: plugin-api
-          path: |
-            .pio/build/eom3k/plugin-api.json
-            .pio/build/eom3k/plugin-api.sha256
-          if-no-files-found: error
-
-  # The ESP-IDF 6.1 build (doc/IDF61.md): bench-tested, not released. A job of its own, so its
-  # platform, cache and managed_components/ never mix with the 4.4 release build above. It needs the
-  # 6.1 HAL from eom-hal-dist (the commit in platformio.ini, [idf61] hal, and its tag, hal_tag); the
-  # job fails when the tag is gone or names another commit, so the weekly run notices either.
+  # The ESP-IDF 6.1.1 build (env eom3k-idf61, doc/IDF61.md): the release image since 2.1.3. A job of
+  # its own, so its platform, cache and managed_components/ never mix with the 4.4 build above. It
+  # needs the 6.1 HAL from eom-hal-dist (the commit in platformio.ini, [idf61] hal, and its tag,
+  # hal_tag); tools/hal_tag_check.sh fails the job when the tag is gone or names another commit, so
+  # the weekly run notices either.
   build-idf61:
     runs-on: ubuntu-latest
 
@@ -105,34 +101,7 @@ jobs:
           fetch-depth: 0
 
       - name: HAL commit and tag for ESP-IDF 6.1
-        run: |
-          # [idf61] hal pins eom-hal-dist to a commit; hal_tag is the release that commit is.
-          url=$(sed -n 's/^hal = eom-hal-dist=\(.*\)#\(.*\)$/\1/p' platformio.ini)
-          sha=$(sed -n 's/^hal = eom-hal-dist=\(.*\)#\(.*\)$/\2/p' platformio.ini)
-          tag=$(sed -n 's/^hal_tag = \(.*\)$/\1/p' platformio.ini)
-          if [ -z "$url" ] || [ -z "$sha" ] || [ -z "$tag" ]; then
-            echo "::error::no eom-hal-dist commit or tag in platformio.ini ([idf61] hal, hal_tag)"
-            exit 1
-          fi
-          # --exit-code: 2 when the remote answers without the ref; anything else is a failure to
-          # reach it (network, authentication, a renamed repository).
-          rc=0
-          refs=$(git ls-remote --exit-code --tags "$url" "refs/tags/$tag" "refs/tags/$tag^{}") || rc=$?
-          if [ "$rc" -eq 2 ]; then
-            echo "::error::eom-hal-dist tag '$tag' not found: the ESP-IDF 6.1 build cannot get its HAL"
-            exit 1
-          elif [ "$rc" -ne 0 ]; then
-            echo "::error::could not reach eom-hal-dist ($url, git ls-remote exit $rc)"
-            exit 1
-          fi
-          # The commit the tag names: the peeled entry (^{}) of an annotated tag, else the tag's own.
-          tagged=$(echo "$refs" | awk -v t="refs/tags/$tag^{}" '$2 == t {print $1}')
-          [ -n "$tagged" ] || tagged=$(echo "$refs" | awk -v t="refs/tags/$tag" '$2 == t {print $1}')
-          if [ "$tagged" != "$sha" ]; then
-            echo "::error::eom-hal-dist tag '$tag' names $tagged, platformio.ini pins $sha"
-            exit 1
-          fi
-          echo "HAL $tag = $sha"
+        run: tools/hal_tag_check.sh
 
       - name: Cache PlatformIO
         uses: actions/cache@v6
@@ -160,15 +129,25 @@ jobs:
       - name: Radio settings lock (effective ESP-IDF 6.1 build config)
         run: python3 tools/radio_lock.py --built eom3k-idf61
 
-      - name: Upload firmware artifact (ESP-IDF 6.1, not released)
+      # bootloader.bin here is the 6.1 build's own; releases publish the 4.4 one (release.yml).
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-idf61-unreleased
+          name: firmware
           path: |
             .pio/build/eom3k-idf61/firmware.bin
             .pio/build/eom3k-idf61/bootloader.bin
             .pio/build/eom3k-idf61/partitions.bin
             .pio/build/eom3k-idf61/firmware.elf
+          if-no-files-found: error
+
+      - name: Upload plugin API artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-api
+          path: |
+            .pio/build/eom3k-idf61/plugin-api.json
+            .pio/build/eom3k-idf61/plugin-api.sha256
           if-no-files-found: error
 
   test:

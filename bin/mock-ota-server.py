@@ -11,13 +11,18 @@ Usage:
     python3 bin/mock-ota-server.py [OPTIONS]
 
 Options:
-    --firmware PATH     Path to firmware.bin (default: .pio/build/eom3k/firmware.bin)
+    --firmware PATH     Path to firmware.bin (default: .pio/build/eom3k-idf61/firmware.bin,
+                        else .pio/build/eom3k/firmware.bin)
     --version VER       Version string to advertise (default: auto-detect from binary)
     --port PORT         Port to listen on (default: 8070)
     --bind ADDR         Address to bind (default: 0.0.0.0)
 
 Then on the device, set remote_update_url to:
     http://<your-ip>:8070
+
+This server speaks plain http. A device running an ESP-IDF 6.1 build (2.1.3 and later) reads the
+version and the manifest but refuses to download an http:// image (esp_https_ota is https-only,
+doc/IDF61.md), so the install fails there; it works for devices on 2.1.2 or older (ESP-IDF 4.4).
 
 The server handles:
     GET /version.txt    -> plain text version string
@@ -163,6 +168,7 @@ def find_firmware(explicit_path=None):
         return explicit_path
 
     candidates = [
+        ".pio/build/eom3k-idf61/firmware.bin",
         ".pio/build/eom3k/firmware.bin",
         ".pio/build/eom3k-debug/firmware.bin",
         "build/firmware.bin",
