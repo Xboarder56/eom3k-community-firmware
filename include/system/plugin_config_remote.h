@@ -95,9 +95,10 @@ bool plugin_config_iterate(
 
 /**
  * Web server task: has the main task read or change the settings of plugin job->name, and waits
- * for that (normally one pass of the main loop). A request the main task has not taken within 2 s
- * is withdrawn and never carried out (PLUGIN_CONFIG_BUSY); one it has taken but not finished
- * within 2 s more is left to it (PLUGIN_CONFIG_TIMEOUT). Never call it from the main task.
+ * for that (normally one pass of the main loop). A request the main task has not taken within
+ * 500 ms is withdrawn and never carried out (PLUGIN_CONFIG_BUSY); one it has taken but not
+ * finished within 500 ms more is left to it (PLUGIN_CONFIG_TIMEOUT). 1 s at most in all, as a
+ * WebSocket "stop" queued behind it waits that long. Never call it from the main task.
  *
  * @param job    heap; taken over: freed here, or by the main task if this stops waiting first
  * @param report what happened

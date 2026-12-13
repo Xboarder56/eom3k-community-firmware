@@ -402,10 +402,15 @@ bool plugin_config_iterate(
 
 // ---- Plugin settings over the WebSocket: the web server asks, the main task reads or changes ----
 
-// How long the web server waits for the main task to take a request, and then for its answer
-// (reading or changing settings takes well under a millisecond; the card is written later).
-#define CONFIG_TAKE_MS 2000
-#define CONFIG_RUN_MS 2000
+// How long the web server waits for the main task to take a request, and then for its answer.
+// The web server runs one command at a time, so a WebSocket "stop" sent meanwhile waits too: both
+// together stay within 1 s. The main task takes a request at its next pass, every 30 ms or so
+// in automatic mode with the screen on (a slow card or a menu can hold a pass up longer); 500 ms
+// is well over ten passes. Reading or changing the settings takes well under a millisecond, plus
+// at most PLUGIN_LOCK_WAIT_MS for the plugin's lock (and PLUGIN_RESTORE_WAIT_MS to put the
+// settings back after a failed save); the card is written later.
+#define CONFIG_TAKE_MS 500
+#define CONFIG_RUN_MS 500
 #define CONFIG_POLL_MS 10
 
 // The same one-at-a-time hand-over as a live load (util/plugin_live.h), in a box of its own. The

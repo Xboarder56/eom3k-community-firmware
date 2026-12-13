@@ -68,7 +68,8 @@ load, the pressure sensor fault stop on a device, and a real session.
   plugin off (`enabled` false) is taken. `pluginList` gains `hasSettings`; feature `pluginConfig`
   (doc/WebSocket.md). Turning off the plugin that has the motor (`pluginControlBy`) stops the motor
   as `stop` does, reported as `user_stop` `"remote"`; the device's Plugin Settings menu does the
-  same.
+  same. A WebSocket `stop` sent while one of these runs waits at most 1 s (0.5 s for the main task
+  to take it, 0.5 s for the answer; `busy` and `timeout` otherwise).
 - Web page: the Plugins page has a settings form per plugin (switches, number fields with the
   plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
   there; the device's menu cannot edit them (doc/WebUI.md).

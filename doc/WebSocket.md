@@ -620,6 +620,8 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
 - any connection whose request or frame arrives only in part: the server waits up to 5 s for each
   further piece (its receive timeout) before it gives up on it.
 - `serialCmd`: up to 10 s, waiting for the console command's result (`src/api/serial.c`);
+- `pluginConfig` or `pluginConfigSet`: up to 1 s in all (0.5 s for the device's main task to take
+  it, 0.5 s for the answer), normally one pass of the main loop;
 - the end of a `pluginInstall` that loads the plugin at once: up to 3 s for the main task to take
   the load, then up to 20 s for the load itself;
 - a reply to a client that has stopped reading: up to 3 s (the server's send timeout).
@@ -1187,9 +1189,9 @@ exact name), `duplicate_key` (the same key twice), `wrong_type`, `out_of_range` 
 the `min` and `max` that apply), `too_long`, `locked`, `updating` (a firmware update is running),
 `no_sd` (no SD card: the change would be lost at the next restart), `save_failed` (the save could
 not be queued, the card writer being full or out of memory: the settings were put back),
-`no_memory`, `busy` (the device's main task did not get to the request within 2 s, or one of
+`no_memory`, `busy` (the device's main task did not get to the request within 0.5 s, or one of
 the plugin's handlers kept running for more than 0.1 s: it is not carried out), `timeout` (it got
-to it but did not finish within 2 s more, which should not happen: read the settings to see).
+to it but did not finish within 0.5 s more, which should not happen: read the settings to see).
 ```json
 "pluginConfigSet": {"name": "smart-lock", "values": {"enabled": false, "host": "timer.lan"}}
 ```
