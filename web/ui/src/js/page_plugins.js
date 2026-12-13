@@ -1,6 +1,7 @@
 // page_plugins.js: the plugins loaded, those the start-up guard skipped, installing a plugin file
 // (pluginInstall, in pieces; firmware 2.1.1-dev.17 and later load it at once when they can) and
-// removing one (pluginRemove, which takes effect at the next restart).
+// removing one (pluginRemove, which takes effect at the next restart), and each plugin's settings
+// (pluginConfig, pluginConfigSet; firmware 2.1.3 and later).
 
 const PLUGIN_NAME = /^[A-Za-z0-9_-]{1,32}$/;
 const PLUGIN_MAX = 49152;
@@ -15,6 +16,9 @@ const pagePlugins = {
     this.skipped = h('div');
     this.file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Plugin file' });
     this.upCard = h('div.card', { hidden: true });
+    // Outside the page's fieldset, which the lock turns off as a whole: under the lock a plugin
+    // can still be turned off here (pluginCfg.sync).
+    this.cfgCard = h('div.card', { hidden: true });
     add(fs,
       h('div.card', null,
         h('div.row', null, h('h2.grow', { text: 'Loaded plugins' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins') })),
@@ -23,7 +27,8 @@ const pagePlugins = {
         h('h2', { text: 'Install a plugin' }),
         h('p.small.muted', { text: 'A plugin .json file, at most 48 KB. It is put on the SD card and loaded at once if the device can (newer firmware), otherwise at the next restart. Needs manual mode with the motor off. The device checks only that it can read the file, not what the plugin does.' }),
         h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') }))));
-    add(free, this.upCard);
+    add(free, this.cfgCard, this.upCard);
+    store.on('state', () => pluginCfg.sync());
   },
   show() {
     if (conn.open) this.load().catch((e) => toastError(e, 'Plugins'));
@@ -39,6 +44,7 @@ const pagePlugins = {
           h('td', { text: p.type === 'ble_driver' ? 'Bluetooth driver' : p.type || '' }),
           h('td.actions', null, h('button.small.danger', { type: 'button', text: 'Remove', onclick: (e) => busy(e.currentTarget, () => this.remove(p.name), 'Remove') })))))))
       : h('p.muted', { text: 'No plugins loaded.' }));
+    pluginCfg.render(this.cfgCard, this.plugins);
     const sk = r.skipped || [];
     clear(this.skipped, sk.length ? [
       h('h3', { text: 'Not loaded at this start' }),
@@ -85,6 +91,107 @@ const pagePlugins = {
     }
     this.file.value = '';
     await this.load();
+  },
+};
+
+/*
+ * Plugin settings: one form per plugin that has settings, built from pluginConfig when it is
+ * opened, saved with pluginConfigSet (only what changed; the device takes all or nothing). While
+ * the controls are locked, the only change the device takes is turning a plugin off (its
+ * "enabled" switch), so that switch alone stays usable, and only while it is on.
+ */
+const pluginCfg = {
+  forms: [],
+  supported() {
+    const f = store.info && store.info.features;
+    return !!f && f.indexOf('pluginConfig') >= 0;
+  },
+  render(card, plugins) {
+    this.forms = [];
+    const list = (plugins || []).filter((p) => p.hasSettings);
+    card.hidden = !this.supported() || !list.length;
+    if (card.hidden) return clear(card);
+    clear(card, h('h2', { text: 'Plugin settings' }),
+      h('p.small.muted', { text: 'As in Plugin Settings on the device. A change takes effect when the plugin next uses the setting, and is saved to the SD card. While the controls are locked a plugin can only be turned off.' }),
+      this.hint || (this.hint = lockHint()),
+      list.map((p) => this.form(p)));
+    this.sync();
+  },
+  form(p) {
+    const fm = { name: p.name, fields: [], loaded: false };
+    fm.body = h('div.body', null, h('p.muted', { text: 'Loading...' }));
+    fm.save = h('button.primary', { type: 'button', text: 'Save', disabled: true, onclick: (e) => busy(e.currentTarget, () => this.save(fm), p.displayName || p.name).then(() => this.sync()) });
+    fm.reload = h('button', { type: 'button', text: 'Reload', onclick: (e) => busy(e.currentTarget, () => this.load(fm), p.displayName || p.name).then(() => this.sync()) });
+    fm.el = h('details.group.pcfg', { 'data-plugin': p.name }, h('summary', { text: p.displayName || p.name }), fm.body);
+    fm.el.addEventListener('toggle', () => {
+      if (fm.el.open && !fm.loaded && conn.open) this.load(fm).catch((e) => toastError(e, p.displayName || p.name));
+    });
+    this.forms.push(fm);
+    return fm.el;
+  },
+  async load(fm) {
+    const r = await conn.request('pluginConfig', { name: fm.name });
+    fm.loaded = true;
+    fm.fields = (r.settings || []).map((s) => this.field(s, fm));
+    clear(fm.body, fm.fields.length ? fm.fields.map((f) => f.el) : h('p.muted', { text: 'This plugin has no settings the page can show.' }),
+      h('div.row.pcfg-actions', null, fm.save, fm.reload));
+    this.sync();
+  },
+  // One setting: a switch, a number field with the device's range, or a text box.
+  field(s, fm) {
+    const id = 'pc' + ++fieldSeq;
+    let input;
+    if (s.type === 'bool') input = h('input.switch', { type: 'checkbox', role: 'switch', id, checked: !!s.value });
+    else if (s.type === 'int') input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: s.min, max: s.max, id, value: String(s.value) });
+    else input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: s.maxLength, id, value: s.value == null ? '' : String(s.value) });
+    const f = { key: s.key, item: s, input, base: s.value };
+    f.get = () => (s.type === 'bool' ? input.checked : s.type === 'int' ? (input.value.trim() === '' ? NaN : Number(input.value)) : input.value);
+    f.dirty = () => f.get() !== f.base;
+    f.valid = () => s.type !== 'int' || (Number.isInteger(f.get()) && (s.min == null || f.get() >= s.min) && (s.max == null || f.get() <= s.max));
+    const range = s.type === 'int' && (s.min != null || s.max != null) ? (s.min != null ? s.min : '') + ' to ' + (s.max != null ? s.max : '') : '';
+    const meta = [s.key, range, 'default ' + (s.type === 'bool' ? (s.default ? 'on' : 'off') : s.default === '' ? '(empty)' : s.default)].filter(Boolean).join(' · ');
+    f.el = h('div.field' + (s.type === 'string' ? '.wide' : ''), { 'data-key': s.key },
+      h('div.frow', null, h('label.name', { for: id, text: s.label || s.key }), h('div.ctl', null, input)),
+      h('p.small.muted', { text: (s.description ? s.description + ' · ' : '') + meta }));
+    input.addEventListener(s.type === 'bool' ? 'change' : 'input', () => {
+      f.el.classList.toggle('dirty', f.dirty());
+      this.sync();
+    });
+    return f;
+  },
+  // What may be used now: nothing while disconnected; under the lock only an "enabled" switch
+  // that is on (saved on), and Save once it is turned off.
+  sync() {
+    const locked = isLocked();
+    for (const fm of this.forms) {
+      for (const f of fm.fields) {
+        const offOnly = f.key === 'enabled' && f.item.type === 'bool' && f.base === true;
+        f.input.disabled = !conn.open || (locked && !offOnly);
+      }
+      const dirty = fm.fields.filter((f) => f.dirty());
+      const ok = dirty.length && dirty.every((f) => f.valid()) &&
+        (!locked || dirty.every((f) => f.key === 'enabled' && f.get() === false));
+      fm.save.disabled = !conn.open || !ok;
+      fm.reload.disabled = !conn.open;
+    }
+  },
+  async save(fm) {
+    const values = {};
+    for (const f of fm.fields) if (f.dirty()) values[f.key] = f.get();
+    if (!Object.keys(values).length) return;
+    const bad = fm.fields.find((f) => f.dirty() && !f.valid());
+    if (bad) throw new Error((bad.item.label || bad.key) + ': a whole number from ' + bad.item.min + ' to ' + bad.item.max + '.');
+    try {
+      const r = await conn.request('pluginConfigSet', { name: fm.name, values });
+      toast(fm.el.querySelector('summary').textContent + ': ' + (r.changed ? 'saved.' : 'nothing changed.'), 'ok');
+    } catch (e) {
+      // The setting the device refused, if it says which.
+      const key = e.reply && e.reply.key;
+      const f = key && fm.fields.find((x) => x.key === key);
+      if (f) f.input.focus();
+      throw e;
+    }
+    await this.load(fm);
   },
 };
 

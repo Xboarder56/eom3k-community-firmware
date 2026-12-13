@@ -114,6 +114,13 @@ const ERR_TEXT = {
   write_failed: 'The SD card could not be written.',
   read_failed: 'The SD card could not be read.',
   path_too_long: 'The plugin file path is too long for the device: rename it on the card.',
+  no_settings: 'This plugin has no settings.',
+  unknown_key: 'The plugin has no such setting.',
+  duplicate_key: 'A setting was given twice.',
+  wrong_type: 'A value has the wrong type.',
+  out_of_range: 'A value is out of range.',
+  too_long: 'A text is too long.',
+  locked: 'The controls are locked: only turning a plugin off is allowed.',
 };
 
 const ERRNO_CODE = { 1: 'invalid_argument', '-1': 'failed', 255: 'not_found', 253: 'subcommand_not_found', 254: 'subcommand_required' };
