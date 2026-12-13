@@ -5,6 +5,18 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## 2.1.3 (unreleased)
+
+### Added
+- Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
+  value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
+  all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a
+  plugin off (`enabled` false) is taken. `pluginList` gains `hasSettings`; feature `pluginConfig`
+  (doc/WebSocket.md).
+- Web page: the Plugins page has a settings form per plugin (switches, number fields with the
+  plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
+  there; the device's menu cannot edit them (doc/WebUI.md).
+
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->
