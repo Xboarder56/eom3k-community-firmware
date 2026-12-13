@@ -712,10 +712,15 @@ cmd_plugin_config(cJSON* command, cJSON* response, websocket_client_t* client) {
         return _config_refused(response, &report);
     }
 
-    // The main task's members move into the reply.
+    // The main task's members move into the reply. Adding copies the key: if that fails the
+    // member is still ours to free.
     while (reply != NULL && reply->child != NULL) {
         cJSON* item = cJSON_DetachItemViaPointer(reply, reply->child);
-        cJSON_AddItemToObject(response, item->string, item);
+        if (!cJSON_AddItemToObject(response, item->string, item)) {
+            cJSON_Delete(item);
+            cJSON_Delete(reply);
+            return _fail(response, "Out of memory", "no_memory");
+        }
     }
     cJSON_Delete(reply);
     return CMD_OK;
