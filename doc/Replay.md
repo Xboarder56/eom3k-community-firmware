@@ -306,8 +306,8 @@ page on the same site, next to each feed, built from the same commit as that fee
 
 | Page | Matches | Published by |
 |---|---|---|
-| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest release tag | `release.yml`, after the feeds |
-| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build | `test-build.yml`, after the test feed |
+| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest final release tag | `release.yml`, after the feeds |
+| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build or release candidate | `test-build.yml` after the test feed, or `release.yml` for a release candidate |
 
 - Each is a job of its own that runs after the feed is published, so it never holds up or changes
   the feed: if it fails, the feed is published all the same. It runs the replay's tests first.

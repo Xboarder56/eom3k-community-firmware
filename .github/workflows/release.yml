@@ -151,9 +151,10 @@ jobs:
             "$B/plugin-api.json" "$B/plugin-api.sha256"
 
   update-feed:
-    # Publish the device update feeds on GitHub Pages (tools/make_feed.py):
+    # Publish the device update feeds on GitHub Pages (tools/publish_release_feeds.sh, make_feed.py):
     #   <pages>/       stable channel: JSON {"version","date","assets":[{"role":"image","url":...}]}
-    #   <pages>/test/  test channel: also moves to the release, so testers get it too
+    #                  final releases (vX.Y.Z) only; a prerelease tag (vX.Y.Z-rc.N) never moves it
+    #   <pages>/test/  test channel: every release, prereleases included, so testers get it too
     needs: release
     runs-on: ubuntu-latest
     permissions:
@@ -170,25 +171,15 @@ jobs:
           persist-credentials: false
           sparse-checkout: tools
 
-      - name: Publish stable and test feeds
+      # Against a local stand-in for gh-pages (no token, nothing published): a prerelease tag must
+      # leave the stable channel untouched.
+      - name: Tests of the feed scripts (which channels a tag moves)
+        run: python3 tools/test_release_feeds.py
+
+      - name: Publish the feeds (stable and test; test only for a prerelease)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          image="eom3k-firmware-${version}.bin"   # must match the asset name in the release job
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${image}"
-          # Exit 3: that channel already offers this or a newer version (for example a test build
-          # made after this tag, or a newer tag that finished first), so it is left as it is.
-          for channel in stable test; do
-            status=0
-            tools/publish_pages.sh "Update ${channel} feed: ${GITHUB_REF_NAME}" \
-              "$channel" "$version" "$url" || status=$?
-            if [ "$status" -eq 3 ]; then
-              echo "::notice::${channel} feed already offers a newer version; left unchanged."
-            elif [ "$status" -ne 0 ]; then
-              exit "$status"
-            fi
-          done
+        run: tools/publish_release_feeds.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
 
   # The replay page of this same commit, published next to the feed it matches (replay/).
   # A job of its own, after the feed is published: it cannot hold up or change the feed (the
@@ -271,13 +262,17 @@ jobs:
           name: replay-page-release
           path: page
 
-      - name: Publish to /replay/
+      # Next to the feed this tag moved: /replay/ for a final release (the stable channel),
+      # /replay/test/ for a prerelease, which goes to the test channel only.
+      - name: Publish to /replay/ (/replay/test/ for a prerelease)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
+          folder=replay
+          case "$GITHUB_REF_NAME" in *-*) folder=replay/test ;; esac
           tools/publish_replay_page.sh "Replay page (release): ${GITHUB_REF_NAME} (${GITHUB_SHA})" \
-            page/index.html replay
+            page/index.html "$folder"
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
-          echo "Published: https://${owner}.github.io/${REPO}/replay/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published: https://${owner}.github.io/${REPO}/${folder}/" >> "$GITHUB_STEP_SUMMARY"

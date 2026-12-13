@@ -127,8 +127,8 @@ Devices check the address in `remote_update_url` (in `config.json`) for updates:
 
 | Channel | `remote_update_url` | What it offers |
 |---|---|---|
-| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Releases (`v*` tags) only |
-| Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build, and each release |
+| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Final releases (`vX.Y.Z` tags) only |
+| Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build, and each release, release candidates (`vX.Y.Z-rc.N`) included |
 
 Test builds come from the `Test build` workflow: automatically on every push to a `feature/**`
 branch, or on demand from the Actions tab for any branch. Each is numbered by its workflow run
