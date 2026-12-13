@@ -112,6 +112,9 @@ jobs:
       - name: Radio settings lock (sdkconfig.defaults, no runtime radio calls)
         run: python3 tools/radio_lock.py
 
+      - name: No bench-test macro (EOM_..._TEST) in the build flags
+        run: tools/test_flags_check.sh
+
       - name: Build firmware (ESP-IDF 6.1)
         run: pio run -e eom3k-idf61
 

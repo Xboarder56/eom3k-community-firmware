@@ -111,6 +111,9 @@ jobs:
           echo "EOM_VERSION=$version" >> "$GITHUB_ENV"
           echo "Test build $version from $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: No bench-test macro (EOM_..._TEST) in the build flags
+        run: tools/test_flags_check.sh
+
       # The ESP-IDF 6.1.1 build, as in release.yml (since 2.1.3). Both workflows switched in one
       # commit: a test channel that alternated between 4.4 and 6.1 images would clear the
       # Bluetooth bonds of ble_secure plugins at every change (doc/IDF61.md).
