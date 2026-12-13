@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
+#include "system/plugin_config_remote.h"
 #include "system/websocket_handler.h"
 #include "ui/toast.h"
 #include "update_mode.h"
@@ -601,7 +602,175 @@ static const websocket_command_t cmd_plugin_remove_s = {
     .func = &cmd_plugin_remove,
 };
 
+// ---- Plugin settings (pluginConfig, pluginConfigSet; system/plugin_config_remote.h) ----
+
+/** The plugin named by the command's "name": a text of 1 to 32 bytes, compared exactly. */
+static const char* _config_name(const cJSON* command) {
+    const cJSON* item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "name") : NULL;
+    const char* name = cJSON_IsString(item) ? item->valuestring : NULL;
+    if (name == NULL || name[0] == '\0' || strlen(name) > TRANSFER_PLUGIN_NAME_MAX) return NULL;
+    return name;
+}
+
+static command_err_t _config_refused(cJSON* response, const plugin_config_report_t* report) {
+    char message[160];
+
+    if (report->key[0] != '\0') cJSON_AddStringToObject(response, "key", report->key);
+
+    switch (report->result) {
+    case PLUGIN_CONFIG_OK: return CMD_OK;
+    case PLUGIN_CONFIG_NOT_FOUND:
+        return _fail(response, "No plugin of this name is loaded", "not_found");
+    case PLUGIN_CONFIG_NO_SETTINGS:
+        return _fail(response, "This plugin has no settings", "no_settings");
+    case PLUGIN_CONFIG_UNKNOWN_KEY:
+        snprintf(message, sizeof(message), "The plugin has no setting %s", report->key);
+        return _fail(response, message, "unknown_key");
+    case PLUGIN_CONFIG_DUPLICATE:
+        snprintf(message, sizeof(message), "%s is given more than once", report->key);
+        return _fail(response, message, "duplicate_key");
+    case PLUGIN_CONFIG_WRONG_TYPE:
+        snprintf(
+            message, sizeof(message), "%s: wrong type (true/false, a whole number or a text, as "
+            "pluginConfig gives it)", report->key
+        );
+        return _fail(response, message, "wrong_type");
+    case PLUGIN_CONFIG_OUT_OF_RANGE:
+        cJSON_AddNumberToObject(response, "min", report->lo);
+        cJSON_AddNumberToObject(response, "max", report->hi);
+        snprintf(
+            message, sizeof(message), "%s must be from %d to %d", report->key, report->lo,
+            report->hi
+        );
+        return _fail(response, message, "out_of_range");
+    case PLUGIN_CONFIG_TOO_LONG:
+        snprintf(
+            message, sizeof(message), "%s: at most %d bytes", report->key, PLUGIN_CONFIG_TEXT_MAX
+        );
+        return _fail(response, message, "too_long");
+    case PLUGIN_CONFIG_LOCKED:
+        return _fail(
+            response,
+            "The controls are locked: only turning the plugin off (enabled false) is allowed",
+            "locked"
+        );
+    case PLUGIN_CONFIG_UPDATING:
+        return _fail(response, "Not during a firmware update", "updating");
+    case PLUGIN_CONFIG_NO_SD: return _fail(response, "No SD card", "no_sd");
+    case PLUGIN_CONFIG_SAVE_FAILED:
+        return _fail(
+            response, "The settings could not be saved now; nothing was changed", "save_failed"
+        );
+    case PLUGIN_CONFIG_NO_MEMORY: return _fail(response, "Out of memory", "no_memory");
+    case PLUGIN_CONFIG_BUSY:
+        return _fail(
+            response, "The device did not get to the request in time; it is not carried out",
+            "busy"
+        );
+    case PLUGIN_CONFIG_TIMEOUT:
+        return _fail(
+            response,
+            "The device did not finish the request in time; read the settings to see if it was "
+            "carried out",
+            "timeout"
+        );
+    }
+    return _fail(response, "Failed", "failed");
+}
+
+/** A job for the main task, NULL if out of memory. */
+static plugin_config_job_t* _config_job(const char* name, bool set) {
+    plugin_config_job_t* job = calloc(1, sizeof(*job));
+    if (job == NULL) return NULL;
+    job->set = set;
+    strncpy(job->name, name, sizeof(job->name) - 1);
+    return job;
+}
+
+/**
+ * {"pluginConfig": {"name": "smart-lock"}}: the plugin's settings, as its "config" block declares
+ * them, with their values now. Replies {"name", "displayName", "settings": [{"key", "label",
+ * "type": "bool" | "int" | "string", "value", "default", "description"?, "min"?, "max"?,
+ * "maxLength"?}]}. Read on the main task (plugin_config_request).
+ */
+static command_err_t
+cmd_plugin_config(cJSON* command, cJSON* response, websocket_client_t* client) {
+    const char* name = _config_name(command);
+    if (name == NULL) return _fail(response, "name must be a plugin's name", "invalid_argument");
+    if (cJSON_AddStringToObject(response, "name", name) == NULL) {
+        return _fail(response, "Out of memory", "no_memory");
+    }
+
+    plugin_config_job_t* job = _config_job(name, false);
+    if (job == NULL) return _fail(response, "Out of memory", "no_memory");
+
+    plugin_config_report_t report;
+    cJSON* reply = NULL;
+    plugin_config_request(job, &report, &reply);
+    if (report.result != PLUGIN_CONFIG_OK) {
+        cJSON_Delete(reply);
+        return _config_refused(response, &report);
+    }
+
+    // The main task's members move into the reply.
+    while (reply != NULL && reply->child != NULL) {
+        cJSON* item = cJSON_DetachItemViaPointer(reply, reply->child);
+        cJSON_AddItemToObject(response, item->string, item);
+    }
+    cJSON_Delete(reply);
+    return CMD_OK;
+}
+
+static const websocket_command_t cmd_plugin_config_s = {
+    .command = "pluginConfig",
+    .func = &cmd_plugin_config,
+};
+
+/**
+ * {"pluginConfigSet": {"name": "smart-lock", "values": {"enabled": false, "host": "timer.lan"}}}:
+ * change some of a plugin's settings, as its Plugin Settings menu on the device does, and save
+ * them to /plugincfg/<name>.json. All or nothing: if one value is refused, none is set, and the
+ * reply names it ("key"). While the controls are locked only turning the plugin off ("enabled"
+ * from true to false) is allowed; a value that repeats the one the setting has is no change.
+ * Replies {"name", "changed": <settings changed>}.
+ */
+static command_err_t
+cmd_plugin_config_set(cJSON* command, cJSON* response, websocket_client_t* client) {
+    const char* name = _config_name(command);
+    if (name == NULL) return _fail(response, "name must be a plugin's name", "invalid_argument");
+    const cJSON* values = cJSON_GetObjectItem(command, "values");
+    if (!cJSON_IsObject(values) || values->child == NULL) {
+        return _fail(response, "values must be an object of settings", "invalid_argument");
+    }
+    if (cJSON_AddStringToObject(response, "name", name) == NULL) {
+        return _fail(response, "Out of memory", "no_memory");
+    }
+
+    plugin_config_job_t* job = _config_job(name, true);
+    if (job != NULL) job->values = cJSON_Duplicate(values, true);
+    if (job == NULL || job->values == NULL) {
+        plugin_config_job_free(job);
+        return _fail(response, "Out of memory", "no_memory");
+    }
+
+    plugin_config_report_t report;
+    cJSON* reply = NULL;
+    plugin_config_request(job, &report, &reply);
+    cJSON_Delete(reply);
+    if (report.result != PLUGIN_CONFIG_OK) return _config_refused(response, &report);
+
+    cJSON_AddNumberToObject(response, "changed", report.changed);
+    return CMD_OK;
+}
+
+static const websocket_command_t cmd_plugin_config_set_s = {
+    .command = "pluginConfigSet",
+    .func = &cmd_plugin_config_set,
+};
+
 void api_register_plugins(void) {
     websocket_register_command(&cmd_plugin_install_s);
     websocket_register_command(&cmd_plugin_remove_s);
+    websocket_register_command(&cmd_plugin_config_s);
+    websocket_register_command(&cmd_plugin_config_set_s);
 }

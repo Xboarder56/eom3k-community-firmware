@@ -325,6 +325,9 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         cJSON_AddStringToObject(entry, "displayName", display ? display : (name ? name : ""));
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
+        // From the plugin's config block, which does not change while it is loaded (its values
+        // do, on the main task: pluginConfig reads them there).
+        cJSON_AddBoolToObject(entry, "hasSettings", mta_plugin_has_config_schema(plugin));
         cJSON_AddItemToArray(plugins, entry);
     }
     action_manager_read_end();
