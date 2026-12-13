@@ -23,6 +23,13 @@ extern "C" {
  * in a row), the fault is active: the control code stops the motor. It clears after
  * PRESSURE_FAULT_RECOVER_MS of good readings in a row; nothing restarts by itself then.
  *
+ * Only faulted readings IN A ROW trip it: any good reading starts the count again. A sensor that
+ * fails intermittently, with a good reading every second or third step, never trips it, however
+ * long that lasts. Its faulted readings are still left out (the last good one is used), so arousal
+ * runs on the good readings, a third to a half of the usual rate; the recording marks each faulted
+ * step sensor_fault. Deliberate: a good reading is a real pressure, and the stop is for the case
+ * where there is none at all.
+ *
  * Time, not a count of control steps: update_frequency_hz is a setting (default 50, a step about
  * every 21-28 ms; at 100 Hz about 11 ms), so a fixed count would mean 2-3 times as long on one
  * device as on another. The minimum count keeps one long step (the main loop blocked by a menu or
