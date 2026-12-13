@@ -435,7 +435,9 @@ Each row is one control step (about 35 a second). The columns, in short:
 - `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
   `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
   `calibration` (Limit Scaling: a calibration was applied), `user_stop` (the STOP button on the
-  device or on the web page ended a running session; since 2.1.1-dev.18). A report by the experimental Series
+  device or on the web page ended a running session; since 2.1.1-dev.18), `sensor_fault` (the
+  pressure sensor gave no reading at that step: `pressure` and `avg_pressure` repeat the last good
+  reading; since 2.1.3). A report by the experimental Series
   detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
   The first row also says which firmware made the recording, for instance
   `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
@@ -479,6 +481,20 @@ not show the lock, so if nothing responds, the controls may be locked. To unlock
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock.
+
+**"Pressure sensor fault: motor stopped."** The device could not read the pressure sensor for
+about 0.3 s (since 2.1.3, on the ESP-IDF 6.1 build; the 4.4 build cannot detect it). Without
+readings arousal cannot rise, so the device would never stop the motor at the limit. It stops
+the motor the same way STOP does, in every mode, manual included, and also stops what a plugin
+or accessory was driving. A single missed reading changes nothing: the last good one is kept.
+
+- Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
+- While the readings are still missing, automatic mode or a plugin that is started again is
+  stopped again at once (with the same message). The motor in manual mode stays yours to set.
+- The fault clears after about 1 s of good readings in a row.
+- If it keeps happening, the sensor or its connection may be faulty: switch the device off and
+  on, and report it if it comes back. Recordings mark the steps without a reading
+  `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
 
 ## Plugin settings from the control page
 

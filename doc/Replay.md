@@ -367,6 +367,10 @@ it does not know (a newer firmware) are listed and left out.
   refuses it unless you say `--assume-mode auto` or `--assume-mode manual` for the whole file, and
   then checks the columns the file has. This has been tried on made-up files only.
 - A last line cut short (power removed while writing) is left out with a note.
+- **Rows marked `sensor_fault`** (2.1.3: the pressure sensor gave no reading at that step) reach
+  the control code as the sensor fault value, as on the device: the reading is left out, and
+  faults lasting about 300 ms stop the motor. Their `pressure` columns (the last good reading)
+  are not used.
 
 ### Damaged recordings
 

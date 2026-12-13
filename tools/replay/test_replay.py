@@ -191,6 +191,45 @@ class ReplayTest(unittest.TestCase):
         settings.set("cooldown_random_ms", 0)
         self.assertIsNone(replay.stop_range(self.info, rec, settings, [], card))
 
+    def test_a_lasting_sensor_fault_stops_the_motor_and_nothing_restarts(self):
+        # Rows marked sensor_fault reach the control code as the HAL's fault value
+        # (util/pressure_fault.h). Faults lasting 300 ms in automatic mode stop the motor through
+        # the stop path; the readings coming back later restart nothing.
+        settings = replay.load_settings(self.files["session"][1], self.info)
+        lines = self.lines()
+        base_rec = replay.load_recording(self.files["session"][0], self.info)
+        base = replay.run_host(self.info, base_rec, settings)
+        rows = len(base.motor)
+        start = next(i for i in range(rows // 3, rows - 200)
+                     if all(m > 0 for m in base.motor[i:i + 60])
+                     and not any(n in replay.MODES for e in base_rec.events[i:i + 200] for n in e))
+        t0 = base_rec.ms[start]
+        end = start
+        while base_rec.ms[end] - t0 < 1000:
+            end += 1
+        for i in range(start, end):  # rows i -> line i + 1 (the header is line 0)
+            fields = lines[i + 1].split(",")
+            fields[12] = "|".join([n for n in fields[12].split("|") if n] + ["sensor_fault"])
+            lines[i + 1] = ",".join(fields)
+        path = self.write("sensor_fault.csv", "\n".join(lines) + "\n")
+        rec = replay.load_recording(path, self.info)
+        self.assertIn(("sensor_fault",), rec.events[start:start + 1])
+        res = replay.run_host(self.info, rec, settings)
+
+        # Identical before the fault.
+        self.assertEqual(res.motor[:start], base.motor[:start])
+        self.assertEqual(res.arousal[:start], base.arousal[:start])
+        # The first faulted readings are only skipped: the motor runs on, arousal only decays.
+        trip = next(i for i in range(start, end) if rec.ms[i] - t0 >= 300 and i - start >= 2)
+        self.assertGreater(res.motor[trip - 1], 0)
+        for i in range(start + 1, end):
+            self.assertLessEqual(res.arousal[i], res.arousal[i - 1])
+        # Stopped at 300 ms, and off from there on: during the fault and after the readings are
+        # back (up to the recording's next mode change, which a replay takes as a user's start).
+        stop_end = next((i for i in range(end, rows) if any(n in replay.MODES for n in rec.events[i])), rows)
+        self.assertEqual(res.motor[trip:stop_end], [0] * (stop_end - trip))
+        self.assertGreater(stop_end - end, 50)
+
     def test_run_prints_stops_relative_to_marks_and_events(self):
         csv, config = self.files["session"]
         code, out, _ = run("run", csv, config, "--limit", "350", "--gate", "30", "--boost", "off",

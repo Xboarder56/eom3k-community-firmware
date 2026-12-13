@@ -18,6 +18,7 @@
 #include "util/i18n.h"
 #include "util/inflation.h"
 #include "util/name_cut.h"
+#include "util/pressure_fault.h"
 #include "util/running_average.h"
 #include "util/stop_latch.h"
 #include <math.h>
@@ -72,7 +73,18 @@ static struct {
     bool primed;
     // peak_start with its fraction, for the optional slow creep (arousal_drift_follow_s).
     float trough_exact;
+    // This step's reading was a sensor fault (util/pressure_fault.h): pressure_value and the
+    // average are the last good ones, and nothing pressure-based was worked out from it. Written
+    // by the control task once per step, read by the logger on the same task.
+    bool sample_faulted;
+    // What the fault filter made of this step's reading.
+    pressure_fault_result_t fault_result;
 } arousal_state;
+
+// The pressure sensor fault filter (util/pressure_fault.h). Control task only; other tasks read
+// sensor_fault_active.
+static pressure_fault_t pressure_fault = PRESSURE_FAULT_INIT;
+static volatile bool sensor_fault_active;
 
 // Inflation check: written by the control task, read by the UI and the WebSocket (single words).
 static inflation_t inflation_state;
@@ -325,6 +337,8 @@ static void _apply_pressure_smoothing(void) {
     ESP_LOGI(TAG, "pressure_smoothing now %u", (unsigned)size);
 }
 
+static void _take_pressure(uint16_t reading);
+
 /**
  * Main orgasm detection / edging algorithm happens here.
  * This runs once per control tick. Everything that is a rate (decay, ramps, filters) uses the
@@ -357,8 +371,43 @@ static void orgasm_control_updateArousal() {
         );
     }
 
-    // Acquire new pressure and take average:
-    arousal_state.pressure_value = eom_hal_get_pressure_reading();
+    // Acquire new pressure and take average. A sensor fault is left out: the last good reading
+    // stands, and nothing below is worked out from it (util/pressure_fault.h).
+    uint16_t reading = eom_hal_get_pressure_reading();
+#ifdef EOM_ADC_FAULT_TEST
+#pragma message "EOM_ADC_FAULT_TEST: pressure sensor faults are simulated (bench test, never a release)"
+    // Bench test of the sensor fault stop: from EOM_ADC_FAULT_TEST seconds after power-on, the
+    // reading is the fault value for 10 s of every 30 s (trip, hold, recovery).
+    {
+        int64_t s = esp_timer_get_time() / 1000000 - (EOM_ADC_FAULT_TEST);
+        if (s >= 0 && s % 30 < 10) reading = EOM_HAL_PRESSURE_FAULT;
+    }
+#endif
+    arousal_state.fault_result =
+        pressure_fault_update(&pressure_fault, reading, (unsigned long)(esp_timer_get_time() / 1000));
+    arousal_state.sample_faulted = pressure_fault_is_fault(reading);
+    if (!arousal_state.sample_faulted) _take_pressure(reading);
+
+    // Update accessories:
+    if (arousal_state.update_flag) {
+        event_manager_dispatch(EVT_AROUSAL_CHANGE, NULL, arousal_state.arousal);
+        // websocket_driver_broadcast_arousal(arousal_state.arousal);
+
+        // Update LED for Arousal Color
+        if (output_state.output_mode == OC_AUTOMAITC_CONTROL) {
+            float arousal_perc = orgasm_control_get_arousal_percent() * 255.0f;
+            if (arousal_perc > 255.0f) arousal_perc = 255.0f;
+            knob_light_set(arousal_perc, 255 - arousal_perc, 0);
+        }
+    }
+}
+
+/**
+ * A good pressure reading: the averaging window, the inflation check and the peak logic that
+ * raises arousal. Not called for a sensor fault.
+ */
+static void _take_pressure(uint16_t reading) {
+    arousal_state.pressure_value = reading;
     _apply_pressure_smoothing();
     if (!arousal_state.primed && arousal_state.average != NULL) {
         // Fill the averaging window with the first reading so the average does not climb from zero.
@@ -423,19 +472,6 @@ static void orgasm_control_updateArousal() {
     }
 
     arousal_state.last_value = p_check;
-
-    // Update accessories:
-    if (arousal_state.update_flag) {
-        event_manager_dispatch(EVT_AROUSAL_CHANGE, NULL, arousal_state.arousal);
-        // websocket_driver_broadcast_arousal(arousal_state.arousal);
-
-        // Update LED for Arousal Color
-        if (output_state.output_mode == OC_AUTOMAITC_CONTROL) {
-            float arousal_perc = orgasm_control_get_arousal_percent() * 255.0f;
-            if (arousal_perc > 255.0f) arousal_perc = 255.0f;
-            knob_light_set(arousal_perc, 255 - arousal_perc, 0);
-        }
-    }
 }
 
 static void orgasm_control_updateMotorSpeed() {
@@ -642,6 +678,7 @@ const char* orgasm_control_get_denial_reason(void) {
 }
 
 static void _apply_stop(void);
+static void _sensor_fault_step(void);
 
 void orgasm_control_tick() {
     // First, and on every pass of the main loop (not only when a step is due): a stop that
@@ -673,15 +710,21 @@ void orgasm_control_tick() {
         arousal_state.last_update_us = now_us;
 
         orgasm_control_updateArousal();
+        _sensor_fault_step();
         orgasm_control_updateMotorSpeed();
 
-        // Orgasm detection — runs after arousal and motor updates
-        long p_check_for_det = Config.use_average_values ? orgasm_control_get_average_pressure()
-                                                         : arousal_state.pressure_value;
-        orgasm_detection_tick((uint16_t)p_check_for_det, arousal_state.arousal);
+        // Orgasm detection — runs after arousal and motor updates. Not for a sensor fault: the
+        // detector would see the last good reading held, as if the pressure stood still.
+        if (!arousal_state.sample_faulted) {
+            long p_check_for_det = Config.use_average_values
+                                       ? orgasm_control_get_average_pressure()
+                                       : arousal_state.pressure_value;
+            orgasm_detection_tick((uint16_t)p_check_for_det, arousal_state.arousal);
+        }
 
-        // Clench arousal boost: add to arousal while in sustained/rhythmic phase
-        if (Config.od_clench_arousal_boost) {
+        // Clench arousal boost: add to arousal while in sustained/rhythmic phase (from a reading,
+        // so not for a sensor fault)
+        if (Config.od_clench_arousal_boost && !arousal_state.sample_faulted) {
             orgasm_detect_state_t od_state = orgasm_detection_get_state();
             if (od_state == OD_STATE_SUSTAINED || od_state == OD_STATE_RHYTHMIC) {
                 // The setting is points per tick of the length the loop has always run at.
@@ -985,11 +1028,13 @@ void orgasm_control_resume_control() {
  * ---- User stop (WebSocket "stop") ----
  */
 
-void orgasm_control_stop(void) {
+// The stop itself (orgasm_control_stop); returns its number (stop_latch.seq).
+static uint32_t _stop(void) {
     // Latch first: from here on _set_speed writes only 0 and plugins are refused.
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
     stop_latched = true;
+    uint32_t seq = stop_latch.seq;
     portEXIT_CRITICAL(&stop_lock);
 
     // What the device's STOP button does (manual mode, motor 0), with plain stores only: no
@@ -1003,6 +1048,66 @@ void orgasm_control_stop(void) {
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
     arousal_state.update_flag = ocTRUE;
+    return seq;
+}
+
+void orgasm_control_stop(void) {
+    _stop();
+}
+
+// The number of the last stop made for a sensor fault (0: none). Written by the control task,
+// read by the main loop on the same task.
+static uint32_t sensor_fault_stop_seq;
+
+uint32_t orgasm_control_sensor_fault_stop_seq(void) {
+    return sensor_fault_stop_seq;
+}
+
+bool orgasm_control_sensor_fault(void) {
+    return sensor_fault_active;
+}
+
+bool orgasm_control_sample_faulted(void) {
+    return arousal_state.sample_faulted;
+}
+
+/**
+ * Pressure sensor fault (util/pressure_fault.h), once per control step after the reading. When
+ * the fault becomes active the motor is stopped exactly as by the WebSocket "stop" (manual mode,
+ * motor 0, the vibration mode stopped, accessories and plugins told, plugins refused until a user
+ * action), whatever the mode, manual included. While it stays active, automatic mode or plugin
+ * control started again (a user action ends the stop's hold) is stopped again at the next step;
+ * the motor in manual mode is the user's own and is left alone. When the sensor recovers nothing
+ * restarts: the user starts again, as after a stop.
+ *
+ * EVT_SENSOR_FAULT (1 stopped, 0 recovered) tells the screen (a message), the WebSocket clients
+ * and plugins.
+ */
+static void _sensor_fault_step(void) {
+    pressure_fault_result_t result = arousal_state.fault_result;
+    bool restart = pressure_fault.active && result != PRESSURE_FAULT_TRIPPED &&
+                   output_state.output_mode != OC_MANUAL_CONTROL;
+
+    if (result == PRESSURE_FAULT_TRIPPED || restart) {
+        sensor_fault_active = true;
+        if (restart) {
+            ESP_LOGW(TAG, "Pressure sensor fault persists: %s stopped again", orgasm_control_get_output_mode_str());
+        } else {
+            ESP_LOGE(
+                TAG, "Pressure sensor fault: no reading for %lu ms, motor stopped",
+                (unsigned long)PRESSURE_FAULT_TRIP_MS
+            );
+        }
+        sensor_fault_stop_seq = _stop();
+        // The control task's part of the stop at once, not at the next pass.
+        _apply_stop();
+        event_manager_dispatch(EVT_SENSOR_FAULT, NULL, 1);
+    } else if (result == PRESSURE_FAULT_RECOVERED) {
+        sensor_fault_active = false;
+        ESP_LOGI(TAG, "Pressure sensor readings are back; start again by hand");
+        arousal_state.update_flag = ocTRUE;
+        event_manager_dispatch(EVT_SENSOR_FAULT, NULL, 0);
+    }
 }
 
 bool orgasm_control_session_running(void) {

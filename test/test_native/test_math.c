@@ -80,6 +80,16 @@ void test_restart_changes_list_only_changed_restart_settings(void);
 void test_restart_fingerprint_reads_the_value_not_the_storage(void);
 // end of test_config_schema.c
 
+// test_pressure_fault.c
+void test_pressure_fault_values(void);
+void test_pressure_fault_single_fault_is_skipped_only(void);
+void test_pressure_fault_trips_after_300_ms_at_the_usual_rate(void);
+void test_pressure_fault_trip_time_does_not_depend_on_the_rate(void);
+void test_pressure_fault_a_long_step_alone_does_not_trip(void);
+void test_pressure_fault_good_reading_restarts_the_count(void);
+void test_pressure_fault_recovers_after_a_second_of_good_readings(void);
+void test_pressure_fault_survives_the_clock_wrapping(void);
+
 // test_stop_latch.c
 void test_stop_latch_starts_clear_and_allows_plugins(void);
 void test_stop_latch_refuses_plugins_and_logs_once_per_stop(void);
@@ -508,6 +518,16 @@ int main(void) {
     RUN_TEST(test_transfer_upload_order_and_sizes);
     RUN_TEST(test_transfer_limits_fit_the_frame);
     // end of test_transfer.c
+    // test_pressure_fault.c
+    RUN_TEST(test_pressure_fault_values);
+    RUN_TEST(test_pressure_fault_single_fault_is_skipped_only);
+    RUN_TEST(test_pressure_fault_trips_after_300_ms_at_the_usual_rate);
+    RUN_TEST(test_pressure_fault_trip_time_does_not_depend_on_the_rate);
+    RUN_TEST(test_pressure_fault_a_long_step_alone_does_not_trip);
+    RUN_TEST(test_pressure_fault_good_reading_restarts_the_count);
+    RUN_TEST(test_pressure_fault_recovers_after_a_second_of_good_readings);
+    RUN_TEST(test_pressure_fault_survives_the_clock_wrapping);
+    // end of test_pressure_fault.c
     // test_stop_latch.c
     RUN_TEST(test_stop_latch_starts_clear_and_allows_plugins);
     RUN_TEST(test_stop_latch_refuses_plugins_and_logs_once_per_stop);

@@ -194,6 +194,20 @@ uint32_t orgasm_control_stop_count(void);
  */
 void orgasm_control_user_input(stop_input_t input, int value);
 
+/**
+ * Pressure sensor fault (2.1.3, util/pressure_fault.h). The sensor has given no reading for about
+ * 300 ms and the motor was stopped as by orgasm_control_stop(); true until about 1 s of good
+ * readings. Any task; a plain read.
+ */
+bool orgasm_control_sensor_fault(void);
+/** The last control step's reading was a sensor fault (left out). Control task. */
+bool orgasm_control_sample_faulted(void);
+/**
+ * The number (orgasm_control_stop_count) of the last stop made for a sensor fault, 0 if none: the
+ * main loop does not report that stop as a user's (EVT_USER_STOP). Control task.
+ */
+uint32_t orgasm_control_sensor_fault_stop_seq(void);
+
 /// @deprecated Use data_logger_start_recording() from data_logger.h instead.
 __attribute__((deprecated("Use data_logger_start_recording() instead"))) void
 orgasm_control_start_recording(void);

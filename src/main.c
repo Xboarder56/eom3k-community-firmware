@@ -104,6 +104,20 @@ void storage_init() {
     config_init();
 }
 
+/**
+ * A pressure sensor fault stopped the motor (EVT_SENSOR_FAULT 1, from the control step;
+ * orgasm_control_sensor_fault). The control code has stopped it and logged it; this says so on
+ * the screen. Recovery (0) shows nothing: nothing restarts by itself.
+ */
+static void on_sensor_fault(
+    const char* event, EVENT_HANDLER_ARG_TYPE arg_ptr, int arg, EVENT_HANDLER_ARG_TYPE handler_arg
+) {
+    (void)event;
+    (void)arg_ptr;
+    (void)handler_arg;
+    if (arg) ui_toast("%s", _("Pressure sensor fault: motor stopped."));
+}
+
 static void orgasm_task(void* args) {
     // for (;;) {
     orgasm_control_tick();
@@ -276,7 +290,10 @@ static void main_task(void* args) {
         if (stops != stops_seen) {
             stops_seen = stops;
             calibration_stop_motor();
-            if (was_running || running) remote_stop = true;
+            // A stop for a pressure sensor fault is not a user's: it has its own event
+            // (EVT_SENSOR_FAULT, the recording's sensor_fault).
+            bool fault_stop = stops == orgasm_control_sensor_fault_stop_seq();
+            if ((was_running || running) && !fault_stop) remote_stop = true;
         }
         if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
         was_running = running && !remote_stop;
@@ -354,6 +371,7 @@ void app_main() {
     accessory_driver_init();
     action_manager_init();
     data_logger_init();
+    event_manager_register_handler(EVT_SENSOR_FAULT, on_sensor_fault, NULL);
 
     // Configure hardware from saved settings
     // Red = preboot

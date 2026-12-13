@@ -32,6 +32,9 @@ enum {
     REC_MARK_SERIES = 1 << 17,
     // A user stopped a running session: the device's STOP button or a client (EVT_USER_STOP).
     REC_MARK_USER_STOP = 1 << 18,
+    // The pressure sensor gave no reading at this step (2.1.3): pressure and avg_pressure hold
+    // the last good reading, and the control code left the step's reading out.
+    REC_MARK_SENSOR_FAULT = 1 << 19,
 };
 
 #define REC_USER_MARK_MIN 1

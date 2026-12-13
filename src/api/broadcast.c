@@ -160,6 +160,7 @@ void api_broadcast_events_init(void) {
     event_manager_register_handler(EVT_CONFIG_CHANGED, _on_device_event, NULL);
     event_manager_register_handler(EVT_MODE_SET, _on_device_event, NULL);
     event_manager_register_handler(EVT_USER_STOP, _on_device_event, NULL);
+    event_manager_register_handler(EVT_SENSOR_FAULT, _on_device_event, NULL);
 }
 
 /**

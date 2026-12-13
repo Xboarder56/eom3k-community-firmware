@@ -336,9 +336,11 @@ void calibration_tick(void) {
             ESP_LOGW(TAG, "Calibration stopped in phase %d: reason %d", phase, why);
             calibrate_fail(&cal, why);
         } else {
-            // One reading per control step, and the same one that arousal is worked out from.
+            // One reading per control step, and the same one that arousal is worked out from. A
+            // step whose reading was a sensor fault brings none (the pressure is the last good
+            // one, held).
             unsigned long reading_ms = orgasm_control_get_last_update_ms();
-            bool fresh = reading_ms != last_reading_ms;
+            bool fresh = reading_ms != last_reading_ms && !orgasm_control_sample_faulted();
             last_reading_ms = reading_ms;
             uint16_t pressure = Config.use_average_values ? orgasm_control_get_average_pressure()
                                                           : orgasm_control_get_last_pressure();

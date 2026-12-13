@@ -20,6 +20,7 @@
 #include "system/event_manager.h"
 #include "ui/control_lock.h"
 #include "update_mode.h"
+#include "util/pressure_fault.h"
 #include "util/recording_csv.h"
 
 #include <stdarg.h>
@@ -93,6 +94,12 @@ void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int a
         if (arg != last_mode) step_markers |= mode_marker(arg);
         last_mode = arg;
     }
+}
+
+// The reading a row's control step took: the HAL's fault value for a row marked sensor_fault (its
+// pressure columns hold the last good reading, which the device did not use), else its pressure.
+static uint16_t row_reading(uint32_t markers, int pressure) {
+    return (markers & REC_MARK_SENSOR_FAULT) ? EOM_HAL_PRESSURE_FAULT : (uint16_t)pressure;
 }
 
 static void (*on_step)(unsigned long tick_ms);
@@ -422,7 +429,7 @@ static int cmd_replay(int argc, char** argv) {
     }
     if (seed_card) replay_set_arousal(seed_arousal >= 0 ? seed_arousal : first->arousal);
     for (int k = 0; k < pre_steps; k++) {
-        pressure_in = (uint16_t)first->pressure;
+        pressure_in = (uint16_t)first->pressure; // seeding: never the fault value
         replay_force_due();
         orgasm_control_tick();
         now_us += first_dt_ms * 1000;
@@ -464,7 +471,7 @@ static int cmd_replay(int argc, char** argv) {
         }
         unsigned long cooldown_start = replay_cooldown_start_ms();
 
-        pressure_in = (uint16_t)row->pressure;
+        pressure_in = row_reading(row->markers, row->pressure);
         long before = steps;
         step_markers = 0;
         replay_force_due();

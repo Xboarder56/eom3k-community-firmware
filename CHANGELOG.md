@@ -44,6 +44,9 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
   Smart Lock's Timer Address, can now be edited. While the controls are locked, the only change
   taken is turning a plugin off.
+- **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
+  with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
+  restarts by itself.
 
 ### Tried on a bench unit
 The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
@@ -53,7 +56,7 @@ a new image keeping itself after 30 seconds.
 Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
 inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
-load, and a real session.
+load, the pressure sensor fault stop on a device, and a real session.
 <!-- /release-notes -->
 
 ### Added
@@ -77,6 +80,24 @@ load, and a real session.
   memory during a recording to about 20 KB; the cap holds about 10 KB less.
 - ESP-IDF 6.1 build: the two inter-processor call task stacks are 1536 bytes (was 1024); one had
   only 192 bytes left at idle, and flash writes go through it.
+
+### Fixed
+
+- **Pressure sensor fault stops the motor** (ESP-IDF 6.1 build). When the ADC could take no
+  sample, the 6.1 HAL returned 0, which reads as far below the baseline: arousal never rose and
+  the motor kept running. The HAL (eom-hal v2.4.1+xb.3.idf61) now returns
+  `EOM_HAL_PRESSURE_FAULT` (0xFFFF), and the firmware never uses it as a pressure: the last good
+  reading is kept, and arousal, the average, detection and calibration leave the step out. After
+  about 300 ms without a reading (time, not steps, whatever `update_frequency_hz`) the motor is
+  stopped through the WebSocket `stop` path in every mode, manual included (accessories and
+  plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
+  motor stopped." and an error in the log. Nothing restarts when the readings come back;
+  automatic or plugin control started again during the fault is stopped again. The 4.4 build
+  cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
+  without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
+  serial stream leaves those steps out), WebSocket clients and plugins get the event
+  `sensor_fault` (1 stopped, 0 back) and `getState` has `sensorFault`. The replay tool replays
+  `sensor_fault` rows as faults. Bench builds can simulate it with `-DEOM_ADC_FAULT_TEST=<s>`.
 
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 

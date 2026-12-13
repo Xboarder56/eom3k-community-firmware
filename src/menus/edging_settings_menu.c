@@ -12,6 +12,7 @@
 #include "util/i18n.h"
 #include "util/inflation.h"
 #include "util/motor_speed_range.h"
+#include "util/pressure_fault.h"
 #include "util/unit_str.h"
 #include <math.h>
 #include <stdio.h>
@@ -282,7 +283,14 @@ static int get_sensor_reading(int sens, int final, UI_INPUT_ARG_TYPE arg) {
         last_setting = sens;
     }
 
+    // A sensor fault (util/pressure_fault.h) is no pressure: the chart keeps the last reading.
+    static uint16_t last_reading = 0;
     uint16_t reading = eom_hal_get_pressure_reading();
+    if (pressure_fault_is_fault(reading)) {
+        reading = last_reading;
+    } else {
+        last_reading = reading;
+    }
     return floor(255.0f * ((float)reading / EOM_HAL_PRESSURE_MAX));
 }
 

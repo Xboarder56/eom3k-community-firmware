@@ -893,7 +893,12 @@ void data_logger_tick(unsigned long tick_ms) {
         .last_interval_ms = orgasm_detection_get_last_interval_ms(),
     };
 
-    if (Config.classic_serial) {
+    // A pressure sensor fault (orgasm_control_sample_faulted): the pressure columns hold the last
+    // good reading. The classic serial line has no column to say so and is left out; the
+    // recording's row keeps its time and says so in its events column (sensor_fault).
+    bool faulted = orgasm_control_sample_faulted();
+
+    if (Config.classic_serial && !faulted) {
         recording_csv_write_readings(stdout, &sample);
         fputc('\n', stdout);
     }
@@ -912,6 +917,7 @@ void data_logger_tick(unsigned long tick_ms) {
     sample.elapsed_ms = recording_csv_elapsed_ms(&logger_state.recording_start_ms, tick_ms);
     sample.pressure = orgasm_control_get_last_pressure();
     sample.markers = take_markers();
+    if (faulted) sample.markers |= REC_MARK_SENSOR_FAULT;
     // A full ring drops this row; its events and marks go into the next one.
     if (!sample_ring_push(&writer.ring, &sample)) add_markers(sample.markers);
 }
