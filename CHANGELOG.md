@@ -117,6 +117,11 @@ load, the pressure sensor fault stop on a device, and a real session.
   stop in the same control-loop pass as a fault stop is still reported as `user_stop`. The replay tool replays
   `sensor_fault` rows as faults. Bench builds can simulate it with `-DEOM_ADC_FAULT_TEST=<s>`.
 
+- **Bluetooth icon when Bluetooth failed to start** (ESP-IDF 6.1 build). If NimBLE could not start
+  at boot (`nimble_port_init` failed, logged as "NimBLE init failed"), the status bar still showed
+  the Bluetooth icon. It now shows only when Bluetooth is running. The 4.4 build, where this start
+  reports no failure, is unchanged. `getState` `btOn` stays the configured setting.
+
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->
