@@ -63,7 +63,12 @@ static void on_bluetooth_state_save(int value, int final, UI_INPUT_ARG_TYPE arg)
         }
         Config.bt_on = false;
     } else if (!bluetooth_manager_start()) {
+        // The toggle has already stored "on", but Bluetooth stayed off: say so and don't save, so
+        // the setting matches what runs (and the next boot doesn't try again unasked).
+        Config.bt_on = false;
         menu_toast_bluetooth_start_failed();
+        ui_reenter_menu();
+        return;
     }
 
     on_config_save(value, final, arg);

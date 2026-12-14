@@ -130,6 +130,9 @@ load, the pressure sensor fault stop on a device, and a real session.
   Enable Bluetooth or on leaving Check for Updates, the message always said "low memory". It now
   says "low memory" only when too little memory was free, and "start failed" when the Bluetooth
   stack itself failed to start (ESP-IDF 6.1 build; the 4.4 build reports no such failure).
+- **Enable Bluetooth is saved as on only if Bluetooth started.** Before, a failed start from
+  Networking > Enable Bluetooth still saved the setting as on, so the menu showed on while
+  Bluetooth was off and the next start-up tried again. The setting now stays off.
 
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
