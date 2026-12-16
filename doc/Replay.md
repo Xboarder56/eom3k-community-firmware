@@ -301,7 +301,7 @@ version's source.
 
 ### On GitHub Pages
 
-A fork that publishes update feeds on GitHub Pages (see the README, "Test builds") carries the
+A fork that publishes update feeds on GitHub Pages (see [Building.md](Building.md#update-channels-and-test-builds)) carries the
 page on the same site, next to each feed, built from the same commit as that feed's firmware:
 
 | Page | Matches | Published by |

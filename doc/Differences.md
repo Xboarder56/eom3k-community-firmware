@@ -1,0 +1,117 @@
+# How this firmware differs from stock
+
+Back to the [README](../README.md).
+
+"Stock" is Maus-Tec's last official firmware; this fork started from its 2.1.0-rc.1. Each item
+starts with the version that brought it. 2.1.0, 2.1.1 and 2.1.2 are released; *2.1.3* is not yet
+released, and its items have not been tried on a device yet. Details are in [CHANGELOG.md](../CHANGELOG.md).
+
+**Features**
+
+* *2.1.1* A control page served by the device itself (see Web page below).
+* *2.1.1* Early Stop (off by default): stops the motor as soon as a squeeze would take arousal over
+  the limit, instead of after it peaks. Tried in simulation, not yet with a person.
+* *2.1.1* Calibrate Limit: measures your rest level and squeezes and suggests an Arousal Limit;
+  nothing changes until you apply it. With Limit Scaling (off by default) it instead scales your
+  limit by how hard you clench today against a saved reference clench. Tried on a device.
+* *2.1.1* Limit Floor (off by default): a plugin can no longer lower the limit below a percentage
+  of your Arousal Limit. Not yet tried on a device.
+* *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
+  stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
+  Not yet tried on a device.
+* *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
+  series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
+  pressure change.
+* *2.1.1* Inflation check (off by default): the resting pressure against a target, to inflate a
+  plug to the same level each time. Tried on a device.
+* *2.1.0* Recordings: correct CSV columns, saved every 15 seconds, and an events column (edges,
+  denials, orgasms, mode changes). *2.1.1* Optional automatic recording of every automatic session
+  (with three minutes after it), marks from a knob click or the API, the firmware version in each
+  recording, and download over the network.
+* *2.1.1* Device menus reorganised by what you change during a session and what you set up once;
+  every setting is documented in [doc/Configuration.md](Configuration.md).
+* *2.1.0* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
+* *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4. No setting, menu or command
+  changes, but: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
+  custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
+  refused while a recording runs ([doc/IDF61.md](IDF61.md)).
+
+**Safety**
+
+* *2.1.0* Updates: a bad update rolls back on its own, a failed SD-card install can be retried, and
+  the motor and accessories stay stopped during an update.
+* *2.1.1* The stop button on the main screen always stops the motor, even while a message is
+  showing; in stock the first press only closed the message.
+* *2.1.1* A STOP that ends a session is reported to clients and in the recording.
+* *2.1.1* Turning Bluetooth off or checking for updates disconnects accessories first, with the
+  motor stopped while it waits.
+* *2.1.1* Out-of-range values are held to range: a TS-code vibrate speed (which could give any
+  speed), the knob raising the Arousal Limit (stops at 2048) and the clench boost amount.
+* *2.1.1* Connecting to Wi-Fi or a Bluetooth accessory from the menus, which holds up the buttons
+  and edging control, stops the motor and switches to manual first. Not yet tried on a device.
+* *2.1.1* A restart over the API is refused while a session runs or the motor is on.
+* *2.1.2* A crash no longer leaves the motor running: the device stops it before halting (tried on
+  a bench unit with the ESP-IDF 6.1 build).
+* *2.1.3* Pressure sensor fault: if the sensor gives no reading for about 0.3 s, the motor stops
+  as with STOP, in every mode, with a message; nothing restarts by itself. Not yet tried on a
+  device.
+* *2.1.0* The Wi-Fi password no longer appears in the serial log.
+
+**Fixes**
+
+* *2.1.0* The HTTP/WebSocket server no longer locks up, and boot no longer freezes.
+* *2.1.0* A bad setting (in `config.json`, over WebSocket or from a plugin) is rejected instead of
+  crashing the device, which for `config.json` meant a crash at every boot.
+* *2.1.0* Average pressure works; in stock it was always 0, so with "Use average values" arousal
+  never built up.
+* *2.1.0* Bluetooth: two accessories can stay connected, and a failed connection no longer freezes
+  the device. *2.1.1* An accessory disconnecting no longer risks a crash.
+* *2.1.0* Much more free memory: the lowest during boot with three plugins went from 5.7 KB to
+  47.7 KB. *2.1.1* About 21 KB more at all times, from smaller SD-card buffers.
+* *2.1.1* Edging timing (decay, ramp, detector) follows the real clock, so it no longer changes
+  when the device is busy (screen, Wi-Fi, SD logging); saved settings keep their effect.
+* *2.1.1* Screen: messages no longer overwrite each other, and the first press on a dimmed screen
+  only wakes it (not yet tried on a device).
+* *2.1.1* Saving a plugin's settings and taking a screenshot no longer pause the control loop.
+* *2.1.2* The device no longer freezes when Wi-Fi drops with mDNS on (router restart, out of range,
+  or the restart after an update). Not yet tried with a real Wi-Fi drop.
+* *2.1.2* Motor Min Speed can no longer end up above Motor Max Speed from the menus, and the
+  record symbol keeps blinking (both not yet tried on a device).
+* *2.1.3* Wi-Fi keeps reconnecting after an outage instead of giving up after five tries, and the
+  control page starts whenever the device gets an address.
+* *2.1.3* The Bluetooth icon and "Enable Bluetooth" show whether Bluetooth is actually running,
+  and a failed start says why ("low memory" or "start failed").
+* *2.1.3* A Bluetooth toy no longer misses its last speed (such as stop) when the Bluetooth stack
+  is briefly busy, and changing a plugin's settings while it runs can no longer crash the device.
+* *2.1.3* A broken update feed or an oversized WebSocket message can no longer halt the device or
+  use up its memory.
+
+**Web page**
+
+* *2.1.1* Open `http://<device address>/`: the Live page (arousal against the limit, a chart of
+  the last 30 s, 2 or 5 minutes, Manual / Automatic, the motor speed and an Orgasm button), every
+  setting in the device's menu order (Basic and Advanced), recordings (start, stop, marks,
+  download, charts by round), plugins, diagnostics, and a STOP button on every page.
+* *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
+* *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
+  menu cannot edit (such as Smart Lock's Timer Address).
+* Like the WebSocket API, it has no password: anyone on your network can use it.
+  See [doc/WebUI.md](WebUI.md).
+
+**Plugins and API**
+
+* *2.1.0* Plugin functions for HTTP(S) requests, Bluetooth reads, notifications and encryption,
+  byte and crypto helpers, a session-only limit offset, starting automatic mode, and the denial
+  count ([doc/PluginHostAPI.md](PluginHostAPI.md)).
+* *2.1.1* Plugins install over the network (`tools/plugin_install.py`) and load without a restart
+  (tried on a device with one plugin), and need much less memory while loading (smart-lock: 37 KB
+  instead of 105 KB, measured on a computer). Limits on plugin recursion and events keep a plugin
+  from crashing the device or locking up the control loop.
+* *2.1.3* Turning off the plugin that runs the motor stops the motor, and turning off the plugin
+  that locked the controls (such as Smart Lock) unlocks them, on the device and from the web page.
+* *2.1.0* WebSocket API: a state snapshot, denial reset, button lock, plugin triggers, connected
+  devices and more events. *2.1.1* A readings rate per client, every setting described by the
+  device (`configSchema`), recording list and download, marks, calibration, denial reasons and
+  error codes. *2.1.3* Plugin settings (`pluginConfig`, `pluginConfigSet`) and whether Bluetooth
+  is running (`btRunning`). Existing clients keep working, except that `configLoad` (which did
+  nothing) is gone and `restart` is refused during a session ([doc/WebSocket.md](WebSocket.md)).

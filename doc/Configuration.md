@@ -684,4 +684,4 @@ It applies at once, without a restart. There is no menu item for it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `remote_update_url` | stable channel | Where "Check for Updates" looks. Test builds: add `/test` (see README, "Update channels and test builds"). The address before 2.1.1 (`https://xboarder56.github.io/edge-o-matic-3000`, or with `/test`) is changed to the new one on the first start (config file version 6). |
+| `remote_update_url` | stable channel | Where "Check for Updates" looks. Test builds: add `/test` (see [Building.md](Building.md#update-channels-and-test-builds)). The address before 2.1.1 (`https://xboarder56.github.io/edge-o-matic-3000`, or with `/test`) is changed to the new one on the first start (config file version 6). |

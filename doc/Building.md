@@ -1,0 +1,91 @@
+# Building, update channels and dependencies
+
+Back to the [README](../README.md).
+
+## Update channels and test builds
+
+Devices check the address in `remote_update_url` (in `config.json`) for updates:
+
+| Channel | `remote_update_url` | What it offers |
+|---|---|---|
+| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Final releases (`vX.Y.Z` tags) only |
+| Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build and every release, release candidates (`vX.Y.Z-rc.N`) included |
+
+A release candidate goes to the test channel only (and is a GitHub prerelease); a final release
+goes to both. Test builds come from the `Test build` workflow: on every push to a `feature/**`
+branch, or on demand from the Actions tab. Each is numbered by its workflow run and sorts after the
+release it was built on (`tools/dev_version.py`):
+
+* after `v2.1.0-rc.6`: `2.1.0-rc.6.dev.44`, newer than rc.6 and older than rc.7
+* after `v2.1.0`: `2.1.1-dev.44`, newer than 2.1.0 and older than 2.1.1
+
+A channel only moves forward: publishing a version that is not newer than the one already offered
+is refused, so devices are never offered an older build (a deliberate rollback needs
+`FEED_FORCE=1`). Test builds are not GitHub Releases; the latest test image is hosted next to the
+test feed and replaced by the next one. A device with a test build will not be offered an older
+stable release when switched back to the stable channel; it moves on at the next release (or flash
+a release over USB).
+
+## Building
+
+Requirements: git, Python 3.11, about 2 GB of disk for the PlatformIO ESP-IDF 6.1.1 toolchain
+(about 2 GB more for the ESP-IDF 4.4.6 one if you also build `eom3k`), and **a checkout path
+without spaces** (ESP-IDF 4.4 refuses to build from one, even through a symlink; ESP-IDF 6.1 has
+not been tried from one).
+
+```sh
+git clone --recurse-submodules https://github.com/Xboarder56/eom3k-community-firmware.git
+cd eom3k-community-firmware
+python3.11 -m venv .venv
+.venv/bin/pip install platformio
+.venv/bin/pio run -e eom3k-idf61           # -> .pio/build/eom3k-idf61/firmware.bin (the release image, default env)
+.venv/bin/pio run -e eom3k                 # the ESP-IDF 4.4 build (not released since 2.1.3)
+.venv/bin/pio device monitor -b 115200     # serial console
+```
+
+To install your build, copy `firmware.bin` to the SD card and use the device's SD card update, as
+for a release image. `pio run -e <env> -t upload` writes more than the app: the env's
+bootloader, the partition table and an empty OTA data partition too (so the device starts the
+app in the first slot). For `eom3k-idf61` that bootloader is ESP-IDF 6.1's own, which has not run
+on a device yet; releases publish the ESP-IDF 4.4 one (doc/IDF61.md).
+
+The firmware version comes from `git describe` (`bin/pio/build_flags.py`). A build checked out
+exactly on its tag (detached, as a release build is) carries the plain version, e.g. `2.1.2`.
+Commits after the tag add `+<sha>`, and a branch other than `main` adds its name
+(`2.1.2+<sha>.feature.x`). Test builds get their version from `tools/dev_version.py`. Tag your own
+releases with a SemVer suffix, e.g. `v2.1.0-rc.1.xb.1`.
+
+Plugins go on the SD card as `/plugins/<name>/plugin.json`, by hand or over the network with
+`python3 tools/plugin_install.py <device-ip> plugin.json`; see
+[eom-plugins](https://github.com/MausTec/eom-plugins) and [mt-sdk](https://github.com/MausTec/mt-sdk),
+and [doc/PluginHostAPI.md](PluginHostAPI.md) for the functions this fork adds.
+
+
+## How this fork stays buildable
+
+Upstream (`MausTec/edge-o-matic-3000`) no longer accepts contributions, and its `mt-actions`
+plugin runtime submodule was deleted, which left the firmware unbuildable. This fork keeps it
+buildable and self-hosted:
+
+* `lib/mt-actions` -> [Xboarder56/mt-actions](https://github.com/Xboarder56/mt-actions): a
+  verified reconstruction of the plugin runtime (v1.3.2 in 2.1.0; v1.3.3-xb.2 with thread-safety
+  fixes since 2.1.1, plus an ESP-IDF 6.1 build fix since 2.1.2). See that repo for how it was
+  validated.
+* [eom-hal-dist](https://github.com/Xboarder56/eom-hal-dist) (precompiled HAL): the ESP-IDF 4.4
+  build (`lib/eom-hal`) is Maus-Tec's HAL, mirrored and pinned at tag `eom3k-v2.1.0-rc.1`. The
+  ESP-IDF 6.1 build, the release image since 2.1.3, uses this fork's HAL builds for ESP-IDF 6.1
+  (branch `idf-6.1`, tags `v2.4.1+xb.N.idf61`), pinned by commit in `platformio.ini` (`[idf61]`);
+  see [doc/IDF61.md](IDF61.md).
+* Other Maus-Tec-hosted dependencies are mirrored, with the pinned commits protected by an
+  `eom3k-v2.1.0-rc.1` tag: [ts-code](https://github.com/Xboarder56/ts-code),
+  [mt-accessory-common](https://github.com/Xboarder56/mt-accessory-common).
+* Third-party submodules (u8g2, semver.c) still point at their upstreams.
+* CI builds every push and pull request to `main`, and weekly (to catch a vanished dependency
+  early). Tags `v*` publish a GitHub Release with the app image (`eom3k-firmware-<version>.bin`
+  since 2.1.0-rc.5, `firmware.bin` before), `bootloader.bin`, `partitions.bin` and
+  `plugin-api.json`, and update the update channels (above). The app image is what USB flashing
+  writes at `0x10000` and what the on-device updater downloads. Since 2.1.3 it is the ESP-IDF 6.1.1
+  build (env `eom3k-idf61`); `bootloader.bin` is still the ESP-IDF 4.4 bootloader every release has
+  shipped. The last ESP-IDF 4.4 app image is
+  [2.1.2's](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2).
+
