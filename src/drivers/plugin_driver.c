@@ -5,12 +5,17 @@
 #include "mt_actions_internal.h"
 #include "system/action_manager.h"
 #include "system/event_manager.h"
+#include "util/ble_tx_retry.h"
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "freertos/queue.h"
 #include "host/ble_store.h"
 #include "host/util/util.h"
 #include <string.h>
+
+// util/ble_tx_retry.h keeps its own copy of these so the native tests need no NimBLE headers.
+_Static_assert(BLE_TX_RC_ENOMEM == BLE_HS_ENOMEM, "NimBLE renumbered BLE_HS_ENOMEM");
+_Static_assert(BLE_TX_RC_EBUSY == BLE_HS_EBUSY, "NimBLE renumbered BLE_HS_EBUSY");
 
 static const char* TAG = "plugin_driver";
 
@@ -193,7 +198,8 @@ static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
             return;
         }
 
-        if (rc == 0) {
+        switch (ble_tx_outcome(rc, ctx->tx_retry_count, PLUGIN_DRIVER_TX_MAX_RETRIES)) {
+        case BLE_TX_SENT:
             ctx->retry_after = 0;
             ctx->tx_retry_count = 0;
             if (use_no_rsp) ctx->pending_tx_flag = false;
@@ -203,34 +209,54 @@ static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
             } else {
                 ESP_LOGI(TAG, "TX: %.*s", len, buffer);
             }
-        } else if (rc == 7 /* BLE_HS_EBUSY */) {
+            break;
+
+        case BLE_TX_RETRY:
+            // NimBLE is out of GATT procedures or buffers, or busy: this passes. The frame goes
+            // back in the queue (so ble_tx_busy() stays 1), unless the plugin has queued a newer
+            // one meanwhile, which then goes out instead. If the mutex is held, a newer frame is
+            // being queued right now.
             ctx->pending_tx_flag = false;
             ctx->tx_retry_count++;
 
-            if (ctx->tx_retry_count <= PLUGIN_DRIVER_TX_MAX_RETRIES) {
-                if (xSemaphoreTake(ctx->tx_mutex, pdMS_TO_TICKS(10))) {
-                    if (ctx->pending_len == 0) {
-                        memcpy(ctx->pending_tx, buffer, len);
-                        ctx->pending_len = len;
-                        ctx->use_write_no_rsp = use_no_rsp;
-                        ctx->pending_handle = handle;
-                    }
-
-                    xSemaphoreGive(ctx->tx_mutex);
+            if (xSemaphoreTake(ctx->tx_mutex, pdMS_TO_TICKS(10))) {
+                if (ble_tx_requeue(ctx->pending_len)) {
+                    memcpy(ctx->pending_tx, buffer, len);
+                    ctx->pending_len = len;
+                    ctx->use_write_no_rsp = use_no_rsp;
+                    ctx->pending_handle = handle;
                 }
 
-                ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(50);
-                ESP_LOGD(
-                    TAG, "BLE busy, retry %d/%d", ctx->tx_retry_count, PLUGIN_DRIVER_TX_MAX_RETRIES
-                );
-            } else {
-                ESP_LOGW(TAG, "Write dropped after %d retries (BLE busy)", ctx->tx_retry_count);
-                ctx->tx_retry_count = 0;
-                ctx->retry_after = 0;
+                xSemaphoreGive(ctx->tx_mutex);
             }
-        } else {
+
+            ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(50);
+            ESP_LOGD(
+                TAG,
+                "BLE busy (rc=%d), retry %d/%d",
+                rc,
+                ctx->tx_retry_count,
+                PLUGIN_DRIVER_TX_MAX_RETRIES
+            );
+            break;
+
+        case BLE_TX_GIVE_UP:
+            ESP_LOGW(
+                TAG, "Write dropped after %d retries (rc=%d, BLE busy)", ctx->tx_retry_count, rc
+            );
+            ctx->pending_tx_flag = false;
+            ctx->tx_retry_count = 0;
+            ctx->retry_after = 0;
+            break;
+
+        case BLE_TX_FAILED:
+        default:
+            // Not connected any more, or a write NimBLE refuses: waiting would not help.
             ESP_LOGW(TAG, "Write failed: rc=%d", rc);
             ctx->pending_tx_flag = false;
+            ctx->tx_retry_count = 0;
+            ctx->retry_after = 0;
+            break;
         }
     } else {
         ESP_LOGW(TAG, "flush: timeout waiting for TX mutex");
@@ -260,6 +286,9 @@ static int ble_io_write(void* device, const void* data, size_t len, bool wait_re
         ctx->pending_tx[len] = '\0';
         ctx->pending_len = (int)len;
         ctx->use_write_no_rsp = false;
+        // A new frame gets its own retries (a pause already running is kept): the last frame
+        // of a sequence, often speed 0, must not inherit the retries an older one used up.
+        ctx->tx_retry_count = 0;
         xSemaphoreGive(ctx->tx_mutex);
         return 0;
     }

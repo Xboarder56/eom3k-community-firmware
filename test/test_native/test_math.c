@@ -21,6 +21,14 @@ void test_update_feed_length_is_capped_before_allocating(void);
 void test_update_feed_deep_nesting_is_refused_before_parsing(void);
 // end of test_update_feed.c
 
+// test_ble_tx_retry.c
+void test_ble_tx_sent(void);
+void test_ble_tx_out_of_memory_and_busy_are_retried(void);
+void test_ble_tx_retries_are_bounded(void);
+void test_ble_tx_not_connected_and_other_errors_are_not_retried(void);
+void test_ble_tx_newer_frame_wins_over_a_retry(void);
+// end of test_ble_tx_retry.c
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -919,5 +927,11 @@ int main(void) {
     RUN_TEST(test_update_feed_version_and_date_only_as_strings);
     RUN_TEST(test_update_feed_length_is_capped_before_allocating);
     RUN_TEST(test_update_feed_deep_nesting_is_refused_before_parsing);
+    // test_ble_tx_retry.c
+    RUN_TEST(test_ble_tx_sent);
+    RUN_TEST(test_ble_tx_out_of_memory_and_busy_are_retried);
+    RUN_TEST(test_ble_tx_retries_are_bounded);
+    RUN_TEST(test_ble_tx_not_connected_and_other_errors_are_not_retried);
+    RUN_TEST(test_ble_tx_newer_frame_wins_over_a_retry);
     return UNITY_END();
 }

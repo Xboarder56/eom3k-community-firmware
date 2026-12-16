@@ -63,6 +63,8 @@ static int queue_ble_write(
         ctx->pending_len = len;
         ctx->use_write_no_rsp = no_response;
         ctx->pending_handle = ctx->tx_select_handle; // 0 unless ble_use_characteristic was called
+        // A new frame gets its own retries (plugin_driver.c ctx_flush_tx).
+        ctx->tx_retry_count = 0;
 
         xSemaphoreGive(ctx->tx_mutex);
         ESP_LOGD(TAG, "%s: queued %d bytes", fn_name, len);

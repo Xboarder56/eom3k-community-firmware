@@ -114,6 +114,9 @@ Details:
   match in either spelling.
 * One read or subscribe at a time per connection. A new `ble_write` replaces one that has not
   been sent yet; wait for `ble_tx_busy()` to be `0` before the next frame of a sequence.
+  When the Bluetooth stack is briefly out of buffers or busy, the EOM tries a write again up
+  to 5 times, 50 ms apart (`ble_tx_busy()` stays `1` meanwhile), unless a newer write replaced
+  it. A write to a device that is no longer connected is not retried.
 * `ble_secure` bonds with LE Secure Connections, "Just Works" (the EOM cannot show or enter a
   passkey). Bonds are stored and survive restarts (up to 3). If the device forgot the bond, the
   EOM drops its copy so the next `ble_secure` pairs again.
