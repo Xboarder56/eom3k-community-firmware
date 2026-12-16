@@ -87,8 +87,9 @@ static void schedule_retry(void) {
 // schedules the next one.
 static void on_retry_timer(void* arg) {
     (void)arg;
-    if (!s_want_connected || !Config.wifi_on || s_wifi_status == WIFI_MANAGER_CONNECTED ||
-        s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
+    // A connect restarting the station (s_restarting) makes its own attempts.
+    if (!s_want_connected || !Config.wifi_on || s_restarting ||
+        s_wifi_status == WIFI_MANAGER_CONNECTED || s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
         return;
     }
 
