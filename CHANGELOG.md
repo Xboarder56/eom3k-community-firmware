@@ -134,6 +134,39 @@ load, the pressure sensor fault stop on a device, and a real session.
   Networking > Enable Bluetooth still saved the setting as on, so the menu showed on while
   Bluetooth was off and the next start-up tried again. The setting now stays off.
 
+- **A Bluetooth toy could miss its last speed, such as stop.** When the Bluetooth stack was briefly
+  out of buffers or busy, a toy plugin's write was dropped instead of tried again (the retry
+  tested the wrong error code), so the toy could keep its last speed. Such a write is now tried
+  again up to 5 times, 50 ms apart; a newer write always replaces it, so the newest speed is the
+  one that goes out. A write to a toy that is no longer connected is not retried.
+
+- **Wi-Fi gave up for good.** After a router restart or a short outage the device tried five times
+  and then never again, so the control page (and its stop button) stayed unreachable until a
+  restart. It now keeps trying for as long as Wi-Fi is on, every 5 s at first and then up to every
+  minute, gently enough for Bluetooth to keep working alongside. Whenever it gets an address the
+  control page and the `.local` name start too; before, a device that started while the router was
+  off could join the network later with no control page. Networking > Connect no longer reports a
+  failure at once because of an earlier failed attempt, and turning Networking > Enable WiFi on now
+  actually connects (it did nothing until a restart).
+
+- **A broken update feed could halt the device.** Check for Updates now checks every part of the
+  online feed before using it, and refuses an answer that is too large (over 8 KB) or too deeply
+  nested, instead of halting on an unexpected value.
+
+- **Update via Internet stayed offered after a failed check.** Each check now starts afresh, so
+  an earlier "update available" no longer stands when the next check fails.
+
+- **SD update list showed any ESP32 program.** Only `.bin` files built for this device are listed
+  now.
+
+- **One WebSocket message could use up the device's memory.** A message is now limited to 256
+  values and 16 commands (`too_many_values`, `too_many_commands`); a full `configSet` has about
+  80 values and the web page sends one command per message. When memory is short, only the first
+  command of a message runs (`stop` always runs). See doc/WebSocket.md, "Size of a message".
+
+- **Going back in the menus after many submenus** could open the wrong menu once the menu history
+  had wrapped around (after ten levels).
+
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->
