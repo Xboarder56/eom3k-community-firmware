@@ -27,6 +27,33 @@ int json_scan_depth(const char* text, size_t len) {
     return deepest;
 }
 
+size_t json_scan_values(const char* text, size_t len) {
+    // Every value after the first one in an object or array follows a comma, and every first one
+    // follows an opening bracket, so values <= 1 + brackets + commas. Malformed text only counts
+    // higher; the parser then refuses it anyway.
+    size_t values = 1;
+    bool in_string = false, escaped = false;
+
+    for (size_t i = 0; i < len; i++) {
+        char c = text[i];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '"') {
+                in_string = false;
+            }
+        } else if (c == '"') {
+            in_string = true;
+        } else if (c == '{' || c == '[' || c == ',') {
+            values++;
+        }
+    }
+
+    return values;
+}
+
 enum {
     JS_VALUE,        // a value must follow
     JS_VALUE_OR_END, // just after '[': a value or ']'

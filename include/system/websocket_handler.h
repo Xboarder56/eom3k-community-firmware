@@ -77,6 +77,18 @@ enum {
 // the HTTP server task's 4 KB stack, so the parser's own limit (1000) is far too high here.
 #define WS_MAX_JSON_DEPTH 8
 
+// Most values (objects, arrays, strings, numbers, literals) in one inbound frame, counted before
+// parsing (json_scan_values); more get the error code "too_many_values" and are not parsed. The
+// parser allocates one node per value: without a limit a 4 KB frame of [0,0,...] took about 90 KB
+// of heap; at the limit a frame takes about 20 KB at most. The largest frame a client sends today,
+// a configSet of every setting, has about 80 values.
+#define WS_MAX_JSON_VALUES 256
+
+// Most commands (top-level members) in one inbound frame; more get the error code
+// "too_many_commands" and none of them runs. The page sends one command per frame, the tools two
+// at most. Every command's reply is kept until the frame's reply is sent.
+#define WS_MAX_COMMANDS 16
+
 esp_err_t websocket_handler(httpd_req_t* req);
 
 /**

@@ -52,6 +52,10 @@ void test_json_check_can_require_an_object(void);
 void test_json_check_stops_at_its_depth_limit(void);
 void test_json_check_tracks_objects_and_arrays_at_every_depth(void);
 void test_json_check_stays_failed(void);
+void test_json_values_of_ordinary_commands(void);
+void test_json_values_ignore_commas_and_brackets_inside_strings(void);
+void test_json_values_are_an_upper_bound_for_a_full_config_set(void);
+void test_json_values_of_a_frame_full_of_values(void);
 // end of test_json_scan.c
 
 // test_redact.c
@@ -654,6 +658,10 @@ int main(void) {
     RUN_TEST(test_json_check_stops_at_its_depth_limit);
     RUN_TEST(test_json_check_tracks_objects_and_arrays_at_every_depth);
     RUN_TEST(test_json_check_stays_failed);
+    RUN_TEST(test_json_values_of_ordinary_commands);
+    RUN_TEST(test_json_values_ignore_commas_and_brackets_inside_strings);
+    RUN_TEST(test_json_values_are_an_upper_bound_for_a_full_config_set);
+    RUN_TEST(test_json_values_of_a_frame_full_of_values);
     // end of test_json_scan.c
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);

@@ -594,11 +594,23 @@ void websocket_run_command(
 void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t* client) {
     cJSON* el = NULL;
     char* key = NULL;
+    bool first = true, skipped = false;
 
     cJSON_ArrayForEach(el, commands) {
         key = el->string;
 
         if (key != NULL) {
+            // The replies of a frame's commands are all kept until it is answered. Below the
+            // readings' heap floor, run only the first command of a frame, and stop wherever it
+            // stands: a stop is never skipped.
+            bool is_first = first;
+            first = false;
+            if (!is_first && strcmp(key, "stop") != 0 &&
+                _free_heap() < WS_READINGS_MIN_FREE_HEAP) {
+                skipped = true;
+                continue;
+            }
+
             cJSON* nonce = cJSON_GetObjectItem(el, "nonce");
             cJSON* cmd_rsp = cJSON_CreateObject();
 
@@ -622,6 +634,11 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
                 cJSON_Delete(cmd_rsp);
             }
         }
+    }
+
+    if (skipped) {
+        ESP_LOGW(TAG, "Low memory: skipped the rest of a batch");
+        websocket_add_error(response, "Out of memory", "no_memory");
     }
 }
 
@@ -781,16 +798,26 @@ esp_err_t websocket_handler(httpd_req_t* req) {
         // before its own limit of 1000 levels, so a deeply nested frame is refused unparsed.
         bool too_deep =
             json_scan_depth((const char*)ws_pkt.payload, ws_pkt.len) > WS_MAX_JSON_DEPTH;
-        cJSON* command = too_deep ? NULL : cJSON_Parse((char*)ws_pkt.payload);
+        // The parser allocates a node per value; bound what one frame can take of the heap.
+        bool too_many_values =
+            !too_deep &&
+            json_scan_values((const char*)ws_pkt.payload, ws_pkt.len) > WS_MAX_JSON_VALUES;
+        cJSON* command =
+            too_deep || too_many_values ? NULL : cJSON_Parse((char*)ws_pkt.payload);
         cJSON* response = cJSON_CreateObject();
 
         if (response == NULL) {
             // Nowhere to put a result: run nothing, and say so below.
         } else if (too_deep) {
             websocket_add_error(response, "JSON nested too deeply", "nesting_too_deep");
+        } else if (too_many_values) {
+            websocket_add_error(response, "Too many values in one message", "too_many_values");
         } else if (command == NULL) {
             const char* where = cJSON_GetErrorPtr();
             websocket_add_error(response, where ? where : "Invalid JSON", "parse_error");
+        } else if (cJSON_IsObject(command) && cJSON_GetArraySize(command) > WS_MAX_COMMANDS) {
+            // Every reply is kept until the frame's reply goes out: run none of them.
+            websocket_add_error(response, "Too many commands in one message", "too_many_commands");
         } else {
             if (req->sess_ctx == NULL) {
                 ESP_LOGE(TAG, "Request session context was NULL!");

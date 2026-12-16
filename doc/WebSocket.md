@@ -81,7 +81,8 @@ IMPLEMENTED"`), `parse_error` (invalid JSON, top level), `busy` (firmware update
 never for `stop`),
 `invalid_argument` (`errno` 1), `failed` (`errno` -1), `not_found` (`errno` 255),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
-`nesting_too_deep`, `no_memory` (the device ran short of memory; see **Memory** below).
+`nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
+ran short of memory; see **Memory** below).
 Commands add codes of their own, listed with each command. The control lock (`setLock`) locks
 only the device's buttons and knob: no command is refused because of it.
 
@@ -94,9 +95,21 @@ answered with `{"error": "JSON nested too deeply", "code": "nesting_too_deep"}` 
 parsed; the connection stays open. Commands use two levels. Firmware that does not report
 `maxDepth` has no such check: do not send it deeply nested messages.
 
+**Size of a message.** Since 2.1.3 a message may hold at most 256 values (every object, array,
+string, number, `true`, `false` and `null` counts once; a full `configSet` of every setting has
+about 80) and at most 16 commands. More values are answered with `{"error": "Too many values in
+one message", "code": "too_many_values"}`, more commands with `{"error": "Too many commands in one
+message", "code": "too_many_commands"}`. In both cases nothing in the message runs, and the
+connection stays open. Each value takes device memory while the message is handled, and every
+command's reply is kept until the message is answered, so the limits keep one message from using
+up the device's memory. Send one command per message where you can, as the web page does.
+
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
 "no_memory"}`, at the top level or under the command's name. This does not mean nothing ran:
-a command is skipped only when the device cannot set up its reply before running it. If the
+a command is skipped only when the device cannot set up its reply before running it, or (since
+2.1.3) when it is not the first command of its message and free memory is below 20 KB, the level
+at which readings pause; `stop` is never skipped that way. Skipped commands have no reply of their
+own, and the top-level `no_memory` says some were skipped. If the
 commands ran but the finished reply could not be built or printed, their results are lost and a
 single top-level `no_memory` is sent instead. Before repeating a command that is not safe to run
 twice, read the device's state (for example with `configList`).

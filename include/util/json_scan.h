@@ -24,6 +24,15 @@ extern "C" {
  */
 int json_scan_depth(const char* text, size_t len);
 
+/**
+ * An upper bound on the number of values (objects, arrays, strings, numbers, true/false/null) a
+ * parser would build from a JSON text: 1 + opening brackets + commas, outside strings. For valid
+ * JSON it is exact except that an empty object or array counts one more. cJSON allocates a node
+ * (about 40 bytes plus heap overhead and the member's name) per value, so callers check this
+ * first to bound what one message can allocate.
+ */
+size_t json_scan_values(const char* text, size_t len);
+
 /** Deepest nesting json_check_t can follow. */
 #define JSON_CHECK_MAX_DEPTH 64
 

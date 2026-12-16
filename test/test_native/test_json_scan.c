@@ -312,3 +312,46 @@ void test_json_check_stays_failed(void) {
     TEST_ASSERT_FALSE(json_check_feed(&check, "{}", 2));
     TEST_ASSERT_FALSE(json_check_complete(&check));
 }
+
+static size_t values(const char* text) {
+    return json_scan_values(text, strlen(text));
+}
+
+void test_json_values_of_ordinary_commands(void) {
+    TEST_ASSERT_EQUAL(1, values("12"));
+    TEST_ASSERT_EQUAL(2, values("{\"streamReadings\":true}"));
+    TEST_ASSERT_EQUAL(3, values("{\"configSet\":{\"motor_max_speed\":255}}"));
+    TEST_ASSERT_EQUAL(6, values("{\"a\":[{\"b\":1},{\"c\":2}]}"));
+    TEST_ASSERT_EQUAL(2, values("{}")); // an empty container counts one more
+}
+
+void test_json_values_ignore_commas_and_brackets_inside_strings(void) {
+    TEST_ASSERT_EQUAL(2, values("{\"mark\":\"a,b,[c],{d}\"}"));
+    TEST_ASSERT_EQUAL(2, values("{\"mark\":\"\\\",[,\"}"));
+}
+
+void test_json_values_are_an_upper_bound_for_a_full_config_set(void) {
+    // A configSet of 76 settings and a nonce, as the page sends it: 79 values.
+    char text[4096];
+    size_t n = (size_t)snprintf(text, sizeof(text), "{\"configSet\":{");
+    for (int i = 0; i < 76; i++) {
+        n += (size_t)snprintf(text + n, sizeof(text) - n, "\"setting_%02d\":%d,", i, i);
+    }
+    n += (size_t)snprintf(text + n, sizeof(text) - n, "\"nonce\":1}}");
+    TEST_ASSERT_EQUAL(79, values(text));
+}
+
+void test_json_values_of_a_frame_full_of_values(void) {
+    // The frame that took about 90 KB of heap: 4 KB of [0,0,...].
+    char text[4096];
+    text[0] = '[';
+    size_t n = 1;
+    while (n + 3 < sizeof(text)) {
+        text[n++] = '0';
+        text[n++] = ',';
+    }
+    text[n++] = '0';
+    text[n++] = ']';
+    TEST_ASSERT_EQUAL(1 + 1 + (n - 3) / 2, json_scan_values(text, n));
+    TEST_ASSERT_TRUE(json_scan_values(text, n) > 2000);
+}
