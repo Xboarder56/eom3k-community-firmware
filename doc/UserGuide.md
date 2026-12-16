@@ -447,8 +447,9 @@ Each row is one control step (about 35 a second). The columns, in short:
 When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
 itself for as long as Enable WiFi is on: a few times at once, then every 5 s, 10 s, 20 s, 40 s and
 from then on every minute. When it is back, the control page and the `.local` name work again
-without a restart. Networking > **Disconnect** stops the attempts until you connect again;
-turning **Enable WiFi** on starts connecting at once, without waiting on the device.
+without a restart. To stop the attempts, turn Networking > **Enable WiFi** off; turning it on
+starts connecting at once, without waiting on the device. Networking > **Disconnect** (shown while
+connected) keeps the device off the network until you connect again or restart it.
 
 ## Bluetooth accessories
 

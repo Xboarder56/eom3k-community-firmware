@@ -58,7 +58,9 @@ a new image keeping itself after 30 seconds.
 Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
 inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
-load, the pressure sensor fault stop on a device, and a real session.
+load, the pressure sensor fault stop on a device, Wi-Fi reconnecting by itself (router off at
+start-up and turned on later, a router restart with Bluetooth on), a toy write retried when the
+Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
@@ -142,8 +144,8 @@ load, the pressure sensor fault stop on a device, and a real session.
 
 - **Wi-Fi gave up for good.** After a router restart or a short outage the device tried five times
   and then never again, so the control page (and its stop button) stayed unreachable until a
-  restart. It now keeps trying for as long as Wi-Fi is on, every 5 s at first and then up to every
-  minute, gently enough for Bluetooth to keep working alongside. Whenever it gets an address the
+  restart. It now keeps trying for as long as Wi-Fi is on, every 5 s at first and then once a
+  minute; the pauses keep the scans rare for Bluetooth running alongside. Whenever it gets an address the
   control page and the `.local` name start too; before, a device that started while the router was
   off could join the network later with no control page. Networking > Connect no longer reports a
   failure at once because of an earlier failed attempt, and turning Networking > Enable WiFi on now
