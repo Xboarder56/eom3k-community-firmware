@@ -13,6 +13,12 @@ void test_add(void) {
     TEST_ASSERT_EQUAL_INT(3, add(1, 2));
 }
 
+// test_menu_history.c
+void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
+void test_menu_history_forward_wraps_to_slot_0(void);
+void test_menu_history_back_then_forward_is_the_same_slot(void);
+// end of test_menu_history.c
+
 // test_json_scan.c
 void test_json_depth_of_ordinary_commands(void);
 void test_json_depth_ignores_brackets_inside_strings(void);
@@ -895,5 +901,9 @@ int main(void) {
     RUN_TEST(test_tscode_speed_percentage_in_range);
     RUN_TEST(test_tscode_speed_percentage_out_of_range);
     RUN_TEST(test_tscode_speed_plain_values);
+    // test_menu_history.c
+    RUN_TEST(test_menu_history_back_from_slot_0_wraps_to_the_last);
+    RUN_TEST(test_menu_history_forward_wraps_to_slot_0);
+    RUN_TEST(test_menu_history_back_then_forward_is_the_same_slot);
     return UNITY_END();
 }

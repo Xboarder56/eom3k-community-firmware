@@ -1,4 +1,5 @@
 #include "ui/ui.h"
+#include "ui/menu_history.h"
 #include "assets.h"
 #include "config.h"
 #include "esp_log.h"
@@ -310,8 +311,8 @@ void ui_close_input(void) {
 }
 
 void ui_open_menu(const ui_menu_t* menu, void* arg) {
-    size_t new_idx = (UI.menu_history_depth + 1) % UI_MENU_HISTORY_DEPTH;
-    size_t next_idx = (UI.menu_history_depth + 2) % UI_MENU_HISTORY_DEPTH;
+    size_t new_idx = menu_history_next(UI.menu_history_depth, UI_MENU_HISTORY_DEPTH, 1);
+    size_t next_idx = menu_history_next(UI.menu_history_depth, UI_MENU_HISTORY_DEPTH, 2);
 
     // Prevent infinite menu loops
     // todo - this throws away the arg pointer, which may not be what we want here since that could
@@ -349,7 +350,7 @@ void ui_reenter_menu(void) {
 
 // this will automatically go back, if it needs to.
 void ui_close_menu(void) {
-    size_t new_idx = (UI.menu_history_depth - 1) % UI_MENU_HISTORY_DEPTH;
+    size_t new_idx = menu_history_prev(UI.menu_history_depth, UI_MENU_HISTORY_DEPTH);
 
     const ui_menu_t* current = UI.menu_history[UI.menu_history_depth];
 
