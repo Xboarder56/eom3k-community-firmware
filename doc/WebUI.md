@@ -18,6 +18,16 @@ light or dark setting (and changes with it), and is dark when there is no settin
 the right of the top bar steps through Auto (a half-filled circle), Light (a sun) and Dark (a
 moon); the choice is kept in that browser only (not on the device).
 
+Screenshots, taken from the mock device (`web/ui/dev/mock_device.py`, see [Developing](#developing)):
+its simulated session and recordings, not a real one.
+
+| Live, on a phone | Settings (Basic) | A recording's chart |
+|---|---|---|
+| ![Live page on a phone](images/webui-phone.png) | ![Settings page, Basic](images/webui-settings.png) | ![Recording chart](images/webui-recording.png) |
+
+More: [the Live page on a computer](images/webui-live.png),
+[a plugin's settings form](images/webui-plugin-settings.png).
+
 ## Pages
 
 | Page | What it does |
