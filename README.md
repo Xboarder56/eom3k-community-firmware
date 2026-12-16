@@ -29,6 +29,8 @@ it buildable, fixes its bugs and keeps adding to it. **Status:** maintained. The
 ![The Live page during an automatic session: arousal against the limit, motor speed and a chart of the last two minutes](doc/images/webui-live.png)
 *The control page, shown with the development mock device and its simulated session ([more screenshots](doc/WebUI.md)).*
 
+<a name="how-this-firmware-differs-from-stock"></a>
+
 ## What this firmware adds
 
 Each item starts with the version that brought it; *2.1.3* is not released yet, and its items
