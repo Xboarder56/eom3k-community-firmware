@@ -408,9 +408,14 @@ um_update_status_t update_manager_get_status(void) {
 um_update_status_t update_manager_check_online_updates() {
     semver_t v_remote = {};
 
+    // Each check starts from "not checked": a check that fails must not leave the answer of an
+    // earlier one standing (Update via Internet offered after the server stopped answering).
+    _update_status = UM_UPDATE_NOT_CHECKED;
+
     if (Config.remote_update_url == NULL || Config.remote_update_url[0] == '\0') {
         ESP_LOGI(TAG, "Online update checks disabled (remote_update_url is empty).");
-        return UM_UPDATE_NOT_AVAILABLE;
+        _update_status = UM_UPDATE_NOT_AVAILABLE;
+        return _update_status;
     }
 
     if (update_manager_check_latest_version(&v_remote) != ESP_OK) {
@@ -438,7 +443,8 @@ um_update_status_t update_manager_check_online_updates() {
     if (compare < 0) {
         _update_status = UM_UPDATE_AVAILABLE;
         ESP_LOGI(TAG, "An update for your software is available!");
-    } else if (compare == 0) {
+    } else {
+        // The same version, or this build is newer than the feed's (a test build).
         _update_status = UM_UPDATE_NOT_AVAILABLE;
     }
 
@@ -451,7 +457,7 @@ um_update_status_t update_manager_check_for_updates(void) {
     um_update_status_t status = UM_UPDATE_NOT_CHECKED;
 
     status = update_manager_check_online_updates();
-    if (status != UM_UPDATE_NOT_AVAILABLE) return status;
+    if (status == UM_UPDATE_AVAILABLE) return status;
 
     status = update_manager_check_local_updates();
     return status;
