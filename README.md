@@ -30,8 +30,7 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   the limit, instead of after it peaks. Tried in simulation, not yet with a person.
 * *2.1.1* Calibrate Limit: measures your rest level and squeezes and suggests an Arousal Limit;
   nothing changes until you apply it. With Limit Scaling (off by default) it instead scales your
-  limit by how hard you clench today against a saved reference clench. Calibrate Limit is not yet
-  tried on a device.
+  limit by how hard you clench today against a saved reference clench. Tried on a device.
 * *2.1.1* Limit Floor (off by default): a plugin can no longer lower the limit below a percentage
   of your Arousal Limit. Not yet tried on a device.
 * *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
@@ -41,7 +40,7 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
   pressure change.
 * *2.1.1* Inflation check (off by default): the resting pressure against a target, to inflate a
-  plug to the same level each time. The on-screen part is not yet tried on a device.
+  plug to the same level each time. Tried on a device.
 * *2.1.0* Recordings: correct CSV columns, saved every 15 seconds, and an events column (edges,
   denials, orgasms, mode changes). *2.1.1* Optional automatic recording of every automatic session
   (with three minutes after it), marks from a knob click or the API, the firmware version in each
