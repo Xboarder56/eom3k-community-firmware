@@ -29,6 +29,12 @@ void test_ble_tx_not_connected_and_other_errors_are_not_retried(void);
 void test_ble_tx_newer_frame_wins_over_a_retry(void);
 // end of test_ble_tx_retry.c
 
+// test_wifi_backoff.c
+void test_wifi_backoff_starts_at_5_s_and_doubles(void);
+void test_wifi_backoff_stays_at_60_s(void);
+void test_wifi_backoff_never_shrinks(void);
+// end of test_wifi_backoff.c
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -941,5 +947,9 @@ int main(void) {
     RUN_TEST(test_ble_tx_retries_are_bounded);
     RUN_TEST(test_ble_tx_not_connected_and_other_errors_are_not_retried);
     RUN_TEST(test_ble_tx_newer_frame_wins_over_a_retry);
+    // test_wifi_backoff.c
+    RUN_TEST(test_wifi_backoff_starts_at_5_s_and_doubles);
+    RUN_TEST(test_wifi_backoff_stays_at_60_s);
+    RUN_TEST(test_wifi_backoff_never_shrinks);
     return UNITY_END();
 }

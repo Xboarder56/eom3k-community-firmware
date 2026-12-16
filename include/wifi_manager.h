@@ -19,7 +19,19 @@ typedef enum wifi_manager_status wifi_manager_status_t;
 
 void wifi_manager_init(void);
 void wifi_manager_deinit(void);
+/**
+ * Connect to `ssid` and wait (up to 30 s) until the link is up or the quick retries have failed.
+ * Either way the device keeps trying by itself afterwards (5 s pauses doubling to 60 s) until
+ * wifi_manager_disconnect. Main task: on success it starts the web server and mDNS.
+ */
 esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key);
+/** The same without waiting: wifi_manager_tick starts the web server and mDNS once linked. */
+esp_err_t wifi_manager_start_connect(const char* ssid, const char* key);
+/**
+ * Main loop, every pass: starts the web server and mDNS after an IP was obtained by any path
+ * (a reconnection by itself included). Does nothing otherwise.
+ */
+void wifi_manager_tick(void);
 void wifi_manager_disconnect(void);
 wifi_manager_status_t wifi_manager_get_status(void);
 esp_err_t wifi_manager_scan(wifi_ap_record_t* ap_info, uint16_t* count);

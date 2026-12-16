@@ -155,6 +155,9 @@ static void loop_task(void* args) {
         heap_at_start = esp_get_free_heap_size();
     }
 
+    // Web server and mDNS for a Wi-Fi link that came up by itself (a reconnection).
+    wifi_manager_tick();
+
     // Periodically send out WiFi status:
     if (millis() - lastStatusTick > 1000 * 10) {
         lastStatusTick = millis();

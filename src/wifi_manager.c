@@ -18,12 +18,15 @@
 #include "sntp.h"
 #endif
 #include "system/http_server.h"
+#include "esp_timer.h"
+#include "util/wifi_backoff.h"
 #include <stdbool.h>
 #include <string.h>
 
 static const char* TAG = "wifi_manager";
 
 static EventGroupHandle_t s_wifi_event_group;
+// Quick retries made since the link was last up (or since a connect was asked for).
 static int s_retry_num = 0;
 static char s_wifi_ip_addr_str[20] = "";
 static bool s_initialized = false;
@@ -42,17 +45,73 @@ bool wifi_manager_time_synced(void) {
 
 #define WIFI_MAX_CONNECTION_RETRY 5
 
+// How long wifi_manager_connect_to_ap waits for the quick retries to succeed or fail. They take a
+// few seconds each when the network is missing (a full scan); the attempts go on after a timeout.
+#define WIFI_CONNECT_WAIT_MS 30000
+
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT BIT1
+
+// Reconnecting by itself. After a drop, the station retries WIFI_MAX_CONNECTION_RETRY times at
+// once; after that, one attempt after each pause of wifi_backoff_delay_ms (5 s doubling to 60 s),
+// from s_retry_timer, for as long as a connection is wanted and Wi-Fi is on. A connect asked for
+// (wifi_manager_start_connect) wants one; wifi_manager_disconnect (menu Disconnect, Wi-Fi off)
+// does not. The pauses keep the scans gentle on Bluetooth when both radios are on.
+static volatile bool s_want_connected = false;
+static esp_timer_handle_t s_retry_timer = NULL;
+static uint32_t s_backoff_step = 0;
+static uint32_t s_backoff_logged_ms = 0; // the pause last logged: one line per new pause
+// Set between the esp_wifi_stop() of a connect and the station's next start: the disconnection
+// that stop reports is not a drop to retry.
+static volatile bool s_restarting = false;
+// An IP was obtained and the web server and mDNS have not been started for it yet. They are
+// started on the main task (wifi_manager_tick), never in the event handler: the event task's
+// stack is small, the HTTPS server reads the card, and mDNS registers event handlers.
+static volatile bool s_services_pending = false;
+
+static void schedule_retry(void) {
+    uint32_t delay_ms = wifi_backoff_delay_ms(s_backoff_step);
+    if (s_backoff_step < UINT32_MAX) s_backoff_step++;
+
+    if (delay_ms != s_backoff_logged_ms) {
+        s_backoff_logged_ms = delay_ms;
+        ESP_LOGW(TAG, "WiFi not connected; trying again every %u s", (unsigned)(delay_ms / 1000));
+    }
+
+    esp_timer_stop(s_retry_timer); // not running is fine
+    esp_err_t err = esp_timer_start_once(s_retry_timer, (uint64_t)delay_ms * 1000);
+    if (err != ESP_OK) ESP_LOGE(TAG, "WiFi retry timer: %s", esp_err_to_name(err));
+}
+
+// esp_timer task: one more connection attempt. A failed attempt reports a disconnection, which
+// schedules the next one.
+static void on_retry_timer(void* arg) {
+    (void)arg;
+    if (!s_want_connected || !Config.wifi_on || s_wifi_status == WIFI_MANAGER_CONNECTED ||
+        s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
+        return;
+    }
+
+    s_wifi_status = WIFI_MANAGER_RECONNECTING;
+    esp_err_t err = esp_wifi_connect();
+    if (err != ESP_OK) {
+        // No disconnection will follow to schedule the next attempt: schedule it here.
+        ESP_LOGD(TAG, "WiFi retry not started: %s", esp_err_to_name(err));
+        s_wifi_status = WIFI_MANAGER_DISCONNECTED;
+        schedule_retry();
+    }
+}
 
 static void
 event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
     if (event_base == WIFI_EVENT) {
         if (event_id == WIFI_EVENT_STA_START) {
+            s_restarting = false;
+
             wifi_config_t config = { 0 };
             esp_wifi_get_config(WIFI_IF_STA, &config);
 
-            if (config.ap.ssid[0] != '\0' && Config.wifi_on) {
+            if (config.ap.ssid[0] != '\0' && Config.wifi_on && s_want_connected) {
                 ESP_LOGI(TAG, "Auto-connect WiFi to: %s", config.ap.ssid);
                 esp_wifi_connect();
             }
@@ -64,7 +123,13 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
             // memory and the device halted on every Wi-Fi drop with mDNS on, a restart included
             // (esp_wifi_stop). ESP-IDF 5+ defers such removals. A requested disconnect
             // (wifi_manager_disconnect) still stops mDNS, outside the loop.
-            if (s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
+            xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+
+            if (s_restarting) {
+                // Reported by the esp_wifi_stop() of a connect, which starts the station again.
+                return;
+            } else if (s_wifi_status == WIFI_MANAGER_DISCONNECTING || !s_want_connected ||
+                       !Config.wifi_on) {
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 return;
             } else if (s_retry_num < WIFI_MAX_CONNECTION_RETRY) {
@@ -73,9 +138,12 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 s_retry_num++;
                 ESP_LOGI(TAG, "WiFi Disconnected, Retrying (attempt %d)", s_retry_num);
             } else {
+                // The quick retries are used up: tell a waiting connect, and go on trying after
+                // ever longer pauses (each failed attempt lands here again).
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
-                ESP_LOGW(TAG, "WiFi Disconnected, exceeded retry limit.");
+                if (s_backoff_step == 0) ESP_LOGW(TAG, "WiFi Disconnected, exceeded retry limit.");
+                schedule_retry();
             }
         }
     } else if (event_base == IP_EVENT) {
@@ -84,8 +152,15 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
             snprintf(s_wifi_ip_addr_str, 20, IPSTR, IP2STR(&event->ip_info.ip));
             ESP_LOGI(TAG, "Got IP: %s", s_wifi_ip_addr_str);
             s_retry_num = 0;
+            s_backoff_step = 0;
+            s_backoff_logged_ms = 0;
+            esp_timer_stop(s_retry_timer); // not running is fine
+            xEventGroupClearBits(s_wifi_event_group, WIFI_FAIL_BIT);
             xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
             s_wifi_status = WIFI_MANAGER_CONNECTED;
+            // However the link came about (a connect, a quick retry, a retry after a pause), the
+            // web server and mDNS are started for it: wifi_manager_tick on the main task.
+            s_services_pending = true;
         }
     }
 }
@@ -94,6 +169,13 @@ void wifi_manager_init(void) {
     if (s_initialized) return;
 
     s_wifi_event_group = xEventGroupCreate();
+
+    const esp_timer_create_args_t retry_timer_args = {
+        .callback = on_retry_timer,
+        .name = "wifi_retry",
+    };
+    ESP_ERROR_CHECK(esp_timer_create(&retry_timer_args, &s_retry_timer));
+
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_tls_init_global_ca_store());
 
@@ -142,8 +224,42 @@ void wifi_manager_deinit(void) {
     wifi_manager_disconnect();
 }
 
-esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key) {
-    if (ssid[0] == '\0') {
+// Main task: start the web server and mDNS for the IP just obtained, if they are not running.
+// Each is tried once per IP: a server that cannot start (a missing HTTPS certificate) is not
+// retried on every pass of the main loop.
+static void start_services(void) {
+    s_services_pending = false;
+    if (!s_want_connected || s_wifi_status != WIFI_MANAGER_CONNECTED) return;
+
+    if (!s_mdns_running && Config.mdns_enabled && Config.hostname[0] != '\0') {
+        esp_err_t mdns_err = mdns_init();
+        if (mdns_err == ESP_OK) {
+            mdns_hostname_set(Config.hostname);
+            mdns_instance_name_set(Config.bt_display_name);
+            s_mdns_running = true;
+            ESP_LOGI(TAG, "mDNS started: %s.local", Config.hostname);
+        } else {
+            ESP_LOGE(TAG, "mDNS init failed: %s", esp_err_to_name(mdns_err));
+        }
+    }
+
+    if (Config.websocket_port > 0) {
+        // Keep the device usable (UI, edging, BLE) if the server cannot start, e.g. a
+        // missing HTTPS certificate: aborting here halted the device on the boot screen.
+        // http_server_connect does nothing if the server already runs (it is kept across drops).
+        if (http_server_connect() != ESP_OK) {
+            ESP_LOGE(TAG, "Web server failed to start; continuing without it.");
+        }
+    }
+}
+
+void wifi_manager_tick(void) {
+    if (s_services_pending) start_services();
+}
+
+esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
+    if (!s_initialized) return ESP_ERR_INVALID_STATE;
+    if (ssid == NULL || ssid[0] == '\0') {
         ESP_LOGW(TAG, "Connecting to AP requires SSID. Aborting.");
         return ESP_ERR_INVALID_ARG;
     }
@@ -159,49 +275,49 @@ esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key) {
     };
 
     strlcpy((char*)wifi_config.sta.ssid, ssid, 32);
-    strlcpy((char*)wifi_config.sta.password, key, 64);
+    strlcpy((char*)wifi_config.sta.password, key ? key : "", 64);
 
+    // A fresh start: no pause running, all quick retries left, no answer from an earlier attempt
+    // (the menu's Connect used to see the failure bit of the boot's attempt and give up at once).
+    esp_timer_stop(s_retry_timer); // not running is fine
+    s_want_connected = true;
+    s_retry_num = 0;
+    s_backoff_step = 0;
+    s_backoff_logged_ms = 0;
+    s_wifi_status = WIFI_MANAGER_RECONNECTING;
+
+    s_restarting = true; // cleared by the station's start event
     esp_wifi_stop();
+    xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_start()); // its start event connects
 
     ESP_LOGI(TAG, "Connecting to WiFi: \"%s\"", wifi_config.sta.ssid);
-    ESP_LOGD(TAG, "    Using Password: \"%s\"", wifi_config.sta.password);
+    return ESP_OK;
+}
+
+esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key) {
+    esp_err_t err = wifi_manager_start_connect(ssid, key);
+    if (err != ESP_OK) return err;
 
     EventBits_t bits = xEventGroupWaitBits(
-        s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT, pdFALSE, pdFALSE, portMAX_DELAY
+        s_wifi_event_group,
+        WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
+        pdFALSE,
+        pdFALSE,
+        pdMS_TO_TICKS(WIFI_CONNECT_WAIT_MS)
     );
 
     if (bits & WIFI_CONNECTED_BIT) {
         ESP_LOGI(TAG, "Connected to AP.");
-
-        if (!s_mdns_running && Config.mdns_enabled && Config.hostname[0] != '\0') {
-            esp_err_t mdns_err = mdns_init();
-            if (mdns_err == ESP_OK) {
-                mdns_hostname_set(Config.hostname);
-                mdns_instance_name_set(Config.bt_display_name);
-                s_mdns_running = true;
-                ESP_LOGI(TAG, "mDNS started: %s.local", Config.hostname);
-            } else {
-                ESP_LOGE(TAG, "mDNS init failed: %s", esp_err_to_name(mdns_err));
-            }
-        }
-
-        if (Config.websocket_port > 0) {
-            // Keep the device usable (UI, edging, BLE) if the server cannot start, e.g. a
-            // missing HTTPS certificate: aborting here halted the device on the boot screen.
-            if (http_server_connect() != ESP_OK) {
-                ESP_LOGE(TAG, "Web server failed to start; continuing without it.");
-            }
-        }
-
+        start_services();
         return ESP_OK;
     } else if (bits & WIFI_FAIL_BIT) {
-        ESP_LOGE(TAG, "Connection failure, check other logs.");
+        ESP_LOGE(TAG, "Connection failure, check other logs. Retrying in the background.");
         return ESP_FAIL;
     } else {
-        ESP_LOGE(TAG, "Unknown bitmask for connection.");
-        return ESP_FAIL;
+        ESP_LOGE(TAG, "No connection yet; still trying in the background.");
+        return ESP_ERR_TIMEOUT;
     }
 }
 
@@ -237,7 +353,13 @@ esp_err_t wifi_manager_scan(wifi_ap_record_t* ap_info, uint16_t* count) {
 }
 
 void wifi_manager_disconnect(void) {
-    s_wifi_status = WIFI_MANAGER_DISCONNECTING;
+    // Asked for (menu Disconnect, Wi-Fi off): no more attempts until a connect is asked for.
+    s_want_connected = false;
+    s_services_pending = false;
+    if (s_retry_timer != NULL) esp_timer_stop(s_retry_timer); // not running is fine
+    // Only a station that is linked or trying reports the disconnection that ends DISCONNECTING.
+    s_wifi_status = s_wifi_status == WIFI_MANAGER_DISCONNECTED ? WIFI_MANAGER_DISCONNECTED
+                                                              : WIFI_MANAGER_DISCONNECTING;
     http_server_disconnect();
     if (s_mdns_running) {
         mdns_free();

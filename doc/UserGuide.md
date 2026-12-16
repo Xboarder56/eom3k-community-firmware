@@ -29,7 +29,7 @@ the same settings, so a change in one shows in the other.
 Main Menu > Update > **Check for Updates**
 
 The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
-(`.bin`) at the top of the SD card. Each one it finds is listed: "Update via Internet" or
+(`.bin`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
 If nothing is found you see "No updates found."
 
@@ -441,6 +441,14 @@ Each row is one control step (about 35 a second). The columns, in short:
   detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
   The first row also says which firmware made the recording, for instance
   `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
+
+## Wi-Fi reconnects by itself
+
+When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
+itself for as long as Enable WiFi is on: a few times at once, then every 5 s, 10 s, 20 s, 40 s and
+from then on every minute. When it is back, the control page and the `.local` name work again
+without a restart. Networking > **Disconnect** stops the attempts until you connect again;
+turning **Enable WiFi** on starts connecting at once, without waiting on the device.
 
 ## Bluetooth accessories
 

@@ -21,8 +21,13 @@ static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
     if (!value) {
         wifi_manager_deinit();
     } else {
-        ui_toast_blocking("%s", _("Connecting..."));
-        wifi_manager_init();
+        wifi_manager_init(); // does nothing if Wi-Fi was started at boot
+        // Without waiting (the main task must not block): the device connects in the background
+        // and keeps trying; the web server starts once it has an address.
+        if (Config.wifi_ssid[0] != '\0' &&
+            wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key) == ESP_OK) {
+            ui_toast("%s", _("Connecting..."));
+        }
     }
 
     on_config_save(value, final, arg);
@@ -96,8 +101,8 @@ on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_
         wifi_manager_disconnect();
         ui_reenter_menu();
     } else {
-        // Connecting blocks this task (wifi_manager_connect_to_ap waits without a limit, then up
-        // to WIFI_TIMEOUT_TICKS for the link), so the UI and the control loop stop: stop the motor
+        // Connecting blocks this task (wifi_manager_connect_to_ap waits up to 30 s, then up to
+        // WIFI_TIMEOUT_TICKS for the link), so the UI and the control loop stop: stop the motor
         // (the knob can't be used meanwhile), and leave automatic or plugin control, in which
         // nothing would react to arousal and a denial could be missed.
         orgasm_control_set_motor_speed(0);
