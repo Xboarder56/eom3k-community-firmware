@@ -31,8 +31,8 @@ it buildable, fixes its bugs and keeps adding to it. **Status:** maintained. The
 
 ## What this firmware adds
 
-Each item starts with the version that brought it; *2.1.3* is not released yet. The full list,
-with every caveat, is in [doc/Differences.md](doc/Differences.md); every change is in
+Each item starts with the version that brought it; *2.1.3* is not released yet, and its items
+have not been tried on a device yet. The full list, with every caveat, is in [doc/Differences.md](doc/Differences.md); every change is in
 [CHANGELOG.md](CHANGELOG.md).
 
 * *2.1.1* **A control page served by the device:** the Live page (arousal against the limit, a

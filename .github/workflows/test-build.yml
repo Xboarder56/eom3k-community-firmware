@@ -3,7 +3,7 @@ name: Test build
 # Builds a numbered test version and publishes it to the test update channel:
 #   https://<owner>.github.io/<repo>/test
 # Devices get these builds only when their remote_update_url points at that address; the stable
-# channel (the site root) is changed only by releases. See README, "Test builds".
+# channel (the site root) is changed only by releases. See doc/Building.md, "Update channels and test builds".
 #
 # Version: 2.1.0-rc.6.dev.<run> after an rc tag, 2.1.1-dev.<run> after a final tag
 # (tools/dev_version.py), so each build is offered to devices on the test channel.
