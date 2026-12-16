@@ -13,6 +13,14 @@ void test_add(void) {
     TEST_ASSERT_EQUAL_INT(3, add(1, 2));
 }
 
+// test_update_feed.c
+void test_update_feed_reads_the_image_url_of_a_real_feed(void);
+void test_update_feed_skips_members_of_the_wrong_type(void);
+void test_update_feed_version_and_date_only_as_strings(void);
+void test_update_feed_length_is_capped_before_allocating(void);
+void test_update_feed_deep_nesting_is_refused_before_parsing(void);
+// end of test_update_feed.c
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -905,5 +913,11 @@ int main(void) {
     RUN_TEST(test_menu_history_back_from_slot_0_wraps_to_the_last);
     RUN_TEST(test_menu_history_forward_wraps_to_slot_0);
     RUN_TEST(test_menu_history_back_then_forward_is_the_same_slot);
+    // test_update_feed.c
+    RUN_TEST(test_update_feed_reads_the_image_url_of_a_real_feed);
+    RUN_TEST(test_update_feed_skips_members_of_the_wrong_type);
+    RUN_TEST(test_update_feed_version_and_date_only_as_strings);
+    RUN_TEST(test_update_feed_length_is_capped_before_allocating);
+    RUN_TEST(test_update_feed_deep_nesting_is_refused_before_parsing);
     return UNITY_END();
 }

@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "util/idf_compat.h"
+#include "util/update_feed.h"
 
 #define MAX_HTTP_OUTPUT_BUFFER 4096
 
@@ -27,6 +28,7 @@ struct um_progress_cb_data {
     void* arg;
     char** buffer;
     int* size;
+    bool refused; // the body was too large (or of no stated length) to read into memory
 };
 
 /**
@@ -89,7 +91,15 @@ esp_err_t _http_event_handler(esp_http_client_event_t* evt) {
         if (!esp_http_client_is_chunked_response(evt->client)) {
             int content_length = esp_http_client_get_content_length(evt->client);
 
+            if (cb->refused) break;
+
             if (*(cb->buffer) == NULL) {
+                // A feed is a few hundred bytes: never allocate what a server claims beyond that.
+                if (!update_feed_length_ok(content_length)) {
+                    ESP_LOGE(TAG, "Refused a response of %d bytes", content_length);
+                    cb->refused = true;
+                    break;
+                }
                 if (*(cb->size) == 0) *(cb->size) = content_length;
                 *(cb->buffer) = (char*)malloc(content_length + 1);
                 output_len = 0;
@@ -268,9 +278,11 @@ esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, vo
         return err != ESP_OK ? err : ESP_FAIL;
     }
 
-    ESP_LOGI(TAG, "Got %d bytes: %s", strlen(buffer), buffer);
+    size_t text_len = strlen(buffer);
+    ESP_LOGI(TAG, "Got %d bytes: %s", (int)text_len, buffer);
 
-    cJSON* data = cJSON_Parse(buffer);
+    // The parser recurses once per level on this (main) task's stack: check the nesting first.
+    cJSON* data = update_feed_text_ok(buffer, text_len) ? cJSON_Parse(buffer) : NULL;
     free(buffer);
     buffer = NULL;
 
@@ -280,37 +292,16 @@ esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, vo
         return ESP_FAIL;
     }
 
-    if (cJSON_HasObjectItem(data, "version") && cJSON_HasObjectItem(data, "date")) {
-        ESP_LOGI(
-            TAG,
-            "Downloading asset for version %s, released: %s",
-            cJSON_GetObjectItem(data, "version")->valuestring,
-            cJSON_GetObjectItem(data, "date")->valuestring
-        );
-    } else {
-        ESP_LOGW(TAG, "Possibly improperly formatted data.");
-    }
+    ESP_LOGI(
+        TAG,
+        "Downloading asset for version %s, released: %s",
+        update_feed_string(data, "version"),
+        update_feed_string(data, "date")
+    );
 
-    if (!cJSON_HasObjectItem(data, "assets")) {
-        ESP_LOGE(TAG, "Server response did not contain Asset key.");
-        cJSON_Delete(data);
-        return ESP_FAIL;
-    }
-
-    cJSON* assets = cJSON_GetObjectItem(data, "assets");
-    cJSON* cursor = NULL;
-    const char* url = NULL;
-
-    cJSON_ArrayForEach(cursor, assets) {
-        if (cJSON_HasObjectItem(cursor, "role") && cJSON_HasObjectItem(cursor, "url")) {
-            char* role = cJSON_GetObjectItem(cursor, "role")->valuestring;
-            ESP_LOGI(TAG, "Asset has role: %s", role);
-            if (!strcmp(role, "image")) {
-                url = cJSON_GetObjectItem(cursor, "url")->valuestring;
-                break;
-            }
-        }
-    }
+    // Every member is checked for its type before it is read: a number where a string belongs
+    // used to reach strcmp() as NULL and halt the device.
+    const char* url = update_feed_image_url(data);
 
     if (url == NULL) {
         ESP_LOGE(TAG, "Could not find an asset with an image role.");
@@ -463,6 +454,14 @@ um_update_status_t update_manager_check_for_updates(void) {
     return status;
 }
 
+static const esp_app_desc_t* _running_app_desc(void) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+    return esp_app_get_description();
+#else
+    return esp_ota_get_app_description();
+#endif
+}
+
 um_update_status_t
 update_manager_list_local_updates(um_update_callback_t* on_result, void* cb_arg) {
     DIR* d;
@@ -504,7 +503,23 @@ update_manager_list_local_updates(um_update_callback_t* on_result, void* cb_arg)
             fread(&app_desc, sizeof(esp_app_desc_t), 1, update_bin);
             fclose(update_bin);
 
-            if (app_desc.magic_word == ESP_APP_DESC_MAGIC_WORD) {
+            // The strings come from the file: make sure each ends inside its field.
+            app_desc.version[sizeof(app_desc.version) - 1] = '\0';
+            app_desc.project_name[sizeof(app_desc.project_name) - 1] = '\0';
+            app_desc.time[sizeof(app_desc.time) - 1] = '\0';
+            app_desc.date[sizeof(app_desc.date) - 1] = '\0';
+
+            if (app_desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+                ESP_LOGI(TAG, "File was not a valid application.");
+            } else if (strncmp(
+                           app_desc.project_name,
+                           _running_app_desc()->project_name,
+                           sizeof(app_desc.project_name)
+                       ) != 0) {
+                // Any ESP32 application has the magic word; only this firmware's own images are
+                // offered (the name comes from CMakeLists.txt's project()).
+                ESP_LOGI(TAG, "Not firmware for this device: \"%s\"", app_desc.project_name);
+            } else {
                 ESP_LOG_BUFFER_HEXDUMP(TAG, &app_desc, sizeof(esp_app_desc_t), ESP_LOG_INFO);
                 ESP_LOGI(TAG, "Project Name: %s", app_desc.project_name);
                 ESP_LOGI(TAG, "Project Version: %s", app_desc.version);
@@ -523,8 +538,6 @@ update_manager_list_local_updates(um_update_callback_t* on_result, void* cb_arg)
                 }
 
                 status = UM_UPDATE_AVAILABLE;
-            } else {
-                ESP_LOGI(TAG, "File was not a valid application.");
             }
 
             free(path);
