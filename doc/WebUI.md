@@ -193,6 +193,64 @@ What it cannot do:
   under way can write its speed just after it. The resends and the check above catch the second; a
   plugin that keeps taking control back is shown as not confirmed.
 
+## Phone Link
+
+Firmware with Phone Link (the `phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over
+Bluetooth, from the same page hosted on this project's GitHub Pages:
+
+```
+https://<owner>.github.io/<repo>/phone/
+```
+
+That copy talks Bluetooth only: it never connects to a network address, and nothing in it reaches
+the device's own page, which stays as it is (built without any of the Bluetooth code) and keeps
+working over Wi-Fi. Opening the page needs the internet once; after that the page talks to the
+device over Bluetooth alone.
+
+| Start screen | Pairing: waiting for the knob |
+|---|---|
+| ![Phone Link start screen](images/phone-link-start.png) | ![Pairing, waiting for the knob](images/phone-link-pairing.png) |
+
+**Browsers.** Chrome on an Android phone, and Chrome or Edge on a computer (Windows, macOS, Linux,
+ChromeOS). No browser on an iPhone or iPad can use Bluetooth from a page (Apple allows none), and
+neither can Firefox or Safari: the page says so instead of the Connect button.
+
+**The first time.** On the device: Networking > Phone Link > Pair a Phone. On the page: Connect,
+pick "Edge-o-Matic 3000" in the browser's list, accept the phone's pairing request, then click the
+knob on the device when the page asks. The page shows each step as it happens (the step that waits
+on you is highlighted), and what to do when the device says no (BACK, or the knob not clicked in
+time). After that, Connect is all it takes; a reload connects by itself in browsers that remember
+Bluetooth devices for a page (otherwise tap Connect). The Device page has a Phone Link card: the link, Disconnect, and **Forget
+this device** (this browser forgets it; to remove the phone on the device: Networking > Phone Link >
+Paired Phones > Forget).
+
+**What is the same.** Every page: Live with its chart and events (the chart's readings come from the
+Live characteristic, as fast as the page asks, up to the device's limit of 20 a second; the rest of
+the card from the device's JSON readings, 2 a second), Settings, plugin settings, recording start, stop and marks, the device buttons lock,
+calibration, and STOP, which over Bluetooth writes the device's Stop characteristic ahead of
+anything else waiting.
+
+**What is not.** Downloading recordings and installing or removing plugins work over Wi-Fi only
+(the device refuses them over Bluetooth): their buttons are not shown, and a line says to use the
+device's own page. One tab at a time holds the link; another tab says so and does not connect.
+
+**The motor by hand needs the page in front.** While this phone sets the motor speed in manual mode,
+the device stops the motor when it hears nothing from the phone for its lease time (3 s by default),
+and at once if the link is lost; the page then says the device stopped it, and the events list shows
+"STOP (by the device: the phone link went quiet or was lost)". Automatic mode and plugins carry on
+without the phone. The page sends a keepalive every second while it is shown, and holds a screen
+wake lock while it drives the motor.
+
+Two choices made on purpose:
+
+- **No keepalives while the page is hidden.** A hidden page cannot show STOP, so it lets the lease
+  run out: the motor stops a few seconds after the phone's screen goes off or the page goes to the
+  background, if the phone set it by hand.
+- **A hidden page lets go of the link after two minutes** (20 s when the page is open in another
+  tab, so that tab can Connect), as the Wi-Fi page lets go of its WebSocket. On the device that is a lost link: a device buttons lock set from this page is
+  released with it (the device never keeps a lock with no remote, [BLE.md](BLE.md)). The page connects again when it
+  is shown.
+
 ## Developing
 
 The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `js/` (no
@@ -206,7 +264,32 @@ python3 web/ui/build_page.py                 # build into web/ui/build (sizes pr
 python3 web/ui/build_page.py --out /tmp/ui   # build elsewhere
 python3 web/ui/build_page.py --dev           # development build, into web/ui/build-dev
 python3 web/ui/build_page.py --demo          # standalone demo page, web/ui/dist/demo.html
+python3 web/ui/build_page.py --pages         # the Bluetooth page (Phone Link), web/ui/dist/phone/index.html
 ```
+
+**The Bluetooth build** (`--pages`) adds `js/ble_proto.js` (the frames and binary readings of
+[BLE.md](BLE.md)), `js/ble_conn.js` (`BleConn`, the connection, with the same interface as the
+WebSocket's `Conn`) and `js/ble_ui.js` (start screen, pairing, the Phone Link card, Wi-Fi-only
+notes), and `style_ble.css`. In the shared files the WebSocket connection is kept between
+`// @ws-begin` and `// @ws-end`, which only the Bluetooth build removes, and that build's own
+connection between `// @pages-begin` and `// @pages-end`, which every other build removes. The
+device's build fails if any of the Bluetooth code reaches it (`DEVICE_FORBIDDEN`), so the firmware's
+page is byte for byte what it was. The Bluetooth page has no size budget (it is not in the firmware;
+about 65 KB gzipped). Its tests, without a device or a phone:
+
+```
+node web/ui/tests/ble_proto_test.js          # the page's codec and the fake device against test/ble_vectors
+node web/ui/tests/ble_page_test.js           # the page in Chromium against a fake Bluetooth device (Playwright)
+```
+
+`web/ui/dev/fake_bluetooth.js` is that fake: a stand-in for `navigator.bluetooth` with the device's
+service, frames, pairing states, lease and Stop, wrapped around the demo device's simulated session
+(`dev/demo_device.js`). It is for tests only and never part of a build. `ble_page_test.js` takes
+`PLAYWRIGHT` (where the package is) and `CHROMIUM` (a browser to use) from the environment, and
+writes the screenshots above with `SHOTS=<folder>`. The page goes to GitHub Pages only by hand:
+Actions > Phone page (`.github/workflows/phone-page.yml`, "publish" unticked by default) runs
+the tests and `tools/publish_phone_page.sh`, which writes `phone/index.html` and nothing else.
+For the bench: `tools/ble-phone/ble_check.py` ([its README](../tools/ble-phone/README.md)).
 
 **The page always connects to the device it came from** (`ws://` or `wss://` plus its own address
 and `/`). Development-only code is kept between `// @dev-begin` and `// @dev-end` lines in the
