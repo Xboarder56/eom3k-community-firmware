@@ -3,6 +3,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "orgasm_control.h"
+#include "system/phone_link.h"
 #include "system/websocket_handler.h"
 
 static const char* TAG = "api/edging";
@@ -37,6 +38,8 @@ cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client)
         // Automatic or plugin control ends a stop (doc: "stop"); manual keeps it.
         orgasm_control_user_input(STOP_INPUT_SET_MODE, mode);
         orgasm_control_set_output_mode(mode);
+        // Phone Link: another client's mode ends "the phone drives" (doc/BLE.md 10).
+        phone_link_mode_command(client, mode == OC_MANUAL_CONTROL);
         cJSON_AddStringToObject(response, "mode", orgasm_control_get_output_mode_str());
         return CMD_OK;
     } else {
@@ -67,6 +70,9 @@ cmd_edging_set_motor(cJSON* command, cJSON* response, websocket_client_t* client
     }
 
     orgasm_control_set_motor_speed((uint8_t)speed);
+    // Phone Link: from the phone, starts or ends "the phone drives"; from another client, ends
+    // it (doc/BLE.md 10).
+    phone_link_motor_command(client, speed);
     cJSON_AddNumberToObject(response, "speed", speed);
     return CMD_OK;
 }

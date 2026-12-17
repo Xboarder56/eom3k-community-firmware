@@ -32,6 +32,7 @@
 #include "wifi_manager.h"
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
+#include "system/phone_link.h"
 #include <esp_https_ota.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
@@ -303,8 +304,14 @@ static void main_task(void* args) {
             calibration_stop_motor();
             if ((was_running || running) && user_stop) remote_stop = true;
         }
-        if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
+        if (remote_stop) {
+            // A stop by Phone Link's lease or lost link has its own source (doc/BLE.md 10).
+            const char* source = phone_link_take_link_stop(stops) ? "link" : "remote";
+            event_manager_dispatch(EVT_USER_STOP, (void*)source, 0);
+        }
         was_running = running && !remote_stop;
+        // Live readings to a phone, the lock release after a lost link, the status icon.
+        phone_link_main_tick();
         // Before the update check: it also ends a motor check when an update starts.
         calibration_tick();
         // A plugin installed over the WebSocket is loaded here, between main-loop passes
@@ -421,6 +428,9 @@ void app_main() {
     // Blue = loading plugins and drivers
     vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
     knob_light_set(0, 0, 255);
+
+    // The phone list, before Bluetooth starts (Phone Link, doc/BLE.md).
+    phone_link_init();
 
     // Enable Bluetooth if configured
     if (Config.bt_on) {

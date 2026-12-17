@@ -9,7 +9,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"
+#include "system/phone_link.h"
 #include "system/websocket_handler.h"
+#include "util/phone_frame.h"
 #include "update_mode.h"
 #include "util/restart_policy.h"
 #include "util/wall_clock.h"
@@ -310,14 +312,18 @@ static command_err_t cmd_system_info(cJSON* command, cJSON* response, websocket_
         "clientList", "pluginRemove", "setTime",      "configSave",
         "timeQuery",   "restartReply", "configRestart", "stop",
         "calibrate",   "inflation",    "knobLight",    "statePlugins",
-        "pluginConfig",
+        "pluginConfig", "phoneLink",
     };
     for (size_t i = 0; i < sizeof(feature_list) / sizeof(feature_list[0]); i++) {
         cJSON_AddItemToArray(features, cJSON_CreateString(feature_list[i]));
     }
-    cJSON_AddNumberToObject(response, "readingsMaxHz", WS_READINGS_MAX_HZ);
-    cJSON_AddNumberToObject(response, "maxFrame", WS_MAX_INBOUND_FRAME);
+    // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes.
+    bool ble = client != NULL && client->transport == WS_TRANSPORT_BLE;
+    cJSON_AddStringToObject(response, "transport", ble ? "ble" : "ws");
+    cJSON_AddNumberToObject(response, "readingsMaxHz", ble ? WS_BLE_READINGS_MAX_HZ : WS_READINGS_MAX_HZ);
+    cJSON_AddNumberToObject(response, "maxFrame", ble ? PHONE_FRAME_MAX_MESSAGE_IN : WS_MAX_INBOUND_FRAME);
     cJSON_AddNumberToObject(response, "maxDepth", WS_MAX_JSON_DEPTH);
+    phone_link_add_info(response, client);
     return CMD_OK;
 }
 
@@ -343,14 +349,19 @@ cmd_system_stream_readings(cJSON* command, cJSON* response, websocket_client_t* 
         return CMD_OK;
     }
 
-    double hz = WS_READINGS_DEFAULT_HZ;
+    // Over Phone Link at most 2 Hz, and the reply always carries the rate (doc/BLE.md 11.2).
+    bool ble = client->transport == WS_TRANSPORT_BLE;
+    double max_hz = ble ? WS_BLE_READINGS_MAX_HZ : WS_READINGS_MAX_HZ;
+    double hz = ble ? WS_BLE_READINGS_MAX_HZ : WS_READINGS_DEFAULT_HZ;
     cJSON* hz_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "hz") : NULL;
 
     if (hz_item != NULL) {
         if (!cJSON_IsNumber(hz_item)) return CMD_ARG_ERR;
         hz = hz_item->valuedouble;
         if (!(hz >= 1)) hz = 1; // also catches NaN
-        if (hz > WS_READINGS_MAX_HZ) hz = WS_READINGS_MAX_HZ;
+        if (hz > max_hz) hz = max_hz;
+        cJSON_AddNumberToObject(response, "hz", hz);
+    } else if (ble) {
         cJSON_AddNumberToObject(response, "hz", hz);
     }
 

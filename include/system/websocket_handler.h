@@ -39,6 +39,8 @@ struct websocket_client {
 
 #define WS_TRANSPORT_WS 0
 #define WS_TRANSPORT_BLE 1
+// JSON readings over Phone Link: at most this rate (doc/BLE.md 11.2).
+#define WS_BLE_READINGS_MAX_HZ 2
 
 typedef struct websocket_client websocket_client_t;
 
