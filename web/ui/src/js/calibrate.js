@@ -40,7 +40,7 @@ const CAL_REFUSED = {
 
 const CAL_PROMPT = {
   clench: ['Clench now', 'once, firmly, then let go.'],
-  hold: ['Clench firmly, then let go.', ''],
+  hold: ['Clench firmly', 'then let go.'],
   relax: ['Relax', 'and wait for the next one.'],
   tooFast: ['Too fast. Relax', 'one clench at a time, 2 s apart.'],
 };
@@ -158,19 +158,21 @@ const calib = {
     setText(this.tag, !cs.enabled ? 'off' : cs.clench ? 'x' + (cs.scalePermille / 1000).toFixed(2) : 'not calibrated');
     this.tag.dataset.on = String(!!cs.enabled);
     setText(this.summary, !cs.enabled
-      ? 'Off: your Arousal Limit is used exactly as set. Turn it on to adjust the limit to how the plug fits today: a short calibration measures your clench and moves the limit to match.'
+      ? 'Your Arousal Limit is used exactly as set. Turn Limit Scaling on to adjust it to how the plug fits today: a short calibration measures your clench and moves the limit to match.'
       : cs.clench
         ? this.summaryText(saved, s.threshold, cs)
-        : 'On, but not calibrated yet, so your limit is used as set. Calibrate to adjust it.');
+        : 'Your limit is used as set until you calibrate.');
+    // While the device measures, and on its result or failure, the steps are what matters (and the
+    // result lists the same figures): the summary is not shown then.
+    const st = this.st;
+    const phase = st && st.scaleRun && this.supported() ? st.phase : 'off';
+    const view = phase === 'rest' || phase === 'squeeze' ? 'Run' : phase === 'result' && st.result ? 'Result' : phase === 'failed' ? 'Failed' : '';
+    this.summary.hidden = !!view;
     if (!this.supported()) {
       clear(this.body, h('p.small.muted', { text: 'To calibrate, choose Calibrate Limit in Edging Settings on the device (manual mode, motor off).' }));
       return;
     }
-    const st = this.st;
-    const phase = st ? st.phase : 'off';
-    if (st && st.scaleRun && (phase === 'rest' || phase === 'squeeze')) return this.renderRun(st);
-    if (st && st.scaleRun && phase === 'result' && st.result) return this.renderResult(st);
-    if (st && st.scaleRun && phase === 'failed') return this.renderFailed(st);
+    if (view) return this['render' + view](st);
     this.renderIdle(st, cs);
   },
 
@@ -188,6 +190,11 @@ const calib = {
 
   buttons(...b) {
     return h('div.row.cal-actions', null, b);
+  },
+  // What to do now, large, and the rest of it under that, small: two lines whatever the prompt, so
+  // the bar and Stop below do not move when it changes.
+  prompt(kind, head, tail) {
+    return h('p.cal-prompt', { 'data-prompt': kind, 'aria-live': kind ? 'polite' : null }, h('b', { text: head }), ' ', h('span', { text: tail }));
   },
   abortBtn(label) {
     return h('button', { type: 'button', text: label || 'Stop', onclick: (e) => busy(e.currentTarget, () => this.send('abort', 'Stop calibration'), 'Stop') });
@@ -224,7 +231,7 @@ const calib = {
     if (st.phase === 'rest') {
       const done = Math.max(0, Math.min(1, 1 - (st.remainingMs || 0) / 20000));
       kids.push(h('p.cal-step', { text: '1/3 Rest' }),
-        h('p.cal-prompt', { text: 'Stay relaxed, do not clench.' }),
+        this.prompt('', 'Stay relaxed', 'do not clench.'),
         h('div.meter', { role: 'progressbar', 'aria-label': 'Rest step', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(done * 100) },
           h('div.meter-fill', { style: 'width:' + (done * 100).toFixed(1) + '%' })),
         h('p.small.muted', { text: secs + ' s left' }));
@@ -237,7 +244,7 @@ const calib = {
       const fill = h('div.meter-fill.cal-rise', { style: 'width:' + (rise * 100 / top).toFixed(1) + '%' });
       if (rise >= need) fill.classList.add('on');
       kids.push(h('p.cal-step', { text: '2/3 Clench ' + n + ' of 3' + (st.squeezes ? ' (' + st.squeezes + ' counted)' : '') }),
-        h('p.cal-prompt', { 'data-prompt': st.prompt || 'clench', 'aria-live': 'polite', text: pr[0] + (pr[1] ? ': ' + pr[1] : '') }),
+        this.prompt(st.prompt || 'clench', pr[0], pr[1]),
         h('div.meter.cal-bar', { role: 'meter', 'aria-label': 'Clench', 'aria-valuemin': 0, 'aria-valuemax': top, 'aria-valuenow': rise },
           fill, h('div.cal-need', { style: 'left:' + (need * 100 / top).toFixed(1) + '%', title: 'counts as a clench from here' })),
         h('p.small.muted', { text: 'Clench ' + rise + ' (counts from ' + need + '). ' + secs + ' s left.' }));
