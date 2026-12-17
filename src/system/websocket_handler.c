@@ -750,15 +750,18 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
     return text;
 }
 
-bool websocket_queue_job(void (*fn)(void*), void* arg) {
-    bool queued = false;
+ws_job_result_t websocket_queue_job(void (*fn)(void*), void* arg) {
+    ws_job_result_t result = WS_JOB_NO_SERVER;
     _lock();
-    if (_server != NULL && _pending_jobs < WS_BROADCAST_MAX_PENDING) {
-        queued = httpd_queue_work(_server, fn, arg) == ESP_OK;
-        if (queued) _pending_jobs++;
+    if (_server != NULL) {
+        result = WS_JOB_BUSY;
+        if (_pending_jobs < WS_BROADCAST_MAX_PENDING && httpd_queue_work(_server, fn, arg) == ESP_OK) {
+            _pending_jobs++;
+            result = WS_JOB_QUEUED;
+        }
     }
     _unlock();
-    return queued;
+    return result;
 }
 
 void websocket_job_done(void) {

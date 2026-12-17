@@ -154,11 +154,17 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd);
  */
 char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory);
 
+typedef enum {
+    WS_JOB_QUEUED = 0,
+    WS_JOB_BUSY,      // the server runs, its work queue is full: try again shortly
+    WS_JOB_NO_SERVER, // no web server
+} ws_job_result_t;
+
 /**
  * Run fn(arg) on the web server's task, if the server runs and its work queue has room (counted
- * with the broadcasts). The job must call websocket_job_done() when it ends. false: not queued.
+ * with the broadcasts). The job must call websocket_job_done() when it ends.
  */
-bool websocket_queue_job(void (*fn)(void*), void* arg);
+ws_job_result_t websocket_queue_job(void (*fn)(void*), void* arg);
 void websocket_job_done(void);
 
 void websocket_register_command(const websocket_command_t* command);

@@ -292,6 +292,8 @@ static void main_task(void* args) {
         bool running = orgasm_control_session_running();
         uint32_t stops = orgasm_control_stop_count();
         bool remote_stop = api_edging_take_remote_stop();
+        // Only a stop counted on this pass can be Phone Link's (user_stop source "link").
+        bool new_stops = stops != stops_seen;
         if (stops != stops_seen) {
             // A stop for a pressure sensor fault is not a user's: it has its own event
             // (EVT_SENSOR_FAULT, the recording's sensor_fault). Counted, not compared with the
@@ -306,7 +308,7 @@ static void main_task(void* args) {
         }
         if (remote_stop) {
             // A stop by Phone Link's lease or lost link has its own source (doc/BLE.md 10).
-            const char* source = phone_link_take_link_stop(stops) ? "link" : "remote";
+            const char* source = new_stops && phone_link_take_link_stop(stops) ? "link" : "remote";
             event_manager_dispatch(EVT_USER_STOP, (void*)source, 0);
         }
         was_running = running && !remote_stop;

@@ -97,6 +97,11 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
         plugin_driver_claim_end();
         ESP_LOGE(TAG, "Failed to connect: no result from the Bluetooth stack");
         ui_toast("%s", _("Failed to connect."));
+    } else if (rc == BLUETOOTH_CONNECT_PHONE_SLOT) {
+        // Phone Link keeps one link free for the phone (doc/BLE.md 13.5).
+        plugin_driver_claim_end();
+        free(peer); // Not connected, no GAP events — we must free
+        ui_toast("%s", _("Phone Link keeps a\nlink free: two toys\nat most."));
     } else if (rc != 0) {
         plugin_driver_claim_end();
         ESP_LOGE(TAG, "Failed to connect: %d", rc);

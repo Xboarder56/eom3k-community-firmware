@@ -131,6 +131,10 @@ static size_t _job_len;
 static uint32_t _job_gen;
 static uint32_t _job_dispatch;
 static uint32_t _job_since;
+// The web server's work queue was full: _kick tries it again from the next tick, and after
+// PHONE_JOB_WATCHDOG_MS of that uses Phone Link's own task.
+static bool _job_retry;
+static uint32_t _job_busy_since;
 static char* _next_msg; // a second message that waits while one runs
 static size_t _next_len;
 static uint32_t _run_gen; // the connection of the message running
@@ -685,14 +689,28 @@ static void _phone_task(void* arg) {
 
 // Sends the waiting message to an executor: the web server if it runs, else Phone Link's task.
 static void _kick(void) {
+    uint32_t now = _now();
     portENTER_CRITICAL(&_mux);
     bool queued = _job_state == JOB_QUEUED;
     uint32_t d = ++_job_dispatch;
-    _job_since = _now();
+    _job_since = now;
+    bool was_busy = _job_retry;
+    _job_retry = false;
+    if (!was_busy) _job_busy_since = now;
+    bool busy_long = now - _job_busy_since >= PHONE_JOB_WATCHDOG_MS;
     portEXIT_CRITICAL(&_mux);
     if (!queued) return;
 
-    if (websocket_queue_job(_job_work, (void*)(uintptr_t)d)) return;
+    // While Wi-Fi is up the web server's task runs it: no task of our own then (a full work
+    // queue empties within milliseconds; only one that stays full for 2 s falls through).
+    ws_job_result_t r = websocket_queue_job(_job_work, (void*)(uintptr_t)d);
+    if (r == WS_JOB_QUEUED) return;
+    if (r == WS_JOB_BUSY && !busy_long) {
+        portENTER_CRITICAL(&_mux);
+        if (_job_state == JOB_QUEUED) _job_retry = true;
+        portEXIT_CRITICAL(&_mux);
+        return;
+    }
 
     portENTER_CRITICAL(&_mux);
     TaskHandle_t t = _task_exiting ? NULL : _task;
@@ -964,7 +982,8 @@ static void _allowed(void) {
     up.latency = 0;
     up.supervision_timeout = 200;
     ble_gap_update_params(_conn, &up);
-    _pump();
+    // Replies waiting since before: sent from the event (this may run in an access callback).
+    _post(&_ev_pump);
 }
 
 // The check after encryption (13.2 rule 5). Runs after the ENC_CHANGE callback has returned:
@@ -1081,7 +1100,12 @@ static void _disconnected(void) {
     peer = _peer;
     bool on_list = _list_find_locked(&_peer) >= 0;
     bool delete_bond = !_had_bond && !on_list;
-    if (_asking) _pair_state = PHONE_PAIR_FAILED;
+    // Left during "Allow this phone?", or after the answer and before the host task saw it: the
+    // page ends with what the list says (an allowed phone stays paired, its bond kept).
+    if (_asking || (_pair_state == PHONE_PAIR_ASK && _answer >= 0)) {
+        _pair_state = on_list ? PHONE_PAIR_DONE : PHONE_PAIR_FAILED;
+        _answer = -1;
+    }
     _asking = false;
     _conn = BLE_HS_CONN_HANDLE_NONE;
     _link_state = PHONE_LINK_REFUSED;
@@ -1092,6 +1116,7 @@ static void _disconnected(void) {
         queued = _job_msg;
         _job_msg = NULL;
         _job_state = JOB_EMPTY;
+        _job_retry = false;
     }
     char* next = _next_msg;
     _next_msg = NULL;
@@ -1310,9 +1335,6 @@ static bool _toy_trim_pending;
 static void _service(void) {
     uint32_t now = _now();
 
-    // A setting changed, or Bluetooth started with Phone Link on.
-    if (Config.phone_link_on) bluetooth_manager_apply_security_settings();
-
     if (_enc_check) _gate_check();
     if (_toy_trim_pending) _toy_trim_check();
 
@@ -1372,7 +1394,8 @@ static void _service(void) {
 
         // A command no executor took (a server that stopped under it).
         portENTER_CRITICAL(&_mux);
-        bool stuck = _job_state == JOB_QUEUED && now - _job_since >= PHONE_JOB_WATCHDOG_MS;
+        bool stuck = _job_state == JOB_QUEUED &&
+                     (_job_retry || now - _job_since >= PHONE_JOB_WATCHDOG_MS);
         portEXIT_CRITICAL(&_mux);
         if (stuck) _kick();
 
@@ -1468,7 +1491,12 @@ int phone_link_stack_init(void) {
 
 void phone_link_on_sync(void) {
     _synced = true;
-    _list_prune();
+    // Once per start; a later change of the setting applies them in phone_link_apply.
+    if (Config.phone_link_on) bluetooth_manager_apply_security_settings();
+    // The NVS write is the main task's (phone_link_main_tick), off the host task's stack.
+    portENTER_CRITICAL(&_mux);
+    _prune_pending = true;
+    portEXIT_CRITICAL(&_mux);
     _fast_adv_until = _now() + PHONE_FAST_ADV_MS;
     _service();
     ble_npl_callout_reset(&_tick_co, ble_npl_time_ms_to_ticks32(PHONE_LEASE_TICK_MS));
@@ -1598,6 +1626,12 @@ void phone_link_pair_answer(bool allow) {
 static uint32_t _live_last_seq;
 
 void phone_link_main_tick(void) {
+    portENTER_CRITICAL(&_mux);
+    bool prune = _prune_pending && _active;
+    _prune_pending = false;
+    portEXIT_CRITICAL(&_mux);
+    if (prune) _list_prune();
+
     portENTER_CRITICAL(&_mux);
     bool release = _lock_release_pending;
     _lock_release_pending = false;
