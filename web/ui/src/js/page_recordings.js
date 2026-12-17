@@ -14,13 +14,14 @@ const pageRecordings = {
     this.startBtn = h('button.primary', { type: 'button', text: 'Start recording', onclick: (e) => busy(e.currentTarget, () => this.start(), 'Start') });
     this.stopBtn = h('button.danger', { type: 'button', text: 'Stop recording', onclick: (e) => busy(e.currentTarget, () => this.stop(), 'Stop') });
     this.marks = h('div.marks', null, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => h('button', { type: 'button', text: String(i), 'aria-label': 'Mark ' + i, onclick: (e) => busy(e.currentTarget, () => this.mark(i), 'Mark') })));
+    // Marks go into a running recording: not shown without one.
+    this.marksBox = h('div', { hidden: true }, h('h3', { text: 'Marks' }), h('p.small.muted', { text: 'Writes mark1 to mark9 into the running recording, to note a moment.' }), this.marks);
     this.list = h('div.table-wrap');
     this.more = h('button', { type: 'button', text: 'Load more', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.load(true), 'Recordings') });
     this.jobCard = h('div.card', { hidden: true });
     this.chartCard = h('div.card', { hidden: true });
     add(fs,
-      h('div.card', null, h('h2', { text: 'SD-card recording' }), this.status, h('div.row', null, this.startBtn, this.stopBtn),
-        h('h3', { text: 'Marks' }), h('p.small.muted', { text: 'Writes mark1 to mark9 into the running recording, to note a moment.' }), this.marks),
+      h('div.card', null, h('h2', { text: 'SD-card recording' }), this.status, h('div.row', null, this.startBtn, this.stopBtn), this.marksBox),
       h('div.card', null,
         h('div.row', null, h('h2.grow', { text: 'Recordings on the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(false), 'Recordings') })),
         this.list, this.more));
@@ -47,7 +48,7 @@ const pageRecordings = {
     setText(this.status, text);
     this.startBtn.hidden = rec;
     this.stopBtn.hidden = !rec;
-    for (const b of this.marks.children) b.disabled = !rec;
+    this.marksBox.hidden = !rec;
   },
   async start() {
     this.pending = 'Starting...';
@@ -264,8 +265,9 @@ function parseRecording(text) {
 // Seconds rounded, for round lengths (a round of 44.99 s reads 0:45).
 const fmtRound = (ms) => fmtDur(Math.round(ms / 1000) * 1000);
 
-// The chart card of a recording: summary, how to read it, the readout, zoom, the lanes, the
-// rounds as chips (a tap zooms to one), the legend.
+// The chart card of a recording: summary, zoom, the lanes, the readout of a chosen moment (nothing
+// until one is first chosen, then its place is kept, as on Live), the rounds as chips (a tap zooms
+// to one), the legend, and how to read it, folded: no help above the chart.
 function recordingChart(card, rec, name, close) {
   const d = rec.d;
   const first = d.t[0];
@@ -286,7 +288,7 @@ function recordingChart(card, rec, name, close) {
   const minSpan = Math.min(len, 15000);
   const view = { t0: first, t1: end, chip: null, cross: null, showP: store_get('chartPressure', true), geo: null };
   const canvas = h('canvas.chart.lanes', { role: 'img', 'aria-label': 'Chart of the recording ' + name + ': arousal and the limit, the motor, and pressure above rest' });
-  const readEl = h('p.readout');
+  const readEl = h('p.readout', { hidden: true });
   const range = h('span.small.muted.grow');
   const chips = h('div.rounds');
   const roundAt = (t) => {
@@ -317,6 +319,7 @@ function recordingChart(card, rec, name, close) {
   };
   const read = (t) => {
     view.cross = t;
+    if (t != null) readEl.hidden = false;
     chartReadout(readEl, d, t, tt, roundAt);
     redraw();
   };
@@ -347,11 +350,6 @@ function recordingChart(card, rec, name, close) {
   clear(card,
     h('div.row', null, h('h2.grow', { text: name }), close),
     h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
-    h('p.howto.small', null, h('b', { text: 'How to read this: ' }),
-      stopped.length ? 'the blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered denial) and a grey cooldown follows, then the next round starts. Tap a round below to zoom to it.'
-        : rec.rounds.length ? 'the blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no denial in this recording.'
-          : 'no automatic session in this recording, so no rounds: the lanes show arousal, the motor and pressure as they were.'),
-    readEl,
     h('div.row.zoom', null,
       h('button', { type: 'button', text: '\u2212', 'aria-label': 'Zoom out', onclick: () => zoom(2) }),
       h('button', { type: 'button', text: '+', 'aria-label': 'Zoom in', onclick: () => zoom(0.5) }),
@@ -359,12 +357,17 @@ function recordingChart(card, rec, name, close) {
       range,
       h('label.switchrow', null, pSwitch, 'Pressure lane')),
     canvas,
+    readEl,
     chips,
     h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Above the limit', '.blk.faint'),
       key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
       key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'),
-      h('span', { text: 'M1: a knob mark' })));
-  chartReadout(readEl, d, null, tt);
+      h('span', { text: 'M1: a knob mark' })),
+    h('details.fhelp.howto', null, h('summary', { text: 'How to read this chart.' }), h('p', { text:
+      (stopped.length ? 'The blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered denial) and a grey cooldown follows, then the next round starts. Tap a round to zoom to it.'
+        : rec.rounds.length ? 'The blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no denial in this recording.'
+          : 'No automatic session in this recording, so no rounds: the lanes show arousal, the motor and pressure as they were.') +
+      ' Tap or hover over the chart to read a moment.' })));
   requestAnimationFrame(draw);
   if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
   canvas.repaint = redraw; // ui.js repaintCharts

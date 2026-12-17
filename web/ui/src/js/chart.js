@@ -575,10 +575,11 @@ function chartPointer(cv, geo, read, pan) {
   }
 }
 
-// The readout under a chart: the time, the state, the round, and each lane's value.
+// The readout under a chart: the time, the state, the round, and each lane's value. Empty while
+// no moment is chosen (no line of help at a chart).
 function chartReadout(el, d, t, timeText, roundAt) {
   if (t == null || !d.t.length) {
-    clear(el, h('span.muted', { text: 'Tap or hover over the chart to read a moment.' }));
+    clear(el);
     return;
   }
   const i = sampleAt(d, t);

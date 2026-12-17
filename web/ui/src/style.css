@@ -556,8 +556,7 @@ details.group > summary .tag { margin-left: 6px; font-weight: 400; }
 label.switchrow { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-small); color: var(--muted); }
 .row.zoom { margin-top: 8px; }
 .row.zoom > button { min-width: var(--tap); font-weight: 700; }
-.howto { margin: 4px 0 0; color: var(--muted); }
-.howto b { color: var(--text); }
+.howto { margin-top: 4px; }
 .rounds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .rchip { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-height: var(--tap); padding: 4px 12px; border-radius: 22px; font-size: var(--fs-small); line-height: 1.25; text-align: left; }
 .rchip span { color: var(--muted); }
@@ -628,8 +627,10 @@ dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywher
 
 /* progress */
 progress { width: 100%; height: 12px; accent-color: var(--accent); }
-.marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); gap: 6px; }
+/* Marks 1 to 9: a 3 x 3 pad on a phone, one row where there is room for nine 44 px buttons. */
+.marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 560px; }
 .marks button { padding: 0; }
+@media (min-width: 560px) { .marks { grid-template-columns: repeat(9, 1fr); } }
 
 /* modal and toasts */
 .modal-back {
@@ -662,3 +663,14 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .toast.warn { border-left-color: var(--warn); }
 .toast.ok { border-left-color: var(--ok); }
 .noscript { padding: 20px; }
+
+/* Phones (after the rules they change). A banner's text stays beside its button down to 360 px;
+   a long banner (ui.js): its text across, its button under it at the right. A recording: its name on a line of its own, then its size and its buttons. A
+   setting's help line right under its name. The plugins: a block each, not table columns. */
+@media (max-width: 480px) {
+  ul.files li { flex-wrap: wrap; row-gap: 0; }
+  ul.files li > .grow { display: contents; }
+  .fname { flex: 0 0 100%; }
+  .fname + div { flex: 1; }
+}
+
