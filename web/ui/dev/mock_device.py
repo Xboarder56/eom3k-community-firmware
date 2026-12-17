@@ -288,6 +288,7 @@ class Device:
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
+        self.race_write = None  # the race hook: the speed the automatic step under way writes next
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
         self.time_offset = None  # wall clock - monotonic, once set
         self.boot()
@@ -369,6 +370,11 @@ class Device:
     # ---- simulation, 35 steps a second ----
     def step(self):
         self.seq += 1
+        if self.race_write is not None:
+            # The race hook's automatic step finishes now, before this sample's reading, as on the
+            # device: readings go out from the main loop after a control-loop tick, and that tick
+            # is the one that writes the speed. So no reading ever shows the command's speed first.
+            self.motor, self.race_write = self.race_write, None
         now = self.millis()
         cfg = self.config
         intensity = self.motor / 255
@@ -915,9 +921,10 @@ class Device:
         self.motor = speed
         loop = asyncio.get_running_loop()
         if was == 1 and self.hooks["race"]:
-            # An automatic step already under way writes its speed just after the command; manual
-            # mode then keeps it (doc/WebUI.md, "STOP"; the same for a speed, as the Orgasm button sends).
-            loop.call_later(0.05, lambda: setattr(self, "motor", max(before, 60)))
+            # An automatic step already under way writes its speed just after the command, at the
+            # next sample (step); manual mode then keeps it (doc/WebUI.md, "STOP"; the same for a
+            # speed, as the Orgasm button sends).
+            self.race_write = max(before, 60)
         if was == 2 and self.hooks["retake"]:
             loop.call_later(0.3, self.plugin_retake)
         out["speed"] = speed
@@ -941,6 +948,7 @@ class Device:
         was = self.mode
         running = self.mode != 0 or self.motor > 0
         self.stop_latched = True
+        self.race_write = None  # the control loop applies the stop again over that step
         if self.mode != 0:
             self.set_mode(0)
         self.motor = 0
