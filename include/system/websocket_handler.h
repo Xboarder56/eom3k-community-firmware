@@ -32,7 +32,13 @@ struct websocket_client {
     uint16_t port;
     int64_t connected_ms;
     int64_t last_command_ms;
+    // WS_TRANSPORT_WS, or WS_TRANSPORT_BLE for the one Phone Link client (system/phone_link.c),
+    // which is never in the WebSocket client list and has no server or socket.
+    uint8_t transport;
 };
+
+#define WS_TRANSPORT_WS 0
+#define WS_TRANSPORT_BLE 1
 
 typedef struct websocket_client websocket_client_t;
 
@@ -137,6 +143,21 @@ void websocket_server_stopping(void);
 bool websocket_close_all(uint32_t timeout_ms);
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd);
 void websocket_close_fd(httpd_handle_t hd, int sockfd);
+
+/**
+ * Handle one inbound text message as a WebSocket text frame is handled (nesting, value and command
+ * limits, parse errors, every command run under the API lock, which both transports take). Returns
+ * the reply to send (free with cJSON_free), or NULL: *no_memory true if there should have been a
+ * reply but no memory to make it, false if there is nothing to send.
+ */
+char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory);
+
+/**
+ * Run fn(arg) on the web server's task, if the server runs and its work queue has room (counted
+ * with the broadcasts). The job must call websocket_job_done() when it ends. false: not queued.
+ */
+bool websocket_queue_job(void (*fn)(void*), void* arg);
+void websocket_job_done(void);
 
 void websocket_register_command(const websocket_command_t* command);
 void websocket_run_command(const char* command, cJSON* data, cJSON* response,
