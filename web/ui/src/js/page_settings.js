@@ -31,8 +31,7 @@ const pageSettings = {
       this.search.value = '';
       this.filter();
     } }));
-    this.note = h('p.small.muted.levelnote', { text: 'The device\'s menus, in its order. Basic shows each menu\'s own rows; Advanced adds its submenus and the settings only this page has.' });
-    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.note, this.body);
+    add(fs, h('div.row.levels', null, h('div.seg', { role: 'group', 'aria-label': 'How many settings to show' }, this.levels), this.search), this.body);
     store.on('schema', () => this.render());
     store.on('config', (c) => this.fill(c, false));
     store.on('reading', (r) => this.detectNow(r));
@@ -45,13 +44,13 @@ const pageSettings = {
     $('#savebar').hidden = true;
     document.body.classList.remove('has-savebar');
   },
-  // A device row with no setting of its own: a button to where the page does it (TREE).
+  // A device row with no setting of its own: a button to where the page does it, named for where
+  // it goes (TREE).
   linkRow(r) {
     const go = r.act === 'cal' ? openCalibration : r.act === 'reset' ? () => liveCtl.askReset() : () => (location.hash = r.go);
     const name = r.name || r.row;
     return h('div.field.link' + (r.act === 'cal' ? '.calrow' : ''), { 'data-row': r.row, 'data-find': (r.row + ' ' + name + ' ' + r.text).toLowerCase() },
-      h('div.frow', null, h('span.name', { text: name }), h('div.ctl', null, h('button.small', { type: 'button', text: r.btn, onclick: go }))),
-      h('p.small.muted', { text: r.text }));
+      h('div.frow', null, h('span.name', { text: name }), h('div.ctl', null, h('button.small', { type: 'button', text: r.btn, title: r.text, onclick: go }))));
   },
   // One part: the rows (keys or links) that exist on this device, or null.
   part(rows, shared, cls) {
@@ -87,14 +86,14 @@ const pageSettings = {
     if (other.length) tree.push({ title: 'Other', rows: [], web: other });
     const open = store_get('openGroups', { 'Edging Menu': true, 'Edging Settings': true });
     for (const s of tree) {
-      const body = h('div.body', null, s.intro ? h('p.intro', { text: s.intro }) : null);
+      const body = h('div.body');
       if (s.detect) body.appendChild((this.now = h('p.now', { text: '' })));
       add(body, this.part(s.rows, s.shared));
       for (const sub of s.subs || []) {
         const box = this.part(sub.rows);
         const web = this.webPart(sub.web || []);
         if (!box && !web) continue;
-        body.appendChild(h('details.sub', null, h('summary', { text: sub.title }), sub.intro ? h('p.intro', { text: sub.intro }) : null, box, web));
+        body.appendChild(h('details.sub', null, h('summary', { text: sub.title }), box, web));
       }
       add(body, this.webPart(s.web || []));
       if (!body.querySelector('.field')) continue;
@@ -133,7 +132,7 @@ const pageSettings = {
     this.highs.push([t, above]);
     let top = 0;
     for (const x of this.highs) top = Math.max(top, x[1]);
-    setText(this.now, 'Now: ' + (DETECT_NAMES[r.detectState] || r.detectState || '-').toLowerCase() + '. Pressure ' + above + ' above rest; highest in the last 10 s: ' + top + '.');
+    setText(this.now, 'Now ' + (DETECT_NAMES[r.detectState] || r.detectState || '-').toLowerCase() + ' \u00b7 pressure +' + above + ' \u00b7 highest in 10 s +' + top);
   },
   // all: also over what has been edited (after a save, or on first render).
   fill(c, all) {
@@ -149,7 +148,6 @@ const pageSettings = {
     const q = this.search.value.trim().toLowerCase();
     const all = this.all || !!q;
     for (let i = 0; i < this.levels.length; i++) this.levels[i].setAttribute('aria-pressed', String(!!i === this.all));
-    this.note.hidden = all;
     this.body.classList.toggle('basic', !all);
     for (const det of this.body.querySelectorAll('details.group')) {
       let any = false;
@@ -218,7 +216,7 @@ const pageSettings = {
     if (fixed.length) {
       toast('Saved. The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, store.config[f.key])).join(', '), 'warn', 10000);
     } else {
-      toast('Saved.' + (r.restartNeeded ? ' Some changes take effect after a restart.' : ''), 'ok');
+      toast('Saved.', 'ok');
     }
     // Some limits depend on other settings (Motor Min Speed and Motor Max Speed): read them again.
     refreshSchemaLimits();

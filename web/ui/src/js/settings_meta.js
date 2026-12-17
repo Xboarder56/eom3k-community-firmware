@@ -87,8 +87,8 @@ const ENUM_LABELS = {
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
 
-// One plain line per setting where the device's help starts with jargon. It shows under the
-// name; the device's own help opens below it.
+// One plain line per setting where the device's help starts with jargon: the first line of the
+// help a press on the setting's name opens; the device's own help follows it.
 const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for older software.',
@@ -143,7 +143,8 @@ const MEASURED = { cal_clench: 1, cal_rest: 1, cal_noise: 1 };
  * menu's own rows come first, in the device's order, then its submenus, folded. A row is a
  * setting's key, or a device row with no setting of its own: {row: the device's name for it,
  * name: what the page calls it (row if left out), text, btn: the button, go: a page to open, or
- * act: 'cal' (Live's Limit Scaling card) or 'reset' (the denial count, as on Live)}. web: settings
+ * act: 'cal' (Live's Limit Scaling section) or 'reset' (the denial count, as on Live)}; the button
+ * names where it goes, and text is its tooltip and what the search finds. web: settings
  * the device's menus do not have, after them. Device rows the page has nothing for (Plugin
  * Settings, Accessory Port, Accessories, Check for Updates) are left out. shared: the section's
  * settings are the same ones as elsewhere on the page (the device's Edging Menu repeats rows of
@@ -154,17 +155,16 @@ const TREE = [
   {
     title: 'Edging Menu',
     shared: true,
-    intro: 'What the device\'s left button opens. Its settings are the ones in Edging Settings: a change here shows there too.',
     rows: ['sensitivity_threshold', 'motor_max_speed', 'cooldown_delay_ms',
-      { row: 'Start Recording', name: 'Start/Stop Recording', text: 'On the Recordings page.', btn: 'Open', go: 'recordings' },
-      { row: 'Arousal Chart', text: 'The chart on the Live page.', btn: 'Open', go: 'live' },
+      { row: 'Start Recording', name: 'Start/Stop Recording', text: 'On the Recordings page.', btn: 'Recordings', go: 'recordings' },
+      { row: 'Arousal Chart', text: 'The chart on the Live page.', btn: 'Live', go: 'live' },
       { row: 'Reset Denial Count', text: 'Sets the count on the device\'s screen to 0, after asking.', btn: 'Reset', act: 'reset' },
       'record_auto_sessions', 'record_knob_marks'],
   },
   {
     title: 'Edging Settings',
     rows: ['sensitivity_threshold', 'motor_max_speed',
-      { row: 'Calibrate Limit', text: 'Adjust your Arousal Limit to today\'s clench: on the Live page.', btn: 'Open on Live', act: 'cal' },
+      { row: 'Calibrate Limit', text: 'Adjust your Arousal Limit to today\'s clench: on the Live page.', btn: 'Limit Scaling', act: 'cal' },
       'cooldown_delay_ms', 'vibration_mode', 'inflation_target_percent'],
     subs: [
       { title: 'Motor & Cooldown', rows: ['motor_min_speed', 'motor_ramp_time_s', 'cooldown_random_ms', 'arousal_holdoff_ms'] },
@@ -175,8 +175,7 @@ const TREE = [
       },
       {
         title: 'Sensor & Scaling',
-        intro: 'Calibrate Limit measures your squeeze. Plain, it suggests an Arousal Limit. With Limit Scaling on, it keeps your limit and adjusts it to today\'s clench: lower when you clench weaker than your reference, higher when stronger.',
-        rows: ['cal_enabled', { row: 'Set Reference', text: 'Make today\'s clench your reference: on the Live page.', btn: 'Open on Live', act: 'cal' }, 'sensor_sensitivity'],
+        rows: ['cal_enabled', { row: 'Set Reference', text: 'Make today\'s clench your reference: on the Live page.', btn: 'Limit Scaling', act: 'cal' }, 'sensor_sensitivity'],
         web: ['calibrate_limit_percent', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz'],
       },
     ],
@@ -184,18 +183,17 @@ const TREE = [
   {
     title: 'Orgasm Detection',
     detect: true,
-    intro: 'The detector reports an orgasm, by the Rhythm Rule or the Long Clench Rule, once a clench has woken it: pressure Sustained Threshold above rest, with arousal at the Arousal Gate or higher. The motor stops when arousal reaches the Arousal Limit, not on a report; but Clench Boost (Edging Settings > Arousal Tuning) adds arousal during a clench, which brings that stop sooner, and a plugin can act on a report.',
     rows: ['od_detection_armed', 'od_mode', 'od_sustained_threshold', 'od_arousal_gate_percent'],
     subs: [
-      { title: 'Rhythm Rule', intro: 'Reports after Rhythmic Min Peaks contractions in a row, each Interval Min to Max after the one before, evenly spaced.',
+      { title: 'Rhythm Rule',
         rows: ['od_rhythmic_min_peaks', 'od_peak_min_amplitude', 'od_rhythmic_interval_min_ms', 'od_rhythmic_interval_max_ms',
           'od_rhythmic_interval_variance_ms', 'od_rhythmic_timeout_ms'] },
-      { title: 'Long Clench Rule', intro: 'Reports when one clench lasts Sustained Fallback, not counting gaps shorter than Sustained Dropout.',
+      { title: 'Long Clench Rule',
         rows: ['od_sustained_fallback_ms', 'od_sustained_dropout_ms'] },
-      { title: 'Extras', intro: 'Leave these alone unless the guide sends you here. Relax Gate and Episode Tracking are off by default and for testing.',
+      { title: 'Extras',
         rows: ['od_recovery_ms', 'od_auto_rezero_ms', 'od_relax_gate', 'od_relax_gate_counts', 'od_episode_tracking'],
         web: ['od_auto_rezero_before_orgasm'] },
-      { title: 'Series (exp.)', intro: 'Used only by the experimental series detection (Detection Mode: series).',
+      { title: 'Series (exp.)',
         rows: ['od_series_min_rise', 'od_series_max_width_ms', 'od_series_context_gate'] },
     ],
   },
@@ -205,15 +203,14 @@ const TREE = [
   },
   {
     title: 'Networking',
-    intro: 'Most of these take effect only after a restart. A changed network or host name can move the device to another address: this page may not find it again.',
-    rows: ['bt_on', 'wifi_on', { row: 'Connection Status', text: 'Wi-Fi network and signal: on the Device page.', btn: 'Open', go: 'device' }, 'remote_console_enabled'],
+    rows: ['bt_on', 'wifi_on', { row: 'Connection Status', text: 'Wi-Fi network and signal: on the Device page.', btn: 'Device', go: 'device' }, 'remote_console_enabled'],
     web: ['wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_display_name', 'force_bt_coex', 'use_ssl',
       'ssl_cacert_path', 'ssl_prvtkey_path'],
   },
   { title: 'Update', rows: [], web: ['remote_update_url'] },
   {
     title: 'System Info',
-    rows: [{ row: 'System Info', name: 'Firmware and device', text: 'Version, memory, card and clock: on the Device page.', btn: 'Open', go: 'device' }],
+    rows: [{ row: 'System Info', name: 'Firmware and device', text: 'Version, memory, card and clock: on the Device page.', btn: 'Device', go: 'device' }],
     web: ['store_command_history', 'console_basic_mode', 'classic_serial', 'log_ws_commands'],
   },
 ];
@@ -279,9 +276,32 @@ function metaText(it) {
 let fieldSeq = 0;
 
 /*
+ * A row's name that opens its help: pressed (a tap, Enter or Space), the block under the row
+ * shows; pressed again, it goes. Not a <button>: the help also opens while the page's controls
+ * are off (locked, or not connected), when a button would be off with them. The row's input is
+ * labelled by it (aria-labelledby). tip: its tooltip. Returns [name, help].
+ */
+function helpName(id, name, tip, kids) {
+  const help = h('div.fhelp', { id: id + 'h', hidden: true }, kids);
+  const el = h('span.name', { id: id + 'n', role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': id + 'h', title: tip || null }, name);
+  const flip = () => {
+    help.hidden = !help.hidden;
+    el.setAttribute('aria-expanded', String(!help.hidden));
+  };
+  el.addEventListener('click', flip);
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    flip();
+  });
+  return [el, help];
+}
+
+/*
  * The control for one setting. Returns a field: {key, item, el, input, set(v), get(), dirty()}.
- * One row with the name and the control; under it one plain line (HINTS, or the first sentence of
- * the device's help) that opens the full help, the key, the range and the default.
+ * One row with the name and the control. A press on the name opens its help under the row: one
+ * plain line (HINTS, or the first sentence of the device's help), the device's full help, the
+ * key, the range and the default.
  * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
  * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
  * shown as text.
@@ -357,7 +377,7 @@ function makeField(it, onChange, opts) {
       h('button.small.step', { type: 'button', text: '+', 'aria-label': name + ' up', onclick: () => bump(opts.step) })];
   }
 
-  // The line under the name: ours, or the first sentence of the device's help.
+  // The first line of the help: ours, or the first sentence of the device's help.
   const full = it.localOnly ? LOCAL_HINT[key] || 'Change it on the device.' : it.help || '';
   let line = HINTS[key];
   if (!line && full) {
@@ -366,15 +386,15 @@ function makeField(it, onChange, opts) {
   }
   f.keyEl = h('p.key', { text: metaText(it) });
   f.meta = () => setText(f.keyEl, metaText(it));
-  const help = h('details.fhelp', null, h('summary', { text: line || key }),
-    full && full !== line ? h('p', { text: full }) : null, f.keyEl);
+  const [nameEl, help] = helpName(id, [name,
+    it.restart ? h('span.badge', { text: 'restart', title: 'Takes effect after a restart' }) : null,
+    it.localOnly ? h('span.badge', { text: 'device only' }) : null,
+    MEASURED[key] ? h('span.badge', { text: 'measured' }) : null], line,
+  [line ? h('p', { text: line }) : null, full && full !== line ? h('p', { text: full }) : null, f.keyEl]);
+  if (input) input.setAttribute('aria-labelledby', id + 'n');
   const wide = it.type === 'string' && !ro;
   f.el = h('div.field' + (wide ? '.wide' : ''), { 'data-key': key },
-    h('div.frow', null,
-      h('label.name', { for: input ? id : null }, name,
-        it.restart ? h('span.badge', { text: 'restart', title: 'Takes effect after a restart' }) : null,
-        it.localOnly ? h('span.badge.local', { text: 'device only' }) : null,
-        MEASURED[key] ? h('span.badge.local', { text: 'measured' }) : null),
+    h('div.frow', null, nameEl,
       h('div.ctl', null, ctl, it.unit ? h('span.unit', { text: it.unit }) : null, note)),
     help);
   return f;

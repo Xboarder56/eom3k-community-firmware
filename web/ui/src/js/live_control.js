@@ -55,7 +55,7 @@ const liveCtl = {
     this.note = h('p.small.lc-note', { hidden: true });
     this.quick = h('fieldset.plain', null, h('p.muted', { text: 'Waiting for the device...' }));
     this.quickBox = h('details.group', { open: !!store_get('liveQuick', false) }, h('summary', { text: 'Quick settings' }),
-      h('div.body', null, h('p.intro', { text: 'Applied as soon as you change them. The rest are on the Settings page.' }), lockHint(), this.quick));
+      h('div.body', null, lockHint(), this.quick));
     this.quickBox.addEventListener('toggle', () => store_put('liveQuick', this.quickBox.open));
     // The speed is the user's only in manual mode: its row is not there in the others. It is the
     // last of the three, so Orgasm keeps its place whatever the mode: under the switch on a
@@ -105,8 +105,8 @@ const liveCtl = {
   async setMode(arg) {
     if (isLocked()) return;
     stopCtl.userAt = performance.now();
-    const r = await conn.request('setMode', arg, { timeout: 4000 });
-    toast('Mode: ' + modeName(r.mode), 'ok', 2000);
+    // The switch says the mode and what it is doing: nothing else repeats it.
+    await conn.request('setMode', arg, { timeout: 4000 });
   },
   reading(r) {
     const manual = r.runMode === 'MANUAL_CONTROL';
@@ -131,7 +131,7 @@ const liveCtl = {
       this.motorRow.hidden = !manual;
       // Said only when it matters: a stop that holds, a plugin with the motor.
       const note = r.stopLatched
-        ? 'Stopped, and held: plugins cannot start the motor until you choose Automatic, set a speed, or use a button or the knob on the device.'
+        ? 'Stopped, and held: nothing starts the motor until you do.'
         : plugin ? 'A plugin has control of the motor. Manual or STOP takes it back.' : '';
       setText(this.note, note);
       this.note.hidden = !note;
@@ -234,7 +234,6 @@ const liveCtl = {
       return;
     }
     press.repliedAt = performance.now();
-    toast('Manual, motor at ' + v + '. STOP stops it.', 'ok', 3000);
     setTimeout(() => this.orgasmCheck(gen, press, 0), 500);
   },
   // The readings then show whether it took. From automatic mode, a step already under way can
@@ -278,7 +277,7 @@ const liveCtl = {
       return f.el;
     };
     // QUICK_SHOWN in view, the others one tap away.
-    const more = h('details.sub', { open: !!store_get('quickMore', false) }, h('summary', { text: 'More quick settings' }),
+    const more = h('details.sub', { open: !!store_get('quickMore', false) }, h('summary', { text: 'More' }),
       list.filter((k) => !QUICK_SHOWN.includes(k)).map(row));
     more.addEventListener('toggle', () => store_put('quickMore', more.open));
     clear(this.quick, list.filter((k) => QUICK_SHOWN.includes(k)).map(row), more);
@@ -302,7 +301,7 @@ const liveCtl = {
       await conn.request('configSet', { [f.key]: v });
       const c = await conn.request('configList');
       ingestConfig(c);
-      if (store.config[f.key] !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, store.config[f.key]) + ' (its limits)', 'warn');
+      if (store.config[f.key] !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, store.config[f.key]), 'warn');
       else toast(labelOf(f.key) + ': ' + valueText(f.item, v), 'ok', 2000);
     } catch (e) {
       toastError(e, labelOf(f.key));
@@ -315,8 +314,7 @@ const liveCtl = {
     if (isLocked()) return;
     const r = store.reading;
     const n = r ? r.denials : 0;
-    const ok = await confirmDialog('Reset the denial count?', 'The device has counted ' + n + (n === 1 ? ' denial' : ' denials') +
-      ' since it started or the count was last reset: the number on its screen. Reset sets it to 0. A session\'s own figures on this page stay.', 'Reset to 0');
+    const ok = await confirmDialog('Reset the denial count?', 'The count on the device\'s screen, now ' + n + ', goes to 0.', 'Reset to 0');
     // The lock can have come while the question was open.
     if (!ok || isLocked()) return;
     try {

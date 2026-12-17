@@ -80,7 +80,7 @@ const session = {
 // The figures of a session summary as [label, value] pairs.
 function sessionFacts(s, running) {
   const facts = [
-    ['Time', fmtDur(s.ms)],
+    ['Time', fmtDur(s.ms) + (s.joined ? '+' : '')],
     ['Denials', s.denials + (s.denials > 1 && s.ms > 0 ? ', one every ' + fmtDur(s.ms / s.denials) : '')],
   ];
   if (running && s.sinceDenialMs != null) facts.push(['Last denial', fmtDur(s.sinceDenialMs) + ' ago']);

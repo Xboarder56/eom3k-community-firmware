@@ -11,8 +11,15 @@ function cssVar(name) {
 function chartColors() {
   const c = {};
   for (const k of ['arousal', 'limit', 'pressure', 'motor', 'grid', 'orgasm', 'cool', 'stop']) c[k] = cssVar('--c-' + k);
-  for (const k of ['surface', 'text', 'muted', 'border']) c[k] = cssVar('--' + k);
+  for (const k of ['bg', 'text', 'muted', 'border']) c[k] = cssVar('--' + k);
   return c;
+}
+
+// The legend under a chart: only what the lanes and the flags do not name themselves.
+function chartLegend() {
+  const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
+  return h('div.legend', null, key('--c-limit', 'Limit'), key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown', '.blk'),
+    key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'), h('span', { text: 'M1 knob mark' }));
 }
 
 function niceStep(x) {
@@ -314,7 +321,7 @@ function drawLanes(cv, d, ev, o) {
     x.fillStyle = e.k === 'denial' ? C.limit : C.orgasm;
     x.fill();
     x.lineWidth = 2;
-    x.strokeStyle = C.surface;
+    x.strokeStyle = C.bg;
     x.stroke();
   }
 
@@ -334,7 +341,7 @@ function drawLanes(cv, d, ev, o) {
     x.fillStyle = C.limit;
     rrect(x, Math.max(1, G - 4 - lw), ly - 8, lw, 16, 8);
     x.fill();
-    x.fillStyle = C.surface;
+    x.fillStyle = C.bg;
     x.textAlign = 'center';
     x.font = '600 ' + fs + 'px ' + font;
     x.fillText(lt, Math.max(1, G - 4 - lw) + lw / 2, ly + 0.5);
@@ -349,24 +356,19 @@ function drawLanes(cv, d, ev, o) {
     x.fillText('0', G - 6, P.y + P.h - 5);
   }
 
-  // Lane titles, each in its own row above the lane.
-  const title = (l, main, extra, color) => {
+  // Lane titles, each in its own row above the lane: the name alone (the legend and the docs
+  // say the rest).
+  const title = (l, main, color) => {
     x.textAlign = 'left';
     x.fillStyle = color;
-    x.fillRect(G, l.hy - 2, 10, 4);
+    x.fillRect(G, l.hy - 1, 10, 2);
     x.font = '600 ' + fs + 'px ' + font;
     x.fillStyle = C.text;
     x.fillText(main, G + 15, l.hy);
-    const mw = x.measureText(main).width;
-    x.font = fs + 'px ' + font;
-    if (extra && G + 23 + mw + x.measureText(extra).width < Rt) {
-      x.fillStyle = C.muted;
-      x.fillText(extra, G + 23 + mw, l.hy);
-    }
   };
-  title(A, 'Arousal', cmp ? 'red line: limit' : 'the motor stops when it reaches the red limit line', C.arousal);
-  title(M, cmp ? 'Motor' : 'Motor speed', cmp ? 'dashed: 80%' : 'dashed line: 80%', C.motor);
-  if (P) title(P, cmp ? 'Pressure' : 'Pressure above rest', cmp ? 'bumps: clenches' : 'each bump is a clench', C.pressure);
+  title(A, 'Arousal', C.arousal);
+  title(M, 'Motor', C.motor);
+  if (P) title(P, 'Pressure above rest', C.pressure);
 
   drawFlags(x, fl, X, fs, C, font);
 
@@ -403,7 +405,7 @@ function drawLanes(cv, d, ev, o) {
       x.fillStyle = c;
       x.fill();
       x.lineWidth = 2;
-      x.strokeStyle = C.surface;
+      x.strokeStyle = C.bg;
       x.stroke();
     };
     dot(Ya(d.a[i]), C.arousal);

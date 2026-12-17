@@ -1,6 +1,7 @@
-// page_live.js: arousal against the limit (the ring), the motor, the round and the stops, the
-// controls (live_control.js: mode with its state, motor speed, Finish), quick settings, the chart
-// of the last minutes, detection, Limit Scaling (calibrate.js), the last session, events.
+// page_live.js: arousal against the limit (the ring, the session's time under it), the motor, the
+// round and the stops, the controls (live_control.js: mode with its state, motor speed, Orgasm),
+// quick settings, the chart of the last minutes with what the detector sees and the pressure in a
+// line under it, Limit Scaling (calibrate.js), the last session, events.
 
 const DETECT_NAMES = { IDLE: 'Resting', SUSTAINED: 'Clench', RHYTHMIC: 'Rhythm', DETECTED: 'Orgasm reported' };
 
@@ -33,7 +34,8 @@ const pageLive = {
   icon: 'live',
   build(fs) {
     const v = (this.v = {});
-    const stat = (k, label) => h('div.card.stat', null, h('div.stat-l', { text: label }), (v[k] = h('div.stat-v', { text: '-' })), (v[k + 'S'] = h('div.stat-s')));
+    // A word and its value in the line under the chart; its second part only when there is one.
+    const sense = (k, label) => h('span', null, h('span.muted', { text: label + ' ' }), (v[k] = h('b', { text: '-' })), ' ', (v[k + 'S'] = h('span.muted')));
     const hs = (k, label) => h('div.hs', null, h('div.stat-l', { text: label }), (v[k] = h('div.hs-v', { text: '-' })), (v[k + 'S'] = h('div.stat-s')));
     const svg = (tag, a) => {
       const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -61,21 +63,20 @@ const pageLive = {
     this.lastCard = h('div.card', { hidden: true });
     this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },
       h('span.t-long', { text: long }), h('span.t-short', { text: short })));
+    v.sess = h('div.small.muted.sess');
     const pSwitch = h('input.switch', { type: 'checkbox', checked: this.chart.showP, onchange: (e) => {
       this.chart.showP = e.target.checked;
       store_put('chartPressure', this.chart.showP);
       this.chart.redraw();
     } });
-    const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
     // The denial count is the device's (the number on its screen); a tap offers its reset.
     const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Denials: reset the count', onclick: () => liveCtl.askReset() },
-      h('div.stat-l', { text: 'Denials' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('span.tot', { text: 'total \u00b7 ' }), h('u', { text: 'reset' })));
+      h('div.stat-l', { text: 'Denials' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('u', { text: 'reset' })));
     liveCtl.build();
     liveCtl.resetBtn = stops;
     add(fs,
       h('div.card.hero', null,
-        h('div.row', null, h('h2.grow', { text: 'Now' }), (v.sess = h('span.small.muted.sess'))),
-        h('div.hero-b', null, this.ring,
+        h('div.hero-b', null, h('div.ring-w', null, this.ring, v.sess),
           h('div.hero-s', null,
             h('div.hs', null, h('div.stat-l', { text: 'Motor' }), (v.motor = h('div.hs-v', { text: '-' })), h('div.meter.thin', null, this.motorBar)),
             hs('round', 'Round'),
@@ -87,15 +88,12 @@ const pageLive = {
         this.limitNote),
       liveCtl.quickBox,
       h('div.card', null,
-        h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns),
+        h('div.cbar', null, h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns), h('label.switchrow', null, 'Pressure', pSwitch)),
         this.canvas,
         this.readEl,
-        h('label.switchrow', null, pSwitch, 'Pressure lane'),
-        h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Denial', '.dot'),
-          key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'), key('--c-pressure', 'Pressure above rest', '.blk'),
-          key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'), h('span', { text: 'M1: a knob mark' })),
+        chartLegend(),
+        h('div.sense', null, sense('detect', 'Detection'), sense('pressure', 'Pressure')),
         this.note),
-      h('div.grid.stats', null, stat('detect', 'Orgasm detection'), stat('pressure', 'Pressure')),
       calib.build(),
       this.lastCard,
       h('div.card', null, h('h2', { text: 'Events' }), this.events));
@@ -146,10 +144,11 @@ const pageLive = {
     if (r.detectState === 'SUSTAINED') ds = 'clench ' + fmtMs(r.detectSustainedMs);
     else if (r.detectState === 'RHYTHMIC') ds = r.detectPeakCount + ' peaks, ' + fmtMs(r.detectLastIntervalMs) + ' apart';
     else if (r.detectState === 'DETECTED') ds = 'by ' + (r.detectMode === 'R' ? 'rhythm' : 'long clench');
-    if (!armed) ds = (ds ? ds + '; ' : '') + 'not armed (no reports)';
+    if (!armed) ds = (ds ? ds + ', ' : '') + 'not armed';
     setText(v.detectS, ds);
     setText(v.pressure, typeof r.detectBaseline === 'number' ? '+' + Math.max(0, r.pressure - r.detectBaseline) : r.pressure);
-    setText(v.pressureS, typeof r.detectBaseline === 'number' ? 'above rest; reads ' + r.pressure + ', rest ' + r.detectBaseline : 'raw reading');
+    setText(v.pressureS, typeof r.detectBaseline === 'number' ? 'above rest' : 'raw');
+    v.pressure.title = typeof r.detectBaseline === 'number' ? 'Reads ' + r.pressure + ', rest ' + r.detectBaseline : '';
     this.chart.push(r);
     const had = !!session.cur;
     session.feed(r);
@@ -193,8 +192,8 @@ const pageLive = {
     setText(v.since, since ? fmtDur(c.endT - c.denialT) : '-');
     setText(v.sinceS, since ? 'ago' : '');
   },
-  // The last session, once it has ended, in a card of its own (while one runs its time is in the
-  // card's heading, and its other figures wait for that card).
+  // The last session, once it has ended, in a section of its own (while one runs its time is
+  // under the ring, and its other figures wait for that section). Its name says when it ended.
   renderSession() {
     const c = session.cur;
     const s = !c && session.last;
@@ -203,12 +202,12 @@ const pageLive = {
     const d = new Date(s.endedAt);
     const today = new Date().toDateString() === d.toDateString();
     clear(this.lastCard,
-      h('div.row', null, h('h2.grow', { text: 'Last session' }), h('button.small', { type: 'button', text: 'Forget', onclick: () => {
-        session.forget();
-        this.renderSession();
-      } })),
-      h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
-      h('p.small.muted', { text: 'Ended ' + (today ? 'today' : d.toLocaleDateString()) + ' at ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (s.joined ? '; this page joined it part-way' : '') + '. Counted by this page while it was open.' }));
+      h('div.row', null, h('h2.grow', { text: 'Last session, ' + (today ? 'today' : d.toLocaleDateString()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) }),
+        h('button.small', { type: 'button', text: 'Forget', onclick: () => {
+          session.forget();
+          this.renderSession();
+        } })),
+      h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))));
   },
   event(e) {
     this.chart.event(e);
@@ -249,15 +248,15 @@ const pageLive = {
     const r = store.reading;
     const cs = s.calScale;
     const lim = [];
-    if (cs && cs.enabled && cs.scalePermille !== 1000 && s.threshold != null) lim.push('Limit Scaling (today\'s clench, ' + calDirection(cs.scalePermille) + ') makes it ' + s.threshold);
+    if (cs && cs.enabled && cs.scalePermille !== 1000 && s.threshold != null) lim.push('Limit Scaling: ' + s.threshold + ' (' + calDirection(cs.scalePermille) + ')');
     if (r && r.threshold != null && s.threshold != null && r.threshold !== s.threshold && performance.now() - r.at < 1500) {
-      lim.push('a plugin has moved it by ' + (r.threshold > s.threshold ? '+' : '') + (r.threshold - s.threshold));
+      lim.push('a plugin: ' + (r.threshold > s.threshold ? '+' : '') + (r.threshold - s.threshold));
     }
-    setText(this.limitNote, lim.length ? 'Arousal Limit as set: ' + (store.config && store.config.sensitivity_threshold != null ? store.config.sensitivity_threshold : '?') + '. ' + lim.join('; ') + '.' : '');
+    setText(this.limitNote, lim.length ? 'Arousal Limit set to ' + (store.config && store.config.sensitivity_threshold != null ? store.config.sensitivity_threshold : '?') + ' \u00b7 ' + lim.join(' \u00b7 ') : '');
     const parts = [];
-    if (s.readingsDropped) parts.push(s.readingsDropped + ' readings dropped on this connection (the network was behind)');
-    if (s.clients > 2) parts.push(s.clients + ' connections open; the device has four');
-    setText(this.note, parts.join('. '));
+    if (s.readingsDropped) parts.push(s.readingsDropped + ' readings dropped');
+    if (s.clients > 2) parts.push(s.clients + ' of 4 connections in use');
+    setText(this.note, parts.join(' \u00b7 '));
   },
 };
 

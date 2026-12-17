@@ -32,11 +32,11 @@ More: [the Live page on a computer](images/webui-live.png),
 
 | Page | What it does |
 |---|---|
-| Live | The page for a session; everything that was on the Control page is here. A card for now: a ring for arousal against the limit in use (it turns red with a glow from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More quick settings" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode). Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), orgasm detection, pressure above rest, then, folded, Limit Scaling: what it does to the limit, in plain terms ("Your limit of 200 works as 196 today: your last calibration clench (294) was 2 % weaker than your reference (300)"), and the pressure calibration run from the page (its preconditions, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
-| Settings | Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard). In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options). The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once. A device row with no setting of its own is a button to where the page does it: Calibrate Limit and Set Reference open Live's Limit Scaling card, Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device. Plugin Settings, Accessory Port, Accessories and Check for Updates are device-only and left out. **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view. Each setting has one plain line under it; "more" opens the device's full help, the setting's key, range and default. Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
+| Live | The page for a session; everything that was on the Control page is here. At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode). Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, Limit Scaling: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
+| Settings | Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard). In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options). The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once. A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Limit Scaling, Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device. Plugin Settings, Accessory Port, Accessories and Check for Updates are device-only and left out. **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view. A press on a setting's name opens its help under it (and closes it again): one plain line, the device's full help, the setting's key, range and default; a changed setting has a dot before its name. What each menu is for is in "What the page leaves to this document". Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
 | Recordings | Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs), the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, denials, the average and the longest round, when an orgasm was reported, the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, stopped at 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round; "How to read this chart" is folded under the chart |
-| Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart). Firmware 2.1.3 and later: Plugin settings, one fold per plugin that has settings, read when it is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as Smart Lock's Timer Address, can only be edited here). Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reloads. A number outside the range keeps Save off |
-| Device | Firmware, **Device buttons** (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), memory, Wi-Fi signal, why it last started, the longest control-loop gap (with a reset), free stack per task, the WebSocket connections, Wi-Fi and SD card, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates), the clock (set it from the browser when the device has no time server), save the settings file now, restart |
+| Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart). Firmware 2.1.3 and later: **Settings**, one fold per plugin that has settings, read when it is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as Smart Lock's Timer Address, can only be edited here); a press on a setting's name opens what the plugin says about it, its key, range and default. Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reloads. A number outside the range keeps Save off |
+| Device | **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware, Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset), free stack per task, readings and recording rows dropped. On a wide screen the short lists sit two side by side |
 
 The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
 it is docked at the bottom, full width (at most 720 px), above the page tabs (the dock keeps clear
@@ -47,12 +47,12 @@ centred over the page and at most 720 px wide (about twice a phone's). On a phon
 Every button, tab and switch is at least 44 px in both directions. On a phone a dialog is a
 sheet just above the dock, as wide as the screen, with its buttons across it; STOP stays in front.
 
-The top bar is one slim row: the name ("EOM" when the pills leave no room for the whole of it),
-then the pills, and, only while the page is not connected, the connection as a coloured dot with
+The top bar is one slim row: the name ("EOM" when the rest leaves no room for the whole of it),
+then what there is to say, as plain words with a dot or an icon, and, only while the page is not connected, the connection as a coloured dot with
 one word (Connecting, Offline, Paused; the dot alone under 340 px); tap it to connect
-now. While connected it is hidden: STOP and a banner say when the connection is lost. Beside the connection: a red pill with the running time while an SD-card
-recording runs (as the ring on the device's screen), a yellow lock while the device's buttons
-are locked (a tap opens the Device page, where Unlock is), and a round dot in the colour of the knob's light (firmware with the `knobLight`
+now. While connected it is hidden: STOP and a banner say when the connection is lost. Beside the connection: a red record symbol with the running time while an SD-card
+recording runs (as the ring on the device's screen), a yellow lock with the word "Locked" (the icon alone on a phone) while the device's buttons
+are locked (a tap opens the Device page, where Unlock is), and a round dot in the colour of the knob's light with the word "Knob" (firmware with the `knobLight`
 feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
 plugin's colour shows too; an outlined empty dot when the light is off. Its label reads "Knob
 light: #rrggbb". On a phone it is not shown while the page is not connected: the colour is not known
@@ -62,7 +62,7 @@ STOP gives up width (its words wrap) before anything else would. `knob_light` ev
 
 **The session on the Live page.** The device keeps no session figures, so the page counts them
 itself from the readings while it is open and connected: a session is the time in automatic or
-plugin mode. The card for now shows its time, the round under way and its time, the time since
+plugin mode. The top of the page shows its time (under the ring), the round under way and its time, the time since
 the last denial, and the highest arousal as a tick on the ring; both times come from the device's
 clock (`millis`). The session's own count of denials and the share of the time the motor ran are in
 "Last session" once it ends. A session that had already begun when the page first saw it shows a
@@ -75,8 +75,9 @@ not depend on a page being open, record the session and open the recording's sum
 One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis: arousal
 with the limit as a red step line (its value in a pill at the left, a faint red above it, a dot for
 each denial), the motor in percent (dashed: 80 %), and pressure above rest on its own scale (the
-Pressure switch hides this lane; the choice is kept in the browser). Cooldowns are grey bands across
-all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second row if
+Pressure switch hides this lane; the choice is kept in the browser). Each lane has its name above
+it and nothing else written in it; the legend under the chart names only the marks (limit, denial,
+cooldown, orgasm, STOP, a knob mark). Cooldowns are grey bands across all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second row if
 needed), knob marks (M1), a calibration, a change of the limit (→175), the orgasm, and "STOP"
 (amber, with a line through the lanes) where a STOP ended a running session: the device's STOP
 button, this or another page's STOP, or `setMotor` 0 in automatic or plugin control (event
@@ -107,7 +108,7 @@ so there is no moment in between, and no `setMode` is sent. Until N is known the
 - A double click, or a key held down, sends once: a click within 1 s of the click before is the
   same press. A touch that starts a scroll is no click and sends nothing.
 - It never looks like STOP: an outline in the chart's orgasm purple, mixed case, two lines, in the
-  page (STOP is solid red, capitals, docked). On a phone it is as wide as the card, under
+  page (STOP is solid red, capitals, docked). On a phone it is as wide as the page, under
   Manual / Automatic; from 700 px it is 240 px at the end of their row. It does not move when the
   mode changes: the speed row comes and goes below it.
 - After a STOP it ends the hold, as any speed above 0 does: the user's choice.
@@ -134,9 +135,9 @@ on Live the mode, the speed, Orgasm, the denials reset, the quick settings and L
 whole Settings page (and its Save bar) and the whole Plugins page but its Plugin settings, where
 each plugin's "enabled" switch stays usable while it is on, so a plugin can still be turned off
 (the device takes nothing else under the lock); once off it stays off until the unlock. Each group that is off says so
-once: "Locked · unlock on the Device page", with a link. There is no banner: the yellow lock pill
-in the top bar shows the lock, and a tap on it opens the Device page, whose "Device buttons" card
-has Unlock (the device's BACK+OK, held for 5 s, also unlocks). Lock there asks first: while
+once: "Locked · unlock on the Device page", with a link. There is no banner: the yellow lock
+in the top bar shows the lock, and a tap on it opens the Device page, which starts with "Device
+buttons" and its Unlock (the device's BACK+OK, held for 5 s, also unlocks). Lock there asks first: while
 locked, the device's buttons and knob do nothing, its STOP button included.
 
 Left on: **STOP**, always; the chart's span, the folds and "Forget" on Live, which change nothing
@@ -319,9 +320,16 @@ test the lowest free heap was 25-27 KB.
 
 The structure and behaviour are meant to stay; the look is meant to change.
 
-- Colours, sizes and fonts are CSS variables at the top of `style.css` (`--bg`, `--card`,
-  `--accent`, `--danger`, the chart colours `--c-*`, `--stop-h`, `--nav-h`, `--top-h`, `--rail-w`,
-  `--tap`). The layout (dock or rail) is chosen in `js/ui.js` (`layoutQuery`) and set as
+- The look, in five rules (the comment at the top of `style.css`): one flat page whose sections
+  are parted by a hairline, and nothing boxed but what floats over it (a dialog, a notice, the
+  save bar); colour for data and state only (the chart's colours, STOP, a warning), with controls
+  neutral and what is on, chosen or the main action filled in the text colour; type in four sizes
+  (12, 14, 16, 20 px) and the ring's figure, in two weights; gaps of 4, 8, 12, 16 and 24 px,
+  corners of 8 px (12 px for STOP and a dialog); and no sentence on the page that a name, a
+  tooltip or this document can carry.
+- Colours, sizes and fonts are CSS variables at the top of `style.css` (`--bg`, `--surface`,
+  `--surface-2`, `--border`, `--text`, `--muted`, `--danger`, the chart colours `--c-*`, the sizes
+  `--fs-*`, `--stop-h`, `--nav-h`, `--top-h`, `--rail-w`, `--tap`; `--accent` is the focus ring). The layout (dock or rail) is chosen in `js/ui.js` (`layoutQuery`) and set as
   `data-layout` on the page, and where STOP sits (`data-stop`: `dock`, or `top` on a phone held
   sideways) beside it; the CSS keys off both. Dark is the
   default; the light values override some of them in two places that must stay the same: a
@@ -331,7 +339,8 @@ The structure and behaviour are meant to stay; the look is meant to change.
   (`eom.theme`). The charts read their colours when drawing and are drawn again on a change.
 - Elements are built in JavaScript with `h('tag.class', attrs, ...children)` (`js/util.js`); each
   page is one object in its own file with `build` and `show`. Classes are plain and few (`card`,
-  `row`, `field`, `badge`, `banner`, `seg`, `stat`).
+  a section of a page; `row`, `field`, `badge`, `banner`, `seg`, `fhelp`). A setting's name with
+  its help is `helpName` (`js/settings_meta.js`).
 - The rules that are only for a phone (banners, the recordings list, the plugins as blocks, dialogs
   as sheets) are the two media blocks at the end of `style.css`, after the rules they change.
 - The Settings page's tree (sections, rows, submenus, "Only on this page") and the one-line hints

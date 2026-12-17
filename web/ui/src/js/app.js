@@ -161,13 +161,13 @@ async function onOpen() {
 async function restartDevice() {
   const net = store.restartKeys.some((k) => /^(wifi_|hostname|websocket_port|use_ssl|ssl_|mdns)/.test(k));
   const ok = await confirmDialog('Restart the device?',
-    'The connection drops for 10 to 20 seconds; this page connects again by itself. A recording that is running is stopped and saved first.' +
+    'Back in 10 to 20 seconds; this page connects again by itself. A running recording is saved first.' +
     (net ? ' Network settings have changed: the device may come back at another address, where this page cannot find it.' : ''),
     'Restart', true);
   if (!ok) return;
   try {
     const r = await conn.request('restart', {}, { timeout: 5000 });
-    toast('Restarting' + (r.recording ? ': the recording is saved first' : '') + '. This page connects again when the device is back.', 'ok', 9000);
+    toast('Restarting' + (r.recording ? ': the recording is saved first.' : '.'), 'ok', 9000);
   } catch (e) {
     if (e.code === 'session_active') {
       await dialog('Not restarted', 'The device does not restart while a session runs (automatic or plugin mode, or the motor on). Press STOP, or switch to Manual with the motor off, then restart.',
@@ -176,7 +176,7 @@ async function restartDevice() {
     }
     // Firmware before 2.1.1-dev.15 restarts at once without a reply.
     if (e.code === 'disconnected' || e.code === 'no_answer') {
-      toast('Restarting. This page connects again when the device is back.', 'ok');
+      toast('Restarting.', 'ok');
       return;
     }
     throw e;

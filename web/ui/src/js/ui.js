@@ -161,8 +161,8 @@ function setTheme(t, keep) {
   // The browser's bar: the first meta is for dark, the second for a system set to light.
   const m = document.querySelectorAll('meta[name="theme-color"]');
   if (m.length === 2) {
-    m[0].content = t === 'light' ? '#ffffff' : '#171b22';
-    m[1].content = t === 'dark' ? '#171b22' : '#ffffff';
+    m[0].content = t === 'light' ? '#ffffff' : '#101112';
+    m[1].content = t === 'dark' ? '#101112' : '#ffffff';
   }
   const b = $('#theme-btn');
   const next = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
@@ -283,22 +283,22 @@ function renderBanners() {
   if (conn.state !== 'open' && everConnected && conn.state !== 'paused') {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
-      h('button.small', { type: 'button', text: 'Reconnect now', onclick: () => conn.now() })));
+      h('button.small', { type: 'button', text: 'Reconnect', onclick: () => conn.now() })));
   }
   if (store.restartKeys.length) {
     const names = store.restartKeys.map((k) => (k.startsWith('plugin:') ? 'plugin ' + k.slice(7) : k === '?' ? 'changes' : labelOf(k)));
     // A long list of them: on a phone the text gets the banner's width, the button goes under it.
     root.appendChild(h('div.banner' + (names.join().length > 40 ? '.long' : ''), null,
-      h('span.grow', { text: 'Restart needed to apply: ' + names.join(', ') + '.' })));
-    root.lastChild.appendChild(h('button.small.primary', { type: 'button', text: 'Restart now', disabled: !conn.open, onclick: (e) => busy(e.target, restartDevice) }));
+      h('span.grow', { text: 'Restart to apply: ' + names.join(', ') })));
+    root.lastChild.appendChild(h('button.small.primary', { type: 'button', text: 'Restart', disabled: !conn.open, onclick: (e) => busy(e.target, restartDevice) }));
   }
   if (store.otherTabs) {
-    root.appendChild(h('div.banner', null, h('span.grow', { text: 'This page is open in another tab too. Each tab holds one of the device\'s four connections: close the ones you do not need.' })));
+    root.appendChild(h('div.banner', null, h('span.grow', { text: 'Open in another tab too. Each tab uses one of the device\'s four connections.' })));
   }
 }
 
 // The knob's light: from getState knobLight, and the knob_light event between polls (app.js). A
-// dot of its colour in a pill that says "Knob", so it is not taken for a status light.
+// dot of its colour with the word "Knob", so it is not taken for a status light.
 function renderKnobLight(colour) {
   const el = $('#knob-light');
   if (!/^#[0-9a-f]{6}$/i.test(colour || '')) return;
@@ -326,7 +326,7 @@ function renderStatusPills() {
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;
   if (locked) {
-    clear(lock, icon('lock'), h('span', { text: 'Buttons locked' }));
+    clear(lock, icon('lock'), h('span', { text: 'Locked' }));
     const t = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Opens the Device page, where Unlock is.';
     lock.title = t;
     lock.setAttribute('aria-label', t);

@@ -10,20 +10,20 @@ const pageRecordings = {
   icon: 'rec',
   job: null,
   build(fs, free) {
-    this.status = h('p', { text: '-' });
+    this.status = h('p');
     this.startBtn = h('button.primary', { type: 'button', text: 'Start recording', onclick: (e) => busy(e.currentTarget, () => this.start(), 'Start') });
     this.stopBtn = h('button.danger', { type: 'button', text: 'Stop recording', onclick: (e) => busy(e.currentTarget, () => this.stop(), 'Stop') });
     this.marks = h('div.marks', null, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => h('button', { type: 'button', text: String(i), 'aria-label': 'Mark ' + i, onclick: (e) => busy(e.currentTarget, () => this.mark(i), 'Mark') })));
     // Marks go into a running recording: not shown without one.
-    this.marksBox = h('div', { hidden: true }, h('h3', { text: 'Marks' }), h('p.small.muted', { text: 'Writes mark1 to mark9 into the running recording, to note a moment.' }), this.marks);
+    this.marksBox = h('div', { hidden: true, title: 'Writes mark1 to mark9 into the recording, to note a moment' }, h('h3', { text: 'Marks' }), this.marks);
     this.list = h('div.table-wrap');
     this.more = h('button', { type: 'button', text: 'Load more', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.load(true), 'Recordings') });
     this.jobCard = h('div.card', { hidden: true });
     this.chartCard = h('div.card', { hidden: true });
     add(fs,
-      h('div.card', null, h('h2', { text: 'SD-card recording' }), this.status, h('div.row', null, this.startBtn, this.stopBtn), this.marksBox),
+      h('div.card', null, h('div.row.rec-row', null, this.startBtn, this.stopBtn, this.status), this.marksBox),
       h('div.card', null,
-        h('div.row', null, h('h2.grow', { text: 'Recordings on the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(false), 'Recordings') })),
+        h('div.row', null, h('h2.grow', { text: 'On the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(false), 'Recordings') })),
         this.list, this.more));
     // Outside the fieldset: Cancel must work while the connection is down.
     add(free, this.jobCard, this.chartCard);
@@ -41,10 +41,11 @@ const pageRecordings = {
     const rec = !!s.recording;
     let text;
     if (this.pending) text = this.pending;
-    else if (rec) text = 'Recording ' + (s.recordingName || '(opening the file)') + ', ' + fmtDur((s.recordingElapsedMs || 0) + (s.at ? Date.now() - s.at : 0)) + (s.recordingDropped ? ', ' + s.recordingDropped + ' rows lost (card too slow)' : '');
+    else if (rec) text = (s.recordingName || 'Opening the file') + ' \u00b7 ' + fmtDur((s.recordingElapsedMs || 0) + (s.at ? Date.now() - s.at : 0)) + (s.recordingDropped ? ' \u00b7 ' + s.recordingDropped + ' rows lost (card too slow)' : '');
     else if (s.recordingName) text = 'Saving ' + s.recordingName + '...';
     else if (s.sdCard === false) text = 'No SD card. The card is only read at power-on.';
-    else text = 'Not recording.';
+    // Not recording: the Start button says so.
+    else text = '';
     setText(this.status, text);
     this.startBtn.hidden = rec;
     this.stopBtn.hidden = !rec;
@@ -126,14 +127,14 @@ const pageRecordings = {
     subscribe();
     try {
       await fetchLog(job, progress);
-      const crcText = 'CRC-32 ' + hex8(job.crc) + ', every piece checked';
+      const crcText = 'CRC-32 ' + hex8(job.crc);
       if (chart) {
         this.showChart(job);
-        clear(this.jobCard, h('p', { text: 'Read ' + l.name + ': ' + fmtBytes(job.offset) + ', ' + crcText + '.' }),
-          h('button', { type: 'button', text: 'Save the file', onclick: () => saveFile(job.name, job.parts, 'text/csv') }));
+        clear(this.jobCard, h('div.row', null, h('span.grow.small.muted', { text: 'Read ' + l.name + ' \u00b7 ' + fmtBytes(job.offset) + ' \u00b7 ' + crcText }),
+          h('button.small', { type: 'button', text: 'Save the file', onclick: () => saveFile(job.name, job.parts, 'text/csv') })));
       } else {
         saveFile(job.name, job.parts, 'text/csv');
-        clear(this.jobCard, h('p', { text: 'Downloaded ' + l.name + ': ' + fmtBytes(job.offset) + ', ' + crcText + '.' }));
+        clear(this.jobCard, h('p.small.muted', { text: 'Downloaded ' + l.name + ' \u00b7 ' + fmtBytes(job.offset) + ' \u00b7 ' + crcText }));
       }
     } catch (e) {
       clear(this.jobCard, h('p.danger-text', { text: (e.code === 'cancelled' ? 'Cancelled: ' : 'Download failed: ') + l.name + '. ' + (e.code === 'cancelled' ? '' : e.message) }));
@@ -265,7 +266,7 @@ function parseRecording(text) {
 // Seconds rounded, for round lengths (a round of 44.99 s reads 0:45).
 const fmtRound = (ms) => fmtDur(Math.round(ms / 1000) * 1000);
 
-// The chart card of a recording: summary, zoom, the lanes, the readout of a chosen moment (nothing
+// The chart section of a recording: summary, zoom, the lanes, the readout of a chosen moment (nothing
 // until one is first chosen, then its place is kept, as on Live), the rounds as chips (a tap zooms
 // to one), the legend, and how to read it, folded: no help above the chart.
 function recordingChart(card, rec, name, close) {
@@ -282,14 +283,14 @@ function recordingChart(card, rec, name, close) {
     facts.push(['Average round', fmtRound(lens.reduce((s, v) => s + v, 0) / lens.length)]);
     facts.push(['Longest round', fmtRound(lens[longest]) + ' (round ' + stopped[longest].n + ')']);
   }
-  facts.push(['Orgasm at', rec.orgasmAt != null ? tt(rec.orgasmAt) + (rec.series ? ' (series, experimental)' : '') : 'none reported']);
-  if (rec.firmware) facts.push(['Recorded with', 'firmware ' + rec.firmware]);
+  facts.push(['Orgasm', rec.orgasmAt != null ? 'at ' + tt(rec.orgasmAt) + (rec.series ? ' (series, experimental)' : '') : 'none reported']);
+  if (rec.firmware) facts.push(['Firmware', rec.firmware]);
 
   const minSpan = Math.min(len, 15000);
   const view = { t0: first, t1: end, chip: null, cross: null, showP: store_get('chartPressure', true), geo: null };
   const canvas = h('canvas.chart.lanes', { role: 'img', 'aria-label': 'Chart of the recording ' + name + ': arousal and the limit, the motor, and pressure above rest' });
   const readEl = h('p.readout', { hidden: true });
-  const range = h('span.small.muted.grow');
+  const range = h('span.small.muted.grow.range');
   const chips = h('div.rounds');
   const roundAt = (t) => {
     const r = rec.rounds.find((q) => t >= q.start && t < (q.end || end));
@@ -299,7 +300,7 @@ function recordingChart(card, rec, name, close) {
   const draw = () => {
     raf = 0;
     view.geo = drawLanes(canvas, d, rec.ev, { t0: view.t0, t1: view.t1, showP: view.showP, cross: view.cross, timeText: tt, origin: first });
-    setText(range, (view.t1 - view.t0 >= len - 1 ? 'Whole recording ' : 'Showing ') + tt(view.t0) + '\u2013' + tt(view.t1));
+    setText(range, tt(view.t0) + '\u2013' + tt(view.t1));
   };
   const redraw = () => {
     if (!raf) raf = requestAnimationFrame(draw);
@@ -346,28 +347,24 @@ function recordingChart(card, rec, name, close) {
     store_put('chartPressure', view.showP);
     redraw();
   } });
-  const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
   clear(card,
     h('div.row', null, h('h2.grow', { text: name }), close),
     h('dl.facts', null, facts.map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))),
-    h('div.row.zoom', null,
+    h('div.cbar', null,
       h('button', { type: 'button', text: '\u2212', 'aria-label': 'Zoom out', onclick: () => zoom(2) }),
       h('button', { type: 'button', text: '+', 'aria-label': 'Zoom in', onclick: () => zoom(0.5) }),
       h('button', { type: 'button', text: 'Fit', 'aria-label': 'Show the whole recording', onclick: () => setView(first, len) }),
       range,
-      h('label.switchrow', null, pSwitch, 'Pressure lane')),
+      h('label.switchrow', null, 'Pressure', pSwitch)),
     canvas,
     readEl,
     chips,
-    h('div.legend', null, key('--c-arousal', 'Arousal'), key('--c-limit', 'Limit: the motor stops here'), key('--c-limit', 'Above the limit', '.blk.faint'),
-      key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown, motor off', '.blk.faint'), key('--c-motor', 'Motor speed', '.blk'),
-      key('--c-pressure', 'Pressure above rest', '.blk'), key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'),
-      h('span', { text: 'M1: a knob mark' })),
+    chartLegend(),
     h('details.fhelp.howto', null, h('summary', { text: 'How to read this chart.' }), h('p', { text:
-      (stopped.length ? 'The blue line climbs as you get closer. When it reaches the red limit, the motor stops (a numbered denial) and a grey cooldown follows, then the next round starts. Tap a round to zoom to it.'
-        : rec.rounds.length ? 'The blue line climbs as you get closer; the motor stops when it reaches the red limit. There was no denial in this recording.'
-          : 'No automatic session in this recording, so no rounds: the lanes show arousal, the motor and pressure as they were.') +
-      ' Tap or hover over the chart to read a moment.' })));
+      (stopped.length ? 'Arousal climbs to the red limit; there the motor stops (a numbered denial), a grey cooldown follows, and the next round starts. Tap a round to zoom to it.'
+        : rec.rounds.length ? 'Arousal never reached the red limit: no denial in this recording.'
+          : 'No automatic session in this recording, so no rounds.') +
+      ' Each bump of pressure is a clench. Tap or hover over the chart to read a moment.' })));
   requestAnimationFrame(draw);
   if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
   canvas.repaint = redraw; // ui.js repaintCharts

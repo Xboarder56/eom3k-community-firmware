@@ -21,12 +21,13 @@ const pagePlugins = {
     this.cfgCard = h('div.card', { hidden: true });
     add(fs,
       h('div.card', null,
-        h('div.row', null, h('h2.grow', { text: 'Loaded plugins' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins') })),
+        h('div.row', null, h('h2.grow', { text: 'Loaded' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins') })),
         this.list, this.skipped),
       h('div.card', null,
-        h('h2', { text: 'Install a plugin' }),
-        h('p.small.muted', { text: 'A plugin .json file, at most 48 KB. It is put on the SD card and loaded at once if the device can (newer firmware), otherwise at the next restart. Needs manual mode with the motor off. The device checks only that it can read the file, not what the plugin does.' }),
-        h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') }))));
+        h('h2', { text: 'Install' }),
+        h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') })),
+        h('details.fhelp', null, h('summary', { text: 'A plugin .json file, 48 KB at most.' }),
+          h('p', { text: 'Needs manual mode with the motor off. It is put on the SD card and loaded at once if the device can, otherwise at the next restart. The device checks only that it can read the file, not what the plugin does.' }))));
     add(free, this.cfgCard, this.upCard);
     store.on('state', () => pluginCfg.sync());
   },
@@ -53,7 +54,7 @@ const pagePlugins = {
       h('p.small.muted', { text: 'To have one back, install it again.' })] : null);
   },
   async remove(name) {
-    if (!(await confirmDialog('Remove ' + name + '?', 'Its file is renamed to .off: it is not loaded from the next restart. Nothing is deleted, and its settings stay. It keeps running until the device restarts.', 'Remove', true))) return;
+    if (!(await confirmDialog('Remove ' + name + '?', 'It runs until the device restarts. Its file is renamed to .off, not deleted, and its settings stay.', 'Remove', true))) return;
     // The lock can have come while the question was open.
     if (isLocked()) throw new Error(LOCKED_TEXT);
     const r = await conn.request('pluginRemove', { name });
@@ -79,7 +80,7 @@ const pagePlugins = {
       throw new Error('The file has no valid "name" (1 to 32 letters, digits, - and _).');
     }
     const loaded = (this.plugins || []).some((p) => p.name.toLowerCase() === name.toLowerCase());
-    if (loaded && !(await confirmDialog('Replace ' + name + '?', 'A plugin with this name is installed. The new file replaces it: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
+    if (loaded && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
     if (isLocked()) throw new Error(LOCKED_TEXT);
     this.uploading = true;
     try {
@@ -111,11 +112,11 @@ const pluginCfg = {
     const list = (plugins || []).filter((p) => p.hasSettings);
     card.hidden = !this.supported() || !list.length;
     if (card.hidden) return clear(card);
-    clear(card, h('h2', { text: 'Plugin settings' }),
-      h('details.fhelp', null, h('summary', { text: 'As in Plugin Settings on the device; saved to the SD card.' }),
+    clear(card, h('h2', { text: 'Settings' }),
+      list.map((p) => this.form(p)),
+      h('details.fhelp', null, h('summary', { text: 'Saved to the SD card, as on the device.' }),
         h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
-        h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' })),
-      list.map((p) => this.form(p)));
+        h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' })));
     this.sync();
   },
   form(p) {
@@ -151,9 +152,11 @@ const pluginCfg = {
     f.valid = () => s.type !== 'int' || (Number.isInteger(f.get()) && (s.min == null || f.get() >= s.min) && (s.max == null || f.get() <= s.max));
     const range = s.type === 'int' && (s.min != null || s.max != null) ? (s.min != null ? s.min : '') + ' to ' + (s.max != null ? s.max : '') : '';
     const meta = [s.key, range, 'default ' + (s.type === 'bool' ? (s.default ? 'on' : 'off') : s.default === '' ? '(empty)' : s.default)].filter(Boolean).join(' · ');
+    // The name opens what the plugin says about the setting, its key, range and default.
+    const [nameEl, help] = helpName(id, s.label || s.key, s.description, [s.description ? h('p', { text: s.description }) : null, h('p.key', { text: meta })]);
+    input.setAttribute('aria-labelledby', id + 'n');
     f.el = h('div.field' + (s.type === 'string' ? '.wide' : ''), { 'data-key': s.key },
-      h('div.frow', null, h('label.name', { for: id, text: s.label || s.key }), h('div.ctl', null, input)),
-      h('p.small.muted', { text: (s.description ? s.description + ' · ' : '') + meta }));
+      h('div.frow', null, nameEl, h('div.ctl', null, input)), help);
     input.addEventListener(s.type === 'bool' ? 'change' : 'input', () => {
       f.el.classList.toggle('dirty', f.dirty());
       this.sync();
