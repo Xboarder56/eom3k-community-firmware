@@ -9,7 +9,11 @@
 //     then one orgasm and the return to manual; the session is recorded to a new recording;
 //   - two older recordings for the Recordings page;
 //   - a working pressure calibration (Limit Scaling): the pretend user rests and then clenches;
-//   - plugin install (loaded at once), remove, settings, lock, restart.
+//   - plugin install (loaded at once), remove, settings, plugin settings (pluginConfig), lock,
+//     restart.
+// The Bluetooth tests (web/ui/tests/ble_page_test.js) also use it as the device behind their
+// fake Bluetooth device (fake_bluetooth.js): window.DemoSocket, window.DEMO_NO_AUTOSTART (no
+// session by itself) and stop's _source (the source of its user_stop event) are for them.
 // The fixture (configSchema and configList) is set into FIXTURE by build_page.py.
 
 /* global DEMO_FIXTURE */
@@ -20,7 +24,7 @@
     'recordingState', 'mark', 'calibration', 'configSchema', 'readingsFull', 'denialReason',
     'pluginInstall', 'logGet', 'serialCmd', 'readingsDropped', 'recordingControl', 'clientList',
     'pluginRemove', 'setTime', 'configSave', 'timeQuery', 'restartReply', 'configRestart', 'stop',
-    'calibrate', 'inflation', 'knobLight', 'statePlugins'];
+    'calibrate', 'inflation', 'knobLight', 'statePlugins', 'pluginConfig'];
   const CSV_HEADER = 'millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,' +
     'detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n';
   const MODES = ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'];
@@ -133,7 +137,27 @@
     boots: 0,
     autostarted: false,
     logs: {},
-    plugins: [{ name: 'smart-lock', displayName: 'Smart Lock', type: 'feature', description: 'Locks the device buttons during a session' }],
+    plugins: [
+      { name: 'smart-lock', displayName: 'Smart Lock', type: 'feature', description: 'Locks the device buttons during a session', hasSettings: true },
+      { name: 'sensitivity-per-denial', displayName: 'Sensitivity Per Denial', type: 'feature', description: 'Lowers the limit a little after each denial', hasSettings: true },
+    ],
+    // pluginConfig: the settings as the firmware describes them (as mock_device.py).
+    pluginSettings: {
+      'smart-lock': [
+        { key: 'enabled', label: 'Enable Smart Lock', type: 'bool', value: true, default: false },
+        { key: 'host', label: 'Timer Address', type: 'string', value: 'smarttimer.local', default: 'smarttimer.local', maxLength: 128 },
+        { key: 'game_goal', label: 'Edge Goal (0=off)', type: 'int', value: 0, default: 0, min: 0, max: 100 },
+        { key: 'lock_min', label: 'Lock Time min (0=no)', type: 'int', value: 30, default: 30, min: 0, max: 240 },
+        { key: 'orgasm_unlock', label: 'Unlock After Orgasm', type: 'bool', value: false, default: false },
+        { key: 'show_toasts', label: 'Show Messages', type: 'bool', value: true, default: true },
+      ],
+      'sensitivity-per-denial': [
+        { key: 'enabled', label: 'Enable Sensitivity Per Denial', type: 'bool', value: true, default: false },
+        { key: 'step_pct', label: 'Lower Per Denial %', type: 'int', value: 5, default: 5, min: 1, max: 25 },
+        { key: 'max_pct', label: 'Max Total Lower %', type: 'int', value: 30, default: 30, min: 1, max: 80 },
+        { key: 'use_device_count', label: 'Use Device Denial Count', type: 'bool', value: false, default: false },
+      ],
+    },
     skipped: [],
     removed: new Set(),
     t0: 0,
@@ -474,7 +498,7 @@
     }
     if (Math.floor(now / 10000) !== Math.floor((now - 29) / 10000)) broadcastSystem({ wifiStatus: { ssid: D.config.wifi_ssid, ip: '192.0.2.10', rssi: -58, connected: true } });
     // The demo session starts by itself once, a few seconds after the page connects.
-    if (!D.autostarted && D.clients.length && now > AUTOSTART_MS) {
+    if (!D.autostarted && !window.DEMO_NO_AUTOSTART && D.clients.length && now > AUTOSTART_MS) {
       D.autostarted = true;
       autoStart();
     }
@@ -543,6 +567,14 @@
       if (o.key === 'od_rhythmic_interval_max_ms') o.min = D.config.od_rhythmic_interval_min_ms;
       return o;
     });
+  }
+
+  function pluginSettingsOf(arg) {
+    const name = arg && typeof arg === 'object' ? arg.name : undefined;
+    if (typeof name !== 'string' || !name || name.length > 32) throw new Refused('invalid_argument', { error: "name must be a plugin's name" });
+    const settings = D.pluginSettings[name];
+    if (!settings || !D.plugins.some((p) => p.name === name)) throw new Refused('not_found', { name });
+    return [name, settings];
   }
 
   function pluginGuard() {
@@ -640,7 +672,9 @@
       out.speed = speed;
       return out;
     },
-    stop: () => {
+    stop: (arg) => {
+      // user_stop when something ran (doc/WebSocket.md); its source "remote", or the test's.
+      if (sessionActive()) setTimeout(() => emitEvent('user_stop', 0, { source: (arg && arg._source) || 'remote' }), 30);
       D.stopLatched = true;
       if (D.mode !== 0) setMode(0);
       D.motor = 0;
@@ -806,6 +840,40 @@
       return { restarting: true, recording: rec };
     },
     getDevices: () => ({ devices: [] }),
+    pluginConfig: (arg) => {
+      const [name, settings] = pluginSettingsOf(arg);
+      const p = D.plugins.find((x) => x.name === name);
+      return { name, displayName: p ? p.displayName : name, settings: settings.map((x) => Object.assign({}, x)) };
+    },
+    // As the firmware: every value checked first (all or nothing), the lock lets only enabled
+    // true -> false through, a repeated value is no change.
+    pluginConfigSet: (arg) => {
+      const [name, settings] = pluginSettingsOf(arg);
+      const values = arg.values;
+      if (!values || typeof values !== 'object' || Array.isArray(values) || !Object.keys(values).length) throw new Refused('invalid_argument', { error: 'values must be an object of settings' });
+      const changes = {};
+      for (const k in values) {
+        const s = settings.find((x) => x.key === k);
+        let v = values[k];
+        if (!s) throw new Refused('unknown_key', { name, key: k });
+        if (s.type === 'bool' && typeof v !== 'boolean') throw new Refused('wrong_type', { name, key: k });
+        if (s.type === 'int') {
+          if (typeof v !== 'number' || v !== Math.trunc(v)) throw new Refused('wrong_type', { name, key: k });
+          const lo = Math.min(s.min == null ? -2147483648 : s.min, s.default, s.value);
+          const hi = Math.max(s.max == null ? 2147483647 : s.max, s.default, s.value);
+          if (v < lo || v > hi) throw new Refused('out_of_range', { name, key: k, min: lo, max: hi, error: k + ' must be from ' + lo + ' to ' + hi });
+        }
+        if (s.type === 'string') {
+          if (typeof v !== 'string') throw new Refused('wrong_type', { name, key: k });
+          if (new TextEncoder().encode(v).length > 128) throw new Refused('too_long', { name, key: k });
+        }
+        const changed = v !== s.value;
+        if (D.lock.locked && changed && !(k === 'enabled' && v === false)) throw new Refused('locked', { name, key: k });
+        if (changed) changes[k] = v;
+      }
+      for (const k in changes) settings.find((x) => x.key === k).value = changes[k];
+      return { name, changed: Object.keys(changes).length };
+    },
     serialCmd: () => {
       throw new Refused('local_only', { error: 'Remote console is off' });
     },
@@ -931,4 +999,5 @@
   DemoSocket.CLOSING = 2;
   DemoSocket.CLOSED = 3;
   window.WebSocket = DemoSocket;
+  window.DemoSocket = DemoSocket;
 })();

@@ -662,7 +662,11 @@
     reading(r, now) {
       const my = L;
       if (r.stopLatched === false) S.linkStop = false;
-      if (r.runMode !== 'MANUAL_CONTROL' || r.stopLatched) my.lease.drives = false;
+      // A stop, or a mode other than manual, ends "the phone drives": seen as a change in the
+      // readings (one already on its way when the phone's setMotor arrived does not count).
+      const was = my.prev;
+      if (was && ((r.stopLatched && !was.stopLatched) || (r.runMode !== 'MANUAL_CONTROL' && was.runMode === 'MANUAL_CONTROL'))) my.lease.drives = false;
+      my.prev = { stopLatched: r.stopLatched, runMode: r.runMode };
       const st = my.state0 || {};
       if (my.liveNow || now >= my.nextLive) {
         my.liveNow = false;
@@ -738,6 +742,8 @@
     log: (kind) => S.log.filter((e) => !kind || e.kind === kind),
     messages: () => S.log.filter((e) => e.kind === 'message').map((e) => e.text),
     knob: (allow) => device.knob(allow !== false),
+    // A message from the device to the phone, as it is.
+    inject: (obj) => device.tx(JSON.stringify(obj)),
     // The link drops (out of range, the device's Bluetooth paused): as seen by the device.
     dropLink: () => device.lose('radio'),
     // A command from another client (a WebSocket app) to the device.
