@@ -281,6 +281,11 @@ has not gone out yet. Its sample number (`seq`) shows the gap.
   the `user_stop` event (source `"remote"`) if events are subscribed and something was running. A
   phone that wants an acknowledged stop writes with response, or also sends the JSON `stop` with a
   nonce.
+- It wins over everything the phone sent before it. A message waiting to run, or still being
+  received, is dropped and answered `{"error":"Stopped before it ran","code":"stopped"}` at the top
+  level, without its nonce (one reply per dropped message; the phone treats every request it sent
+  before the stop and has no reply for as failed). A message already running goes on, but its
+  `setMotor` and `setMode` do nothing (`stopped` under the command) and none can end the stop.
 - A phone must not put a stop behind other queued writes. Where its API allows one GATT operation
   at a time, the stop goes to the head of the queue; it then waits for one operation at most.
 
@@ -447,6 +452,7 @@ allowed phones get it.
 | `ble_busy` | top level | A message was dropped because one was already waiting (section 7.1) |
 | `reply_too_large` | top level | The reply did not fit in 4096 bytes; the commands ran |
 | `not_over_ble` | under the command | The command is not offered over Bluetooth |
+| `stopped` | top level, or under `setMotor`/`setMode` | A Stop characteristic write came after this message (section 8): it was dropped, or did nothing |
 
 `frame_too_large` and `no_memory` keep their meaning (over Bluetooth `frame_too_large` does not
 close the link). Exact texts: vectors `errors` and `commands`.
@@ -703,8 +709,16 @@ an entry without a NimBLE bond is removed. The store is read and changed only on
 
 - Commands from the phone run on the web server's task while Wi-Fi is up (`httpd_queue_work`), and
   on a task of their own (created at the first command, deleted on disconnect) while it is not.
-  An API lock taken around `websocket_run_commands()` by both transports covers Wi-Fi coming up or
-  going down under a running command. The Stop characteristic runs inline on the host task.
+  An API lock taken around each command by both transports covers Wi-Fi coming up or going down
+  under a running command. The JSON `stop` takes no lock and never waits behind another command
+  (`setMotor` and `setMode` make a stop that came while they ran win). The Stop characteristic
+  runs inline on the host task.
+- Known limit: a device that connects with a listed phone's address but cannot encrypt is closed
+  after 10 s (rule 3), and can connect again at once; while it holds the one phone connection the
+  real phone cannot connect. This denies Phone Link only: the device's own controls work, and a
+  motor the phone drove has already stopped with the link loss (section 10). A back-off per
+  address is not done: a public address is free to copy, so it would lock the real phone out as
+  well.
 - Advertising uses the legacy API (`ble_gap_adv_set_fields`, `ble_gap_adv_rsp_set_fields`,
   `ble_gap_adv_start`), the same on both builds. 6.1 compiles it only without extended
   advertising (`src/ble_gap.c:5329`, `#if NIMBLE_BLE_ADVERTISE && !MYNEWT_VAL(BLE_EXT_ADV)`);

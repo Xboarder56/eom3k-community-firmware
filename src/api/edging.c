@@ -5,6 +5,7 @@
 #include "orgasm_control.h"
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
+#include "util/phone_policy.h"
 
 static const char* TAG = "api/edging";
 
@@ -14,6 +15,21 @@ bool api_edging_take_remote_stop(void) {
     bool was = remote_stop;
     remote_stop = false;
     return was;
+}
+
+// Phone Link: the phone wrote the Stop characteristic after sending this command; the stop wins
+// (doc/BLE.md 8). Checked again after the command acts (phone_link_motor/mode_command).
+static bool _stopped_by_phone(cJSON* response, websocket_client_t* client) {
+    if (!phone_link_command_stopped(client)) return false;
+    websocket_add_error(response, PHONE_ERR_STOPPED_TEXT, PHONE_ERR_STOPPED_CODE);
+    return true;
+}
+
+// A stop takes no lock (cmd_edging_stop), so one can come from another task while setMode or
+// setMotor runs, between ending the hold and writing the motor. Whatever the order, the stop wins:
+// if any stop came since the command began, it is made again after the command's own writes.
+static void _stop_wins(uint32_t stops_at_start) {
+    if (orgasm_control_stop_count() != stops_at_start) orgasm_control_stop();
 }
 
 static command_err_t
@@ -35,11 +51,14 @@ cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client)
     }
 
     if (mode != _OC_MODE_ERROR) {
+        uint32_t stops = orgasm_control_stop_count();
+        if (_stopped_by_phone(response, client)) return CMD_FAIL;
         // Automatic or plugin control ends a stop (doc: "stop"); manual keeps it.
         orgasm_control_user_input(STOP_INPUT_SET_MODE, mode);
         orgasm_control_set_output_mode(mode);
         // Phone Link: another client's mode ends "the phone drives" (doc/BLE.md 10).
         phone_link_mode_command(client, mode == OC_MANUAL_CONTROL);
+        _stop_wins(stops);
         cJSON_AddStringToObject(response, "mode", orgasm_control_get_output_mode_str());
         return CMD_OK;
     } else {
@@ -60,6 +79,8 @@ cmd_edging_set_motor(cJSON* command, cJSON* response, websocket_client_t* client
     if (speed < 0) speed = 0;
     if (speed > 255) speed = 255;
 
+    uint32_t stops = orgasm_control_stop_count();
+    if (_stopped_by_phone(response, client)) return CMD_FAIL;
     // A speed above 0 ends a stop (doc: "stop"); 0 keeps it.
     orgasm_control_user_input(STOP_INPUT_SET_MOTOR, speed);
 
@@ -73,6 +94,7 @@ cmd_edging_set_motor(cJSON* command, cJSON* response, websocket_client_t* client
     // Phone Link: from the phone, starts or ends "the phone drives"; from another client, ends
     // it (doc/BLE.md 10).
     phone_link_motor_command(client, speed);
+    _stop_wins(stops);
     cJSON_AddNumberToObject(response, "speed", speed);
     return CMD_OK;
 }

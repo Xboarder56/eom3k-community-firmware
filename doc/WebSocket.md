@@ -84,8 +84,9 @@ never for `stop`),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
 ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature `phoneLink`) a
-message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, and a command
-not offered there `not_over_ble`: see [BLE.md](BLE.md) section 11.4.
+message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
+not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
+`stopped`: see [BLE.md](BLE.md) section 11.4.
 Commands add codes of their own, listed with each command. The control lock (`setLock`) locks
 only the device's buttons and knob: no command is refused because of it.
 
@@ -643,6 +644,10 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
 - the end of a `pluginInstall` that loads the plugin at once: up to 3 s for the main task to take
   the load, then up to 20 s for the load itself;
 - a reply to a client that has stopped reading: up to 3 s (the server's send timeout).
+
+A command from Phone Link that runs on its own task (doc [BLE.md](BLE.md) 13.7) does not hold a
+`stop` up: `stop` takes no lock. A `setMotor` or `setMode` that was running when the `stop` came
+does not end the hold: the stop is made again after it.
 
 Commands from **different** clients are not run in the order they arrived. After the server has
 been busy, ESP-IDF 4.4 serves the connections with something waiting in the order of their slots

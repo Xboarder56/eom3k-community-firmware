@@ -87,6 +87,12 @@ void phone_link_device_input(void);
 void phone_link_motor_command(const struct websocket_client* client, int speed);
 void phone_link_mode_command(const struct websocket_client* client, bool manual);
 
+/**
+ * A command from the phone that was running when a Stop characteristic write came (or that
+ * arrived before one): setMotor and setMode refuse to run ("stopped"; doc/BLE.md 8).
+ */
+bool phone_link_command_stopped(const struct websocket_client* client);
+
 /** setLock from a client: a lock taken over this link is released when the link is lost. */
 void phone_link_lock_command(const struct websocket_client* client, bool locked);
 

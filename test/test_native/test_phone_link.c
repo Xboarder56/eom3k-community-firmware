@@ -433,7 +433,7 @@ void test_phone_error_texts_match_the_vectors(void) {
     } E[] = {
         { "ble_frame_error", PHONE_ERR_FRAME }, { "frame_too_large", PHONE_ERR_TOO_LARGE },
         { "ble_busy", PHONE_ERR_BUSY },         { "reply_too_large", PHONE_ERR_REPLY_TOO_LARGE },
-        { "no_memory", PHONE_ERR_NO_MEMORY },
+        { "no_memory", PHONE_ERR_NO_MEMORY },   { "stopped", PHONE_ERR_STOPPED },
     };
     cJSON* c;
     int seen = 0;
@@ -445,7 +445,7 @@ void test_phone_error_texts_match_the_vectors(void) {
             }
         }
     }
-    TEST_ASSERT_EQUAL(5, seen);
+    TEST_ASSERT_EQUAL(6, seen);
     // The not_over_ble texts, from the commands vectors.
     cJSON_ArrayForEach(c, _v("commands")) {
         const char* reply = _str(c, "reply");

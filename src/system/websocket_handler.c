@@ -62,8 +62,11 @@ static list_t _cmd_list = LIST_DEFAULT();
 static list_t _client_list = LIST_DEFAULT();
 static SemaphoreHandle_t _list_lock = NULL;
 
-// Held around websocket_run_commands() by both transports: a command never runs while another
-// does, whichever task each runs on (the web server's, or Phone Link's own while Wi-Fi is down).
+// Held around each command by both transports: a command never runs while another does,
+// whichever task each runs on (the web server's, or Phone Link's own while Wi-Fi is down).
+// Except "stop", which takes no lock and never waits (api/edging.c): a stop never queues behind a
+// long command (configSave, recordingStart). setMode and setMotor make a stop that came while
+// they ran win (_stop_wins), as if it had waited for them.
 static SemaphoreHandle_t _api_lock = NULL;
 
 static void _list_take(void) {
@@ -685,7 +688,10 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
                 continue;
             }
 
+            bool locked = _api_lock != NULL && strcmp(key, "stop") != 0;
+            if (locked) xSemaphoreTake(_api_lock, portMAX_DELAY);
             websocket_run_command(key, el, cmd_rsp, client);
+            if (locked) xSemaphoreGive(_api_lock);
 
             if (cJSON_GetArraySize(cmd_rsp) == 0) {
                 cJSON_Delete(cmd_rsp);
@@ -729,9 +735,7 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
         websocket_add_error(response, "Too many commands in one message", "too_many_commands");
     } else if (client != NULL) {
         client->last_command_ms = esp_timer_get_time() / 1000;
-        if (_api_lock != NULL) xSemaphoreTake(_api_lock, portMAX_DELAY);
         websocket_run_commands(command, response, client);
-        if (_api_lock != NULL) xSemaphoreGive(_api_lock);
     }
 
     char* text = NULL;

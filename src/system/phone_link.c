@@ -144,6 +144,10 @@ static uint32_t _job_since;
 // PHONE_JOB_WATCHDOG_MS of that uses Phone Link's own task.
 static bool _job_retry;
 static uint32_t _job_busy_since;
+// Stop characteristic writes so far (section 8): a message that arrived before the latest one
+// never runs, and a command that was already running when it came does nothing to the motor.
+static uint32_t _stop_epoch;
+static uint32_t _job_epoch, _run_epoch;
 static char* _next_msg; // a second message that waits while one runs
 static size_t _next_len;
 static uint32_t _run_gen; // the connection of the message running
@@ -663,6 +667,7 @@ static bool _job_run(uint32_t dispatch) {
     if (mine) {
         _job_state = JOB_RUNNING;
         _run_gen = gen;
+        _run_epoch = _job_epoch;
     }
     portEXIT_CRITICAL(&_mux);
     if (!mine) return false;
@@ -674,11 +679,19 @@ static bool _job_run(uint32_t dispatch) {
 
     bool more = false;
     portENTER_CRITICAL(&_mux);
+    if (gen != _gen) {
+        // It ran for a connection that has ended: whatever it subscribed is not the new phone's
+        // (that phone's messages wait while this one runs, so nothing of its own is undone).
+        _client.broadcast_flags = 0;
+        _client.readings_interval_ms = 0;
+        _client.readings_next_ms = 0;
+    }
     _job_msg = NULL;
     if (_next_msg != NULL) {
         _job_msg = _next_msg;
         _job_len = _next_len;
         _job_gen = _gen;
+        _job_epoch = _stop_epoch; // a Stop since it arrived would have dropped it
         _next_msg = NULL;
         _job_state = JOB_QUEUED;
         more = true;
@@ -799,6 +812,7 @@ static void _message(uint8_t* msg, size_t len) {
         _job_msg = (char*)msg;
         _job_len = len;
         _job_gen = _gen;
+        _job_epoch = _stop_epoch;
         _job_state = JOB_QUEUED;
         start = true;
     } else if (_next_msg == NULL) {
@@ -848,12 +862,22 @@ static bool _stale_locked(void) {
     return _run_gen != _gen || !_allowed_locked();
 }
 
+bool phone_link_command_stopped(const struct websocket_client* client) {
+    portENTER_CRITICAL(&_mux);
+    bool stopped = _is_phone(client) && _run_epoch != _stop_epoch;
+    portEXIT_CRITICAL(&_mux);
+    return stopped;
+}
+
 void phone_link_motor_command(const struct websocket_client* client, int speed) {
     uint32_t stops = orgasm_control_stop_count();
-    bool stop = false;
+    bool stop = false, undo = false;
     portENTER_CRITICAL(&_mux);
     if (!_is_phone(client)) {
         phone_lease_end(&_lease);
+    } else if (_run_epoch != _stop_epoch) {
+        // A Stop write came while this command ran, after its check: the stop wins (section 8).
+        undo = true;
     } else if (_stale_locked()) {
         // Nobody holds a lease for this motor any more: the link-loss rule (section 10).
         stop = speed > 0;
@@ -862,17 +886,22 @@ void phone_link_motor_command(const struct websocket_client* client, int speed) 
         _drive_stop_seq = stops;
     }
     portEXIT_CRITICAL(&_mux);
+    if (undo) orgasm_control_stop();
     if (stop) _link_stop();
 }
 
 void phone_link_mode_command(const struct websocket_client* client, bool manual) {
+    bool undo = false;
     portENTER_CRITICAL(&_mux);
-    if (_is_phone(client)) {
-        phone_lease_phone_mode(&_lease, manual);
-    } else {
+    if (!_is_phone(client)) {
         phone_lease_end(&_lease);
+    } else if (_run_epoch != _stop_epoch) {
+        undo = true; // as in phone_link_motor_command
+    } else {
+        phone_lease_phone_mode(&_lease, manual);
     }
     portEXIT_CRITICAL(&_mux);
+    if (undo) orgasm_control_stop();
 }
 
 void phone_link_lock_command(const struct websocket_client* client, bool locked) {
@@ -1293,14 +1322,36 @@ static int _access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ct
 
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
     switch (chr) {
-    case CHR_STOP:
+    case CHR_STOP: {
         // Inline: no queue, no memory, not refused during an update or a lock (section 8).
         orgasm_control_stop();
+        // It wins over everything this phone sent before it (section 8): a message waiting or
+        // half received is dropped (answered "stopped"), and one running does nothing to the
+        // motor or the mode (phone_link_command_stopped).
+        char* queued = NULL;
+        char* next = NULL;
         portENTER_CRITICAL(&_mux);
         phone_lease_end(&_lease);
         _live_urgent = true;
+        _stop_epoch++;
+        if (_job_state == JOB_QUEUED) {
+            queued = _job_msg;
+            _job_msg = NULL;
+            _job_state = JOB_EMPTY;
+            _job_retry = false;
+        }
+        next = _next_msg;
+        _next_msg = NULL;
         portEXIT_CRITICAL(&_mux);
+        bool partial = phone_frame_rx_busy(&_rx);
+        phone_frame_rx_reset(&_rx);
+        if (queued != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
+        if (next != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
+        if (partial) _reply(NULL, PHONE_ERR_STOPPED, _gen);
+        free(queued);
+        free(next);
         return 0;
+    }
 
     case CHR_RX: {
         if (len > sizeof(_rx_buf)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;

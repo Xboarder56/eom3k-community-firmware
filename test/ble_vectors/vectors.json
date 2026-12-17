@@ -260,6 +260,19 @@
      "426d656d6f7279227d"
     ],
     "counterNext": 3
+   },
+   {
+    "name": "error stopped at MTU 23",
+    "direction": "out",
+    "mtu": 23,
+    "counterStart": 0,
+    "message": "{\"error\":\"Stopped before it ran\",\"code\":\"stopped\"}",
+    "frames": [
+     "8032007b226572726f72223a2253746f70706564",
+     "01206265666f72652069742072616e222c22636f",
+     "426465223a2273746f70706564227d"
+    ],
+    "counterNext": 3
    }
   ],
   "decode": [
@@ -743,6 +756,10 @@
   {
    "code": "no_memory",
    "json": "{\"error\":\"Out of memory\",\"code\":\"no_memory\"}"
+  },
+  {
+   "code": "stopped",
+   "json": "{\"error\":\"Stopped before it ran\",\"code\":\"stopped\"}"
   }
  ],
  "live": [

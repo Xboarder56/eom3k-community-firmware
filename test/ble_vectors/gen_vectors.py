@@ -29,6 +29,7 @@ ERRORS = {
     'ble_busy': '{"error":"Busy","code":"ble_busy"}',
     'reply_too_large': '{"error":"Reply too large for Bluetooth","code":"reply_too_large"}',
     'no_memory': '{"error":"Out of memory","code":"no_memory"}',
+    'stopped': '{"error":"Stopped before it ran","code":"stopped"}',
 }
 
 

@@ -27,6 +27,10 @@ bool phone_policy_command_allowed(const char* name);
 #define PHONE_ERR_REPLY_TOO_LARGE \
     "{\"error\":\"Reply too large for Bluetooth\",\"code\":\"reply_too_large\"}"
 #define PHONE_ERR_NO_MEMORY "{\"error\":\"Out of memory\",\"code\":\"no_memory\"}"
+#define PHONE_ERR_STOPPED_TEXT "Stopped before it ran"
+#define PHONE_ERR_STOPPED_CODE "stopped"
+#define PHONE_ERR_STOPPED \
+    "{\"error\":\"" PHONE_ERR_STOPPED_TEXT "\",\"code\":\"" PHONE_ERR_STOPPED_CODE "\"}"
 #define PHONE_ERR_NOT_OVER_BLE_TEXT "Not available over Bluetooth"
 #define PHONE_ERR_NOT_OVER_BLE_CODE "not_over_ble"
 
