@@ -294,8 +294,13 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
   border-right: 1px solid var(--border);
 }
 [data-layout="rail"] .tabs-dock a { flex: 0 1 64px; min-height: var(--tap); }
-[data-layout="rail"] .top .stop { flex: none; width: auto; min-width: 132px; max-width: 34vw; height: var(--tap); margin: 0; padding: 0 14px; font-size: 1.15rem; }
+/* STOP in the top bar stays whole on screen whatever else the bar holds (a recording, the lock,
+   no connection): the knob light gives way to the connection, as on a phone held upright; under
+   760 px the lock is its icon alone; and as the last resort STOP gives up width (its words wrap). */
+[data-layout="rail"] .top .stop { flex: 0 1 auto; width: auto; min-width: 132px; max-width: 34vw; height: var(--tap); margin: 0; padding: 0 14px; font-size: 1.15rem; }
 [data-layout="rail"] .top .stop:not([data-state="ready"]):not([data-state="sent"]):not([data-state="stopped"]) { font-size: 0.72rem; letter-spacing: 0; line-height: 1.1; }
+[data-stop="top"] .pill.conn:not([hidden]) ~ .knobp { display: none; }
+@media (max-width: 760px) { [data-stop="top"] .pill.lock span { display: none; } }
 [data-layout="rail"] .savebar { position: fixed; z-index: 15; top: var(--top-real, 52px); left: calc(var(--rail-w) + env(safe-area-inset-left) + var(--pad)); right: max(var(--pad), env(safe-area-inset-right)); max-width: none; margin: 8px auto 0; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
 [data-layout="rail"] body.has-savebar main { padding-top: 70px; }
 [data-layout="rail"][data-stop="top"] .toasts { bottom: calc(16px + env(safe-area-inset-bottom)); }
