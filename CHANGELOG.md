@@ -102,7 +102,9 @@ Bluetooth stack is short of buffers, and a real session.
   what the STOP button says. The clock card shows "not set" without a "Set by: -" row. Limit
   Scaling's prompt keeps its height, so the bar and Stop do not jump. Chart text is 12 px on a
   phone (was 11). A pull down at the top no longer reloads the page; buttons dim when pressed; the
-  page keeps clear of a notch when the phone is held sideways. Wide screens: the recording chart's
+  page keeps clear of a notch when the phone is held sideways, and STOP in its top bar stays whole
+  on screen when the bar is full (a recording, the lock and no connection at once used to push its
+  end off the screen). Wide screens: the recording chart's
   new order, the Marks and the texts are the same; nothing else changes there.
 
 ### Fixed

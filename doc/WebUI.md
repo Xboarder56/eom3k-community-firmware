@@ -56,7 +56,9 @@ are locked (a tap opens the Device page, where Unlock is), and a round dot in th
 feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
 plugin's colour shows too; an outlined empty dot when the light is off. Its label reads "Knob
 light: #rrggbb". On a phone it is not shown while the page is not connected: the colour is not known
-then, and the connection needs the room for its word. `knob_light` events are not listed among the Live page's events.
+then, and the connection needs the room for its word. With STOP in the top bar (a phone held
+sideways) the bar never pushes STOP off the screen: under 760 px the lock is its icon alone, and
+STOP gives up width (its words wrap) before anything else would. `knob_light` events are not listed among the Live page's events.
 
 **The session on the Live page.** The device keeps no session figures, so the page counts them
 itself from the readings while it is open and connected: a session is the time in automatic or
