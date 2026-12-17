@@ -92,6 +92,18 @@ Bluetooth stack is short of buffers, and a real session.
   memory during a recording to about 20 KB; the cap holds about 10 KB less.
 - ESP-IDF 6.1 build: the two inter-processor call task stacks are 1536 bytes (was 1024); one had
   only 192 bytes left at idle, and flash writes go through it.
+- **Web page on a phone**, tidied (layout and wording only; no control does or sends anything
+  else). A recording's chart has no text above it: "How to read this chart" is folded under it, and
+  a tapped moment is read out under the chart, as on Live. Marks are shown only while a recording
+  runs, as a 3 x 3 pad. The recordings list keeps each name on one line. The loaded plugins are a
+  block each instead of a table, and the plugin settings start with one line (the rest under
+  "more"). A dialog is a sheet above STOP with large buttons. While the page is not connected the
+  top bar says "Offline" in words (the knob light's dot gives way), and the banner no longer repeats
+  what the STOP button says. The clock card shows "not set" without a "Set by: -" row. Limit
+  Scaling's prompt keeps its height, so the bar and Stop do not jump. Chart text is 12 px on a
+  phone (was 11). A pull down at the top no longer reloads the page; buttons dim when pressed; the
+  page keeps clear of a notch when the phone is held sideways. Wide screens: the recording chart's
+  new order, the Marks and the texts are the same; nothing else changes there.
 
 ### Fixed
 
