@@ -1123,7 +1123,10 @@ void plugin_driver_on_enc_change(peer_t* peer, int status) {
         // The peer forgot our bond (e.g. it was reset or revoked us). Drop ours as well so the
         // next ble_secure() pairs from scratch instead of failing the same way again.
         struct ble_gap_conn_desc desc;
-        if (ble_gap_conn_find(peer->conn_handle, &desc) == 0) {
+        // Never a listed phone's bond: a device with a phone's identity is not that phone (the
+        // store guard refuses it as well, doc/BLE.md 13.2 rule 8).
+        if (ble_gap_conn_find(peer->conn_handle, &desc) == 0 &&
+            !phone_link_is_listed_addr(&desc.peer_id_addr)) {
             ESP_LOGW(TAG, "Peer '%s' lost its bond; deleting ours", peer->name);
             ble_store_util_delete_peer(&desc.peer_id_addr);
         }
