@@ -463,10 +463,15 @@ close the link). Exact texts: vectors `errors` and `commands`.
 4. "Phone paired." From now on the phone connects without any of this.
 
 To remove a phone: Networking > Phone Link > Paired Phones > the phone > Forget (or Forget All).
-Also forget the device in the phone's Bluetooth settings, and the other way round: a phone that
-was refused, forgotten on the device, or paired with a device that lost its bonds still holds a
-key the device does not know. Its next connection fails ("PIN or key missing"), and the user must
-forget the device on the phone before pairing again.
+Also forget the device in the phone's Bluetooth settings. Both sides must forget each other before
+the same phone pairs again:
+
+- a phone that was refused, forgotten on the device, or paired with a device that lost its bonds
+  still holds a key the device does not know: its next connection fails ("PIN or key missing").
+  Forget the device on the phone, then pair again;
+- a phone that forgot the device (or was reset) but is still on the device's list cannot pair
+  again: the device keeps the old bond and refuses. Forget it on the device (Paired Phones), then
+  pair again.
 
 Without a code, the link is encrypted but nobody checked that the phone that paired is the one in
 your hand: someone within range who connects during those 60 s could pair instead. The Pair a
@@ -512,6 +517,7 @@ Pair a Phone (a page; the control loop keeps running):
 | Pair a Phone while every link is in use | "No free Bluetooth link. Disconnect a toy first." |
 | Refused with BACK, or no click in 30 s | "Not allowed. On the phone, forget the device." |
 | Pairing failed or the phone left | "Pairing failed." |
+| A phone on the list tried to pair again | "Already paired. Forget it in Paired Phones first." |
 
 - Paired Phones lists "Phone 1", "Phone 2" in pairing order, "(connected)" after the one that is;
   selecting one asks "Forget this phone?".
@@ -524,9 +530,10 @@ Pair a Phone (a page; the control loop keeps running):
   ChromeOS, Windows, macOS show their own dialog). The page retries the read for up to 60 s.
 - Info's link state 1: show "Click the knob on the device to allow this phone" and read Info again
   every second. State 2: show "Not allowed"; the device will disconnect.
-- Encryption fails with "PIN or key missing", or the device disconnects at once (section 13.2):
-  tell the user to open Pair a Phone on the device, and to forget the device in the phone's
-  Bluetooth settings if it was paired before.
+- Encryption fails with "PIN or key missing", pairing is refused, or the device disconnects at
+  once (section 13.2): tell the user to open Pair a Phone on the device, to forget the device in
+  the phone's Bluetooth settings, and, if the phone was paired before, to Forget it in Paired
+  Phones on the device too.
 
 ## 13. Firmware requirements
 
@@ -570,20 +577,28 @@ All of these are required, on both builds:
    `had_bond` = a bond exists for that address (`ble_store_read_peer_sec`).
 3. **Security timer:** a link not encrypted 10 s after connecting is closed (`0x13`); while the
    window is open, when the window closes.
-4. **`BLE_GAP_EVENT_REPEAT_PAIRING`** on the phone link: window open: delete the old bond and
-   return `BLE_GAP_REPEAT_PAIRING_RETRY`, and mark the connection "paired now". Window closed:
-   return `BLE_GAP_REPEAT_PAIRING_IGNORE`. (The toys' handler in `bluetooth_manager.c`, which
-   always retries, must not be copied: it would let anyone using a paired phone's address replace
-   its bond.)
+4. **`BLE_GAP_EVENT_REPEAT_PAIRING`** on the phone link: always return
+   `BLE_GAP_REPEAT_PAIRING_IGNORE`, window open or not; the existing bond stays. Anyone can send a
+   Pairing Request with a paired phone's (or a toy's) address; replacing the bond would delete the
+   real phone's key and, after a refused "Allow?", could leave the stranger's key under an address
+   on the list. A phone that lost its key is removed with Forget on the device first, then paired
+   as new. (The toys' handler in `bluetooth_manager.c` deletes the bond and retries; it must not be
+   copied.)
 5. **After encryption, deferred.** On `ENC_CHANGE` with status 0, schedule the check below to run
    after the callback has returned (the 250 ms phone-link timer, or a callout on the host task);
    never in the callback, because 4.4 writes the keys after it (13.1). The check:
-   - the link must be encrypted with a 16-byte key and bonded (`ble_gap_conn_find`, `sec_state`);
-   - `had_bond` and not "paired now", and the identity is on the list: **link state 0**;
-   - otherwise (a new bond), window open and no other phone waiting: **link state 1**, show
-     "Allow this phone?";
-   - otherwise: **link state 2**, disconnect, and delete the bond in the `DISCONNECT` handler
-     (unless the identity is on the list, whose bond must stay).
+   - the link must be encrypted with a 16-byte key and bonded (`ble_gap_conn_find`, `sec_state`),
+     and the stored bond must come from LE Secure Connections: `ble_store_read_peer_sec` for the
+     identity, `value.sc` set (`struct ble_store_value_sec`, `include/host/ble_store.h`: 4.4
+     line 88, 6.1 line 90). Legacy pairing stays enabled for toys (`CONFIG_BT_NIMBLE_SM_LEGACY`),
+     but a legacy Just Works key can be recovered by anyone who recorded the pairing, so a phone
+     bond without `sc` is refused (link state 2). Every Web Bluetooth platform pairs with Secure
+     Connections;
+   - `had_bond`, and the identity is on the list: **link state 0**;
+   - otherwise, if this connection created the bond, the window is open and no other phone is
+     waiting: **link state 1**, show "Allow this phone?";
+   - otherwise: **link state 2**, disconnect; in the `DISCONNECT` handler delete the bond **if this
+     connection created it** (`had_bond` false), never otherwise.
 6. **The knob click** (link state 1 → 0) writes the identity to the phone list (13.6), then the
    phone gets link state 0 and "Phone paired." shows. BACK or 30 s: link state 2, as above.
 7. **6.1 only, may:** set `ble_hs_cfg.sm_sec_lvl` to 1 while the window is closed and 0 while it
@@ -641,8 +656,10 @@ with the device advertising, a stranger's pairing could push a toy's or a phone'
   (6.1 also has `PEER_ADDR`, `CSFC`, `LOCAL_IRK`, `RPA_REC`). A CCCD that cannot be stored only
   means the subscription is not remembered; phones subscribe again on every connection anyway.
 - **Toy share.** Before a toy pairing starts (`plugin_driver_secure`, for a toy without a bond):
-  if 3 toy bonds exist, delete the oldest toy bond that is not connected. So toys keep the three
-  slots they have today, and the two phone slots are never taken by toys.
+  if 3 toy bonds exist, delete the oldest toy bond that is not connected. The same trim runs after
+  a toy's `ENC_CHANGE` (central role, in the toys' GAP callback) when a new bond appeared, deferred
+  as in 13.2 rule 5, for toys that start encryption by themselves (13.3). So toys keep the three
+  slots they have today, and the two phone slots stay free for phones.
 - "Toy bond" means a bond whose identity is not on the phone list and is not the phone waiting
   for its click. "Oldest" is the order of `ble_store_util_bonded_peers()`.
 
