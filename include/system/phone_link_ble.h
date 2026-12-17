@@ -29,6 +29,9 @@ void phone_link_stack_stopped(void);
 /** The phone's connection, or BLE_HS_CONN_HANDLE_NONE. */
 uint16_t phone_link_conn_handle(void);
 
+/** An identity on the phone list only (the store guard, doc/BLE.md 13.2 rule 8). Any task. */
+bool phone_link_is_listed_addr(const ble_addr_t* id);
+
 /** An identity on the phone list, or the phone waiting for its click (bond store policy). */
 bool phone_link_is_phone_addr(const ble_addr_t* id);
 

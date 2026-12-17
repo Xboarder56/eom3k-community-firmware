@@ -337,6 +337,15 @@ static void _pending_cleanup(void) {
     ESP_LOGI(TAG, "Deleted the bond of a phone left unanswered at a restart");
 }
 
+bool phone_link_is_listed_addr(const ble_addr_t* id) {
+    phone_addr_t a;
+    _to_addr(&a, id);
+    portENTER_CRITICAL(&_mux);
+    bool listed = _list_find_locked(&a) >= 0;
+    portEXIT_CRITICAL(&_mux);
+    return listed;
+}
+
 bool phone_link_is_phone_addr(const ble_addr_t* id) {
     phone_addr_t a;
     _to_addr(&a, id);

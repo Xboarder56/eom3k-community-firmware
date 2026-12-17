@@ -69,16 +69,10 @@ bool phone_policy_delete_bond(bool created_here, bool allowed_here) {
     return created_here && !allowed_here;
 }
 
-bool phone_policy_store_write_ok(
-    bool record_exists, const phone_store_writer_t* writers, size_t n
-) {
-    for (size_t i = 0; i < n; i++) {
-        if (writers[i].refused) return false;
-    }
-    if (!record_exists) return true;
-    if (n == 0) return false; // only a pairing writes these: no connection known, keep the record
-    for (size_t i = 0; i < n; i++) {
-        if (!writers[i].connect_id_same || !writers[i].bonded_at_connect) return false;
-    }
-    return true;
+bool phone_policy_store_write_ok(bool record_exists, bool listed, bool writer_refused) {
+    return !record_exists && !listed && !writer_refused;
+}
+
+bool phone_policy_store_delete_ok(bool listed) {
+    return !listed;
 }

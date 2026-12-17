@@ -112,21 +112,21 @@ bool phone_policy_delete_bond(bool created_here, bool allowed_here);
 
 /* ---- Store guard (13.2 rule 8) ---- */
 
-// A connection whose identity is now the one a security record is written for.
-typedef struct {
-    bool connect_id_same;   // its identity at CONNECT was already this one
-    bool bonded_at_connect; // a bond for that identity existed at CONNECT
-    bool refused;           // Phone Link turned it away at CONNECT
-} phone_store_writer_t;
+/**
+ * Whether NimBLE may write a security record (ours or the peer's). Refused: over an existing
+ * record (a toy that pairs again has its bond deleted first; a phone never pairs again, rule 4),
+ * for an identity on the phone list (a phone is listed only after its keys are stored, so any
+ * later write for that identity comes from another device), and for a connection Phone Link
+ * turned away (writer_refused, rule 7).
+ */
+bool phone_policy_store_write_ok(bool record_exists, bool listed, bool writer_refused);
 
 /**
- * Whether NimBLE may write a security record (ours or the peer's) after a pairing. writers: the
- * connections that now have the record's identity (normally one). Refused: any write for a
- * turned-away connection; and replacing an existing record unless every such connection came
- * with that identity and already had its bond (a re-pairing). So a device that pairs and then
- * hands out another device's identity never replaces that device's keys.
+ * Whether a security record may be deleted: never for an identity on the phone list, whoever asks
+ * (a toy's repeat pairing or refused key, the toy trim). Forget takes the phone off the list
+ * first.
  */
-bool phone_policy_store_write_ok(bool record_exists, const phone_store_writer_t* writers, size_t n);
+bool phone_policy_store_delete_ok(bool listed);
 
 #ifdef __cplusplus
 }

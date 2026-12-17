@@ -597,28 +597,26 @@ void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void) {
 }
 
 void test_phone_store_guard(void) {
-    const phone_store_writer_t new_dev = { .connect_id_same = false, .bonded_at_connect = false };
-    const phone_store_writer_t same_new = { .connect_id_same = true, .bonded_at_connect = false };
-    const phone_store_writer_t bonded = { .connect_id_same = true, .bonded_at_connect = true };
-    const phone_store_writer_t turned_away = { .refused = true };
+    // A first pairing writes its keys.
+    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, false, false));
+    // Never over an existing record: a device that pairs and hands out a stored identity (a
+    // phone's or a toy's) keeps nothing of its own, and the other device's keys stay.
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, false, false));
+    // Never for a listed phone's identity, record or not. This covers a device that advertises
+    // as a toy with a listed phone's address: the toy path (central role) deletes and re-pairs,
+    // and even with the record gone the write is refused.
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(false, true, false));
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, true, false));
+    // A turned-away connection writes nothing (13.2 rule 7).
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(false, false, true));
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, false, true));
+}
 
-    // A first pairing writes freely, whatever address it connected from.
-    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, &new_dev, 1));
-    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, &same_new, 1));
-    // The attack: a new pairing that hands out an identity with a record keeps that record.
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &new_dev, 1));
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &same_new, 1));
-    // A re-pairing by the device that owns the bond may replace it.
-    TEST_ASSERT_TRUE(phone_policy_store_write_ok(true, &bonded, 1));
-    // The owner connected and a second device claims its identity at the same time: refused.
-    phone_store_writer_t both[2] = { bonded, new_dev };
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, both, 2));
-    // A turned-away connection writes nothing (13.2 rule 7), new record or not.
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(false, &turned_away, 1));
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &turned_away, 1));
-    // No connection known: a new record is fine, an existing one is kept.
-    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, NULL, 0));
-    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, NULL, 0));
+void test_phone_store_delete_guard(void) {
+    // A listed phone's bond is never deleted by the store (a toy's repeat pairing, a toy whose key
+    // the peer refused, the toy trim): Forget takes it off the list first.
+    TEST_ASSERT_FALSE(phone_policy_store_delete_ok(true));
+    TEST_ASSERT_TRUE(phone_policy_store_delete_ok(false));
 }
 
 void test_phone_addr_eq(void) {

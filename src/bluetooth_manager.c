@@ -80,10 +80,12 @@ void bluetooth_manager_apply_security_settings(void) {
 /* ---- Store guard (doc/BLE.md 13.2 rule 8) ----
  *
  * NimBLE writes a pairing's keys under the identity address the peer hands out, replacing any
- * record with that address and checking nothing. A device that pairs (Just Works) and hands out a
- * listed phone's identity would replace that phone's keys, and then connect as it. So every
- * connection is noted at CONNECT (its identity, and whether it had a bond then), and a security
- * record is written only as phone_policy_store_write_ok() allows.
+ * record with that address and checking nothing, and deletes a bond whenever asked (a toy that
+ * re-pairs, a toy whose key is refused, the toy trim). So a device that pairs (as a phone or as a
+ * toy) and hands out a listed phone's identity could replace that phone's keys, and then connect
+ * as it. Both store callbacks are wrapped: a security record is never written over an existing
+ * one, never written or deleted for an identity on the phone list (Forget takes it off the list
+ * first), and never written for a connection Phone Link turned away (13.2 rule 7).
  */
 
 #define CONN_NOTES (CONFIG_BT_NIMBLE_MAX_CONNECTIONS + 1)
@@ -91,8 +93,6 @@ void bluetooth_manager_apply_security_settings(void) {
 typedef struct {
     bool used;
     uint16_t handle;
-    ble_addr_t connect_id;
-    bool bonded_at_connect;
     bool refused;
     bool created; // a security record was written for it that did not exist before
     ble_addr_t created_id;
@@ -101,19 +101,17 @@ typedef struct {
 static portMUX_TYPE _notes_lock = portMUX_INITIALIZER_UNLOCKED;
 static conn_note_t _notes[CONN_NOTES];
 static ble_store_write_fn* _store_write_next;
+static ble_store_delete_fn* _store_delete_next;
 
 static bool _addr_eq(const ble_addr_t* a, const ble_addr_t* b) {
     return a->type == b->type && memcmp(a->val, b->val, 6) == 0;
 }
 
+static bool _is_sec(int obj_type) {
+    return obj_type == BLE_STORE_OBJ_TYPE_OUR_SEC || obj_type == BLE_STORE_OBJ_TYPE_PEER_SEC;
+}
+
 void bluetooth_manager_conn_note(uint16_t handle) {
-    struct ble_gap_conn_desc d;
-    if (ble_gap_conn_find(handle, &d) != 0) return;
-    union ble_store_key key;
-    union ble_store_value value;
-    memset(&key, 0, sizeof(key));
-    key.sec.peer_addr = d.peer_id_addr;
-    bool bonded = ble_store_read_peer_sec(&key.sec, &value.sec) == 0;
     portENTER_CRITICAL(&_notes_lock);
     int slot = -1;
     for (int i = 0; i < CONN_NOTES; i++) {
@@ -126,8 +124,6 @@ void bluetooth_manager_conn_note(uint16_t handle) {
         memset(&_notes[slot], 0, sizeof(_notes[slot]));
         _notes[slot].used = true;
         _notes[slot].handle = handle;
-        _notes[slot].connect_id = d.peer_id_addr;
-        _notes[slot].bonded_at_connect = bonded;
     }
     portEXIT_CRITICAL(&_notes_lock);
     if (slot < 0) ESP_LOGE(TAG, "No room to note a connection");
@@ -166,9 +162,7 @@ void bluetooth_manager_conn_gone(uint16_t handle) {
 // in both IDF versions, so the reads below (which take it again) are safe here. Only the two
 // security records are checked; everything else goes straight to the store.
 static int _store_write(int obj_type, const union ble_store_value* val) {
-    if (obj_type != BLE_STORE_OBJ_TYPE_OUR_SEC && obj_type != BLE_STORE_OBJ_TYPE_PEER_SEC) {
-        return _store_write_next(obj_type, val);
-    }
+    if (!_is_sec(obj_type)) return _store_write_next(obj_type, val);
     const ble_addr_t* id = &val->sec.peer_addr;
 
     // Static, off the host task's 4 KiB stack (this runs at its deepest, inside the pairing's
@@ -176,7 +170,6 @@ static int _store_write(int obj_type, const union ble_store_value* val) {
     static union ble_store_key key;
     static union ble_store_value old;
     static conn_note_t notes[CONN_NOTES];
-    static phone_store_writer_t writers[CONN_NOTES];
     static uint16_t handles[CONN_NOTES];
     memset(&key, 0, sizeof(key));
     key.sec.peer_addr = *id;
@@ -186,23 +179,22 @@ static int _store_write(int obj_type, const union ble_store_value* val) {
     memcpy(notes, _notes, sizeof(notes));
     portEXIT_CRITICAL(&_notes_lock);
 
+    // The connections that now have this identity (normally one: the one pairing).
     size_t n = 0;
+    bool refused = false;
     for (int i = 0; i < CONN_NOTES; i++) {
         struct ble_gap_conn_desc d;
         if (!notes[i].used || ble_gap_conn_find(notes[i].handle, &d) != 0) continue;
         if (!_addr_eq(&d.peer_id_addr, id)) continue;
-        writers[n].connect_id_same = _addr_eq(&notes[i].connect_id, id);
-        writers[n].bonded_at_connect = notes[i].bonded_at_connect;
-        writers[n].refused = notes[i].refused;
-        handles[n] = notes[i].handle;
-        n++;
+        refused = refused || notes[i].refused;
+        handles[n++] = notes[i].handle;
     }
-    if (!phone_policy_store_write_ok(exists, writers, n)) {
-        ESP_LOGW(TAG, "Bond store: kept the existing keys (a pairing claimed another identity)");
+    if (!phone_policy_store_write_ok(exists, phone_link_is_listed_addr(id), refused)) {
+        ESP_LOGW(TAG, "Bond store: kept the existing keys (a pairing claimed a stored identity)");
         return BLE_HS_ESTORE_FAIL;
     }
     int rc = _store_write_next(obj_type, val);
-    if (rc == 0 && !exists && obj_type == BLE_STORE_OBJ_TYPE_PEER_SEC) {
+    if (rc == 0 && obj_type == BLE_STORE_OBJ_TYPE_PEER_SEC) {
         portENTER_CRITICAL(&_notes_lock);
         for (size_t k = 0; k < n; k++) {
             for (int i = 0; i < CONN_NOTES; i++) {
@@ -215,6 +207,18 @@ static int _store_write(int obj_type, const union ble_store_value* val) {
         portEXIT_CRITICAL(&_notes_lock);
     }
     return rc;
+}
+
+// ble_hs_cfg.store_delete_cb: a listed phone's keys are deleted only once Forget has taken it off
+// the list. Covers every caller: the toys' repeat pairing, plugin_driver's lost-key handling, the
+// toy trim, NimBLE itself.
+static int _store_delete(int obj_type, const union ble_store_key* key) {
+    if (_is_sec(obj_type) &&
+        !phone_policy_store_delete_ok(phone_link_is_listed_addr(&key->sec.peer_addr))) {
+        ESP_LOGW(TAG, "Bond store: a phone's keys are kept (Forget it on the device first)");
+        return BLE_HS_EUNKNOWN;
+    }
+    return _store_delete_next(obj_type, key);
 }
 
 bool bluetooth_manager_trim_toy_bonds(size_t keep) {
@@ -361,6 +365,10 @@ void bluetooth_manager_init(void) {
     if (ble_hs_cfg.store_write_cb != _store_write) {
         _store_write_next = ble_hs_cfg.store_write_cb;
         ble_hs_cfg.store_write_cb = _store_write;
+    }
+    if (ble_hs_cfg.store_delete_cb != _store_delete) {
+        _store_delete_next = ble_hs_cfg.store_delete_cb;
+        ble_hs_cfg.store_delete_cb = _store_delete;
     }
     portENTER_CRITICAL(&_notes_lock);
     memset(_notes, 0, sizeof(_notes));

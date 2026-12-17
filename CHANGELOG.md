@@ -18,7 +18,8 @@ Not in a release yet; tried on the host only (no device or phone tests so far).
   "Allow this phone?" (click the knob within 30 s). Two phones at most; Paired Phones forgets
   them. "Just Works" pairing with LE Secure Connections; the knob click is the check. A pairing
   can never replace another device's keys (a store guard), and one that claims a listed phone's
-  identity is refused.
+  identity is refused. A listed phone's keys change only by pairing it or Forget: no toy
+  connection can replace or delete them.
 - **Safety**: while the phone drives the motor in manual mode, silence for
   `phone_link_lease_ms` (default 3000) or a lost link stops it (`user_stop` source `"link"`);
   automatic sessions continue. A lock set over the link is released when it is lost. The device's

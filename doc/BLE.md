@@ -621,19 +621,25 @@ All of these are required, on both builds:
    key writes. `ble_hs_cfg.sm_sec_lvl` is not used: never 2 or more (`src/ble_att_svr.c:3204,
    3414` would then refuse ATT on every unencrypted link, toys included); `sm_sc_only` stays 0
    (6.1 `src/ble_att_svr.c:406` would turn every `*_ENC` check into "authenticated").
-8. **Store guard** (`ble_hs_cfg.store_write_cb`, wrapped after `ble_store_config_init`, both
-   builds). NimBLE stores a pairing's keys under whatever identity address the peer hands out,
-   replacing any record with that address (`ble_sm_persist_keys`, which ignores a failed write).
-   A device that pairs as new and hands out a listed phone's identity would replace that phone's
-   keys and then connect as it. So, for every connection (phone or toy), `CONNECT` notes its
-   identity address and whether it had a bond then; a write of `OUR_SEC` or `PEER_SEC` is refused
-   (`BLE_HS_ESTORE_FAIL`) if any connection that now has the record's identity was turned away
-   (rule 7), or, when a record with that identity exists, unless every such connection connected
-   with that identity and already had its bond (a re-pairing; a toy deletes its old bond before
-   pairing again). The other device's record stays as it was. A new `PEER_SEC` record marks its
-   connection as having created a bond (rule 5). The write callback runs with the host lock held;
-   the lock is recursive on both builds, so the guard's own reads (`ble_gap_conn_find`, the
-   store's read callback) are safe there.
+8. **Store guard** (`ble_hs_cfg.store_write_cb` and `store_delete_cb`, wrapped after
+   `ble_store_config_init`, both builds). NimBLE stores a pairing's keys under whatever identity
+   address the peer hands out, replacing any record with that address (`ble_sm_persist_keys`,
+   which ignores a failed write), and deletes a bond whenever asked. A device that hands out a
+   listed phone's identity, pairing as a phone or advertising as a toy that the user connects to
+   (the toys' path deletes a bond and pairs again, `plugin_driver` deletes one the peer no longer
+   knows, the toy trim deletes the oldest), would otherwise replace that phone's keys and then
+   connect as it. So, for `OUR_SEC` and `PEER_SEC`:
+   - a write is refused (`BLE_HS_ESTORE_FAIL`) over an existing record (a toy that pairs again
+     has its bond deleted first; a phone never pairs again, rule 4), for an identity on the phone
+     list (a phone is listed only after its keys are stored), and for a connection turned away
+     at `CONNECT` (rule 7). The other device's record stays as it was;
+   - a delete is refused for an identity on the phone list, whoever asks. Forget takes the phone
+     off the list first, then deletes its bond (13.6);
+   - a new `PEER_SEC` record marks its connection as having created a bond (rule 5).
+
+   So a listed phone's keys change only through this gate (a new pairing, before the knob click)
+   and Forget. The callbacks run with the host lock held; the lock is recursive on both builds,
+   so the guard's own reads (`ble_gap_conn_find`, the store's read callback) are safe there.
 
 ### 13.3 Security settings
 
