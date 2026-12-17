@@ -632,7 +632,7 @@ details.sub > summary { min-height: var(--tap); font-size: var(--fs-small); colo
 .field select { max-width: 11em; }
 /* Safari draws its own select at a fixed small height: drawn here instead, with a chevron. */
 select { -webkit-appearance: none; appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
-.step { min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 1.125rem; }
+.step { min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: var(--fs-l); }
 .step + input[type="number"] { width: 4.6em; text-align: center; }
 @media (min-width: 900px) {
   .part { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
