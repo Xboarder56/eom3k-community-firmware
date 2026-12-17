@@ -46,9 +46,6 @@ Not in a release yet; tried on the host only (no device or phone tests so far).
   `setMode` apply again a stop that came while they ran.
 - **Tools**: `tools/ble-phone/ble_check.py` checks Phone Link from a computer (Python, `bleak`).
 
-### Fixed (also on main's web page)
-
-- **Plugins page showed its lock hint twice** while the controls were locked.
 
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
