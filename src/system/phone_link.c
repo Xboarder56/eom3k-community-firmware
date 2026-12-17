@@ -1335,6 +1335,11 @@ static bool _toy_trim_pending;
 static void _service(void) {
     uint32_t now = _now();
 
+    // Phone Link turned on by configSet (the menu's phone_link_apply does the same at once).
+    static bool sec_on;
+    if (Config.phone_link_on && !sec_on) bluetooth_manager_apply_security_settings();
+    sec_on = Config.phone_link_on;
+
     if (_enc_check) _gate_check();
     if (_toy_trim_pending) _toy_trim_check();
 
