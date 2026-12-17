@@ -85,16 +85,25 @@ typedef struct {
     uint32_t number; // pairing order
 } phone_entry_t;
 
-// The phone list (13.6): main task writes (with NVS), any task reads, under _mux.
+// The phone list (13.6): changed under _mux by the main task (the knob, Forget) and the host task
+// (the prune at the Bluetooth start); the main task saves it to NVS. Any task reads, under _mux.
 static phone_entry_t _list[PHONE_LIST_MAX];
 static uint32_t _next_number = 1;
-static bool _prune_pending;
+// The phone asking "Allow this phone?", kept in NVS while it asks (main task): its new bond is
+// deleted at the next Bluetooth start if the device restarted before the answer (13.2 rule 6).
+static bool _pend_saved;
+static bool _pend_loaded; // from NVS at boot: a prompt the last run never answered
+static phone_addr_t _pend_addr;
+static bool _pend_erase; // set on the host task once handled; the main task erases the key
+static bool _list_save_pending;
 
 // The connection. Host task writes; others read under _mux.
 static uint16_t _conn = BLE_HS_CONN_HANDLE_NONE;
 static uint32_t _gen; // connection number: a reply for an older connection is dropped
 static phone_addr_t _peer;
 static bool _had_bond;
+// The phone was allowed on this connection: by the gate (a listed phone) or with the knob.
+static bool _allowed_here;
 static bool _encrypted;
 static bool _enc_check;
 static uint8_t _link_state = PHONE_LINK_REFUSED;
@@ -265,14 +274,20 @@ static void _list_load(void) {
     }
     uint32_t next = 1;
     nvs_get_u32(nvs, "next", &next);
+    phone_addr_t pend;
+    size_t plen = sizeof(pend);
+    bool pending = nvs_get_blob(nvs, "pend", &pend, &plen) == ESP_OK && plen == sizeof(pend);
     nvs_close(nvs);
+    _pend_loaded = pending;
+    _pend_saved = pending;
+    if (pending) _pend_addr = pend;
     portENTER_CRITICAL(&_mux);
     memcpy(_list, loaded, sizeof(_list));
     _next_number = next;
     portEXIT_CRITICAL(&_mux);
 }
 
-// Main task: removes entries whose bond is gone (Bluetooth start, a click for a phone that left).
+// Host task, at the Bluetooth start: removes entries whose bond is gone (the main task saves).
 static void _list_prune(void) {
     bool changed = false;
     for (int i = 0; i < PHONE_LIST_MAX; i++) {
@@ -293,8 +308,28 @@ static void _list_prune(void) {
     }
     if (changed) {
         ESP_LOGI(TAG, "Removed a phone without a bond from the list");
-        _list_save();
+        portENTER_CRITICAL(&_mux);
+        _list_save_pending = true;
+        portEXIT_CRITICAL(&_mux);
     }
+}
+
+// Host task, at the Bluetooth start: the device restarted while "Allow this phone?" was asked.
+// That phone's bond is not on the list and nothing else would delete it (13.2 rule 5); the store
+// guard made sure the bond is the one it created.
+static void _pending_cleanup(void) {
+    portENTER_CRITICAL(&_mux);
+    bool pending = _pend_loaded;
+    phone_addr_t a = _pend_addr;
+    _pend_loaded = false;
+    bool listed = pending && _list_find_locked(&a) >= 0;
+    if (pending) _pend_erase = true;
+    portEXIT_CRITICAL(&_mux);
+    if (!pending || listed) return;
+    ble_addr_t id;
+    _from_addr(&id, &a);
+    ble_store_util_delete_peer(&id);
+    ESP_LOGI(TAG, "Deleted the bond of a phone left unanswered at a restart");
 }
 
 bool phone_link_is_phone_addr(const ble_addr_t* id) {
@@ -973,6 +1008,9 @@ static void _refuse(phone_pair_state_t shown) {
 }
 
 static void _allowed(void) {
+    portENTER_CRITICAL(&_mux);
+    _allowed_here = true;
+    portEXIT_CRITICAL(&_mux);
     _set_link_state(PHONE_LINK_ALLOWED);
     // Interval 30-50 ms, latency 0, supervision timeout 2 s (section 10). The phone may refuse.
     struct ble_gap_upd_params up;
@@ -998,6 +1036,11 @@ static void _gate_check(void) {
     memset(&key, 0, sizeof(key));
     key.sec.peer_addr = d.peer_id_addr;
     bool stored = ble_store_read_peer_sec(&key.sec, &value.sec) == 0;
+    // A new bond counts only if this connection wrote it (the store guard kept any other record
+    // with that identity): otherwise the record read above is someone else's.
+    ble_addr_t created_id;
+    bool created = bluetooth_manager_conn_created_bond(_conn, &created_id) &&
+                   ble_addr_cmp(&created_id, &d.peer_id_addr) == 0;
 
     portENTER_CRITICAL(&_mux);
     _to_addr(&_peer, &d.peer_id_addr); // 4.4 sets the identity with the keys
@@ -1007,7 +1050,7 @@ static void _gate_check(void) {
     phone_gate_in_t in = {
         .encrypted = d.sec_state.encrypted,
         .key_size = d.sec_state.key_size,
-        .bonded = d.sec_state.bonded && stored,
+        .bonded = d.sec_state.bonded && stored && (_had_bond || created),
         .sc = stored && value.sec.sc,
         .had_bond = _had_bond,
         .on_list = _on_list(&d.peer_id_addr),
@@ -1052,6 +1095,7 @@ static void _connected(uint16_t conn) {
     if (ble_gap_conn_find(conn, &d) != 0) return;
     if (_conn != BLE_HS_CONN_HANDLE_NONE) {
         // Advertising stops at a connection; a second phone cannot normally get here.
+        bluetooth_manager_conn_refused(conn);
         ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
         return;
     }
@@ -1060,6 +1104,8 @@ static void _connected(uint16_t conn) {
     portEXIT_CRITICAL(&_mux);
     if (!phone_policy_connect_ok(window, _on_list(&d.peer_id_addr))) {
         ESP_LOGI(TAG, "Unknown phone turned away");
+        // It may pair before the link is down: nothing it pairs is stored (13.2 rule 7).
+        bluetooth_manager_conn_refused(conn);
         ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
         return;
     }
@@ -1076,6 +1122,7 @@ static void _connected(uint16_t conn) {
     _gen++;
     _to_addr(&_peer, &d.peer_id_addr);
     _had_bond = had_bond;
+    _allowed_here = false;
     _link_state = PHONE_LINK_REFUSED; // not encrypted yet: NimBLE refuses every access
     _connected_ms = now;
     _live_rate = PHONE_LIVE_DEFAULT_HZ;
@@ -1093,17 +1140,19 @@ static void _connected(uint16_t conn) {
 
 static void _disconnected(void) {
     bool stop;
-    phone_addr_t peer;
+    // A bond this connection created (the store guard saw it written), under that identity.
+    ble_addr_t created_id;
+    bool created = bluetooth_manager_conn_created_bond(_conn, &created_id);
     portENTER_CRITICAL(&_mux);
     stop = phone_lease_link_lost(&_lease);
     phone_lease_end(&_lease);
-    peer = _peer;
-    bool on_list = _list_find_locked(&_peer) >= 0;
-    bool delete_bond = !_had_bond && !on_list;
-    // Left during "Allow this phone?", or after the answer and before the host task saw it: the
-    // page ends with what the list says (an allowed phone stays paired, its bond kept).
+    // Allowed here: by the gate, or by the knob (pair_answer, even if the host task has not seen
+    // the answer yet). Never decided by the list alone (13.2 rule 5).
+    bool allowed_here = _allowed_here;
+    bool delete_bond = phone_policy_delete_bond(created, allowed_here);
+    // Left during "Allow this phone?", or after the answer and before the host task saw it.
     if (_asking || (_pair_state == PHONE_PAIR_ASK && _answer >= 0)) {
-        _pair_state = on_list ? PHONE_PAIR_DONE : PHONE_PAIR_FAILED;
+        _pair_state = allowed_here ? PHONE_PAIR_DONE : PHONE_PAIR_FAILED;
         _answer = -1;
     }
     _asking = false;
@@ -1130,9 +1179,7 @@ static void _disconnected(void) {
     if (stop) _link_stop();
     if (delete_bond) {
         // A bond this connection made and nobody allowed (13.2 rule 5). Never another.
-        ble_addr_t a;
-        _from_addr(&a, &peer);
-        ble_store_util_delete_peer(&a);
+        ble_store_util_delete_peer(&created_id);
     }
     _connection_reset();
     if (task != NULL) xTaskNotifyGive(task); // it ends now that the phone has gone
@@ -1142,12 +1189,17 @@ static void _disconnected(void) {
 static int _gap_event(struct ble_gap_event* event, void* arg) {
     switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
-        if (event->connect.status == 0) _connected(event->connect.conn_handle);
+        if (event->connect.status == 0) {
+            // For the store guard (13.2 rule 8), before anything can pair.
+            bluetooth_manager_conn_note(event->connect.conn_handle);
+            _connected(event->connect.conn_handle);
+        }
         _adv_reconcile();
         return 0;
 
     case BLE_GAP_EVENT_DISCONNECT:
         if (event->disconnect.conn.conn_handle == _conn) _disconnected();
+        bluetooth_manager_conn_gone(event->disconnect.conn.conn_handle);
         _adv_reconcile();
         return 0;
 
@@ -1329,7 +1381,8 @@ static void _uuid(ble_uuid128_t* u, uint8_t id) {
 /* ---- Timer and events, host task ---- */
 
 static void _toy_trim_check(void);
-static bool _toy_trim_pending;
+static bool _toy_trim_pending;    // under _mux
+static size_t _toy_trim_keep = PHONE_POLICY_TOY_BONDS;
 
 // The 250 ms timer's work, and what a posted change needs (_ev_apply).
 static void _service(void) {
@@ -1341,7 +1394,7 @@ static void _service(void) {
     sec_on = Config.phone_link_on;
 
     if (_enc_check) _gate_check();
-    if (_toy_trim_pending) _toy_trim_check();
+    _toy_trim_check();
 
     if (_conn != BLE_HS_CONN_HANDLE_NONE) {
         // "The phone drives" ends with any stop or another run mode (section 10).
@@ -1452,15 +1505,28 @@ static void _live_cb(struct ble_npl_event* ev) {
     if (om != NULL) ble_gattc_notify_custom(_conn, _h_live, om);
 }
 
+// Host task: the store's bond lists are changed only here and by NimBLE itself (13.6).
 static void _toy_trim_check(void) {
+    portENTER_CRITICAL(&_mux);
+    bool pending = _toy_trim_pending;
+    size_t keep = _toy_trim_keep;
     _toy_trim_pending = false;
-    bluetooth_manager_trim_toy_bonds(PHONE_POLICY_TOY_BONDS);
+    _toy_trim_keep = PHONE_POLICY_TOY_BONDS;
+    portEXIT_CRITICAL(&_mux);
+    if (pending) bluetooth_manager_trim_toy_bonds(keep);
+}
+
+void phone_link_request_toy_trim(size_t keep) {
+    portENTER_CRITICAL(&_mux);
+    _toy_trim_pending = true;
+    if (keep < _toy_trim_keep) _toy_trim_keep = keep;
+    portEXIT_CRITICAL(&_mux);
+    _post(&_ev_apply);
 }
 
 void phone_link_toy_encrypted(void) {
     // Not now: 4.4 stores the toy's keys after this event (13.1).
-    _toy_trim_pending = true;
-    _post(&_ev_apply);
+    phone_link_request_toy_trim(PHONE_POLICY_TOY_BONDS);
 }
 
 /* ---- Stack lifecycle ---- */
@@ -1485,8 +1551,9 @@ int phone_link_stack_init(void) {
     ble_npl_event_init(&_ev_live, _live_cb, NULL);
     ble_npl_event_init(&_ev_apply, _apply_cb, NULL);
     _synced = false;
-    _toy_trim_pending = false;
     portENTER_CRITICAL(&_mux);
+    _toy_trim_pending = false;
+    _toy_trim_keep = PHONE_POLICY_TOY_BONDS;
     _npl_ready = true;
     _active = true;
     _hold = false;
@@ -1498,10 +1565,10 @@ void phone_link_on_sync(void) {
     _synced = true;
     // Once per start; a later change of the setting applies them in phone_link_apply.
     if (Config.phone_link_on) bluetooth_manager_apply_security_settings();
-    // The NVS write is the main task's (phone_link_main_tick), off the host task's stack.
-    portENTER_CRITICAL(&_mux);
-    _prune_pending = true;
-    portEXIT_CRITICAL(&_mux);
+    // Store work here, on the host task (13.6); the NVS writes are the main task's
+    // (phone_link_main_tick), off the host task's stack.
+    _pending_cleanup();
+    _list_prune();
     _fast_adv_until = _now() + PHONE_FAST_ADV_MS;
     _service();
     ble_npl_callout_reset(&_tick_co, ble_npl_time_ms_to_ticks32(PHONE_LEASE_TICK_MS));
@@ -1604,20 +1671,18 @@ void phone_link_pair_answer(bool allow) {
         if (allow) {
             // On the list first (in memory, under the lock the DISCONNECT handler takes too), so
             // a phone leaving now keeps or loses its bond consistently with the list.
-            int slot = -1;
-            for (int i = 0; i < PHONE_LIST_MAX; i++) {
-                if (!_list[i].used) {
-                    slot = i;
-                    break;
-                }
+            int slot = _list_find_locked(&_peer); // never twice (the gate refuses that case)
+            for (int i = 0; i < PHONE_LIST_MAX && slot < 0; i++) {
+                if (!_list[i].used) slot = i;
             }
-            if (slot >= 0) {
+            if (slot >= 0 && !_list[slot].used) {
                 _list[slot].used = true;
                 _list[slot].addr = _peer;
                 _list[slot].number = _next_number++;
                 save = true;
             }
             _answer = slot >= 0 ? 1 : 0;
+            _allowed_here = slot >= 0;
         } else {
             _answer = 0;
         }
@@ -1632,10 +1697,29 @@ static uint32_t _live_last_seq;
 
 void phone_link_main_tick(void) {
     portENTER_CRITICAL(&_mux);
-    bool prune = _prune_pending && _active;
-    _prune_pending = false;
+    bool save = _list_save_pending;
+    _list_save_pending = false;
+    bool asking = _asking;
+    phone_addr_t asking_addr = _peer;
+    bool pend_erase = _pend_erase;
+    _pend_erase = false;
     portEXIT_CRITICAL(&_mux);
-    if (prune) _list_prune();
+    if (save) _list_save();
+    // The phone being asked about, kept while it is asked (13.2 rule 6); _pending_cleanup deletes
+    // its bond at the next start if the device restarts first.
+    if (asking != _pend_saved || pend_erase) {
+        nvs_handle_t nvs;
+        if (nvs_open(PHONE_NVS_NAMESPACE, NVS_READWRITE, &nvs) == ESP_OK) {
+            if (asking) {
+                nvs_set_blob(nvs, "pend", &asking_addr, sizeof(asking_addr));
+            } else {
+                nvs_erase_key(nvs, "pend");
+            }
+            nvs_commit(nvs);
+            nvs_close(nvs);
+            _pend_saved = asking;
+        }
+    }
 
     portENTER_CRITICAL(&_mux);
     bool release = _lock_release_pending;

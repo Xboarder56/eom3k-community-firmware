@@ -6,6 +6,7 @@
 #include "system/action_manager.h"
 #include "system/event_manager.h"
 #include "bluetooth_manager.h"
+#include "system/phone_link_ble.h"
 #include "util/ble_tx_retry.h"
 #include "util/phone_policy.h"
 #include <esp_log.h>
@@ -1096,7 +1097,8 @@ int plugin_driver_secure(ble_conn_ctx_t* ctx) {
     if (ble_gap_conn_find(conn, &desc) == 0) {
         key.sec.peer_addr = desc.peer_id_addr;
         if (ble_store_read_peer_sec(&key.sec, &value.sec) != 0) {
-            bluetooth_manager_trim_toy_bonds(PHONE_POLICY_TOY_BONDS - 1);
+            // On the host task, before this toy's pairing (doc/BLE.md 13.5).
+            phone_link_request_toy_trim(PHONE_POLICY_TOY_BONDS - 1);
         }
     }
 

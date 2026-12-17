@@ -580,6 +580,47 @@ void test_phone_gate_after_encryption(void) {
     TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&weak));
 }
 
+void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void) {
+    // A device with no bond at CONNECT pairs during the window and hands out the identity of a
+    // phone on the list: refused, never asked about, window open or not.
+    phone_gate_in_t spoof = { .encrypted = true, .key_size = 16, .bonded = true, .sc = true,
+                              .had_bond = false, .on_list = true, .window_open = true };
+    TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&spoof));
+    spoof.window_open = false;
+    TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&spoof));
+
+    // Its bond is deleted only if it created one; the listed phone's own bond is never touched.
+    TEST_ASSERT_FALSE(phone_policy_delete_bond(false, false)); // its write was refused
+    TEST_ASSERT_TRUE(phone_policy_delete_bond(true, false));   // made one, not allowed
+    TEST_ASSERT_FALSE(phone_policy_delete_bond(true, true));   // allowed with the knob
+    TEST_ASSERT_FALSE(phone_policy_delete_bond(false, true));  // a listed phone that came back
+}
+
+void test_phone_store_guard(void) {
+    const phone_store_writer_t new_dev = { .connect_id_same = false, .bonded_at_connect = false };
+    const phone_store_writer_t same_new = { .connect_id_same = true, .bonded_at_connect = false };
+    const phone_store_writer_t bonded = { .connect_id_same = true, .bonded_at_connect = true };
+    const phone_store_writer_t turned_away = { .refused = true };
+
+    // A first pairing writes freely, whatever address it connected from.
+    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, &new_dev, 1));
+    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, &same_new, 1));
+    // The attack: a new pairing that hands out an identity with a record keeps that record.
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &new_dev, 1));
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &same_new, 1));
+    // A re-pairing by the device that owns the bond may replace it.
+    TEST_ASSERT_TRUE(phone_policy_store_write_ok(true, &bonded, 1));
+    // The owner connected and a second device claims its identity at the same time: refused.
+    phone_store_writer_t both[2] = { bonded, new_dev };
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, both, 2));
+    // A turned-away connection writes nothing (13.2 rule 7), new record or not.
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(false, &turned_away, 1));
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, &turned_away, 1));
+    // No connection known: a new record is fine, an existing one is kept.
+    TEST_ASSERT_TRUE(phone_policy_store_write_ok(false, NULL, 0));
+    TEST_ASSERT_FALSE(phone_policy_store_write_ok(true, NULL, 0));
+}
+
 void test_phone_addr_eq(void) {
     phone_addr_t a = { 0, { 1, 2, 3, 4, 5, 6 } };
     phone_addr_t b = a;

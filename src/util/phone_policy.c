@@ -59,6 +59,26 @@ bool phone_policy_security_expired(bool encrypted, bool window_open, uint32_t co
 uint8_t phone_policy_after_encryption(const phone_gate_in_t* in) {
     if (!in->encrypted || in->key_size != 16 || !in->bonded || !in->sc) return PHONE_LINK_REFUSED;
     if (in->had_bond && in->on_list) return PHONE_LINK_ALLOWED;
+    // A new pairing that came out with a listed phone's identity: another device claims it.
+    if (!in->had_bond && in->on_list) return PHONE_LINK_REFUSED;
     if (!in->had_bond && in->window_open && !in->other_waiting) return PHONE_LINK_WAITING;
     return PHONE_LINK_REFUSED;
+}
+
+bool phone_policy_delete_bond(bool created_here, bool allowed_here) {
+    return created_here && !allowed_here;
+}
+
+bool phone_policy_store_write_ok(
+    bool record_exists, const phone_store_writer_t* writers, size_t n
+) {
+    for (size_t i = 0; i < n; i++) {
+        if (writers[i].refused) return false;
+    }
+    if (!record_exists) return true;
+    if (n == 0) return false; // only a pairing writes these: no connection known, keep the record
+    for (size_t i = 0; i < n; i++) {
+        if (!writers[i].connect_id_same || !writers[i].bonded_at_connect) return false;
+    }
+    return true;
 }

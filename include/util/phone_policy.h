@@ -99,6 +99,31 @@ typedef struct {
 /** The deferred check after ENC_CHANGE: PHONE_LINK_ALLOWED, _WAITING or _REFUSED. */
 uint8_t phone_policy_after_encryption(const phone_gate_in_t* in);
 
+/**
+ * On DISCONNECT (13.2 rule 5): delete the bond if this connection created it (the store guard saw
+ * it write a record that did not exist) and the phone was not allowed on it (gate or knob). Never
+ * decided by the list: a listed identity may have been claimed by another device.
+ */
+bool phone_policy_delete_bond(bool created_here, bool allowed_here);
+
+/* ---- Store guard (13.2 rule 8) ---- */
+
+// A connection whose identity is now the one a security record is written for.
+typedef struct {
+    bool connect_id_same;   // its identity at CONNECT was already this one
+    bool bonded_at_connect; // a bond for that identity existed at CONNECT
+    bool refused;           // Phone Link turned it away at CONNECT
+} phone_store_writer_t;
+
+/**
+ * Whether NimBLE may write a security record (ours or the peer's) after a pairing. writers: the
+ * connections that now have the record's identity (normally one). Refused: any write for a
+ * turned-away connection; and replacing an existing record unless every such connection came
+ * with that identity and already had its bond (a re-pairing). So a device that pairs and then
+ * hands out another device's identity never replaces that device's keys.
+ */
+bool phone_policy_store_write_ok(bool record_exists, const phone_store_writer_t* writers, size_t n);
+
 #ifdef __cplusplus
 }
 #endif

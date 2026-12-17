@@ -77,6 +77,144 @@ void bluetooth_manager_apply_security_settings(void) {
     portEXIT_CRITICAL(&_security_lock);
 }
 
+/* ---- Store guard (doc/BLE.md 13.2 rule 8) ----
+ *
+ * NimBLE writes a pairing's keys under the identity address the peer hands out, replacing any
+ * record with that address and checking nothing. A device that pairs (Just Works) and hands out a
+ * listed phone's identity would replace that phone's keys, and then connect as it. So every
+ * connection is noted at CONNECT (its identity, and whether it had a bond then), and a security
+ * record is written only as phone_policy_store_write_ok() allows.
+ */
+
+#define CONN_NOTES (CONFIG_BT_NIMBLE_MAX_CONNECTIONS + 1)
+
+typedef struct {
+    bool used;
+    uint16_t handle;
+    ble_addr_t connect_id;
+    bool bonded_at_connect;
+    bool refused;
+    bool created; // a security record was written for it that did not exist before
+    ble_addr_t created_id;
+} conn_note_t;
+
+static portMUX_TYPE _notes_lock = portMUX_INITIALIZER_UNLOCKED;
+static conn_note_t _notes[CONN_NOTES];
+static ble_store_write_fn* _store_write_next;
+
+static bool _addr_eq(const ble_addr_t* a, const ble_addr_t* b) {
+    return a->type == b->type && memcmp(a->val, b->val, 6) == 0;
+}
+
+void bluetooth_manager_conn_note(uint16_t handle) {
+    struct ble_gap_conn_desc d;
+    if (ble_gap_conn_find(handle, &d) != 0) return;
+    union ble_store_key key;
+    union ble_store_value value;
+    memset(&key, 0, sizeof(key));
+    key.sec.peer_addr = d.peer_id_addr;
+    bool bonded = ble_store_read_peer_sec(&key.sec, &value.sec) == 0;
+    portENTER_CRITICAL(&_notes_lock);
+    int slot = -1;
+    for (int i = 0; i < CONN_NOTES; i++) {
+        if (_notes[i].used && _notes[i].handle == handle) slot = i; // a handle used again
+    }
+    for (int i = 0; i < CONN_NOTES && slot < 0; i++) {
+        if (!_notes[i].used) slot = i;
+    }
+    if (slot >= 0) {
+        memset(&_notes[slot], 0, sizeof(_notes[slot]));
+        _notes[slot].used = true;
+        _notes[slot].handle = handle;
+        _notes[slot].connect_id = d.peer_id_addr;
+        _notes[slot].bonded_at_connect = bonded;
+    }
+    portEXIT_CRITICAL(&_notes_lock);
+    if (slot < 0) ESP_LOGE(TAG, "No room to note a connection");
+}
+
+void bluetooth_manager_conn_refused(uint16_t handle) {
+    portENTER_CRITICAL(&_notes_lock);
+    for (int i = 0; i < CONN_NOTES; i++) {
+        if (_notes[i].used && _notes[i].handle == handle) _notes[i].refused = true;
+    }
+    portEXIT_CRITICAL(&_notes_lock);
+}
+
+bool bluetooth_manager_conn_created_bond(uint16_t handle, ble_addr_t* id) {
+    bool created = false;
+    portENTER_CRITICAL(&_notes_lock);
+    for (int i = 0; i < CONN_NOTES; i++) {
+        if (_notes[i].used && _notes[i].handle == handle && _notes[i].created) {
+            created = true;
+            if (id != NULL) *id = _notes[i].created_id;
+        }
+    }
+    portEXIT_CRITICAL(&_notes_lock);
+    return created;
+}
+
+void bluetooth_manager_conn_gone(uint16_t handle) {
+    portENTER_CRITICAL(&_notes_lock);
+    for (int i = 0; i < CONN_NOTES; i++) {
+        if (_notes[i].used && _notes[i].handle == handle) _notes[i].used = false;
+    }
+    portEXIT_CRITICAL(&_notes_lock);
+}
+
+// ble_hs_cfg.store_write_cb. NimBLE calls it holding the host lock; the lock is a recursive mutex
+// in both IDF versions, so the reads below (which take it again) are safe here. Only the two
+// security records are checked; everything else goes straight to the store.
+static int _store_write(int obj_type, const union ble_store_value* val) {
+    if (obj_type != BLE_STORE_OBJ_TYPE_OUR_SEC && obj_type != BLE_STORE_OBJ_TYPE_PEER_SEC) {
+        return _store_write_next(obj_type, val);
+    }
+    const ble_addr_t* id = &val->sec.peer_addr;
+
+    union ble_store_key key;
+    union ble_store_value old;
+    memset(&key, 0, sizeof(key));
+    key.sec.peer_addr = *id;
+    bool exists = ble_hs_cfg.store_read_cb(obj_type, &key, &old) == 0;
+
+    conn_note_t notes[CONN_NOTES];
+    portENTER_CRITICAL(&_notes_lock);
+    memcpy(notes, _notes, sizeof(notes));
+    portEXIT_CRITICAL(&_notes_lock);
+
+    phone_store_writer_t writers[CONN_NOTES];
+    uint16_t handles[CONN_NOTES];
+    size_t n = 0;
+    for (int i = 0; i < CONN_NOTES; i++) {
+        struct ble_gap_conn_desc d;
+        if (!notes[i].used || ble_gap_conn_find(notes[i].handle, &d) != 0) continue;
+        if (!_addr_eq(&d.peer_id_addr, id)) continue;
+        writers[n].connect_id_same = _addr_eq(&notes[i].connect_id, id);
+        writers[n].bonded_at_connect = notes[i].bonded_at_connect;
+        writers[n].refused = notes[i].refused;
+        handles[n] = notes[i].handle;
+        n++;
+    }
+    if (!phone_policy_store_write_ok(exists, writers, n)) {
+        ESP_LOGW(TAG, "Bond store: kept the existing keys (a pairing claimed another identity)");
+        return BLE_HS_ESTORE_FAIL;
+    }
+    int rc = _store_write_next(obj_type, val);
+    if (rc == 0 && !exists && obj_type == BLE_STORE_OBJ_TYPE_PEER_SEC) {
+        portENTER_CRITICAL(&_notes_lock);
+        for (size_t k = 0; k < n; k++) {
+            for (int i = 0; i < CONN_NOTES; i++) {
+                if (_notes[i].used && _notes[i].handle == handles[k]) {
+                    _notes[i].created = true;
+                    _notes[i].created_id = *id;
+                }
+            }
+        }
+        portEXIT_CRITICAL(&_notes_lock);
+    }
+    return rc;
+}
+
 bool bluetooth_manager_trim_toy_bonds(size_t keep) {
     ble_addr_t peers[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
     bool is_phone[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
@@ -217,6 +355,14 @@ void bluetooth_manager_init(void) {
     // Persist bonds in NVS so a plugin that encrypts its link (ble_secure) reconnects to an
     // already-paired device without pairing again. Devices that never pair are unaffected.
     ble_store_config_init();
+    // In front of the store's writes (doc/BLE.md 13.2 rule 8).
+    if (ble_hs_cfg.store_write_cb != _store_write) {
+        _store_write_next = ble_hs_cfg.store_write_cb;
+        ble_hs_cfg.store_write_cb = _store_write;
+    }
+    portENTER_CRITICAL(&_notes_lock);
+    memset(_notes, 0, sizeof(_notes));
+    portEXIT_CRITICAL(&_notes_lock);
 
     if (rc != 0) {
         ESP_LOGE(TAG, "Setting BT Name failed: %d", rc);
@@ -627,6 +773,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
 
     case BLE_GAP_EVENT_CONNECT: {
         /* A new connection was established or a connection attempt failed. */
+        if (event->connect.status == 0) bluetooth_manager_conn_note(event->connect.conn_handle);
         // Decide, together with the bookkeeping, whether bluetooth_manager_connect() is still
         // waiting for this attempt.
         bool up = event->connect.status == 0;
@@ -695,6 +842,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
     case BLE_GAP_EVENT_DISCONNECT:
         /* Connection terminated (remote or local). */
         ESP_LOGI(TAG, "disconnect; reason=%d", event->disconnect.reason);
+        bluetooth_manager_conn_gone(event->disconnect.conn.conn_handle);
         {
             peer_t* peer = (peer_t*)arg;
             portENTER_CRITICAL(&connection_lock);

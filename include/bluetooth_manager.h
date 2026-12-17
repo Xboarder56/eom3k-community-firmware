@@ -88,6 +88,16 @@ unsigned bluetooth_manager_toy_links(void);
 // The one function that writes NimBLE's pairing settings (doc/BLE.md 13.3). Any task.
 void bluetooth_manager_apply_security_settings(void);
 
+/**
+ * Store guard (doc/BLE.md 13.2 rule 8), host task. note: at every CONNECT (toys and the phone);
+ * refused: Phone Link turned the connection away; created_bond: the connection wrote a security
+ * record that did not exist (its identity in *id); gone: at its DISCONNECT, after the questions.
+ */
+void bluetooth_manager_conn_note(uint16_t handle);
+void bluetooth_manager_conn_refused(uint16_t handle);
+bool bluetooth_manager_conn_created_bond(uint16_t handle, ble_addr_t* id);
+void bluetooth_manager_conn_gone(uint16_t handle);
+
 // Deletes the oldest toy bond that is not connected while more than `keep` toy bonds exist
 // (doc/BLE.md 13.5). true if one was deleted. Not on the host task while it holds its lock.
 bool bluetooth_manager_trim_toy_bonds(size_t keep);

@@ -595,16 +595,38 @@ All of these are required, on both builds:
      bond without `sc` is refused (link state 2). Every Web Bluetooth platform pairs with Secure
      Connections;
    - `had_bond`, and the identity is on the list: **link state 0**;
-   - otherwise, if this connection created the bond, the window is open and no other phone is
-     waiting: **link state 1**, show "Allow this phone?";
-   - otherwise: **link state 2**, disconnect; in the `DISCONNECT` handler delete the bond **if this
-     connection created it** (`had_bond` false), never otherwise.
+   - `had_bond` false and the identity is on the list: **link state 2**. The pairing handed out
+     a listed phone's identity: another device claims it. Never asked about, window open or not;
+   - otherwise, if this connection created the bond (rule 8 saw it written), the window is open
+     and no other phone is waiting: **link state 1**, show "Allow this phone?";
+   - otherwise: **link state 2**, disconnect.
+
+   In the `DISCONNECT` handler delete the bond **if this connection created it and the phone was
+   not allowed on it** (by this check or the knob), never otherwise. List membership does not
+   decide it: a listed identity may have been claimed by another device.
 6. **The knob click** (link state 1 → 0) writes the identity to the phone list (13.6), then the
-   phone gets link state 0 and "Phone paired." shows. BACK or 30 s: link state 2, as above.
-7. **6.1 only, may:** set `ble_hs_cfg.sm_sec_lvl` to 1 while the window is closed and 0 while it
-   is open, as a first refusal before any key is made. Never 2 or more: `src/ble_att_svr.c:3204,
-   3414` would then refuse ATT on every unencrypted link, toys included. `sm_sc_only` stays 0
+   phone gets link state 0 and "Phone paired." shows. BACK or 30 s: link state 2, as above. The
+   identity being asked about is kept in NVS (`phone_link/pend`) while the question is shown; if
+   the device restarts before the answer, the next Bluetooth start deletes that bond unless the
+   identity is on the list (otherwise the phone could never pair again: rule 4).
+7. **A turned-away connection stores nothing.** A connection disconnected at `CONNECT` (rule 2, or
+   a second phone link) may still finish a pairing before the link is down; rule 8 refuses its
+   key writes. `ble_hs_cfg.sm_sec_lvl` is not used: never 2 or more (`src/ble_att_svr.c:3204,
+   3414` would then refuse ATT on every unencrypted link, toys included); `sm_sc_only` stays 0
    (6.1 `src/ble_att_svr.c:406` would turn every `*_ENC` check into "authenticated").
+8. **Store guard** (`ble_hs_cfg.store_write_cb`, wrapped after `ble_store_config_init`, both
+   builds). NimBLE stores a pairing's keys under whatever identity address the peer hands out,
+   replacing any record with that address (`ble_sm_persist_keys`, which ignores a failed write).
+   A device that pairs as new and hands out a listed phone's identity would replace that phone's
+   keys and then connect as it. So, for every connection (phone or toy), `CONNECT` notes its
+   identity address and whether it had a bond then; a write of `OUR_SEC` or `PEER_SEC` is refused
+   (`BLE_HS_ESTORE_FAIL`) if any connection that now has the record's identity was turned away
+   (rule 7), or, when a record with that identity exists, unless every such connection connected
+   with that identity and already had its bond (a re-pairing; a toy deletes its old bond before
+   pairing again). The other device's record stays as it was. A new `PEER_SEC` record marks its
+   connection as having created a bond (rule 5). The write callback runs with the host lock held;
+   the lock is recursive on both builds, so the guard's own reads (`ble_gap_conn_find`, the
+   store's read callback) are safe there.
 
 ### 13.3 Security settings
 
@@ -674,7 +696,8 @@ at most two toys connect at a time (a third is refused with a message); the secu
 NVS namespace `phone_link`, at most 2 entries: identity address (type and 6 bytes) and a pairing
 number for the menu's order. Written only by the knob click; removed by Forget (which also calls
 `ble_gap_unpair`, disconnecting the phone if connected) and Forget All. When Bluetooth starts,
-an entry without a NimBLE bond is removed.
+an entry without a NimBLE bond is removed. The store is read and changed only on the host task
+(the toy trim of 13.5 included); the NVS writes are the main task's.
 
 ### 13.7 Where commands run, and other rules
 

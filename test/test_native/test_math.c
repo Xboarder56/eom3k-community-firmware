@@ -37,6 +37,8 @@ void test_phone_toy_trim_never_picks_a_phone(void);
 void test_phone_gate_connect(void);
 void test_phone_gate_security_timer(void);
 void test_phone_gate_after_encryption(void);
+void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void);
+void test_phone_store_guard(void);
 void test_phone_addr_eq(void);
 // end of test_phone_link.c
 
@@ -1002,6 +1004,8 @@ int main(void) {
     RUN_TEST(test_phone_gate_connect);
     RUN_TEST(test_phone_gate_security_timer);
     RUN_TEST(test_phone_gate_after_encryption);
+    RUN_TEST(test_phone_gate_refuses_a_new_pairing_with_a_listed_identity);
+    RUN_TEST(test_phone_store_guard);
     RUN_TEST(test_phone_addr_eq);
     return UNITY_END();
 }

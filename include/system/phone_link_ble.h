@@ -41,6 +41,12 @@ void phone_link_hold_advertising(void);
 /** A toy's link became encrypted: trim the toy bonds once it has stored its keys (13.5). */
 void phone_link_toy_encrypted(void);
 
+/**
+ * Trim the toy bonds to keep (13.5) on the host task, the only task that changes the store besides
+ * NimBLE itself. Any task; does nothing while Bluetooth is off.
+ */
+void phone_link_request_toy_trim(size_t keep);
+
 #ifdef __cplusplus
 }
 #endif
