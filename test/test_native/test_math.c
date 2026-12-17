@@ -13,6 +13,33 @@ void test_add(void) {
     TEST_ASSERT_EQUAL_INT(3, add(1, 2));
 }
 
+// test_phone_link.c
+void test_phone_frame_size(void);
+void test_phone_frame_encode_vectors(void);
+void test_phone_frame_decode_vectors(void);
+void test_phone_frame_round_trip_every_mtu(void);
+void test_phone_frame_reset_frees_a_message_in_progress(void);
+void test_phone_info_vectors(void);
+void test_phone_live_vectors(void);
+void test_phone_live_write_vectors(void);
+void test_phone_advertising_vectors(void);
+void test_phone_uuids_match_the_vectors(void);
+void test_phone_lease_vectors(void);
+void test_phone_lease_time_is_held_to_its_range(void);
+void test_phone_lease_not_connected_never_stops(void);
+void test_phone_lease_stops_once(void);
+void test_phone_error_texts_match_the_vectors(void);
+void test_phone_command_allow_list(void);
+void test_phone_stop_access_vectors(void);
+void test_phone_store_full_refuses_phones_and_trims_for_toys(void);
+void test_phone_toy_trim_picks_the_oldest_unconnected_toy(void);
+void test_phone_toy_trim_never_picks_a_phone(void);
+void test_phone_gate_connect(void);
+void test_phone_gate_security_timer(void);
+void test_phone_gate_after_encryption(void);
+void test_phone_addr_eq(void);
+// end of test_phone_link.c
+
 // test_update_feed.c
 void test_update_feed_reads_the_image_url_of_a_real_feed(void);
 void test_update_feed_skips_members_of_the_wrong_type(void);
@@ -951,5 +978,30 @@ int main(void) {
     RUN_TEST(test_wifi_backoff_starts_at_5_s_and_doubles);
     RUN_TEST(test_wifi_backoff_stays_at_60_s);
     RUN_TEST(test_wifi_backoff_never_shrinks);
+    // test_phone_link.c
+    RUN_TEST(test_phone_frame_size);
+    RUN_TEST(test_phone_frame_encode_vectors);
+    RUN_TEST(test_phone_frame_decode_vectors);
+    RUN_TEST(test_phone_frame_round_trip_every_mtu);
+    RUN_TEST(test_phone_frame_reset_frees_a_message_in_progress);
+    RUN_TEST(test_phone_info_vectors);
+    RUN_TEST(test_phone_live_vectors);
+    RUN_TEST(test_phone_live_write_vectors);
+    RUN_TEST(test_phone_advertising_vectors);
+    RUN_TEST(test_phone_uuids_match_the_vectors);
+    RUN_TEST(test_phone_lease_vectors);
+    RUN_TEST(test_phone_lease_time_is_held_to_its_range);
+    RUN_TEST(test_phone_lease_not_connected_never_stops);
+    RUN_TEST(test_phone_lease_stops_once);
+    RUN_TEST(test_phone_error_texts_match_the_vectors);
+    RUN_TEST(test_phone_command_allow_list);
+    RUN_TEST(test_phone_stop_access_vectors);
+    RUN_TEST(test_phone_store_full_refuses_phones_and_trims_for_toys);
+    RUN_TEST(test_phone_toy_trim_picks_the_oldest_unconnected_toy);
+    RUN_TEST(test_phone_toy_trim_never_picks_a_phone);
+    RUN_TEST(test_phone_gate_connect);
+    RUN_TEST(test_phone_gate_security_timer);
+    RUN_TEST(test_phone_gate_after_encryption);
+    RUN_TEST(test_phone_addr_eq);
     return UNITY_END();
 }
