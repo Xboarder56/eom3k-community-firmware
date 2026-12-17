@@ -118,9 +118,11 @@ function drawLanes(cv, d, ev, o) {
   const { x, w, h } = g;
   const C = chartColors();
   const font = cssVar('--font');
+  // 12 px text on a phone too (11 px was hard to read there): the gutter still holds "+200" and
+  // a four-digit limit in its pill.
   const cmp = w < 520;
-  const fs = cmp ? 11 : 12;
-  const G = cmp ? 36 : 46;
+  const fs = 12;
+  const G = cmp ? 40 : 46;
   const Rt = w - 6;
   const pw = Rt - G;
   const span = Math.max(1, o.t1 - o.t0);
