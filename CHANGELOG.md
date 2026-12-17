@@ -34,6 +34,21 @@ Not in a release yet; tried on the host only (no device or phone tests so far).
   `configList` broadcast, and `logGet`, `pluginInstall`, `pluginRemove` answer `not_over_ble`.
   New codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble`, `stopped`.
 - **Settings**: `phone_link_on` (false), `phone_link_lease_ms` (3000, 2000 to 10000).
+- **Phone page**: the control page over Bluetooth, built for GitHub Pages (`/phone/`, published by
+  hand with the Phone page workflow; not published yet), for Chrome on Android and Chrome or Edge on
+  a computer. Live charts, settings, plugin settings and STOP work over the link; recording download
+  and plugin install or removal are Wi-Fi only. STOP drops any motor, mode or lock command the page
+  had not sent yet. iPhone browsers are not supported. The device's own page is unchanged apart
+  from the two lines below.
+- **Web page**: the events list names a stop made by Phone Link (lease or link lost).
+- **API**: commands are serialised one command at a time instead of one message at a time, and a
+  JSON `stop` takes no lock, so it never waits behind another client's command; `setMotor` and
+  `setMode` apply again a stop that came while they ran.
+- **Tools**: `tools/ble-phone/ble_check.py` checks Phone Link from a computer (Python, `bleak`).
+
+### Fixed (also on main's web page)
+
+- **Plugins page showed its lock hint twice** while the controls were locked.
 
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
