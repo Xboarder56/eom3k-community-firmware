@@ -95,6 +95,8 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **The Plugins page showed its lock hint twice** while the controls were locked (once at the top,
+  once in the plugin settings card). It shows once.
 - **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new
   `pluginConfigSet`). The settings were changed on the main task while the plugin's handlers could
   be reading them on another (a Bluetooth toy plugin with its toy connected reads its settings at
