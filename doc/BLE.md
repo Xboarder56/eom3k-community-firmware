@@ -590,7 +590,7 @@ All of these are required, on both builds:
    real phone's key and, after a refused "Allow?", could leave the stranger's key under an address
    on the list. A phone that lost its key is removed with Forget on the device first, then paired
    as new. (The toys' handler in `bluetooth_manager.c` deletes the bond and retries; it must not be
-   copied.)
+   copied, and it refuses, keeping the bond, an identity on the phone list.)
 5. **After encryption, deferred.** On `ENC_CHANGE` with status 0, schedule the check below to run
    after the callback has returned (the 250 ms phone-link timer, or a callout on the host task);
    never in the callback, because 4.4 writes the keys after it (13.1). The check:
@@ -719,7 +719,10 @@ an entry without a NimBLE bond is removed. The store is read and changed only on
   real phone cannot connect. This denies Phone Link only: the device's own controls work, and a
   motor the phone drove has already stopped with the link loss (section 10). A back-off per
   address is not done: a public address is free to copy, so it would lock the real phone out as
-  well.
+  well. The same holds for a device that paired as new and handed out a listed identity: its
+  pairing is refused and stores no keys (13.2 rules 5, 8), but host-based privacy keeps a record
+  that resolves its private addresses to that identity (`ble_sm_persist_keys`, written outside
+  the bond store), so it can connect as that phone again, and fail to encrypt.
 - Advertising uses the legacy API (`ble_gap_adv_set_fields`, `ble_gap_adv_rsp_set_fields`,
   `ble_gap_adv_start`), the same on both builds. 6.1 compiles it only without extended
   advertising (`src/ble_gap.c:5329`, `#if NIMBLE_BLE_ADVERTISE && !MYNEWT_VAL(BLE_EXT_ADV)`);

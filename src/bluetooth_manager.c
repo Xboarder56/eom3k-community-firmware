@@ -171,19 +171,21 @@ static int _store_write(int obj_type, const union ble_store_value* val) {
     }
     const ble_addr_t* id = &val->sec.peer_addr;
 
-    union ble_store_key key;
-    union ble_store_value old;
+    // Static, off the host task's 4 KiB stack (this runs at its deepest, inside the pairing's
+    // key persist): NimBLE calls the write callback only with the host lock held, one at a time.
+    static union ble_store_key key;
+    static union ble_store_value old;
+    static conn_note_t notes[CONN_NOTES];
+    static phone_store_writer_t writers[CONN_NOTES];
+    static uint16_t handles[CONN_NOTES];
     memset(&key, 0, sizeof(key));
     key.sec.peer_addr = *id;
     bool exists = ble_hs_cfg.store_read_cb(obj_type, &key, &old) == 0;
 
-    conn_note_t notes[CONN_NOTES];
     portENTER_CRITICAL(&_notes_lock);
     memcpy(notes, _notes, sizeof(notes));
     portEXIT_CRITICAL(&_notes_lock);
 
-    phone_store_writer_t writers[CONN_NOTES];
-    uint16_t handles[CONN_NOTES];
     size_t n = 0;
     for (int i = 0; i < CONN_NOTES; i++) {
         struct ble_gap_conn_desc d;
@@ -923,6 +925,9 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
         /* Delete the old bond. */
         rc = ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
         assert(rc == 0);
+        // Never a phone's (doc/BLE.md 13.2 rule 4): a device with a listed phone's identity is
+        // not that phone's toy. Keep the bond and refuse the pairing.
+        if (phone_link_is_phone_addr(&desc.peer_id_addr)) return BLE_GAP_REPEAT_PAIRING_IGNORE;
         ble_store_util_delete_peer(&desc.peer_id_addr);
 
         /* Return BLE_GAP_REPEAT_PAIRING_RETRY to indicate that the host should

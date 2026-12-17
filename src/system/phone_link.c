@@ -282,8 +282,9 @@ static void _list_load(void) {
     size_t plen = sizeof(pend);
     bool pending = nvs_get_blob(nvs, "pend", &pend, &plen) == ESP_OK && plen == sizeof(pend);
     nvs_close(nvs);
+    // _pend_saved stays false: the key is erased only once _pending_cleanup has run (_pend_erase),
+    // so a restart before Bluetooth syncs keeps it for the next start.
     _pend_loaded = pending;
-    _pend_saved = pending;
     if (pending) _pend_addr = pend;
     portENTER_CRITICAL(&_mux);
     memcpy(_list, loaded, sizeof(_list));
