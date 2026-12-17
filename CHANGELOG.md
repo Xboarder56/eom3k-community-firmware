@@ -16,18 +16,22 @@ Not in a release yet; tried on the host only (no device or phone tests so far).
   20 Hz). Every characteristic needs an encrypted link from an allowed phone.
 - **Pairing**: Networking > Phone Link > Pair a Phone opens a 60 s window, and the device asks
   "Allow this phone?" (click the knob within 30 s). Two phones at most; Paired Phones forgets
-  them. "Just Works" pairing with LE Secure Connections; the knob click is the check.
+  them. "Just Works" pairing with LE Secure Connections; the knob click is the check. A pairing
+  can never replace another device's keys (a store guard), and one that claims a listed phone's
+  identity is refused.
 - **Safety**: while the phone drives the motor in manual mode, silence for
   `phone_link_lease_ms` (default 3000) or a lost link stops it (`user_stop` source `"link"`);
   automatic sessions continue. A lock set over the link is released when it is lost. The device's
-  buttons and knob take control back at once.
+  buttons and knob take control back at once. A Stop write wins over everything the phone sent
+  before it (code `stopped`), and a JSON `stop` never waits for a command running on Phone
+  Link's task.
 - **Bluetooth**: while Phone Link is on one of the three links is kept for the phone, so at most
   two toys connect (a third is refused with a message). The bond store holds 5 bonds: toys are
   dropped oldest first when it is full; phones are kept.
 - **API** (feature `phoneLink`): `info.transport`, `info.ble`, `getState.phoneLink`,
   `clientList` `transport`; over the link `maxFrame` 2048, readings at most 2 Hz, no
   `configList` broadcast, and `logGet`, `pluginInstall`, `pluginRemove` answer `not_over_ble`.
-  New codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble`.
+  New codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble`, `stopped`.
 - **Settings**: `phone_link_on` (false), `phone_link_lease_ms` (3000, 2000 to 10000).
 
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page

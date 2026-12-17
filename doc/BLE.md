@@ -399,7 +399,8 @@ message, `busy` during an update.
 
 - `info` over this link: `"transport": "ble"`, `"maxFrame": 2048`, `"readingsMaxHz": 2`, the
   feature `"phoneLink"`, and `"ble": {"proto": "1.0", "mtu": 256, "maxReply": 4096,
-  "liveMaxHz": 20, "leaseMs": 3000}` (this link's values).
+  "liveMaxHz": 20, "leaseMs": 3000}` (this link's values). `features` leaves out
+  `pluginInstall`, `logGet` and `pluginRemove`, whose commands are not offered here (11.3).
 - Additions on both transports, on builds with the feature: `info.features` has `"phoneLink"`;
   `info.transport` is `"ws"` over a WebSocket; `getState` has
   `"phoneLink": {"on": bool, "running": bool, "connected": bool, "drives": bool, "paired": n}`

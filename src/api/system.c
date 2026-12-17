@@ -314,11 +314,17 @@ static command_err_t cmd_system_info(cJSON* command, cJSON* response, websocket_
         "calibrate",   "inflation",    "knobLight",    "statePlugins",
         "pluginConfig", "phoneLink",
     };
-    for (size_t i = 0; i < sizeof(feature_list) / sizeof(feature_list[0]); i++) {
-        cJSON_AddItemToArray(features, cJSON_CreateString(feature_list[i]));
-    }
-    // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes.
+    // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes;
+    // the features whose commands answer not_over_ble are left out (11.3).
     bool ble = client != NULL && client->transport == WS_TRANSPORT_BLE;
+    static const char* const wifi_only[] = { "pluginInstall", "logGet", "pluginRemove" };
+    for (size_t i = 0; i < sizeof(feature_list) / sizeof(feature_list[0]); i++) {
+        bool skip = false;
+        for (size_t k = 0; ble && k < sizeof(wifi_only) / sizeof(wifi_only[0]); k++) {
+            if (!strcmp(feature_list[i], wifi_only[k])) skip = true;
+        }
+        if (!skip) cJSON_AddItemToArray(features, cJSON_CreateString(feature_list[i]));
+    }
     cJSON_AddStringToObject(response, "transport", ble ? "ble" : "ws");
     cJSON_AddNumberToObject(response, "readingsMaxHz", ble ? WS_BLE_READINGS_MAX_HZ : WS_READINGS_MAX_HZ);
     cJSON_AddNumberToObject(response, "maxFrame", ble ? PHONE_FRAME_MAX_MESSAGE_IN : WS_MAX_INBOUND_FRAME);
