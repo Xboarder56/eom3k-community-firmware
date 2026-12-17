@@ -5,7 +5,9 @@
 #include "mt_actions_internal.h"
 #include "system/action_manager.h"
 #include "system/event_manager.h"
+#include "bluetooth_manager.h"
 #include "util/ble_tx_retry.h"
+#include "util/phone_policy.h"
 #include <esp_log.h>
 #include <esp_timer.h>
 #include "freertos/queue.h"
@@ -1081,14 +1083,22 @@ int plugin_driver_secure(ble_conn_ctx_t* ctx) {
         return 0;
     }
 
-    // Bond with LE Secure Connections, "Just Works" (the EOM has no way to show or enter a
-    // passkey). Set here, not at boot, so devices that never ask for this pair exactly as before.
-    ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_sc = 1;
-    ble_hs_cfg.sm_mitm = 0;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
-    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
-    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    // Bond with LE Secure Connections, "Just Works". Set here (and by Phone Link when it starts),
+    // not at boot, so devices that never ask for this pair exactly as before. One function writes
+    // these global settings (doc/BLE.md 13.3).
+    bluetooth_manager_apply_security_settings();
+
+    // A toy without a bond is about to make one: keep the toys to their three bonds, so the
+    // phones' two stay free (doc/BLE.md 13.5).
+    union ble_store_key key;
+    union ble_store_value value;
+    memset(&key, 0, sizeof(key));
+    if (ble_gap_conn_find(conn, &desc) == 0) {
+        key.sec.peer_addr = desc.peer_id_addr;
+        if (ble_store_read_peer_sec(&key.sec, &value.sec) != 0) {
+            bluetooth_manager_trim_toy_bonds(PHONE_POLICY_TOY_BONDS - 1);
+        }
+    }
 
     ctx->secure_requested = true;
     int rc = ble_gap_security_initiate(conn);

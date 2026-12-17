@@ -93,6 +93,11 @@ struct config {
     bool bt_on;
     // True to force Bluetooth and WiFi at the same time.
     bool force_bt_coex;
+    // Phone Link: phone control over Bluetooth (doc/BLE.md). Needs bt_on. Applies at once.
+    bool phone_link_on;
+    // Phone Link lease, ms: while the phone drives the motor, this long without a write from it
+    // stops the device. 2000 to 10000.
+    int phone_link_lease_ms;
 
     //= UI And Stuff
 

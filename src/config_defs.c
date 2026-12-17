@@ -343,6 +343,8 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     CLAMP(cal_ref_clench, 0, 4095);
     CLAMP(cal_clench, 0, 4095);
     CLAMP(cal_rest, 0, 4095);
+    // Phone Link lease (doc/BLE.md section 10; Info byte 9 carries it in units of 100 ms).
+    CLAMP(phone_link_lease_ms, 2000, 10000);
     CLAMP(cal_noise, 0, 4095);
     // 0 is off; a target below half the range is not a plug that is inflated.
     CLAMP(inflation_target_percent, 0, INFLATION_TARGET_MAX);

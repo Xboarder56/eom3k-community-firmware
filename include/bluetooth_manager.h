@@ -78,7 +78,19 @@ bluetooth_manager_start_error_t bluetooth_manager_start_error(void);
 // link) and after an error the peer is freed; if no result ever arrives, it is freed when
 // Bluetooth is turned off.
 #define BLUETOOTH_CONNECT_NO_RESULT (-1)
+// bluetooth_manager_connect(): Phone Link is on and keeps the last free link for the phone.
+#define BLUETOOTH_CONNECT_PHONE_SLOT (-2)
 bool bluetooth_manager_has_connections(void);
+
+// Toy links up now (the phone's not counted).
+unsigned bluetooth_manager_toy_links(void);
+
+// The one function that writes NimBLE's pairing settings (doc/BLE.md 13.3). Any task.
+void bluetooth_manager_apply_security_settings(void);
+
+// Deletes the oldest toy bond that is not connected while more than `keep` toy bonds exist
+// (doc/BLE.md 13.5). true if one was deleted. Not on the host task while it holds its lock.
+bool bluetooth_manager_trim_toy_bonds(size_t keep);
 
 // Bounds of the wait in bluetooth_manager_disconnect_all() (see there).
 #define BLUETOOTH_DISCONNECT_MIN_WAIT_MS 3000

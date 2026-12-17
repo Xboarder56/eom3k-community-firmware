@@ -15,7 +15,10 @@
 #include "services/gap/ble_svc_gap.h"
 #include "assets/icons.h"
 #include "ui/graphics.h"
+#include "system/phone_link.h"
+#include "system/phone_link_ble.h"
 #include "util/ble_links.h"
+#include "util/phone_policy.h"
 #include <string.h>
 
 static const char* TAG = "bluetooth_manager";
@@ -43,7 +46,78 @@ bool bluetooth_manager_has_connections(void) {
     portENTER_CRITICAL(&connection_lock);
     bool active = ble_links_any(&links);
     portEXIT_CRITICAL(&connection_lock);
-    return active;
+    // A phone's link (Phone Link) counts as well: Bluetooth is not stopped under it.
+    return active || phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE;
+}
+
+unsigned bluetooth_manager_toy_links(void) {
+    portENTER_CRITICAL(&connection_lock);
+    unsigned up = links.up_count;
+    portEXIT_CRITICAL(&connection_lock);
+    return up;
+}
+
+// The pairing settings NimBLE keeps in one global (ble_hs_cfg), shared by the toys and the phone
+// (doc/BLE.md 13.3). The only code that writes them: plugin_driver_secure() before a toy pairs,
+// and Phone Link when it starts. Both write the same values, so the host task, which reads them
+// during a pairing, sees the same settings whichever wrote last; the lock keeps two writers
+// from mixing their writes to the bit fields.
+static portMUX_TYPE _security_lock = portMUX_INITIALIZER_UNLOCKED;
+
+void bluetooth_manager_apply_security_settings(void) {
+    portENTER_CRITICAL(&_security_lock);
+    // Bond with LE Secure Connections, "Just Works" (the EOM has no way to show or enter a
+    // passkey).
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    portEXIT_CRITICAL(&_security_lock);
+}
+
+bool bluetooth_manager_trim_toy_bonds(size_t keep) {
+    ble_addr_t peers[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
+    bool is_phone[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
+    bool connected[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
+    int n = 0;
+    if (ble_store_util_bonded_peers(peers, &n, MYNEWT_VAL(BLE_STORE_MAX_BONDS)) != 0) return false;
+    for (int i = 0; i < n; i++) {
+        struct ble_gap_conn_desc desc;
+        is_phone[i] = phone_link_is_phone_addr(&peers[i]);
+        connected[i] = ble_gap_conn_find_by_addr(&peers[i], &desc) == 0;
+    }
+    int victim = phone_policy_toy_trim((size_t)n, is_phone, connected, keep);
+    if (victim < 0) return false;
+    ESP_LOGI(TAG, "Bond store: removing the oldest toy bond");
+    return ble_store_util_delete_peer(&peers[victim]) == 0;
+}
+
+// Replaces ble_store_util_status_rr, which deleted the oldest bond of any kind (a phone's or a
+// connected toy's too) whenever the store overflowed (doc/BLE.md 13.5).
+static int _store_status(struct ble_store_status_event* event, void* arg) {
+    switch (event->event_code) {
+    case BLE_STORE_EVENT_FULL: {
+        // Raised before a pairing when the store holds MAX_BONDS bonds; non-zero fails it.
+        struct ble_gap_conn_desc desc;
+        phone_role_t role = PHONE_ROLE_NONE;
+        if (ble_gap_conn_find(event->full.conn_handle, &desc) == 0) {
+            role = desc.role == BLE_GAP_ROLE_MASTER ? PHONE_ROLE_CENTRAL : PHONE_ROLE_PERIPHERAL;
+        }
+        if (phone_policy_store_full(role) == PHONE_FULL_TRIM_TOY &&
+            bluetooth_manager_trim_toy_bonds(0)) {
+            return 0;
+        }
+        ESP_LOGW(TAG, "Bond store full: pairing refused");
+        return BLE_HS_ESTORE_CAP;
+    }
+    case BLE_STORE_EVENT_OVERFLOW:
+        // Never delete a bond to make room. A CCCD that is not stored only means a subscription
+        // is not remembered; phones subscribe again on every connection.
+        return BLE_HS_ESTORE_CAP;
+    default: return BLE_HS_EUNKNOWN;
+    }
 }
 
 static int blecent_gap_event(struct ble_gap_event* event, void* arg);
@@ -61,6 +135,8 @@ static void blecent_on_sync(void) {
     /* Make sure we have proper identity address set (public preferred) */
     rc = ble_hs_util_ensure_addr(0);
     assert(rc == 0);
+
+    phone_link_on_sync();
 }
 
 static void blecent_host_task(void* param) {
@@ -130,7 +206,7 @@ void bluetooth_manager_init(void) {
 
     ble_hs_cfg.reset_cb = blecent_on_reset;
     ble_hs_cfg.sync_cb = blecent_on_sync;
-    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+    ble_hs_cfg.store_status_cb = _store_status;
 
     int rc;
 
@@ -146,6 +222,11 @@ void bluetooth_manager_init(void) {
         ESP_LOGE(TAG, "Setting BT Name failed: %d", rc);
     }
 
+    // The GAP, GATT and Phone Link services, registered on every start (inert while Phone Link
+    // is off), and Phone Link's timer and events.
+    rc = phone_link_stack_init();
+    if (rc != 0) ESP_LOGE(TAG, "Phone Link service not registered: %d", rc);
+
     nimble_port_freertos_init(blecent_host_task);
     _running = true;
     update_icon();
@@ -153,6 +234,7 @@ void bluetooth_manager_init(void) {
 
 bool bluetooth_manager_deinit(void) {
     if (!_running) return true;
+    phone_link_hold_advertising();
 
     // A plugin (on the plugin task, or a handler run from the web server) checks that its
     // connection is still up and then calls NimBLE; it can be held up between the two (e.g. on
@@ -163,6 +245,11 @@ bool bluetooth_manager_deinit(void) {
     unsigned counted = ble_links_count(&links);
     size_t live = ble_links_handles(&links, handles);
     portEXIT_CRITICAL(&connection_lock);
+    if (phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE) {
+        // The phone's link ends with bluetooth_manager_disconnect_all(); never stop under it.
+        ESP_LOGW(TAG, "Not stopping Bluetooth: a phone is connected");
+        return false;
+    }
     if (counted != 0) {
         // Logged so that a leaked count shows up on the serial console.
         ESP_LOGW(
@@ -205,6 +292,8 @@ bool bluetooth_manager_deinit(void) {
 
     // GATT procedures the stack never finished will not call back any more.
     plugin_driver_bluetooth_stopped();
+    // Phone Link posts nothing more; its timer and events are freed before the stack is.
+    phone_link_stack_stopped();
 
     nimble_port_deinit();
 #if ESP_IDF_VERSION_MAJOR < 5
@@ -246,6 +335,12 @@ int bluetooth_manager_connect(peer_t* peer) {
     int rc;
 
     if (!_running) return BLE_HS_ENOTSYNCED;
+
+    // While Phone Link is on, one of the stack's links is kept for the phone (doc/BLE.md 1).
+    if (Config.phone_link_on &&
+        bluetooth_manager_toy_links() + 1 >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
+        return BLUETOOTH_CONNECT_PHONE_SLOT;
+    }
 
     rc = bluetooth_manager_stop_scan();
     if (rc != 0) return rc;
@@ -309,6 +404,9 @@ int bluetooth_manager_connect(peer_t* peer) {
 }
 
 bool bluetooth_manager_disconnect_all(void) {
+    // No phone may connect while the links end (and Bluetooth may stop next): Phone Link stops
+    // advertising for a few seconds.
+    phone_link_hold_advertising();
     if (!bluetooth_manager_has_connections()) return true;
 
     // How long to wait. After ble_gap_terminate() a link ends once the peer acknowledges, or at
@@ -325,11 +423,14 @@ bool bluetooth_manager_disconnect_all(void) {
     // Every link that is up, claimed by a plugin or not (e.g. one whose terminate failed after no
     // driver matched it). A connection that is counted but no longer up is already being
     // released on the plugin task. No new link can come up meanwhile: connecting runs on this
-    // (main) task.
-    uint16_t handles[BLE_LINKS_MAX];
+    // (main) task, and Phone Link's advertising is held (above).
+    uint16_t handles[BLE_LINKS_MAX + 1];
     portENTER_CRITICAL(&connection_lock);
     size_t count = ble_links_handles(&links, handles);
     portEXIT_CRITICAL(&connection_lock);
+    // The phone's link too (Phone Link): its DISCONNECT ends it, with the link-loss rule.
+    uint16_t phone = phone_link_conn_handle();
+    if (phone != BLE_HS_CONN_HANDLE_NONE && count < BLE_LINKS_MAX + 1) handles[count++] = phone;
 
     uint32_t longest_ms = 0;
     for (size_t i = 0; i < count; i++) {
@@ -361,6 +462,7 @@ bool bluetooth_manager_disconnect_all(void) {
         portENTER_CRITICAL(&connection_lock);
         bool links_up = links.up_count != 0;
         portEXIT_CRITICAL(&connection_lock);
+        links_up = links_up || phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE;
         uint32_t limit_ms = links_up ? timeout_ms : releasing_ms;
         if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(limit_ms)) {
             ESP_LOGW(
@@ -404,6 +506,9 @@ void bluetooth_manager_start_advertising(void) {
 
 void bluetooth_manager_stop_advertising(void) {
     int rc;
+
+    // Advertising is Phone Link's (the scan menu calls this when it closes): leave it alone.
+    if (Config.phone_link_on) return;
 
     rc = ble_gap_adv_stop();
 
@@ -620,6 +725,9 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
         assert(rc == 0);
         // print_conn_desc(&desc);
         plugin_driver_on_enc_change((peer_t*)arg, event->enc_change.status);
+        // A toy that encrypts by itself may have made a new bond (doc/BLE.md 13.5): trim the
+        // toys' share once its keys are stored, which 4.4 does after this event.
+        if (event->enc_change.status == 0) phone_link_toy_encrypted();
 #if CONFIG_EXAMPLE_ENCRYPTION
         /*** Go for service discovery after encryption has been successfully enabled ***/
         rc = peer_disc_all(event->connect.conn_handle, blecent_on_disc_complete, NULL);
