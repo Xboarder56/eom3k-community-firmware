@@ -37,18 +37,18 @@ const pagePlugins = {
     const r = await conn.request('pluginList');
     this.plugins = r.plugins || [];
     clear(this.list, this.plugins.length
-      ? h('div.table-wrap', null, h('table', null,
+      ? h('div.table-wrap', null, h('table.plist', null,
         h('thead', null, h('tr', null, h('th', { text: 'Plugin' }), h('th', { text: 'Type' }), h('th'))),
         h('tbody', null, this.plugins.map((p) => h('tr', null,
           h('td', null, h('div', { text: p.displayName || p.name }), h('div.small.muted', { text: p.name + (p.description ? ': ' + p.description : '') })),
-          h('td', { text: p.type === 'ble_driver' ? 'Bluetooth driver' : p.type || '' }),
+          h('td.ptype', { text: p.type === 'ble_driver' ? 'Bluetooth driver' : p.type || '' }),
           h('td.actions', null, h('button.small.danger', { type: 'button', text: 'Remove', onclick: (e) => busy(e.currentTarget, () => this.remove(p.name), 'Remove') })))))))
       : h('p.muted', { text: 'No plugins loaded.' }));
     pluginCfg.render(this.cfgCard, this.plugins);
     const sk = r.skipped || [];
     clear(this.skipped, sk.length ? [
       h('h3', { text: 'Not loaded at this start' }),
-      h('ul', null, sk.map((s) => h('li', null, s.path + ': ' + (s.reason === 'crash' ? 'the last start crashed while loading it' : s.reason === 'powerOff' ? 'the last two starts were cut off while loading it' : s.reason) +
+      h('ul.small.skips', null, sk.map((s) => h('li', null, s.path + ': ' + (s.reason === 'crash' ? 'the last start crashed while loading it' : s.reason === 'powerOff' ? 'the last two starts were cut off while loading it' : s.reason) +
         (s.turnedOff ? '. Turned off (renamed to .off).' : '. Could not be renamed; skipped at every start.')))),
       h('p.small.muted', { text: 'To have one back, install it again.' })] : null);
   },
@@ -112,7 +112,9 @@ const pluginCfg = {
     card.hidden = !this.supported() || !list.length;
     if (card.hidden) return clear(card);
     clear(card, h('h2', { text: 'Plugin settings' }),
-      h('p.small.muted', { text: 'As in Plugin Settings on the device. A change takes effect when the plugin next uses the setting, and is saved to the SD card. Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }),
+      h('details.fhelp', null, h('summary', { text: 'As in Plugin Settings on the device; saved to the SD card.' }),
+        h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
+        h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' })),
       list.map((p) => this.form(p)));
     this.sync();
   },
