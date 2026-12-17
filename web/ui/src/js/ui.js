@@ -276,16 +276,19 @@ async function setDeviceLock(locked) {
   await refreshState();
 }
 
+// Not connected: what to do about it (the STOP button on the device) is on this page's STOP
+// button, which is always on screen (stopCtl.show); the banner does not repeat it.
 function renderBanners() {
   const root = clear($('#banners'));
   if (conn.state !== 'open' && everConnected && conn.state !== 'paused') {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
-      h('span.grow', { text: 'Not connected. The device carries on as it was: use the STOP button on the device if you need to stop it.' }),
+      h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
       h('button.small', { type: 'button', text: 'Reconnect now', onclick: () => conn.now() })));
   }
   if (store.restartKeys.length) {
     const names = store.restartKeys.map((k) => (k.startsWith('plugin:') ? 'plugin ' + k.slice(7) : k === '?' ? 'changes' : labelOf(k)));
-    root.appendChild(h('div.banner', null,
+    // A long list of them: on a phone the text gets the banner's width, the button goes under it.
+    root.appendChild(h('div.banner' + (names.join().length > 40 ? '.long' : ''), null,
       h('span.grow', { text: 'Restart needed to apply: ' + names.join(', ') + '.' })));
     root.lastChild.appendChild(h('button.small.primary', { type: 'button', text: 'Restart now', disabled: !conn.open, onclick: (e) => busy(e.target, restartDevice) }));
   }

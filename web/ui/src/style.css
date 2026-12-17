@@ -155,7 +155,8 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 /* The knob's light, as the device reports it (getState knobLight, knob_light event): a dot of its
    colour in a pill that says "Knob", so that it is not read as a status light. The colour is set
    inline; a ring keeps a white or dark light visible on either theme, and an off light is the
-   ring alone. The word gives way to the connection pill on a phone. */
+   ring alone. On a phone the pill gives way to the connection pill: while not connected the
+   colour is not known anyway, and a dot without its word reads as a status light. */
 .pill.knobp { gap: 6px; padding-left: 7px; color: var(--muted); }
 .knob { flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--knob, transparent); box-shadow: 0 0 6px 1px var(--knob, transparent); }
 .knobp[data-off="true"] .knob { border-color: var(--muted); box-shadow: none; }
@@ -181,12 +182,13 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .tag[data-on="true"] { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 480px) {
   .pill.lock span { display: none; }
-  .pill.conn:not([hidden]) ~ .knobp .k-text { display: none; }
+  .pill.conn:not([hidden]) ~ .knobp { display: none; }
   .pill { padding: 3px 8px; }
   .status { gap: 4px; }
 }
-/* The connection as a dot alone on the narrowest phones; the words stay in its label. */
-@media (max-width: 360px) {
+/* The connection as a dot alone only under 340 px (at 360 px "Connecting" still fits beside a
+   recording and the lock); the words stay in its label. */
+@media (max-width: 339px) {
   .pill.conn .c-text { display: none; }
 }
 
@@ -668,6 +670,9 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
    a long banner (ui.js): its text across, its button under it at the right. A recording: its name on a line of its own, then its size and its buttons. A
    setting's help line right under its name. The plugins: a block each, not table columns. */
 @media (max-width: 480px) {
+  .banner .grow { min-width: 9em; }
+  .banner.long .grow { flex-basis: 100%; }
+  .banner button { margin-left: auto; }
   ul.files li { flex-wrap: wrap; row-gap: 0; }
   ul.files li > .grow { display: contents; }
   .fname { flex: 0 0 100%; }
