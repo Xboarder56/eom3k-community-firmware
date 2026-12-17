@@ -234,7 +234,7 @@ const pageLive = {
       low: '\u2191 Inflation ' + pc + ': inflate a little' + t,
       high: '\u2193 Inflation ' + pc + ': let a little air out' + t,
       motor: 'Inflation ' + (f.percent == null ? 'not read yet' : pc + ' before the motor ran') + ': read with the motor off' + (f.target ? t : ''),
-    }[f.status] || 'Inflation ' + pc + ' at rest (no target set)';
+    }[f.status] || 'Inflation ' + pc + ' at rest';
     setText(el, txt);
     el.dataset.status = f.status || 'off';
   },
