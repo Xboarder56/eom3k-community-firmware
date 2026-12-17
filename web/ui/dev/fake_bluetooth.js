@@ -289,6 +289,7 @@
     available: true,
     inRange: true,
     opMs: 6, // one GATT operation
+    runMs: 0, // how long the device takes to run each message (0: at once)
     log: [],
     forgot: 0,
   };
@@ -568,6 +569,25 @@
         L.lease.event(now, 'stop');
         L.liveNow = true;
       }
+      // A slow device (runMs): one message waiting and one running at most, otherwise ble_busy
+      // (section 7.1).
+      if (S.runMs) {
+        const my = L;
+        if ((my.running || 0) >= 2) {
+          logIt('bleBusy');
+          this.tx(ERRORS.ble_busy);
+          return;
+        }
+        my.running = (my.running || 0) + 1;
+        setTimeout(() => {
+          my.running--;
+          if (L === my) this.run(msg);
+        }, S.runMs * my.running);
+        return;
+      }
+      this.run(msg);
+    }
+    run(msg) {
       const split = notOverBle(msg);
       if (split.reply) this.tx(JSON.stringify(split.reply));
       if (!split.rest) return;
