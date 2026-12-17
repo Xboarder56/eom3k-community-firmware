@@ -10,4 +10,8 @@ WEAK const char* wifi_manager_get_local_ip(void) { return "192.168.1.50"; }
 WEAK bool bluetooth_manager_deinit(void) { return true; }
 WEAK bool bluetooth_manager_start(void) { return true; }
 WEAK bool bluetooth_manager_disconnect_all(void) { return true; }
+/* Phone Link: one phone paired, the Pair a Phone window open and waiting. */
+#include "system/phone_link.h"
+WEAK int phone_link_paired_count(void) { return 1; }
+WEAK phone_pair_state_t phone_link_pair_state(int* seconds_left) { if (seconds_left) *seconds_left = 52; return PHONE_PAIR_WAITING; }
 WEAK bool action_http_wait_tls_idle(uint32_t t) { return true; }

@@ -4,6 +4,7 @@
 #include "menus/common.h"
 #include "menus/index.h"
 #include "orgasm_control.h"
+#include "system/phone_link.h"
 #include "ui/input.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
@@ -92,6 +93,11 @@ on_connection_status(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
 
     if (Config.bt_on) {
         ui_toast_append("%s", _("Bluetooth On"));
+        if (phone_link_connected()) {
+            ui_toast_append("%s", _("Phone connected"));
+        } else if (phone_link_running()) {
+            ui_toast_append("%s", _("Phone Link waiting"));
+        }
     }
 }
 
@@ -204,6 +210,7 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         }
 
         ui_menu_add_menu(m, &BLUETOOTH_SCAN_MENU);
+        ui_menu_add_menu(m, &PHONE_LINK_MENU);
     }
 
     ui_menu_add_item(m, _("Connection Status"), on_connection_status, NULL);

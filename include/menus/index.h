@@ -20,6 +20,8 @@ extern const ui_menu_t NETWORKING_MENU;
 extern const ui_menu_t UPDATE_MENU;
 extern const ui_menu_t ACCESSORY_PORT_MENU;
 extern const ui_menu_t BLUETOOTH_SCAN_MENU;
+// Networking > Phone Link (menus/phone_link_menu.c).
+extern const ui_menu_t PHONE_LINK_MENU;
 extern const ui_menu_t CONNECTED_ACCESSORIES_MENU;
 extern const ui_menu_t UI_LANGUAGE_MENU;
 extern const ui_menu_t PLUGIN_SETTINGS_MENU;

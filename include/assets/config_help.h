@@ -26,6 +26,8 @@ extern "C" {
 #define WIFI_ON_HELP _HELPSTR("Enable WiFi and the Websocket server. Cannot be enabled if Bluetooth is on.")
 #define BT_DISPLAY_NAME_HELP _HELPSTR("Bluetooth device name, you might wanna change this.")
 #define BT_ON_HELP _HELPSTR("Enable Bluetooth connectivity. Cannot be enabled if WiFi is on.")
+#define PHONE_LINK_ON_HELP _HELPSTR("Phone Link: control the device from a phone over Bluetooth. Pair the phone with Pair a Phone. While it is on, the device advertises its name and keeps one Bluetooth link for the phone (at most two toys).")
+#define PHONE_LINK_LEASE_MS_HELP _HELPSTR("Phone Link: while the phone drives the motor and sends nothing for this many milliseconds, the device stops (2000 to 10000).")
 #define FORCE_BT_COEX_HELP _HELPSTR("Force Bluetooth and WiFi at the same time**.")
 #define LED_BRIGHTNESS_HELP _HELPSTR("Status LED maximum brightness.")
 #define WEBSOCKET_PORT_HELP _HELPSTR("Port to listen for incoming Websocket connections.")
