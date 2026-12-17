@@ -30,7 +30,7 @@ Object.assign(ERR_TEXT, {
   ble_busy: 'The device was busy: try again.',
   ble_frame_error: 'A Bluetooth message arrived incomplete: try again.',
   reply_too_large: 'The reply was too large for Bluetooth.',
-  stopped: 'Not sent: STOP came first.',
+  stopped: 'Not done: STOP came first.',
 });
 
 // Limit Scaling's status, polled every 250 ms while measuring: over Bluetooth one message at a

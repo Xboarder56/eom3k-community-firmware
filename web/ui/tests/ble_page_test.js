@@ -371,6 +371,12 @@ async function main() {
     check('STOP after a queued setMotor: a message was awaited when STOP came', cfg && stopAt !== undefined);
     check('STOP after a queued setMotor: no setMotor reaches the device after the Stop write', after.length === 0, after);
     check('STOP after a queued setMotor: the motor stays off', (await fake(page, 'state()')).drives === false);
+    check('STOP: the device dropped the awaited configList and answered "stopped"', log.some((e) => e.kind === 'dropped' && /configList/.test(e.text)));
+    await fake(page, 'set({ runMs: 0 })');
+    const tq = await page.evaluate(() => performance.now());
+    await fake(page, 'inject({ event: { name: "config_changed", millis: 2 } })');
+    const goesOn = await waitFor(async () => (await fake(page, 'log()')).some((e) => e.kind === 'message' && e.t > tq && /"configList"/.test(e.text)), 3000);
+    check('after STOP: the next request is sent at once (the "stopped" reply freed the slot)', goesOn);
 
     // ---- Limit Scaling polls: never more than the device holds; a second's pause after ble_busy ----
     await fake(page, 'set({ runMs: 300 })');

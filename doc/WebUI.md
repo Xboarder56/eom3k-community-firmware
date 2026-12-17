@@ -228,7 +228,8 @@ Paired Phones > Forget).
 Live characteristic, as fast as the page asks, up to the device's limit of 20 a second; the rest of
 the card from the device's JSON readings, 2 a second), Settings, plugin settings, recording start, stop and marks, the device buttons lock,
 calibration, and STOP, which over Bluetooth writes the device's Stop characteristic ahead of
-anything else waiting; a motor, mode or lock command the page had not yet sent is then dropped.
+anything else waiting; a motor, mode or lock command the page had not yet sent is then dropped, and the device drops
+what it had not yet run (each such request fails with "Not done: STOP came first").
 
 **What is not.** Downloading recordings and installing or removing plugins work over Wi-Fi only
 (the device refuses them over Bluetooth): their buttons are not shown, and a line says to use the

@@ -46,6 +46,7 @@ class BleConn extends Conn {
     this.awaiting = null; // the message whose reply is awaited: { cmd, nonce, guard }
     this.sending = false;
     this.cut = 0; // when STOP cut a message short: the device's ble_frame_error for it is expected
+    this.preStop = []; // requests written before the last STOP and not answered (section 8)
     this.busyUntil = 0; // after a ble_busy reply: polls wait (busy())
     this.txCounter = 0;
     this.rx = null;
@@ -413,6 +414,7 @@ class BleConn extends Conn {
     this.ops = [];
     this.opBusy = false;
     this.cut = 0;
+    this.preStop = [];
     this.msgs = [];
     if (this.awaiting) clearTimeout(this.awaiting.guard);
     this.awaiting = null;
@@ -504,6 +506,8 @@ class BleConn extends Conn {
     this.stopAt = Date.now();
     this._write(this.ch.stop, new Uint8Array([1]), true, true).catch(() => undefined);
     const stopped = () => new DeviceError('stopped');
+    // Those already written: the device answers each it dropped with a top-level "stopped".
+    this.preStop = this.pending.filter((p) => p.written);
     this.msgs = this.msgs.filter((m) => {
       if (!BLE_STOP_DROPS.has(m.cmd)) return true;
       if (m.p) this._settle(m.p, stopped());
@@ -567,6 +571,7 @@ class BleConn extends Conn {
     this.sending = true;
     if (m.p) {
       const p = m.p;
+      p.written = true;
       clearTimeout(p.timer);
       p.timer = setTimeout(() => this._settle(p, new DeviceError('no_answer')), p.ms);
       this.awaiting = { cmd: p.cmd, nonce: p.nonce, guard: setTimeout(() => this._release(), BLE_REPLY_WAIT_MS) };
@@ -641,9 +646,21 @@ class BleConn extends Conn {
     if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
     this.lastMsgAt = Date.now();
     if (msg.code === 'ble_busy') this.busyUntil = Date.now() + BLE_BUSY_WAIT_MS;
-    // The answer to a message STOP cut short (section 6.1): nothing awaits it.
-    if (this.cut && msg.code === 'ble_frame_error' && Date.now() - this.cut < BLE_FRAME_TIMEOUT_MS + 2000) {
+    // The answer to a message STOP cut short: "stopped" (section 8), or ble_frame_error from a
+    // device that only saw it end early (section 6.1). Nothing awaits it.
+    if (this.cut && (msg.code === 'stopped' || msg.code === 'ble_frame_error') && Date.now() - this.cut < BLE_FRAME_TIMEOUT_MS + 2000) {
       this.cut = 0;
+      return;
+    }
+    // A message written before STOP and dropped by the device: "stopped" at the top level, without
+    // its nonce. It answers the oldest request sent before STOP that has no reply yet.
+    if (msg.code === 'stopped' && !('nonce' in msg)) {
+      this.preStop = this.preStop.filter((q) => this.pending.indexOf(q) >= 0);
+      const p = this.preStop.shift();
+      if (p) {
+        if (this.awaiting && this.awaiting.cmd === p.cmd && this.awaiting.nonce === p.nonce) this._release();
+        this._settle(p, new DeviceError('stopped'));
+      }
       return;
     }
     const a = this.awaiting;
