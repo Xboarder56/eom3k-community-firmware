@@ -66,7 +66,8 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation", "knobLight", "statePlugins", "pluginConfig"],
+                 "inflation", "knobLight", "statePlugins", "pluginConfig", "phoneLink"],
+    "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -82,7 +83,9 @@ never for `stop`),
 `invalid_argument` (`errno` 1), `failed` (`errno` -1), `not_found` (`errno` 255),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
-ran short of memory; see **Memory** below).
+ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature `phoneLink`) a
+message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, and a command
+not offered there `not_over_ble`: see [BLE.md](BLE.md) section 11.4.
 Commands add codes of their own, listed with each command. The control lock (`setLock`) locks
 only the device's buttons and knob: no command is refused because of it.
 
@@ -488,9 +491,11 @@ any value (`{}`; an object may carry a `nonce`). The reply:
 |fwVersion|String|Firmware version, as in `getState`|
 |apiLevel|Numeric|1. Goes up by one with each set of additions|
 |features|Array|What this build supports; the list is under "Compatibility, errors and limits" above|
-|readingsMaxHz|Numeric|Highest `hz` for `streamReadings` (50)|
-|maxFrame|Numeric|Largest message the device takes, bytes (4096)|
+|readingsMaxHz|Numeric|Highest `hz` for `streamReadings` (50; 2 over Phone Link)|
+|maxFrame|Numeric|Largest message the device takes, bytes (4096; 2048 over Phone Link)|
 |maxDepth|Numeric|Deepest nesting of objects and arrays the device takes (8)|
+|transport|String|Feature `phoneLink`: `"ws"` over a WebSocket, `"ble"` over Phone Link|
+|ble|Object|Feature `phoneLink`, over Phone Link only: `proto`, `mtu`, `maxReply`, `liveMaxHz`, `leaseMs` of this link ([BLE.md](BLE.md) section 11.1)|
 
 ```json
 "info": {"nonce": 1}
@@ -677,7 +682,8 @@ reply carries the rate used. Each reading is a new sample, so the rate is also l
 control loop (about 33-35 Hz on current firmware, lower if `update_frequency_hz` is set below
 that, which then also caps `true`); asking for more gives every sample. Firmware
 without rate support treats the object as `true`, so it is always safe to send. A non-numeric
-`hz` fails with `"code": "invalid_argument"`.
+`hz` fails with `"code": "invalid_argument"`. Over Phone Link the rate is at most 2 Hz (`true`
+gives 2 Hz) and the reply always carries it.
 
 **Examples:**
 ```json
@@ -752,10 +758,11 @@ by one client also resets it for every other.
 |stacks|Object|Since 2.1.1-dev.15: the least free stack there has been since power-on, in bytes, of each task: `main` (the control loop, which also runs the display and the hardware ticks), `plugin` (plugin drivers) and `httpd` (the web server task that runs WebSocket commands). `null` for a task not started yet. Close to 0 means that task nearly overflowed its stack|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|
 |readingsSkipped|Numeric|Since 2.1.1 (feature `readingsDropped`): control samples since power-on for which no `readings` frame was built at all while a client was subscribed (free heap below 20480 bytes, or the device still busy sending the previous one). These are lost for every subscriber|
-|clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included. Plain HTTP requests are not counted. `clientList` says who they are|
+|clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included, and a phone connected over Phone Link (feature `phoneLink`). Plain HTTP requests are not counted. `clientList` says who they are|
 |readingsSubscribers|Numeric|Since 2.1.1 (feature `clientList`): how many of them are subscribed to `readings`|
 |fwVersion|String|Firmware version|
 |millis|Numeric|Millisecond timestamp|
+|phoneLink|Object|Feature `phoneLink` (experimental): `on` (the setting `phone_link_on`), `running` (advertising or a phone connected), `connected` (a phone is connected and allowed), `drives` ("the phone drives", [BLE.md](BLE.md) section 10), `paired` (phones on the list, 0 to 2)|
 
 **Example:**
 ```json
@@ -771,6 +778,7 @@ readings. Supports `nonce`. The reply is `{"clients": [...]}`, one object per co
 |---|---|---|
 |id|Numeric|The connection's number: no other connection since power-on has had it|
 |you|Boolean|Only on your own connection: `true`|
+|transport|String|Feature `phoneLink`: `"ws"`, or `"ble"` for a phone connected over Phone Link (listed while it is allowed, with `ip` `""` and `port` 0)|
 |ip, port|String, Numeric|The other end's address and port (`ip` is `""` if it could not be read)|
 |connectedMs|Numeric|How long it has been connected, ms|
 |readingsHz|Numeric|The `readings` rate it asked for (`streamReadings`), to 0.1 Hz; 0 if not subscribed|
@@ -950,6 +958,8 @@ on the device always unlocks. Responds with the resulting `locked` and `reason`;
 |---|---|---|
 |locked|Boolean|Required|
 |reason|String|Optional, shown with the lock (default `Remote lock`)|
+
+A lock taken over Phone Link is released when that phone's link is lost.
 
 ```json
 "setLock": {"locked": true, "reason": "Session running"}
@@ -1453,7 +1463,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
-|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Not a plugin event.|
+|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). `"link"` (feature `phoneLink`): Phone Link stopped the motor because the phone that drives it went silent or its link was lost ([BLE.md](BLE.md) section 10). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Not a plugin event.|
 |value|Numeric|`sensor_fault` (2.1.3+): 1 when the pressure sensor has given no reading for about 300 ms and the motor was stopped for it (as by `stop`: manual mode, motor 0, plugins held off until a user action; the recording's `events` column has `sensor_fault` on each step without a reading), once per fault: automatic or plugin control started again before the fault has cleared is stopped again without another event; 0 when it clears (the readings have been back for about 1 s). Nothing restarts at 0. Only the ESP-IDF 6.1 build can detect it. Not reported as `user_stop`. Plugins receive it too (`sensor_fault`, same value).|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
 |plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|

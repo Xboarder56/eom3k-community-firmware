@@ -668,6 +668,17 @@ What it allows, and what it does not:
 
 Leave it off when you do not need it.
 
+## Phone Link (experimental)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `phone_link_on` | false | Phone control over Bluetooth LE: the device advertises and a paired phone can connect. Applies at once while Bluetooth runs (no restart): off ends a phone's link and stops advertising. Networking > Phone Link > Enable Phone Link. |
+| `phone_link_lease_ms` | 3000 | While the phone drives the motor (it set the motor in manual mode), the device stops the motor if the phone sends nothing for this long, or at once if its link is lost. 2000 to 10000; a value outside is held to the nearest end. Applies at once. There is no menu item for it. |
+
+An automatic session the phone started keeps running when the phone goes quiet or leaves. While
+Phone Link is on, one of the device's three Bluetooth links is kept for the phone, so at most two
+toys connect. The protocol, pairing and limits are in [BLE.md](BLE.md).
+
 ## Serial log of WebSocket commands
 
 | Setting | Default | Meaning |

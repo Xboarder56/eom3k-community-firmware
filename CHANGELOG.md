@@ -5,6 +5,31 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## Unreleased / Phone Link (experimental)
+
+Not in a release yet; tried on the host only (no device or phone tests so far).
+
+- **Phone Link**: a paired phone controls the device over Bluetooth LE, without Wi-Fi (both
+  images, NimBLE). Off by default: Networking > Phone Link > Enable Phone Link. Protocol 1.0,
+  [doc/BLE.md](doc/BLE.md): a GATT service with Info, RX/TX (the WebSocket's JSON commands in
+  frames), Stop (no waiting, never refused by flow control) and Live (20-byte readings up to
+  20 Hz). Every characteristic needs an encrypted link from an allowed phone.
+- **Pairing**: Networking > Phone Link > Pair a Phone opens a 60 s window, and the device asks
+  "Allow this phone?" (click the knob within 30 s). Two phones at most; Paired Phones forgets
+  them. "Just Works" pairing with LE Secure Connections; the knob click is the check.
+- **Safety**: while the phone drives the motor in manual mode, silence for
+  `phone_link_lease_ms` (default 3000) or a lost link stops it (`user_stop` source `"link"`);
+  automatic sessions continue. A lock set over the link is released when it is lost. The device's
+  buttons and knob take control back at once.
+- **Bluetooth**: while Phone Link is on one of the three links is kept for the phone, so at most
+  two toys connect (a third is refused with a message). The bond store holds 5 bonds: toys are
+  dropped oldest first when it is full; phones are kept.
+- **API** (feature `phoneLink`): `info.transport`, `info.ble`, `getState.phoneLink`,
+  `clientList` `transport`; over the link `maxFrame` 2048, readings at most 2 Hz, no
+  `configList` broadcast, and `logGet`, `pluginInstall`, `pluginRemove` answer `not_over_ble`.
+  New codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble`.
+- **Settings**: `phone_link_on` (false), `phone_link_lease_ms` (3000, 2000 to 10000).
+
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->
