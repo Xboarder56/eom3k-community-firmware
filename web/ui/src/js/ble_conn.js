@@ -20,6 +20,7 @@
 //   conn.link says where it stands, for the start screen (ble_ui.js).
 // - The chooser (requestDevice) opens only from the Connect button (choose()); everything else
 //   reconnects to the device this page already has, or one the browser remembers (getDevices).
+// - One tab at a time holds the link (Web Locks): two would mix their frames on the device.
 
 const BLE_KEEPALIVE_MS = 1000;
 const BLE_OP_MS = 5000; // a GATT operation that takes longer: the link is given up and made again
@@ -54,6 +55,8 @@ class BleConn extends Conn {
     this.lastWrite = 0;
     this.blocked = false; // refused, or pairing failed: only the Connect button tries again
     this.everOpen = false;
+    this.fromKept = false; // the device came from getDevices, not from the chooser
+    this.unlock = null; // releases this tab's hold on the link (Web Locks)
     this.link = { phase: 'choose', text: '' };
     this.kept = null;
     try {
@@ -86,6 +89,7 @@ class BleConn extends Conn {
     this.paused = false;
     return navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_UUID.service] }] }).then((dev) => {
       this._use(dev);
+      this.fromKept = false;
       this.attempt = 0;
       this._start();
       return true;
@@ -139,8 +143,31 @@ class BleConn extends Conn {
         return;
       }
       this._use(dev);
+      this.fromKept = !this.everOpen;
       this._start();
     });
+  }
+
+  // This tab's hold on the link: false if another tab of this page has it.
+  _lock() {
+    if (this.unlock || !navigator.locks) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      navigator.locks.request('eom-phone-link', { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          resolve(false);
+          return undefined;
+        }
+        resolve(true);
+        return new Promise((r) => {
+          this.unlock = r;
+        });
+      }).catch(() => resolve(true));
+    });
+  }
+
+  _unlock() {
+    if (this.unlock) this.unlock();
+    this.unlock = null;
   }
 
   now() {
@@ -154,6 +181,7 @@ class BleConn extends Conn {
 
   pause() {
     this.paused = true;
+    this._unlock();
     clearTimeout(this.timer);
     if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect();
     else this._state('paused');
@@ -182,6 +210,7 @@ class BleConn extends Conn {
       if (dev.forget) await dev.forget().catch(() => undefined);
     }
     this._down();
+    this._unlock();
     this._phase('forgotten');
     this._state('idle');
   }
@@ -194,6 +223,13 @@ class BleConn extends Conn {
     this._state('connecting');
     this._phase('connecting');
     const gone = () => gen !== this.gen;
+    if (!(await this._lock())) {
+      if (gone()) return;
+      this._phase('otherTab');
+      this._state('idle');
+      return;
+    }
+    if (gone()) return;
     try {
       const server = await this._timed(dev.gatt.connect(), 20000);
       if (gone()) return;
@@ -276,6 +312,7 @@ class BleConn extends Conn {
       if (info && info.linkState === 0) return info;
       if (info && info.linkState === 2) {
         this.blocked = true;
+        this._unlock();
         this._phase('refused', BLE_TEXT.refused);
         this.dev.gatt.disconnect();
         return null;
@@ -303,6 +340,7 @@ class BleConn extends Conn {
       return;
     }
     if (phase === 'pairing' || phase === 'knob') {
+      this._unlock();
       this.blocked = true;
       this._phase('error', BLE_TEXT.pairFailed);
       this._state('idle');
@@ -314,6 +352,14 @@ class BleConn extends Conn {
       this._retry();
       return;
     }
+    // The device this browser remembers did not answer (off, or out of range): Connect again.
+    if (this.fromKept) {
+      this._unlock();
+      this._phase('notFound');
+      this._state('idle');
+      return;
+    }
+    this._unlock();
     this.blocked = true;
     this._phase('error', BLE_TEXT.connectFailed + (e && e.message ? ' (' + e.message + ')' : ''));
     this._state('idle');
@@ -328,10 +374,18 @@ class BleConn extends Conn {
     if (was === 'connecting') {
       // Closed by the device while pairing or before it allowed this phone (section 12.3).
       if (this.blocked) {
+        this._unlock();
+        this._state('idle');
+        return;
+      }
+      if (phase === 'connecting' && !this.everOpen && this.fromKept) {
+        this._unlock();
+        this._phase('notFound');
         this._state('idle');
         return;
       }
       if (phase === 'pairing' || phase === 'knob' || (phase === 'connecting' && !this.everOpen)) {
+        this._unlock();
         this.blocked = true;
         this._phase('error', BLE_TEXT.pairFailed);
         this._state('idle');
@@ -339,8 +393,10 @@ class BleConn extends Conn {
       }
     }
     if (this.paused) this._state('paused');
-    else if (this.blocked) this._state('idle');
-    else {
+    else if (this.blocked) {
+      this._unlock();
+      this._state('idle');
+    } else {
       this._phase('lost');
       this._retry();
     }

@@ -283,6 +283,28 @@ async function main() {
     await ctx.close();
   }
 
+  // ---- one tab holds the link; a remembered device that is not around ----
+  {
+    ({ ctx, page } = await open({ set: { knobMs: 200 } }));
+    await page.click('button.ble-connect');
+    await connected(page);
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => errors.push(String(e)));
+    await p2.goto(url);
+    const other = await waitFor(async () => /connected in another tab/.test(await text(p2, '.ble-msg')), 5000);
+    check('second tab: does not connect, says the link is in another tab', other && (await fake(p2, 'log("connect")')).length === 0, await text(p2, '.ble-msg'));
+    await p2.close();
+    await page.close();
+    const p3 = await ctx.newPage();
+    p3.on('pageerror', (e) => errors.push(String(e)));
+    await p3.addInitScript('window.addEventListener("DOMContentLoaded", () => window.__fakeBle.set({ inRange: false }));');
+    await p3.goto(url);
+    const nf = await waitFor(async () => /Could not reach/.test(await text(p3, '.ble-msg')), 8000);
+    check('remembered device out of range: "could not reach", not a pairing failure', nf && !/Pairing/.test(await text(p3, '.ble-msg')), await text(p3, '.ble-msg'));
+    check('remembered device out of range: Connect offered', await visible(p3, 'button.ble-connect'));
+    await ctx.close();
+  }
+
   // ---- refused at the knob ----
   {
     ({ ctx, page } = await open({ set: { knob: 'refuse', knobMs: 500 } }));

@@ -107,6 +107,13 @@ const bleStart = {
       warn = true;
     } else if (ph === 'forgotten') text = 'Forgotten on this phone. To take this phone off the device\'s list too: Networking > Phone Link > Paired Phones > Forget.';
     else if (ph === 'lost') text = 'Connecting again to ' + name + '...';
+    else if (ph === 'notFound') {
+      text = 'Could not reach ' + name + ': it may be off, out of range, or with Bluetooth off. Connect to try again.';
+      warn = true;
+    } else if (ph === 'otherTab') {
+      text = 'This page is connected in another tab. Close that tab, then Connect here.';
+      warn = true;
+    }
     setText(this.msg, text);
     this.msg.hidden = !text;
     this.msg.classList.toggle('warn', warn);
