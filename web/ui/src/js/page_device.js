@@ -159,8 +159,8 @@ const pageDevice = {
     const t = await conn.request('time');
     const skew = Math.round(Date.now() / 1000 - t.time);
     const rows = [
-      ['Device time', t.timeValid ? t.local : 'not set (recordings are named by start count)'],
-      ['Set by', t.synced ? 'time server' : t.timeValid ? 'an app (setTime)' : '-'],
+      ['Device time', t.timeValid ? t.local : 'not set'],
+      t.timeValid ? ['Set by', t.synced ? 'time server' : 'an app (setTime)'] : null,
       ['Time zone', t.timeZone],
       t.timeValid ? ['Difference to this browser', Math.abs(skew) < 2 ? 'none' : skew + ' s'] : null,
     ];
@@ -168,7 +168,7 @@ const pageDevice = {
     if (!t.synced) {
       kids.push(h('p.small.muted', { text: t.timeValid
         ? 'The device has no time server. You can set its clock from this browser again.'
-        : 'The device has no time server, so its clock is not set. Set it from this browser so recordings get dates in their names.' }));
+        : 'The device has no time server. Set the clock from this browser so recordings get dates in their names (now they are named by start count).' }));
       kids.push(h(t.timeValid ? 'button' : 'button.primary', { type: 'button', text: 'Set the clock from this browser', onclick: (e) => busy(e.currentTarget, () => this.setTime(), 'Clock') }));
     }
     clear(this.clock, kids);

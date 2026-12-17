@@ -623,7 +623,9 @@ th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--bord
 th { color: var(--muted); font-weight: 500; font-size: var(--fs-small); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.actions { text-align: right; white-space: nowrap; }
-dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+/* The labels' column: as wide as the longest label, but 55% of the list at most (a long label
+   wraps before the values lose their room). */
+dl.kv { display: grid; grid-template-columns: fit-content(55%) 1fr; gap: 6px 14px; margin: 0; align-items: baseline; }
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
@@ -677,5 +679,6 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
   ul.files li > .grow { display: contents; }
   .fname { flex: 0 0 100%; }
   .fname + div { flex: 1; }
+  dl.kv dt { font-size: var(--fs-small); }
 }
 
