@@ -1,0 +1,16 @@
+/* style_ble.css: only in the Bluetooth build (build_page.py --pages), after style.css. */
+
+/* The start screen stands in for the pages until the first connection. */
+body.ble-off main, body.ble-off footer.bottom, body.ble-off #banners { display: none; }
+.ble-start { max-width: 640px; margin: 0 auto; padding: var(--pad); }
+.ble-start h1 { font-size: 1.4rem; margin: 0 0 8px; }
+.ble-start h2 { margin-top: 18px; }
+.ble-start .row { margin: 12px 0 4px; }
+button.ble-connect { min-width: 160px; min-height: 52px; font-size: 1.1rem; }
+.ble-msg { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--bg); font-weight: 600; }
+.ble-msg.warn { border-color: var(--warn); color: var(--text); font-weight: 400; }
+.ble-steps { margin: 0; padding-left: 1.4em; }
+.ble-steps li { margin: 6px 0; }
+/* While the device waits for the knob or the system pairs, the step that matters stands out. */
+.ble-waiting .ble-steps li:last-child { color: var(--accent); }
+.ble-note { margin: 10px 0 0; }

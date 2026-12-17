@@ -25,7 +25,16 @@ at all. One self-contained file, to try the page without a device (doc/WebUI.md,
 firmware's page is built without it, byte for byte as before; nothing under web/ui/dev is ever
 embedded.
 
-usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo]
+--pages writes web/ui/dist/phone/index.html: the Bluetooth build ("Phone Link", doc/WebUI.md and
+doc/BLE.md), published on GitHub Pages (tools/publish_phone_page.sh). It talks to the device over
+Web Bluetooth only: the files in PAGES_JS go in before app.js, lines between "// @pages-begin" and
+"// @pages-end" are kept, lines between "// @ws-begin" and "// @ws-end" (the WebSocket connection)
+are dropped, style_ble.css is added, and a Content-Security-Policy allows no network access at all
+(Web Bluetooth is not network access). The firmware's page is the other way round: the marker
+lines are comments, so it is byte for byte what it was without them, and the build fails if
+anything of the Bluetooth build reaches it (PROD_FORBIDDEN).
+
+usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages]
 """
 import argparse
 import gzip
@@ -65,11 +74,22 @@ JS_FILES = [
     "app.js",
 ]
 
+# Only in the Bluetooth build (--pages), in this order, before app.js.
+PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
+PAGES_CSS = "style_ble.css"
+PAGES_OUT = os.path.join(HERE, "dist", "phone", "index.html")
+PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
+# Web Bluetooth is not governed by connect-src: 'none' keeps the page from reaching any server.
+PAGES_CSP = DEMO_CSP
+
 # Budget for the gzipped page (doc/WebUI.md, "Limits").
 BUDGET_GZ = 60 * 1024
 
 DEV_BEGIN = "// @dev-begin"
 DEV_END = "// @dev-end"
+# Kept only in the Bluetooth build / dropped from it (see the top of this file).
+PAGES_BEGIN, PAGES_END = "// @pages-begin", "// @pages-end"
+WS_BEGIN, WS_END = "// @ws-begin", "// @ws-end"
 
 # Never in the production page: anything that reads the URL's query or names a "ws" parameter, and
 # the dev markers (in case a block leaks).
@@ -79,6 +99,19 @@ PROD_FORBIDDEN = [
     r"[?&]ws\b",
     r"\.get\(\s*['\"`]ws['\"`]",
     r"@dev-(begin|end)",
+]
+# Nor, in the firmware's page, the Bluetooth build's code and markers (--pages).
+DEVICE_FORBIDDEN = [
+    r"navigator\s*\.\s*bluetooth",
+    r"\bBleConn\b",
+    r"@(pages|ws)-(begin|end)",
+]
+
+# The Bluetooth build must not hold the WebSocket connection, nor the markers.
+PAGES_FORBIDDEN = [
+    r"new\s+Conn\s*\(",
+    r"wsUrl\s*\(\s*\)\s*\)",
+    r"@(pages|ws|dev)-(begin|end)",
 ]
 
 
@@ -91,32 +124,40 @@ def _read(path):
         return f.read()
 
 
-def strip_dev(text, name="js", dev=False):
-    """Drop the lines from a "// @dev-begin" line to its "// @dev-end" line, unless dev."""
+def strip_block(text, name, begin_mark, end_mark, keep):
+    """Drop the lines from a begin_mark line to its end_mark line, unless keep; the marker lines
+    themselves always go."""
     out = []
     begin = None
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if line == DEV_BEGIN:
+        if line == begin_mark:
             if begin is not None:
-                raise BuildError(f"{name}:{n}: {DEV_BEGIN} inside another")
+                raise BuildError(f"{name}:{n}: {begin_mark} inside another")
             begin = n
             continue
-        if line == DEV_END:
+        if line == end_mark:
             if begin is None:
-                raise BuildError(f"{name}:{n}: {DEV_END} without {DEV_BEGIN}")
+                raise BuildError(f"{name}:{n}: {end_mark} without {begin_mark}")
             begin = None
             continue
-        if begin is None or dev:
+        if begin is None or keep:
             out.append(raw)
     if begin is not None:
-        raise BuildError(f"{name}:{begin}: {DEV_BEGIN} without {DEV_END}")
+        raise BuildError(f"{name}:{begin}: {begin_mark} without {end_mark}")
     return "\n".join(out) + "\n"
 
 
-def check_production(html):
+def strip_dev(text, name="js", dev=False, pages=False):
+    """Drop the development-only lines unless dev, and the lines of the other build (pages)."""
+    text = strip_block(text, name, DEV_BEGIN, DEV_END, dev)
+    text = strip_block(text, name, PAGES_BEGIN, PAGES_END, pages)
+    return strip_block(text, name, WS_BEGIN, WS_END, not pages)
+
+
+def check_production(html, pages=False):
     """The firmware's page must hold no development code (see the top of this file)."""
-    found = [p for p in PROD_FORBIDDEN if re.search(p, html)]
+    found = [p for p in PROD_FORBIDDEN + ([] if pages else DEVICE_FORBIDDEN) if re.search(p, html)]
     if found:
         raise BuildError("the production page contains development-only code: " + ", ".join(found))
 
@@ -164,13 +205,26 @@ def minify_html(text):
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
 
-def build(minify=True, dev=False):
+def check_pages(html):
+    """The Bluetooth build must hold no WebSocket connection (see the top of this file)."""
+    found = [p for p in PAGES_FORBIDDEN if re.search(p, html)]
+    if found or "BleConn" not in html:
+        raise BuildError("the Bluetooth page is not as it should be: " + (", ".join(found) or "no BleConn"))
+
+
+def build(minify=True, dev=False, pages=False):
     """Return (html bytes, gz bytes)."""
     html = _read(os.path.join(SRC, "index.html"))
     css = _read(os.path.join(SRC, "style.css"))
+    if pages:
+        css += "\n" + _read(os.path.join(SRC, PAGES_CSS))
+    names = JS_FILES
+    if pages:
+        i = JS_FILES.index("app.js")
+        names = JS_FILES[:i] + PAGES_JS + JS_FILES[i:]
     js_parts = []
-    for name in JS_FILES:
-        text = strip_dev(_read(os.path.join(SRC, "js", name)), name, dev)
+    for name in names:
+        text = strip_dev(_read(os.path.join(SRC, "js", name)), name, dev, pages)
         js_parts.append(minify_js(text, name) if minify else text)
     js = "\n".join(js_parts)
     if minify:
@@ -185,8 +239,15 @@ def build(minify=True, dev=False):
     html = html.replace("/*@CSS@*/", css).replace(
         "/*@JS@*/", '"use strict";(function(){\n' + js + "\n})();"
     )
+    if pages:
+        for needle in ('<meta charset="utf-8">', "<title>Edge-o-Matic 3000</title>"):
+            if html.count(needle) != 1:
+                raise BuildError("the Bluetooth build expects %r once in the page" % needle)
+        html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="%s">' % PAGES_CSP)
+        html = html.replace("<title>Edge-o-Matic 3000</title>", "<title>%s</title>" % PAGES_TITLE)
+        check_pages(html)
     if not dev:
-        check_production(html)
+        check_production(html, pages)
     data = html.encode("utf-8")
     gz = gzip.compress(data, compresslevel=9, mtime=0)
     return data, gz
@@ -216,6 +277,12 @@ def build_demo(minify=True):
     html = html.replace("<script>", script + "<script>")
     check_production(html)
     return html.encode("utf-8")
+
+
+def build_pages(minify=True):
+    """Return the Bluetooth page's bytes and its gzipped size (see the top of this file)."""
+    data, gz = build(minify, dev=False, pages=True)
+    return data, len(gz)
 
 
 def _write_if_changed(path, data):
@@ -254,7 +321,23 @@ def main(argv=None):
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--dev", action="store_true", help="keep the development-only code (never for the firmware)")
     ap.add_argument("--demo", action="store_true", help="write the standalone demo page, web/ui/dist/demo.html (or --out FILE)")
+    ap.add_argument("--pages", action="store_true", help="write the Bluetooth page for GitHub Pages, web/ui/dist/phone/index.html (or --out FILE)")
     args = ap.parse_args(argv)
+    if args.pages:
+        if args.dev or args.demo:
+            print("web UI build failed: --pages goes with neither --dev nor --demo", file=sys.stderr)
+            return 1
+        try:
+            data, gz_len = build_pages(not args.no_minify)
+        except BuildError as e:
+            print("web UI build failed: %s" % e, file=sys.stderr)
+            return 1
+        out = args.out or PAGES_OUT
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        _write_if_changed(out, data)
+        if not args.quiet:
+            print("web UI Bluetooth page: %s, %d bytes, %d gzipped" % (out, len(data), gz_len))
+        return 0
     if args.demo:
         if args.dev:
             print("web UI build failed: --demo and --dev do not go together", file=sys.stderr)
