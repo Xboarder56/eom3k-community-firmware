@@ -302,6 +302,16 @@ async function main() {
     const nf = await waitFor(async () => /Could not reach/.test(await text(p3, '.ble-msg')), 8000);
     check('remembered device out of range: "could not reach", not a pairing failure', nf && !/Pairing/.test(await text(p3, '.ble-msg')), await text(p3, '.ble-msg'));
     check('remembered device out of range: Connect offered', await visible(p3, 'button.ble-connect'));
+    await p3.close();
+    // A browser without getDevices (behind a flag in some Chrome builds): Connect, no error.
+    const p4 = await ctx.newPage();
+    p4.on('pageerror', (e) => errors.push(String(e)));
+    await p4.addInitScript('if (navigator.bluetooth) delete navigator.bluetooth.getDevices;');
+    await p4.goto(url);
+    await sleep(1000);
+    check('no getDevices: Connect offered, nothing connects by itself',
+      (await visible(p4, 'button.ble-connect')) && (await p4.evaluate('typeof navigator.bluetooth.getDevices')) === 'undefined' && (await fake(p4, 'log("connect")')).length === 0,
+      await text(p4, '#ble-start'));
     await ctx.close();
   }
 

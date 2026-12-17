@@ -219,8 +219,8 @@ neither can Firefox or Safari: the page says so instead of the Connect button.
 pick "Edge-o-Matic 3000" in the browser's list, accept the phone's pairing request, then click the
 knob on the device when the page asks. The page shows each step as it happens (the step that waits
 on you is highlighted), and what to do when the device says no (BACK, or the knob not clicked in
-time). After that, Connect is all it takes, and a reload connects by itself where the browser
-remembers the device. The Device page has a Phone Link card: the link, Disconnect, and **Forget
+time). After that, Connect is all it takes; a reload connects by itself in browsers that remember
+Bluetooth devices for a page (otherwise tap Connect). The Device page has a Phone Link card: the link, Disconnect, and **Forget
 this device** (this browser forgets it; to remove the phone on the device: Networking > Phone Link >
 Paired Phones > Forget).
 
@@ -246,8 +246,8 @@ Two choices made on purpose:
 - **No keepalives while the page is hidden.** A hidden page cannot show STOP, so it lets the lease
   run out: the motor stops a few seconds after the phone's screen goes off or the page goes to the
   background, if the phone set it by hand.
-- **A hidden page lets go of the link after two minutes**, as the Wi-Fi page lets go of its
-  WebSocket. On the device that is a lost link: a device buttons lock set from this page is
+- **A hidden page lets go of the link after two minutes** (20 s when the page is open in another
+  tab, so that tab can Connect), as the Wi-Fi page lets go of its WebSocket. On the device that is a lost link: a device buttons lock set from this page is
   released with it (the device never keeps a lock with no remote, [BLE.md](BLE.md)). The page connects again when it
   is shown.
 
