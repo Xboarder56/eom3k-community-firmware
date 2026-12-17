@@ -4,8 +4,8 @@
 // firmware's page unchanged; this one adjusts them from outside, once they are defined (it comes
 // right before app.js):
 //   renderConn, renderBanners   wrapped: the start screen; the banner texts for Bluetooth
-//   EVENT_TEXT.user_stop        names the source "link"
 //   ERR_TEXT                    the Bluetooth error codes
+//   calib.poll                  waits while the link is busy
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
 //   pagePlugins.build, .load    no Install card and Remove buttons, a note instead
 //   pageDevice.build            the Phone Link card; the Connections card's text
@@ -30,10 +30,22 @@ Object.assign(ERR_TEXT, {
   ble_busy: 'The device was busy: try again.',
   ble_frame_error: 'A Bluetooth message arrived incomplete: try again.',
   reply_too_large: 'The reply was too large for Bluetooth.',
+  stopped: 'Not done: STOP came first.',
 });
 
-const bleStopText = EVENT_TEXT.user_stop;
-EVENT_TEXT.user_stop = (e) => (e.source === 'link' ? 'STOP (by the device: the phone link went quiet or was lost)' : bleStopText(e));
+// Limit Scaling's status, polled every 250 ms while measuring: over Bluetooth one message at a
+// time, so a poll waits while anything else is waiting to be sent or answered, and for a second
+// after the device said it was busy; the others go first.
+const bleCalibPoll = calib.poll;
+calib.poll = function () {
+  if (conn.open && conn.busy() && this.watching()) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.poll(), 250);
+    return Promise.resolve();
+  }
+  return bleCalibPoll.call(this);
+};
+
 
 // ---- the start screen: no Bluetooth, Connect, pairing ----
 

@@ -42,6 +42,7 @@
     ble_busy: '{"error":"Busy","code":"ble_busy"}',
     reply_too_large: '{"error":"Reply too large for Bluetooth","code":"reply_too_large"}',
     no_memory: '{"error":"Out of memory","code":"no_memory"}',
+    stopped: '{"error":"Stopped before it ran","code":"stopped"}',
   };
   const NOT_OVER_BLE = ['logGet', 'pluginInstall', 'pluginRemove', 'panicTest'];
   const RUN = { MANUAL_CONTROL: 0, AUTOMAITC_CONTROL: 1, PLUGIN_CONTROL: 2, manual: 0, automatic: 1, plugin: 2 };
@@ -289,6 +290,7 @@
     available: true,
     inRange: true,
     opMs: 6, // one GATT operation
+    runMs: 0, // how long the device takes to run each message (0: at once)
     log: [],
     forgot: 0,
   };
@@ -523,6 +525,14 @@
       if (L.state !== 0) throw domErr('NotSupportedError', 'GATT Error Unknown.');
       if (ch === this.chars.stop) {
         logIt('stopChar', { withResponse, bytes: b.length });
+        // Section 8: what is waiting to run is dropped, one top-level "stopped" for each. (Here
+        // every message of a slow device waits; none counts as already running.)
+        for (const j of L.jobs || []) {
+          j.dropped = true;
+          logIt('dropped', { text: JSON.stringify(j.msg) });
+          this.tx(ERRORS.stopped);
+        }
+        L.jobs = [];
         L.lease.event(now, 'stop');
         this.internal({ stop: {} });
         L.liveNow = true;
@@ -568,6 +578,28 @@
         L.lease.event(now, 'stop');
         L.liveNow = true;
       }
+      // A slow device (runMs): one message waiting and one running at most, otherwise ble_busy
+      // (section 7.1).
+      if (S.runMs) {
+        const my = L;
+        if ((my.running || 0) >= 2) {
+          logIt('bleBusy');
+          this.tx(ERRORS.ble_busy);
+          return;
+        }
+        my.running = (my.running || 0) + 1;
+        const job = { msg };
+        my.jobs = (my.jobs || []).concat([job]);
+        setTimeout(() => {
+          my.running--;
+          my.jobs = my.jobs.filter((j) => j !== job);
+          if (L === my && !job.dropped) this.run(msg);
+        }, S.runMs * my.running);
+        return;
+      }
+      this.run(msg);
+    }
+    run(msg) {
       const split = notOverBle(msg);
       if (split.reply) this.tx(JSON.stringify(split.reply));
       if (!split.rest) return;
@@ -646,7 +678,7 @@
         i.transport = 'ble';
         i.maxFrame = MAX_IN;
         i.readingsMaxHz = 2;
-        i.features = (i.features || []).concat(['phoneLink']);
+        i.features = (i.features || []).filter((f) => NOT_OVER_BLE.indexOf(f) < 0).concat(['phoneLink']);
         i.ble = { proto: '1.0', mtu: S.mtu, maxReply: MAX_OUT, liveMaxHz: 20, leaseMs: S.leaseMs };
       }
       if (msg.getState && !msg.getState.error) {

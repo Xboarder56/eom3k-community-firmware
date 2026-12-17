@@ -348,6 +348,59 @@ async function main() {
     await ctx.close();
   }
 
+  // ---- STOP after a queued setMotor: the setMotor is never written (a slow device) ----
+  {
+    ({ ctx, page } = await open({ set: { knobMs: 200 } }));
+    await page.click('button.ble-connect');
+    await connected(page);
+    await page.goto(url + '#live');
+    await waitFor(() => page.locator('button.orgasm').isEnabled(), 5000);
+    await sleep(1500);
+    await fake(page, 'set({ runMs: 1500 })');
+    // configList is read again after config_changed: it awaits its reply for 1.5 s.
+    await fake(page, 'inject({ event: { name: "config_changed", millis: 1 } })');
+    const cfg = await waitFor(async () => (await fake(page, 'messages()')).some((m) => /"configList"/.test(m)) &&
+      !(await fake(page, 'messages()')).some((m) => /"setMotor"/.test(m)), 2000);
+    await page.locator('button.orgasm').click(); // setMotor, queued behind configList
+    await sleep(50);
+    await page.locator('#stop').dispatchEvent('pointerdown', { button: 0, pointerType: 'touch' });
+    await sleep(4000);
+    const log = await fake(page, 'log()');
+    const stopAt = (log.find((e) => e.kind === 'stopChar') || {}).t;
+    const after = log.filter((e) => e.kind === 'message' && e.t > stopAt && /"setMotor"/.test(e.text));
+    check('STOP after a queued setMotor: a message was awaited when STOP came', cfg && stopAt !== undefined);
+    check('STOP after a queued setMotor: no setMotor reaches the device after the Stop write', after.length === 0, after);
+    check('STOP after a queued setMotor: the motor stays off', (await fake(page, 'state()')).drives === false);
+    check('STOP: the device dropped the awaited configList and answered "stopped"', log.some((e) => e.kind === 'dropped' && /configList/.test(e.text)));
+    await fake(page, 'set({ runMs: 0 })');
+    const tq = await page.evaluate(() => performance.now());
+    await fake(page, 'inject({ event: { name: "config_changed", millis: 2 } })');
+    const goesOn = await waitFor(async () => (await fake(page, 'log()')).some((e) => e.kind === 'message' && e.t > tq && /"configList"/.test(e.text)), 3000);
+    check('after STOP: the next request is sent at once (the "stopped" reply freed the slot)', goesOn);
+
+    // ---- Limit Scaling polls: never more than the device holds; a second's pause after ble_busy ----
+    await fake(page, 'set({ runMs: 300 })');
+    await fake(page, 'other({ setMotor: 0 })');
+    await sleep(500);
+    await fake(page, 'other({ calibrate: { action: "start" } })');
+    await sleep(500);
+    await page.locator('#cal-card summary').click();
+    await sleep(3000);
+    const isCal = (e) => e.kind === 'message' && /"calibrate":\{"action":"status"/.test(e.text);
+    let lg = await fake(page, 'log()');
+    const t1 = lg[lg.length - 1].t;
+    check('calibration: polled over Bluetooth while measuring', lg.filter(isCal).length >= 3, lg.filter(isCal).length);
+    check('calibration: the device never answered ble_busy', lg.filter((e) => e.kind === 'bleBusy').length === 0);
+    await fake(page, 'inject({ error: "Busy", code: "ble_busy" })');
+    const tb = await page.evaluate(() => performance.now());
+    await sleep(2000);
+    lg = await fake(page, 'log()');
+    const soon = lg.filter((e) => isCal(e) && e.t > tb + 150 && e.t < tb + 900);
+    const later = lg.filter((e) => isCal(e) && e.t >= tb + 900);
+    check('calibration: after ble_busy the polls pause for a second, then go on', soon.length === 0 && later.length >= 1, [soon.length, later.length, t1]);
+    await ctx.close();
+  }
+
   // ---- a wide screen ----
   {
     ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, set: { knobMs: 200 } }));

@@ -113,7 +113,6 @@ const pluginCfg = {
     if (card.hidden) return clear(card);
     clear(card, h('h2', { text: 'Plugin settings' }),
       h('p.small.muted', { text: 'As in Plugin Settings on the device. A change takes effect when the plugin next uses the setting, and is saved to the SD card. Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }),
-      this.hint || (this.hint = lockHint()),
       list.map((p) => this.form(p)));
     this.sync();
   },

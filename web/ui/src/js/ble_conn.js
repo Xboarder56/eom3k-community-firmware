@@ -26,6 +26,9 @@ const BLE_KEEPALIVE_MS = 1000;
 const BLE_OP_MS = 5000; // a GATT operation that takes longer: the link is given up and made again
 const BLE_PAIR_MS = 60000; // reading Info while the system pairs, then waiting for the knob
 const BLE_REPLY_WAIT_MS = 10000;
+const BLE_BUSY_WAIT_MS = 1000; // polls wait this long after the device answered ble_busy
+// Never written after a STOP that came after them (_stop()).
+const BLE_STOP_DROPS = new Set(['setMotor', 'setMode', 'setLock']);
 const BLE_KEEP = 'eom.ble.device';
 const BLE_RUN_MODES = { manual: 'MANUAL_CONTROL', automatic: 'AUTOMAITC_CONTROL', plugin: 'PLUGIN_CONTROL' };
 
@@ -42,6 +45,9 @@ class BleConn extends Conn {
     this.msgs = [];
     this.awaiting = null; // the message whose reply is awaited: { cmd, nonce, guard }
     this.sending = false;
+    this.cut = 0; // when STOP cut a message short: the device's ble_frame_error for it is expected
+    this.preStop = []; // requests written before the last STOP and not answered (section 8)
+    this.busyUntil = 0; // after a ble_busy reply: polls wait (busy())
     this.txCounter = 0;
     this.rx = null;
     this.frame = 20;
@@ -407,6 +413,8 @@ class BleConn extends Conn {
     for (const o of this.ops) o.reject(new DeviceError('disconnected'));
     this.ops = [];
     this.opBusy = false;
+    this.cut = 0;
+    this.preStop = [];
     this.msgs = [];
     if (this.awaiting) clearTimeout(this.awaiting.guard);
     this.awaiting = null;
@@ -432,9 +440,9 @@ class BleConn extends Conn {
 
   // ---- the one GATT queue ----
 
-  _op(fn, ms, head) {
+  _op(fn, ms, head, tag) {
     return new Promise((resolve, reject) => {
-      const o = { fn, ms: ms || BLE_OP_MS, resolve, reject };
+      const o = { fn, ms: ms || BLE_OP_MS, resolve, reject, tag };
       if (head) this.ops.unshift(o);
       else this.ops.push(o);
       this._pump();
@@ -458,8 +466,8 @@ class BleConn extends Conn {
     this._pump();
   }
 
-  _write(ch, bytes, withResponse, head) {
-    return this._op(() => (withResponse ? ch.writeValueWithResponse(bytes) : ch.writeValueWithoutResponse(bytes)), BLE_OP_MS, head).then(() => {
+  _write(ch, bytes, withResponse, head, tag) {
+    return this._op(() => (withResponse ? ch.writeValueWithResponse(bytes) : ch.writeValueWithoutResponse(bytes)), BLE_OP_MS, head, tag).then(() => {
       this.lastWrite = Date.now();
     });
   }
@@ -491,9 +499,31 @@ class BleConn extends Conn {
 
   // STOP: the Stop characteristic, at the head of the queue (section 8). Its result is the next
   // Live reading, which the device sends at once: that becomes the "stop" reply ui.js waits for.
+  // A motor, mode or lock command this page queued before STOP is never written after it: those
+  // still waiting are dropped, and so are the frames not yet written of one being written (its
+  // request fails with "stopped"). One the device already has is the device's to drop.
   _stop() {
     this.stopAt = Date.now();
     this._write(this.ch.stop, new Uint8Array([1]), true, true).catch(() => undefined);
+    const stopped = () => new DeviceError('stopped');
+    // Those already written: the device answers each it dropped with a top-level "stopped".
+    this.preStop = this.pending.filter((p) => p.written);
+    this.msgs = this.msgs.filter((m) => {
+      if (!BLE_STOP_DROPS.has(m.cmd)) return true;
+      if (m.p) this._settle(m.p, stopped());
+      return false;
+    });
+    const cut = this.ops.filter((o) => o.tag && BLE_STOP_DROPS.has(o.tag.cmd));
+    if (!cut.length) return;
+    this.ops = this.ops.filter((o) => cut.indexOf(o) < 0);
+    // Some frames already written: the device drops the rest of that message with ble_frame_error.
+    if (cut.some((o) => o.tag.written > 0)) this.cut = Date.now();
+    for (const o of cut) o.reject(stopped());
+  }
+
+  // Something is waiting to be written or answered, or the device just said it was busy.
+  busy() {
+    return this.msgs.length > 0 || !!this.awaiting || this.sending || Date.now() < this.busyUntil;
   }
 
   request(cmd, arg, opts) {
@@ -525,7 +555,7 @@ class BleConn extends Conn {
   _queue(obj, p, wait) {
     const bytes = bleUtf8(JSON.stringify(obj));
     if (bytes.length > this.maxFrame) throw new DeviceError('frame_too_large');
-    this.msgs.push({ bytes, p, wait });
+    this.msgs.push({ bytes, p, wait, cmd: Object.keys(obj)[0], written: 0 });
     this._next();
   }
 
@@ -541,13 +571,16 @@ class BleConn extends Conn {
     this.sending = true;
     if (m.p) {
       const p = m.p;
+      p.written = true;
       clearTimeout(p.timer);
       p.timer = setTimeout(() => this._settle(p, new DeviceError('no_answer')), p.ms);
       this.awaiting = { cmd: p.cmd, nonce: p.nonce, guard: setTimeout(() => this._release(), BLE_REPLY_WAIT_MS) };
     } else if (m.wait) this.awaiting = { cmd: m.wait, nonce: null, guard: setTimeout(() => this._release(), BLE_REPLY_WAIT_MS) };
     // Every frame with response: a message of several frames must be (section 7.1), and one
     // frame gains a check that it arrived.
-    Promise.all(r.frames.map((f) => this._write(this.ch.rx, f, true))).then(() => {
+    Promise.all(r.frames.map((f) => this._write(this.ch.rx, f, true, false, m).then(() => {
+      m.written++;
+    }))).then(() => {
       if (gen !== this.gen) return;
       this.sending = false;
       this._next();
@@ -612,6 +645,24 @@ class BleConn extends Conn {
     }
     if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
     this.lastMsgAt = Date.now();
+    if (msg.code === 'ble_busy') this.busyUntil = Date.now() + BLE_BUSY_WAIT_MS;
+    // The answer to a message STOP cut short: "stopped" (section 8), or ble_frame_error from a
+    // device that only saw it end early (section 6.1). Nothing awaits it.
+    if (this.cut && (msg.code === 'stopped' || msg.code === 'ble_frame_error') && Date.now() - this.cut < BLE_FRAME_TIMEOUT_MS + 2000) {
+      this.cut = 0;
+      return;
+    }
+    // A message written before STOP and dropped by the device: "stopped" at the top level, without
+    // its nonce. It answers the oldest request sent before STOP that has no reply yet.
+    if (msg.code === 'stopped' && !('nonce' in msg)) {
+      this.preStop = this.preStop.filter((q) => this.pending.indexOf(q) >= 0);
+      const p = this.preStop.shift();
+      if (p) {
+        if (this.awaiting && this.awaiting.cmd === p.cmd && this.awaiting.nonce === p.nonce) this._release();
+        this._settle(p, new DeviceError('stopped'));
+      }
+      return;
+    }
     const a = this.awaiting;
     if (a) {
       const v = msg[a.cmd];

@@ -9,7 +9,8 @@ const path = require('path');
 const vm = require('vm');
 
 const UI = path.join(__dirname, '..');
-const V = JSON.parse(fs.readFileSync(path.join(UI, '..', '..', 'test', 'ble_vectors', 'vectors.json'), 'utf8'));
+// BLE_VECTORS: another vectors.json (for example a firmware branch's).
+const V = JSON.parse(fs.readFileSync(process.env.BLE_VECTORS || path.join(UI, '..', '..', 'test', 'ble_vectors', 'vectors.json'), 'utf8'));
 
 // The page's file as the build has it (plain declarations), with its names handed out.
 const page = (() => {
