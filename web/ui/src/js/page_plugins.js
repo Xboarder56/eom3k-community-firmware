@@ -152,11 +152,10 @@ const pluginCfg = {
     f.valid = () => s.type !== 'int' || (Number.isInteger(f.get()) && (s.min == null || f.get() >= s.min) && (s.max == null || f.get() <= s.max));
     const range = s.type === 'int' && (s.min != null || s.max != null) ? (s.min != null ? s.min : '') + ' to ' + (s.max != null ? s.max : '') : '';
     const meta = [s.key, range, 'default ' + (s.type === 'bool' ? (s.default ? 'on' : 'off') : s.default === '' ? '(empty)' : s.default)].filter(Boolean).join(' · ');
-    // The name opens what the plugin says about the setting, its key, range and default.
-    const [nameEl, help] = helpName(id, s.label || s.key, s.description, [s.description ? h('p', { text: s.description }) : null, h('p.key', { text: meta })]);
-    input.setAttribute('aria-labelledby', id + 'n');
+    // The "?" opens what the plugin says about the setting, its key, range and default.
+    const [info, help] = infoBtn(id, s.label || s.key, [s.description ? h('p', { text: s.description }) : null, h('p.key', { text: meta })]);
     f.el = h('div.field' + (s.type === 'string' ? '.wide' : ''), { 'data-key': s.key },
-      h('div.frow', null, nameEl, h('div.ctl', null, input)), help);
+      h('div.frow', null, h('label.name', { for: id, text: s.label || s.key }), info, h('div.ctl', null, input)), help);
     input.addEventListener(s.type === 'bool' ? 'change' : 'input', () => {
       f.el.classList.toggle('dirty', f.dirty());
       this.sync();

@@ -88,7 +88,7 @@ const ENUM_LABELS = {
 };
 
 // One plain line per setting where the device's help starts with jargon: the first line of the
-// help a press on the setting's name opens; the device's own help follows it.
+// help its "?" opens; the device's own help follows it.
 const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for older software.',
@@ -276,32 +276,91 @@ function metaText(it) {
 let fieldSeq = 0;
 
 /*
- * A row's name that opens its help: pressed (a tap, Enter or Space), the block under the row
- * shows; pressed again, it goes. Not a <button>: the help also opens while the page's controls
- * are off (locked, or not connected), when a button would be off with them. The row's input is
- * labelled by it (aria-labelledby). tip: its tooltip. Returns [name, help].
+ * The "?" after a name: a small round button that opens the row's help in a popover (what the
+ * setting does, its key, range and default). A click or a tap opens and closes it, and so does a
+ * pointer resting on it for 400 ms; it closes at a click anywhere else, at Escape, or 150 ms
+ * after the pointer has left both. It sits under the button, or above it when there is no room:
+ * the dock counts, and the popover is under the top bar and the dock in the stack, so STOP is
+ * never covered. Not a <button>: the help also opens while the page's controls are off (locked,
+ * or not connected), when a button would be off with them. The help's text stays in the row,
+ * hidden: the popover shows a copy, and a screen reader reads it as the button's description.
+ * Returns [button, hidden help].
  */
-function helpName(id, name, tip, kids) {
-  const help = h('div.fhelp', { id: id + 'h', hidden: true }, kids);
-  const el = h('span.name', { id: id + 'n', role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': id + 'h', title: tip || null }, name);
-  const flip = () => {
-    help.hidden = !help.hidden;
-    el.setAttribute('aria-expanded', String(!help.hidden));
+let tipShut = null;
+function infoBtn(id, name, kids) {
+  const src = h('div', { id: id + 'h', hidden: true }, kids);
+  const btn = h('span.info-btn', { role: 'button', tabindex: '0', 'aria-label': 'About ' + name, 'aria-expanded': 'false', 'aria-describedby': id + 'h', text: '?' });
+  let pop = null;
+  let leaving = 0;
+  let hover = 0;
+  const away = (e) => {
+    if (pop && !pop.contains(e.target) && !btn.contains(e.target)) shut();
   };
-  el.addEventListener('click', flip);
-  el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
+  const esc = (e) => {
+    if (e.key === 'Escape') shut();
+  };
+  function shut() {
+    clearTimeout(leaving);
+    clearTimeout(hover);
+    if (!pop) return;
+    pop.remove();
+    pop = null;
+    tipShut = null;
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', away, true);
+    document.removeEventListener('input', shut, true);
+    document.removeEventListener('keydown', esc, true);
+    window.removeEventListener('resize', shut);
+    window.removeEventListener('hashchange', shut);
+  }
+  const later = () => {
+    clearTimeout(hover);
+    leaving = setTimeout(shut, 150);
+  };
+  function show() {
+    clearTimeout(leaving);
+    clearTimeout(hover);
+    if (pop || !btn.offsetWidth) return;
+    if (tipShut) tipShut();
+    tipShut = shut;
+    pop = h('div.tip', { role: 'tooltip' }, Array.from(src.childNodes).map((n) => n.cloneNode(true)));
+    pop.addEventListener('mouseenter', () => clearTimeout(leaving));
+    pop.addEventListener('mouseleave', later);
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect();
+    const dock = $('.bottom').getBoundingClientRect();
+    // The room under the button, down to the dock, and over it, up to the top bar.
+    const under = (dock.height ? dock.top : innerHeight) - r.bottom - 12;
+    const over = r.top - $('.top').getBoundingClientRect().bottom - 12;
+    const below = pop.offsetHeight <= under || over <= under;
+    // A long help that fits neither way scrolls in the larger of the two.
+    pop.style.maxHeight = Math.max(80, below ? under : over) + 'px';
+    pop.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - pop.offsetWidth - 8)) + scrollX + 'px';
+    pop.style.top = (below ? r.bottom + 6 : r.top - 6 - pop.offsetHeight) + scrollY + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', away, true);
+    document.addEventListener('input', shut, true);
+    document.addEventListener('keydown', esc, true);
+    window.addEventListener('resize', shut);
+    window.addEventListener('hashchange', shut);
+  }
+  const flip = (e) => {
     e.preventDefault();
-    flip();
-  });
-  return [el, help];
+    if (pop) shut();
+    else show();
+  };
+  btn.addEventListener('mouseenter', () => (hover = setTimeout(show, 400)));
+  btn.addEventListener('mouseleave', later);
+  btn.addEventListener('click', flip);
+  btn.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && flip(e));
+  return [btn, src];
 }
 
 /*
  * The control for one setting. Returns a field: {key, item, el, input, set(v), get(), dirty()}.
- * One row with the name and the control. A press on the name opens its help under the row: one
- * plain line (HINTS, or the first sentence of the device's help), the device's full help, the
- * key, the range and the default.
+ * One row with the name, a "?" and the control. The "?" opens the help (infoBtn): one plain line
+ * (HINTS, or the first sentence of the device's help), the device's full help, the key, the
+ * range and the default. A tap on the name goes to its field.
  * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
  * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
  * shown as text.
@@ -386,15 +445,15 @@ function makeField(it, onChange, opts) {
   }
   f.keyEl = h('p.key', { text: metaText(it) });
   f.meta = () => setText(f.keyEl, metaText(it));
-  const [nameEl, help] = helpName(id, [name,
-    it.restart ? h('span.badge', { text: 'restart', title: 'Takes effect after a restart' }) : null,
-    it.localOnly ? h('span.badge', { text: 'device only' }) : null,
-    MEASURED[key] ? h('span.badge', { text: 'measured' }) : null], line,
-  [line ? h('p', { text: line }) : null, full && full !== line ? h('p', { text: full }) : null, f.keyEl]);
-  if (input) input.setAttribute('aria-labelledby', id + 'n');
+  const [info, help] = infoBtn(id, name, [line ? h('p', { text: line }) : null, full && full !== line ? h('p', { text: full }) : null, f.keyEl]);
   const wide = it.type === 'string' && !ro;
   f.el = h('div.field' + (wide ? '.wide' : ''), { 'data-key': key },
-    h('div.frow', null, nameEl,
+    h('div.frow', null,
+      h('label.name', { for: input ? id : null }, name,
+        it.restart ? h('span.badge', { text: 'restart', title: 'Takes effect after a restart' }) : null,
+        it.localOnly ? h('span.badge', { text: 'device only' }) : null,
+        MEASURED[key] ? h('span.badge', { text: 'measured' }) : null),
+      info,
       h('div.ctl', null, ctl, it.unit ? h('span.unit', { text: it.unit }) : null, note)),
     help);
   return f;

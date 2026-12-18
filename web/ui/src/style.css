@@ -178,8 +178,9 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pill.theme .ic { width: 20px; height: 20px; }
 .pill.lock { position: relative; cursor: pointer; color: var(--warn); }
 .pill.lock .ic { width: 16px; height: 16px; }
-/* A button that opens the Device page: its tap area reaches the top bar's full height. */
-.pill.lock::after { content: ""; position: absolute; top: -7px; right: -6px; bottom: -7px; left: -6px; }
+/* A button that opens the Device page: its tap area reaches the top bar's full height, and is
+   44 px wide when the lock is its icon alone. */
+.pill.lock::after { content: ""; position: absolute; top: -7px; right: -14px; bottom: -7px; left: -14px; }
 /* One line per group of controls that is off while locked (ui.js lockHint). */
 .lockhint { margin: 0 0 8px; color: var(--warn); }
 .lockhint .ic { width: 14px; height: 14px; vertical-align: -2px; }
@@ -616,10 +617,23 @@ details.sub > summary { min-height: var(--tap); font-size: var(--fs-small); colo
 .now:empty { display: none; }
 .field { border-top: 1px solid var(--border); }
 .frow { display: flex; gap: 4px 12px; align-items: center; min-height: 52px; }
-/* A setting's name opens what the setting does, its key, range and default (helpName). */
-.field .name { flex: 1; min-width: 0; min-height: var(--tap); display: flex; flex-wrap: wrap; align-items: center; }
-.field .name[role] { cursor: pointer; }
-.field .ctl { display: flex; gap: 8px; align-items: center; flex: none; max-width: 100%; }
+.field .name { flex: 0 1 auto; min-width: 0; min-height: var(--tap); display: flex; flex-wrap: wrap; align-items: center; }
+.field .ctl { display: flex; gap: 8px; align-items: center; flex: none; max-width: 100%; margin-left: auto; }
+/* The "?" after a setting's name (settings_meta.js infoBtn) opens what the setting does, its key,
+   range and default: 16 px, 22 px under a finger, a 44 px target either way (::before). */
+.info-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: -4px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-2); color: var(--muted); font: italic 600 var(--fs-xs)/1 var(--mono); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.info-btn::before { content: ""; position: absolute; top: -14px; right: -14px; bottom: -14px; left: -14px; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+@media (pointer: coarse) {
+  .info-btn { width: 22px; height: 22px; }
+  .info-btn::before { top: -11px; right: -11px; bottom: -11px; left: -11px; }
+}
+/* Its popover: the one thing on the page with a drop shadow, as it lies over other rows. Under
+   the top bar and the dock in the stack: it never covers STOP. */
+.tip { position: absolute; top: 0; left: 0; z-index: 18; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-size: var(--fs-small); line-height: 1.4; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); overflow-y: auto; }
+.tip p { margin: 0 0 4px; }
+.tip p:last-child { margin: 0; }
+.tip .key { color: var(--muted); font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .field.wide .frow { flex-wrap: wrap; }
 .field.wide .ctl { flex: 1 1 15em; padding-bottom: 4px; }
 .field.wide .ctl input { flex: 1; min-width: 0; }
@@ -637,15 +651,13 @@ select { -webkit-appearance: none; appearance: none; padding-right: 30px; backgr
 @media (min-width: 900px) {
   .part { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
 }
-/* Help: under a setting once its name is pressed; elsewhere one line that opens ("more"). */
+/* A note of one line that opens ("more"). */
 .fhelp { color: var(--muted); font-size: var(--fs-small); }
-.field > .fhelp { padding: 0 0 12px; max-width: 34em; }
 .fhelp summary { cursor: pointer; list-style: none; padding: 12px 0; min-height: var(--tap); }
 .fhelp summary::-webkit-details-marker { display: none; }
 .fhelp summary::after { content: "  more"; color: var(--text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .fhelp[open] summary::after { content: "  less"; }
 .fhelp p { margin: 0 0 4px; }
-.fhelp .key { font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 /* A word after a name (restart, device only, measured, being written): small and grey. */
 .badge { margin-left: 8px; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 
@@ -733,7 +745,7 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
 @media (max-width: 560px) {
   /* A text setting's name keeps its width: its box goes under it when both do not fit (the name
      no longer runs under the box). */
-  .field.wide .name { flex: 1 0 auto; max-width: 100%; }
+  .field.wide .name { flex: 0 0 auto; max-width: calc(100% - 40px); }
   .plist thead { display: none; }
   .plist tr { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .plist tr:last-child { border-bottom: 0; }

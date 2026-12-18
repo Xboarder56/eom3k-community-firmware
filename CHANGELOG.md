@@ -111,8 +111,8 @@ Bluetooth stack is short of buffers, and a real session.
   line instead of each being a bordered card. Colour is for data and state (the chart, STOP, a
   warning); buttons, switches and the chosen mode are neutral, filled in the text colour when on.
   Four type sizes instead of twenty-one. The top bar says things in plain words with a dot or an
-  icon, not in pills. **Settings**: the grey line under every setting is gone; a press on a
-  setting's name opens its help, key, range and default. The paragraphs at the top of the page and
+  icon, not in pills. **Settings**: the grey line under every setting is gone; a small "?"
+  after its name opens its help, key, range and default in a popover. The paragraphs at the top of the page and
   of the menus moved to doc/WebUI.md, and a link row's button is named for where it goes
   (Recordings, Live, Limit Scaling, Device). **Live**: the session's time is under the ring; the
   chart's lanes carry their names only and its legend six marks instead of nine entries; orgasm
