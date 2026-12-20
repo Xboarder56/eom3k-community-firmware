@@ -221,10 +221,10 @@ const pageLive = {
     clear(this.events, list.length ? list : h('li.muted', { text: 'None yet.' }));
   },
   // Inflation check (getState inflation, firmware 2.1.1-dev.17): the at-rest pressure against the
-  // target. Absent on older firmware: nothing shown.
+  // target. Only with Inflation Target set, as on the device's screen; absent on older firmware.
   renderInflation(f) {
     const el = this.infl;
-    el.hidden = !f || (f.percent == null && !f.target);
+    el.hidden = !f || !f.target;
     if (el.hidden) return;
     const pc = f.percent == null ? '-' : f.percent + '%';
     const t = ' (target ' + f.target + '%)';
@@ -232,7 +232,7 @@ const pageLive = {
       ok: '\u2713 Inflation ' + pc + ': on target' + t,
       low: '\u2191 Inflation ' + pc + ': inflate a little' + t,
       high: '\u2193 Inflation ' + pc + ': let a little air out' + t,
-      motor: 'Inflation ' + (f.percent == null ? 'not read yet' : pc + ' before the motor ran') + ': read with the motor off' + (f.target ? t : ''),
+      motor: 'Inflation ' + (f.percent == null ? 'not read yet' : pc + ' before the motor ran') + ': read with the motor off' + t,
     }[f.status] || 'Inflation ' + pc + ' at rest';
     setText(el, txt);
     el.dataset.status = f.status || 'off';

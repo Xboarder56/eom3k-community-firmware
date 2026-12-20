@@ -87,8 +87,8 @@ const ENUM_LABELS = {
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
 
-// One plain line per setting where the device's help starts with jargon: the first line of the
-// help its "?" opens; the device's own help follows it.
+// One plain line per setting, for the settings search. The help its "?" opens is the device's own
+// help, which says more; the line only where the device's is missing or misleading (PAGE_HELP).
 const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for older software.',
@@ -235,6 +235,12 @@ const QUICK = {
   vibration_mode: 0,
 };
 
+// The settings whose "?" shows the line above instead of the device's help: there the device's help
+// names the wrong thing (motor_max_speed: "auto-ramp mode"; sensitivity_threshold: "orgasm
+// detection"), sends to the manual, or uses other names than this page's choices.
+const PAGE_HELP = new Set(['motor_max_speed', 'sensitivity_threshold', 'sensor_sensitivity', 'pressure_smoothing',
+  'classic_serial', 'od_detection_armed', 'od_mode', 'od_clench_arousal_boost', 'od_sustained_dropout_ms']);
+
 function labelOf(key) {
   return LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -277,9 +283,9 @@ let fieldSeq = 0;
 
 /*
  * The "?" after a name: a small round button that opens the row's help in a popover (what the
- * setting does, its key, range and default). A click or a tap opens and closes it, and so does a
- * pointer resting on it for 400 ms; it closes at a click anywhere else, at Escape, or 150 ms
- * after the pointer has left both. It sits under the button, or above it when there is no room:
+ * setting does, its key, range and default). A click or a tap opens and closes it; a pointer
+ * resting on it for 400 ms opens it until the pointer has left both for 150 ms, and a click then
+ * keeps it open. A click anywhere else or Escape closes it. It sits under the button, or above it when there is no room:
  * the dock counts, and the popover is under the top bar and the dock in the stack, so STOP is
  * never covered. Not a <button>: the help also opens while the page's controls are off (locked,
  * or not connected), when a button would be off with them. The help's text stays in the row,
@@ -293,6 +299,9 @@ function infoBtn(id, name, kids) {
   let pop = null;
   let leaving = 0;
   let hover = 0;
+  // Opened by a click or a key: stays until a click elsewhere or Escape. Opened by the pointer
+  // resting on the "?": goes when it leaves, and a click then keeps it (it does not close it).
+  let pinned = false;
   const away = (e) => {
     if (pop && !pop.contains(e.target) && !btn.contains(e.target)) shut();
   };
@@ -305,6 +314,7 @@ function infoBtn(id, name, kids) {
     if (!pop) return;
     pop.remove();
     pop = null;
+    pinned = false;
     tipShut = null;
     btn.setAttribute('aria-expanded', 'false');
     document.removeEventListener('click', away, true);
@@ -315,7 +325,7 @@ function infoBtn(id, name, kids) {
   }
   const later = () => {
     clearTimeout(hover);
-    leaving = setTimeout(shut, 150);
+    if (!pinned) leaving = setTimeout(shut, 150);
   };
   function show() {
     clearTimeout(leaving);
@@ -346,8 +356,9 @@ function infoBtn(id, name, kids) {
   }
   const flip = (e) => {
     e.preventDefault();
-    if (pop) shut();
-    else show();
+    if (pop && pinned) return shut();
+    show();
+    pinned = !!pop;
   };
   btn.addEventListener('mouseenter', () => (hover = setTimeout(show, 400)));
   btn.addEventListener('mouseleave', later);
@@ -358,9 +369,9 @@ function infoBtn(id, name, kids) {
 
 /*
  * The control for one setting. Returns a field: {key, item, el, input, set(v), get(), dirty()}.
- * One row with the name, a "?" and the control. The "?" opens the help (infoBtn): one plain line
- * (HINTS, or the first sentence of the device's help), the device's full help, the key, the
- * range and the default. A tap on the name goes to its field.
+ * One row with the name, a "?" and the control. The "?" opens the help (infoBtn): one text (the
+ * device's help, or HINTS where PAGE_HELP says so), then the key, the range and the default. A tap
+ * on the name goes to its field.
  * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
  * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
  * shown as text.
@@ -436,16 +447,12 @@ function makeField(it, onChange, opts) {
       h('button.small.step', { type: 'button', text: '+', 'aria-label': name + ' up', onclick: () => bump(opts.step) })];
   }
 
-  // The first line of the help: ours, or the first sentence of the device's help.
-  const full = it.localOnly ? LOCAL_HINT[key] || 'Change it on the device.' : it.help || '';
-  let line = HINTS[key];
-  if (!line && full) {
-    const cut = full.indexOf('. ');
-    line = cut > 0 && cut < 100 ? full.slice(0, cut + 1) : full.length <= 100 ? full : full.slice(0, 90) + '...';
-  }
+  // One help text, never two saying the same.
+  const text = it.localOnly ? LOCAL_HINT[key] || 'Change it on the device.'
+    : (PAGE_HELP.has(key) && HINTS[key]) || it.help || HINTS[key] || '';
   f.keyEl = h('p.key', { text: metaText(it) });
   f.meta = () => setText(f.keyEl, metaText(it));
-  const [info, help] = infoBtn(id, name, [line ? h('p', { text: line }) : null, full && full !== line ? h('p', { text: full }) : null, f.keyEl]);
+  const [info, help] = infoBtn(id, name, [text ? h('p', { text }) : null, f.keyEl]);
   const wide = it.type === 'string' && !ro;
   f.el = h('div.field' + (wide ? '.wide' : ''), { 'data-key': key },
     h('div.frow', null,

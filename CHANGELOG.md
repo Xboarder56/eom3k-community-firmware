@@ -112,9 +112,11 @@ Bluetooth stack is short of buffers, and a real session.
   warning); buttons, switches and the chosen mode are neutral, filled in the text colour when on.
   Four type sizes instead of twenty-one. The top bar says things in plain words with a dot or an
   icon, not in pills. **Settings**: the grey line under every setting is gone; a small "?"
-  after its name opens its help, key, range and default in a popover. The paragraphs at the top of the page and
+  after its name opens its help (one text: the device's, or the page's own line where the
+  device's is misleading), key, range and default in a popover. The paragraphs at the top of the page and
   of the menus moved to doc/WebUI.md, and a link row's button is named for where it goes
-  (Recordings, Live, Limit Scaling, Device). **Live**: the session's time is under the ring; the
+  (Recordings, Live, Limit Scaling, Device). **Live**: the session's time is under the ring; the inflation line shows only with an Inflation Target
+  set, as on the device's screen (it was a bare figure without one); the
   chart's lanes carry their names only and its legend six marks instead of nine entries; orgasm
   detection and pressure are one line under the chart instead of two tiles; Limit Scaling lists
   only what still has to hold before a start, and folds the result's details; no notice repeats a
