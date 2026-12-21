@@ -213,6 +213,22 @@ Bluetooth stack is short of buffers, and a real session.
 - **Going back in the menus after many submenus** could open the wrong menu once the menu history
   had wrapped around (after ten levels).
 
+- **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
+  when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
+  show it as connected, without the control page or mDNS. Such a link is now dropped at once.
+
+- **Turning Wi-Fi on with too little free memory halted the device.** Networking > Enable WiFi now
+  shows "WiFi off: low memory." (or "start failed.") and leaves Wi-Fi off instead.
+
+- **The control page could show the controls unlocked while they were locked.** When a lock and an
+  unlock came at nearly the same moment, the last `lock_changed` sent could be the older one, and
+  the reason could be read while it was being changed. The last report now always matches the lock.
+
+- **A removed plugin kept the controls locked.** Removing the plugin that locked the controls
+  (`pluginRemove`, the Plugins page's Remove) now unlocks them, as turning it off does; it still
+  runs until the restart and may lock them again. A lock from an app, or from another plugin after
+  it, stays.
+
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
 <!-- release-notes -->

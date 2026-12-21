@@ -490,7 +490,7 @@ not show the lock, so if nothing responds, the controls may be locked. To unlock
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the
-control page's Plugins page) also unlocks them.
+control page's Plugins page), or removing it, also unlocks them.
 
 **"Pressure sensor fault: motor stopped."** The device could not read the pressure sensor for
 about 0.3 s (since 2.1.3, on the ESP-IDF 6.1 build; the 4.4 build cannot detect it). Without

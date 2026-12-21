@@ -945,7 +945,8 @@ With a card that is slow to finish:
 ### `setLock`
 Since 2.1.0-rc.5. Locks or unlocks the device buttons and encoder. Holding BACK+OK for 5 seconds
 on the device always unlocks. Responds with the resulting `locked` and `reason`; subscribers to
-`streamEvents` get a `lock_changed` event.
+`streamEvents` get a `lock_changed` event. When the lock changes from two places at nearly the
+same moment, an extra `lock_changed` may come; the last one always matches the lock (since 2.1.3).
 
 |Argument|Type|Description|
 |---|---|---|
@@ -1121,6 +1122,11 @@ Refused with `code`, like `pluginInstall`: `session_active`, `updating`, `no_sd`
 the device handles here, 127 characters with the mount point; nothing was renamed: rename it on
 the card). The name is compared ignoring case, as the card does: removing `Foo` turns off the
 loaded plugin `foo`, with `restartNeeded`, and ends an upload of `foo`.
+
+Since 2.1.3, if the loaded plugin is the one whose `lock_controls` last locked the controls, the
+controls are unlocked as `setLock` false does (`lock_changed` 0), as when it is turned off. The
+plugin still runs until the restart and may lock them again. A lock taken with `setLock`, or by
+another plugin after it, stays.
 ```json
 "pluginRemove": {"name": "smart-lock"}
 ```
