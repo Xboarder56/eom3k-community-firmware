@@ -83,8 +83,9 @@ never for `stop`),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
 ran short of memory; see **Memory** below).
-Commands add codes of their own, listed with each command. The control lock (`setLock`) locks
-only the device's buttons and knob: no command is refused because of it.
+Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
+`lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
+(except turning a plugin off) and starting `calibrate` are refused with `locked` while it holds.
 
 **Frame size.** Inbound frames larger than `maxFrame` bytes (4096) are answered with
 `{"error": "Frame too large", "code": "frame_too_large"}` and the connection is closed. A full
@@ -1180,7 +1181,7 @@ nothing to save, nothing written).
 
 - **Control lock**: while the controls are locked (`setLock`, a plugin's `lock_controls`), only
   turning the plugin off is allowed: `enabled` from `true` to `false`, the switch every feature
-  plugin of eom-plugins has. Anything else that would change is refused with `locked`. The
+  plugin of eom3k-community-plugins has. Anything else that would change is refused with `locked`. The
   firmware has no on/off of its own for plugins: a plugin without an `enabled` setting cannot be
   turned off this way (`pluginRemove` turns it off from the next restart).
 - **Automatic mode**: allowed, as on the device, where Plugin Settings opens in any mode.

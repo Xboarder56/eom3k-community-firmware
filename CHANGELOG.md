@@ -45,7 +45,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can now be edited. While the controls are locked, the only change
   taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
   STOP does (also in Plugin Settings on the device), and turning off the plugin that locked the
-  controls (such as OpenSmartTimer Lock or MagBound Lock) unlocks them; turning off any other plugin changes nothing else.
+  controls (such as Post-Orgasm Torture) unlocks them; turning off any other plugin changes nothing else.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
