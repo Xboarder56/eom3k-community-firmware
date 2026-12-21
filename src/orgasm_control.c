@@ -981,7 +981,14 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     } else if (old != OC_MANUAL_CONTROL && mode == OC_MANUAL_CONTROL) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
         controller->stop();
-        output_state.motor_speed = eom_hal_get_motor_speed();
+        // Manual mode starts from the speed that was commanded last, written to the motor now.
+        // Not from the motor's last written value: a plugin's set_motor_speed() and the control
+        // step's own speed are only written at the next control step, so a plugin that sets 0
+        // and releases the motor in one handler would leave it running at its old speed.
+        uint8_t speed = orgasm_control_get_motor_speed();
+        if (stop_latched || update_mode_active()) speed = 0;
+        output_state.motor_speed = speed;
+        _set_speed(speed);
     }
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;

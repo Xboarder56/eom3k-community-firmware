@@ -54,7 +54,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restart).
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Layout and wording only: every control does and sends the same as before.
-- **Fixes:** a Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
+- **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
+  Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
   whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
   WebSocket message can no longer use up its memory. See Fixed below.
 
@@ -137,6 +138,13 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
+  speed is written at the next control step, but manual mode started from the speed last written.
+  So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release
+  straight from the `orgasm_denial` handler) left the motor running in manual mode at its old
+  speed, up to full speed. Manual mode now starts from the speed that was asked for last, written
+  at once (0 while STOP holds or during an update). Switching from automatic to manual keeps the
+  motor at its speed as before. Found with the replay tool on the host; not yet tried on a device.
 - **The Plugins page showed its lock hint twice** while the controls were locked (once at the top,
   once in the plugin settings card). It shows once.
 - **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new
