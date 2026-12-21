@@ -95,12 +95,33 @@ static void on_retry_timer(void* arg) {
 
     s_wifi_status = WIFI_MANAGER_RECONNECTING;
     esp_err_t err = esp_wifi_connect();
+    if (!s_want_connected) {
+        // A disconnect (main task, menu Disconnect or Wi-Fi off) came between the check above and
+        // the attempt: undo it. Should it still get through, the link is dropped when it comes up
+        // (drop_unwanted_link).
+        s_wifi_status = err == ESP_OK ? WIFI_MANAGER_DISCONNECTING : WIFI_MANAGER_DISCONNECTED;
+        esp_wifi_disconnect();
+        return;
+    }
     if (err != ESP_OK) {
-        // No disconnection will follow to schedule the next attempt: schedule it here.
         ESP_LOGD(TAG, "WiFi retry not started: %s", esp_err_to_name(err));
+        // A connect restarting the station meanwhile makes its own attempts.
+        if (s_restarting) return;
+        // No disconnection will follow to schedule the next attempt: schedule it here.
         s_wifi_status = WIFI_MANAGER_DISCONNECTED;
         schedule_retry();
     }
+}
+
+// A link that came up although none is wanted any more (wifi_manager_disconnect raced an attempt
+// already under way, from the retry timer or a quick retry): dropped, with no web server or mDNS.
+// Its disconnection then reports DISCONNECTED. Event task.
+static bool drop_unwanted_link(void) {
+    if (s_want_connected) return false;
+    ESP_LOGI(TAG, "WiFi link up after a disconnect was asked for: dropping it");
+    s_wifi_status = WIFI_MANAGER_DISCONNECTING;
+    esp_wifi_disconnect();
+    return true;
 }
 
 static void
@@ -116,6 +137,8 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 ESP_LOGI(TAG, "Auto-connect WiFi to: %s", config.ap.ssid);
                 esp_wifi_connect();
             }
+        } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
+            drop_unwanted_link();
         } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
             // mDNS stays up: it follows the link through its own WIFI_EVENT/IP_EVENT handler and
             // announces again on the next IP. Never mdns_free() here. This runs on the event loop
@@ -149,6 +172,8 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
         }
     } else if (event_base == IP_EVENT) {
         if (event_id == IP_EVENT_STA_GOT_IP) {
+            // Not CONNECTED, and no web server or mDNS, for a link no one wants.
+            if (drop_unwanted_link()) return;
             ip_event_got_ip_t* event = (ip_event_got_ip_t*)event_data;
             snprintf(s_wifi_ip_addr_str, 20, IPSTR, IP2STR(&event->ip_info.ip));
             ESP_LOGI(TAG, "Got IP: %s", s_wifi_ip_addr_str);
