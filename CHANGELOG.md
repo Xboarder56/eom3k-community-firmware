@@ -42,13 +42,21 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
     than on 4.4); plain HTTP is unaffected. No shipped plugin uses HTTPS.
 - **Plugin settings on the web page:** the Plugins page has a settings form for each plugin, and the
   WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
-  Smart Lock's Timer Address, can now be edited. While the controls are locked, the only change
+  a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can now be edited. While the controls are locked, the only change
   taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
   STOP does (also in Plugin Settings on the device), and turning off the plugin that locked the
-  controls (such as Smart Lock) unlocks them; turning off any other plugin changes nothing else.
+  controls (such as OpenSmartTimer Lock or MagBound Lock) unlocks them; turning off any other plugin changes nothing else.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
+- **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
+  reconnect (before, it gave up after five tries and the control page stayed unreachable until a
+  restart).
+- **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
+  a "?". Layout and wording only: every control does and sends the same as before.
+- **Fixes:** a Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
+  whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
+  WebSocket message can no longer use up its memory. See Fixed below.
 
 ### Tried on a bench unit
 The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
@@ -75,7 +83,7 @@ Bluetooth stack is short of buffers, and a real session.
   `lock_controls` was the last to lock the controls unlocks them (`lock_changed` 0), here and in
   the device's menu; a `setLock` lock, or one another plugin took after it, stays.
 - Web page: the Plugins page has a settings form per plugin (switches, number fields with the
-  plugin's range, text boxes). Text settings, such as Smart Lock's Timer Address, can be edited
+  plugin's range, text boxes). Text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can be edited
   there; the device's menu cannot edit them (doc/WebUI.md).
 - `getState` `btRunning`: whether Bluetooth is actually running. `btOn` stays the setting, which
   is still on when Bluetooth did not start or Check for Updates has paused it. The web page's

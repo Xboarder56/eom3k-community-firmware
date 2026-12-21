@@ -1153,10 +1153,10 @@ rest of the API is: the WebSocket has no password. Refused with `code`: `not_fou
 plugin of this name is loaded), `invalid_argument` (no name, or longer than 32 bytes), `updating`,
 `busy`, `timeout`, `no_memory` (see `pluginConfigSet`).
 ```json
-"pluginConfig": {"name": "smart-lock"}
+"pluginConfig": {"name": "opensmarttimer-lock"}
 ```
 ```json
-"pluginConfig": {"name": "smart-lock", "displayName": "MagBound Smart Lock", "settings": [
+"pluginConfig": {"name": "opensmarttimer-lock", "displayName": "OpenSmartTimer Lock", "settings": [
     {"key": "enabled", "label": "Enable Smart Lock", "type": "bool", "value": false, "default": false},
     {"key": "host", "label": "Timer Address", "type": "string", "value": "smarttimer.local",
      "default": "smarttimer.local", "maxLength": 128},
@@ -1171,7 +1171,7 @@ device reads them at start-up. `{"name", "values": {<key>: <value>, …}}`: any 
 `pluginConfig` lists, by their exact key; a JSON `true`/`false` for a `bool`, a whole number within
 `min`..`max` for an `int`, a text of at most 128 bytes for a `string`. A plugin reads its settings
 when it uses them, so a change takes effect from then on; nothing restarts. Text settings, which
-the device's menu cannot edit (Smart Lock's Timer Address), can be set here.
+the device's menu cannot edit (such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock)), can be set here.
 
 All or nothing: every value is checked before any is set. If one is refused, nothing changes and
 the reply names it in `key`. A value that repeats the one the setting has is no change, so a client

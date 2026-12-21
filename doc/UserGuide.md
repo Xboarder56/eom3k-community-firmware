@@ -484,7 +484,7 @@ accessory off and retry.
 **The middle button (STOP) on the main screen always stops the motor**, even while a message is
 showing. Other buttons only close the message.
 
-**Controls lock.** A plugin (such as smart-lock) or a WebSocket app can lock the device's
+**Controls lock.** A plugin (such as OpenSmartTimer Lock or MagBound Lock) or a WebSocket app can lock the device's
 controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does
 not show the lock, so if nothing responds, the controls may be locked. To unlock, **hold the left
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
@@ -516,14 +516,14 @@ Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, c
 changed on the control page's Plugins page (and by apps: `pluginConfig`, `pluginConfigSet` in
 [WebSocket.md](WebSocket.md)). The same ranges apply as on the device, the values are saved to the
 SD card as the device saves them, and a plugin uses a new value the next time it reads the setting.
-Text settings, which the device cannot edit (Smart Lock's Timer Address), can be changed there.
+Text settings, which the device cannot edit (such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock)), can be changed there.
 
 - While the controls are locked, the only change taken is turning a plugin off (its "Enable ..."
   switch). A plugin cannot be turned on, or otherwise changed, until the controls are unlocked.
 - Changes are taken in automatic mode too, as Plugin Settings on the device are.
 - Turning off the plugin that has the motor (the one the control page names while it runs the
   motor) stops the motor as STOP does, here and in Plugin Settings on the device. Turning off the
-  plugin that locked the controls (such as smart-lock) unlocks them, unless something else (an
+  plugin that locked the controls (such as OpenSmartTimer Lock) unlocks them, unless something else (an
   app, or another plugin) locked them after it. Turning off any other plugin changes nothing else.
 - Plugin settings are not secret: anyone on your network can read them, as everything else the
   page shows. Don't keep a password in one.

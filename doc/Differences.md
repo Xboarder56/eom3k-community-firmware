@@ -94,7 +94,7 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   download, charts by round), plugins, diagnostics, and a STOP button on every page.
 * *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
 * *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
-  menu cannot edit (such as Smart Lock's Timer Address).
+  menu cannot edit (such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock)).
 * Like the WebSocket API, it has no password: anyone on your network can use it.
   See [doc/WebUI.md](WebUI.md).
 
@@ -108,7 +108,7 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   instead of 105 KB, measured on a computer). Limits on plugin recursion and events keep a plugin
   from crashing the device or locking up the control loop.
 * *2.1.3* Turning off the plugin that runs the motor stops the motor, and turning off the plugin
-  that locked the controls (such as Smart Lock) unlocks them, on the device and from the web page.
+  that locked the controls (such as OpenSmartTimer Lock or MagBound Lock) unlocks them, on the device and from the web page.
 * *2.1.0* WebSocket API: a state snapshot, denial reset, button lock, plugin triggers, connected
   devices and more events. *2.1.1* A readings rate per client, every setting described by the
   device (`configSchema`), recording list and download, marks, calibration, denial reasons and
