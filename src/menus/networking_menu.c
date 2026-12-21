@@ -24,9 +24,22 @@ static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         wifi_manager_init(); // does nothing if Wi-Fi was started at boot
         // Without waiting (the main task must not block): the device connects in the background
         // and keeps trying; the web server starts once it has an address.
-        if (Config.wifi_ssid[0] != '\0' &&
-            wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key) == ESP_OK) {
-            ui_toast("%s", _("Connecting..."));
+        if (Config.wifi_ssid[0] != '\0') {
+            esp_err_t err = wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key);
+            if (err == ESP_OK) {
+                ui_toast("%s", _("Connecting..."));
+            } else {
+                // The toggle has already stored "on", but Wi-Fi could not start: say so and
+                // don't save, as for Bluetooth.
+                Config.wifi_on = false;
+                if (err == ESP_ERR_NO_MEM) {
+                    ui_toast("%s", _("WiFi off:\nlow memory."));
+                } else {
+                    ui_toast("%s", _("WiFi off:\nstart failed."));
+                }
+                ui_reenter_menu();
+                return;
+            }
         }
     }
 

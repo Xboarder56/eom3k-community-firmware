@@ -315,8 +315,18 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
     s_restarting = true; // cleared by the station's start event
     esp_wifi_stop();
     xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-    ESP_ERROR_CHECK(esp_wifi_start()); // its start event connects
+    // Reachable from the menu's Wi-Fi On (no restart), so not ESP_ERROR_CHECK: with too little heap
+    // the start fails (ESP_ERR_NO_MEM), and an abort there halted the device. The station stays
+    // stopped, no attempt is made, and the caller says why.
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
+    if (err == ESP_OK) err = esp_wifi_start(); // its start event connects
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi could not start: %s", esp_err_to_name(err));
+        s_want_connected = false;
+        s_restarting = false; // no start event will clear it
+        s_wifi_status = WIFI_MANAGER_DISCONNECTED;
+        return err;
+    }
 
     ESP_LOGI(TAG, "Connecting to WiFi: \"%s\"", wifi_config.sta.ssid);
     return ESP_OK;

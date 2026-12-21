@@ -25,7 +25,10 @@ void wifi_manager_deinit(void);
  * wifi_manager_disconnect. Main task: on success it starts the web server and mDNS.
  */
 esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key);
-/** The same without waiting: wifi_manager_tick starts the web server and mDNS once linked. */
+/**
+ * The same without waiting: wifi_manager_tick starts the web server and mDNS once linked. If the
+ * station cannot start, returns why (ESP_ERR_NO_MEM: too little heap) and tries nothing more.
+ */
 esp_err_t wifi_manager_start_connect(const char* ssid, const char* key);
 /**
  * Main loop, every pass: starts the web server and mDNS after an IP was obtained by any path
