@@ -487,7 +487,8 @@ typedef struct {
  * {"pluginRemove": {"name": "foo"}}: turn plugin foo off from the next restart, by renaming its
  * file plugin.json (or <file>.json) to plugin.off. Nothing is deleted but a plugin.prev left by an
  * install, and the plugin's settings in /plugincfg stay. A running plugin is not unloaded: freeing
- * it while its driver instances live is not safe, so it runs until the restart.
+ * it while its driver instances live is not safe, so it runs until the restart. Its controls lock
+ * (lock_controls), if it holds it, is released.
  *
  * Every file the plugin may load from is turned off: the one it was loaded from, and
  * /plugins/<name>/plugin.json and /plugins/<name>.json, of which the loader only takes the first
@@ -562,6 +563,12 @@ static command_err_t _plugin_remove(cJSON* response, const char* name, remove_pa
         unlink(prev);
         renamed++;
         ESP_LOGI(TAG, "Plugin %s removed: %s is now %s", name, files[i], off);
+    }
+
+    // Removed, it should not keep the controls locked until the restart (it still runs until then,
+    // and may lock them again). Only its own lock: a setLock lock or another plugin's stays.
+    if (loaded != NULL && action_manager_release_lock_of(name)) {
+        ESP_LOGI(TAG, "Plugin %s held the control lock: unlocked", name);
     }
 
     if (renamed > 0) {

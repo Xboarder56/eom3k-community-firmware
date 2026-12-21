@@ -761,6 +761,14 @@ static void live_swap(const char* path, const char* name, plugin_live_report_t* 
 
     if (old != NULL) {
         live_release(old->plugin);
+        // live_in_use refused a plugin holding the controls lock, but it runs on its own task and
+        // may have locked them since: its lock goes with it (the new one does not know of it).
+        // Before the swap, which nothing can fail after: once the new plugin is in the list, a
+        // lock of the same name may be its own.
+        const char* old_name = mta_plugin_get_name(old->plugin);
+        if (old_name != NULL && control_lock_release_if_owner(old_name)) {
+            ESP_LOGI(TAG, "The replaced plugin held the control lock: unlocked");
+        }
         __atomic_store_n(&node->data, (void*)entry, __ATOMIC_SEQ_CST);
         _retired = old;
         report->unloaded_old = true;
@@ -921,6 +929,24 @@ const char* action_manager_get_plugin_path(const char* name) {
     }
 
     return NULL;
+}
+
+bool action_manager_release_lock_of(const char* name) {
+    if (!name) return false;
+    bool released = false;
+    plugin_entry_t* entry = NULL;
+
+    action_manager_read_begin();
+    list_foreach(_plugins, entry) {
+        const char* plugin_name = mta_plugin_get_name(entry->plugin);
+        // The lock's owner is the plugin's own spelling of its name.
+        if (plugin_name && strcasecmp(plugin_name, name) == 0) {
+            released = control_lock_release_if_owner(plugin_name);
+            break;
+        }
+    }
+    action_manager_read_end();
+    return released;
 }
 
 int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, int arg) {

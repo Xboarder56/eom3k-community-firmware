@@ -30,6 +30,13 @@ mta_plugin_t* action_manager_find_plugin(const char* name);
 const char* action_manager_get_plugin_path(const char* name);
 
 /**
+ * Plugin `name` (ignoring case, as action_manager_get_plugin_path) is going: if it holds the
+ * controls lock (lock_controls, the last to lock them), unlocks. A lock someone else engaged
+ * stays. Returns whether it unlocked. Any task.
+ */
+bool action_manager_release_lock_of(const char* name);
+
+/**
  * @brief The plugin file the start-up guard did not load at this boot, because the last boot
  * ended while loading it (e.g. "/sdcard/plugins/foo/plugin.json").
  *
