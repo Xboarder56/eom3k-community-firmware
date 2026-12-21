@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <stddef.h>
+#include "util/control_lock_state.h"
 
 /**
  * @brief General-purpose input lock: while engaged, all button/encoder input
@@ -27,8 +29,14 @@ void control_lock_release(void);
  * plugin_config_change()). Returns whether it unlocked; reported as any unlock (lock_changed).
  */
 bool control_lock_release_if_owner(const char* owner);
+/** Whether the plugin `owner` holds the lock (was the last to engage it). */
+bool control_lock_held_by(const char* owner);
 bool control_lock_is_locked(void);
-const char* control_lock_get_reason(void);
+/**
+ * Whether locked, and the reason ("" when unlocked) copied to `reason` (`size` bytes with the
+ * end; CONTROL_LOCK_REASON_MAX holds any), both read at the same moment. `reason` may be NULL.
+ */
+bool control_lock_get(char* reason, size_t size);
 
 /**
  * @brief Poll for the BACK+OK escape-hatch hold combo.

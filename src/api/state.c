@@ -114,8 +114,10 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddBoolToObject(response, "timeSynced", wifi_manager_time_synced());
 
     cJSON* lock = cJSON_AddObjectToObject(response, "lock");
-    cJSON_AddBoolToObject(lock, "locked", control_lock_is_locked());
-    cJSON_AddStringToObject(lock, "reason", control_lock_get_reason());
+    char lock_reason[CONTROL_LOCK_REASON_MAX];
+    bool locked = control_lock_get(lock_reason, sizeof(lock_reason));
+    cJSON_AddBoolToObject(lock, "locked", locked);
+    cJSON_AddStringToObject(lock, "reason", lock_reason);
 
     cJSON* detect = cJSON_AddObjectToObject(response, "detection");
     cJSON_AddBoolToObject(detect, "armed", Config.od_detection_armed);
@@ -294,8 +296,10 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
         control_lock_release();
     }
 
-    cJSON_AddBoolToObject(response, "locked", control_lock_is_locked());
-    cJSON_AddStringToObject(response, "reason", control_lock_get_reason());
+    char lock_reason[CONTROL_LOCK_REASON_MAX];
+    bool now_locked = control_lock_get(lock_reason, sizeof(lock_reason));
+    cJSON_AddBoolToObject(response, "locked", now_locked);
+    cJSON_AddStringToObject(response, "reason", lock_reason);
     return CMD_OK;
 }
 

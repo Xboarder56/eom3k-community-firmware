@@ -75,3 +75,124 @@ void test_control_lock_long_names_compare_cut(void) {
     TEST_ASSERT_TRUE(control_lock_state_release_if_owner(&s, name));
     TEST_ASSERT_FALSE(s.locked);
 }
+
+// Every change moves seq on; a release that unlocked nothing does not.
+void test_control_lock_seq_moves_on_each_change(void) {
+    control_lock_state_t s;
+    control_lock_state_init(&s);
+    uint32_t seq = s.seq;
+    control_lock_state_engage(&s, "a: x", "a");
+    TEST_ASSERT_TRUE(s.seq != seq);
+    seq = s.seq;
+    control_lock_state_engage(&s, "a: x", "a"); // locked again: reported again
+    TEST_ASSERT_TRUE(s.seq != seq);
+    seq = s.seq;
+    TEST_ASSERT_FALSE(control_lock_state_release_if_owner(&s, "b"));
+    TEST_ASSERT_EQUAL_UINT32(seq, s.seq);
+    TEST_ASSERT_TRUE(control_lock_state_release(&s));
+    TEST_ASSERT_TRUE(s.seq != seq);
+    seq = s.seq;
+    TEST_ASSERT_FALSE(control_lock_state_release(&s));
+    TEST_ASSERT_EQUAL_UINT32(seq, s.seq);
+}
+
+void test_control_lock_held_by(void) {
+    control_lock_state_t s;
+    control_lock_state_init(&s);
+    TEST_ASSERT_FALSE(control_lock_state_held_by(&s, "a"));
+    control_lock_state_engage(&s, "a: x", "a");
+    TEST_ASSERT_TRUE(control_lock_state_held_by(&s, "a"));
+    TEST_ASSERT_FALSE(control_lock_state_held_by(&s, "A"));
+    TEST_ASSERT_FALSE(control_lock_state_held_by(&s, "b"));
+    TEST_ASSERT_FALSE(control_lock_state_held_by(&s, NULL));
+    // setLock with a reason that looks like a plugin's: no plugin holds it.
+    control_lock_state_engage(&s, "a: x", NULL);
+    TEST_ASSERT_FALSE(control_lock_state_held_by(&s, "a"));
+}
+
+// The snapshot is a copy: a change after it leaves it as it was (the event's reason).
+void test_control_lock_snapshot_is_a_copy(void) {
+    control_lock_state_t s;
+    control_lock_snapshot_t snap;
+    control_lock_state_init(&s);
+    control_lock_state_engage(&s, "a: Session", "a");
+    control_lock_state_snapshot(&s, &snap);
+    control_lock_state_release(&s);
+    control_lock_state_engage(&s, "Remote lock", NULL);
+    TEST_ASSERT_TRUE(snap.locked);
+    TEST_ASSERT_EQUAL_STRING("a: Session", snap.reason);
+    TEST_ASSERT_TRUE(snap.seq != s.seq);
+}
+
+// Two tasks' reports, interleaved: the state as shared, and what went out, in order.
+typedef struct {
+    control_lock_state_t state;
+    control_lock_snapshot_t sent[8];
+    int count;
+    // Run once, inside the next send: the other task changes the state and reports it first.
+    void (*other)(void);
+} publish_sim_t;
+
+static publish_sim_t _sim;
+
+static uint32_t sim_seq(void* ctx) {
+    (void)ctx;
+    return _sim.state.seq;
+}
+
+static void sim_take(control_lock_snapshot_t* out, void* ctx) {
+    (void)ctx;
+    control_lock_state_snapshot(&_sim.state, out);
+}
+
+static void sim_send(const control_lock_snapshot_t* snap, void* ctx) {
+    (void)ctx;
+    if (_sim.other != NULL) {
+        void (*other)(void) = _sim.other;
+        _sim.other = NULL;
+        other();
+    }
+    TEST_ASSERT_TRUE(_sim.count < 8);
+    _sim.sent[_sim.count++] = *snap;
+}
+
+static void other_engages(void) {
+    control_lock_snapshot_t b;
+    control_lock_state_engage(&_sim.state, "b: Session", "b");
+    control_lock_state_snapshot(&_sim.state, &b);
+    control_lock_publish(&b, sim_seq, sim_take, sim_send, NULL);
+}
+
+// Release on task A, engage on task B, B's report out before A's: A reports again, so the last
+// lock_changed says locked, with B's reason (before: unlocked while locked).
+void test_control_lock_publish_last_report_is_the_state(void) {
+    memset(&_sim, 0, sizeof(_sim));
+    control_lock_state_init(&_sim.state);
+    control_lock_state_engage(&_sim.state, "a: x", "a");
+
+    control_lock_snapshot_t a;
+    TEST_ASSERT_TRUE(control_lock_state_release(&_sim.state));
+    control_lock_state_snapshot(&_sim.state, &a);
+    _sim.other = other_engages;
+    control_lock_publish(&a, sim_seq, sim_take, sim_send, NULL);
+
+    TEST_ASSERT_EQUAL_INT(3, _sim.count);
+    TEST_ASSERT_TRUE(_sim.sent[0].locked); // B's
+    TEST_ASSERT_FALSE(_sim.sent[1].locked); // A's, now stale
+    TEST_ASSERT_TRUE(_sim.sent[2].locked); // A again, the state
+    TEST_ASSERT_EQUAL_STRING("b: Session", _sim.sent[2].reason);
+    TEST_ASSERT_EQUAL_UINT32(_sim.state.seq, _sim.sent[2].seq);
+}
+
+// No change meanwhile: one report.
+void test_control_lock_publish_once_when_unchanged(void) {
+    memset(&_sim, 0, sizeof(_sim));
+    control_lock_state_init(&_sim.state);
+    control_lock_snapshot_t a;
+    control_lock_state_engage(&_sim.state, "a: x", "a");
+    control_lock_state_snapshot(&_sim.state, &a);
+    control_lock_publish(&a, sim_seq, sim_take, sim_send, NULL);
+    TEST_ASSERT_EQUAL_INT(1, _sim.count);
+    TEST_ASSERT_TRUE(_sim.sent[0].locked);
+    TEST_ASSERT_EQUAL_STRING("a: x", _sim.sent[0].reason);
+}

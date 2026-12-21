@@ -1002,8 +1002,8 @@ static bool driver_uses(mta_plugin_t* plugin) {
 
 /**
  * A running plugin that cannot be replaced now. A driver plugin bound to a device: its driver
- * instance holds the plugin and runs on the plugin task. A plugin that has locked the controls
- * (lock_controls, reason "<name>: ..."): the new one would start without knowing it holds the
+ * instance holds the plugin and runs on the plugin task. A plugin that holds the controls lock
+ * (lock_controls, the last to lock them): the new one would start without knowing it holds the
  * lock, and only the escape hatch would undo it.
  */
 static bool live_in_use(mta_plugin_t* plugin, const char* name) {
@@ -1011,13 +1011,9 @@ static bool live_in_use(mta_plugin_t* plugin, const char* name) {
         ESP_LOGW(TAG, "Live load: plugin '%s' drives a connected device", name ? name : "?");
         return true;
     }
-    if (name != NULL && control_lock_is_locked()) {
-        const char* reason = control_lock_get_reason();
-        size_t len = strlen(name);
-        if (reason != NULL && strncmp(reason, name, len) == 0 && reason[len] == ':') {
-            ESP_LOGW(TAG, "Live load: plugin '%s' has locked the controls", name);
-            return true;
-        }
+    if (name != NULL && control_lock_held_by(name)) {
+        ESP_LOGW(TAG, "Live load: plugin '%s' has locked the controls", name);
+        return true;
     }
     return false;
 }
