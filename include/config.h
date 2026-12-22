@@ -177,7 +177,7 @@ struct config {
     int arousal_holdoff_ms;
     // Number of samples to take an average of. Higher results in lag and lower resolution!
     uint8_t pressure_smoothing;
-    // The arousal threshold for orgasm detection. Lower = sooner cutoff.
+    // The Arousal Limit: arousal at which the motor stops. Lower = sooner cutoff.
     int sensitivity_threshold;
     // The time it takes for the motor to reach `motor_max_speed` in auto ramp mode.
     int motor_ramp_time_s;
@@ -195,7 +195,7 @@ struct config {
     // exponential, arousal_decay_rate percent retained per second, with no minimum loss.
     int arousal_decay_mode;
     // Smallest pressure rise (ADC counts) that is counted as arousal. 0 (default): one tenth of
-    // the Arousal Limit, as in every release so far.
+    // the Arousal Limit.
     int arousal_peak_min_amplitude;
     // Seconds over which the low point that rises are measured from creeps up toward the current
     // pressure, so that a slow upward drift is not counted. 0 (default): off; otherwise 5 or more.
@@ -207,9 +207,10 @@ struct config {
     // squeeze size. 25 to 300, default 100: one firm squeeze from rest reaches the limit.
     int calibrate_limit_percent;
     // Pressure calibration (Calibrate Limit with "Limit Scaling" on). Off by default; then the
-    // cal_* values are not used. On: the Arousal Limit, a plugin's offset and a fixed
-    // arousal_peak_min_amplitude are multiplied by cal_clench / cal_ref_clench (0.5 to 2.0), so
-    // they keep their meaning when the inflation or Sensor Sensitivity changes. The values are
+    // cal_* values are not used. On: the Arousal Limit, a fixed arousal_peak_min_amplitude and the
+    // detector's settings in counts are multiplied by cal_clench / cal_ref_clench (0.5 to 2.0), so
+    // they keep their meaning when the inflation or Sensor Sensitivity changes. A plugin's offset
+    // is not: it is added to the scaled limit as it is. The values are
     // stored by Calibrate Limit's APPLY; with no new calibration the last one goes on applying.
     bool cal_enabled;
     // Clench size of the reference calibration (sensor counts above rest), 0 = none yet. Set by

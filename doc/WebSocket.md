@@ -285,7 +285,7 @@ Each item:
 |secret|Boolean|`true` for the Wi-Fi password: do not display its value|
 |localOnly|Boolean|`true` for a setting `configSet` refuses to change (`remote_console_enabled`): show it read-only|
 |restart|Boolean|`true` for a setting that takes effect only after a restart (see `configSet`)|
-|help|String|Help text, as shown on the device. A few settings have none|
+|help|String|Help text, as shown on the device where the setting has a menu item|
 
 `min`, `max` and `minNonZero` are what the firmware would correct a value to **now**: a few
 depend on another setting (`motor_min_speed` cannot exceed `motor_max_speed`,

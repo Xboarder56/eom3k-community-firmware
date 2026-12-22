@@ -223,6 +223,13 @@ Bluetooth stack is short of buffers, and a real session.
   clench that lasts Sustained Fallback is reported as an orgasm only if arousal is still at Arousal
   Gate at that moment. While you only hold, arousal fades, so at the default gate of 70 % a steady
   hold is not reported, as in stock 2.0.4. The texts now say so; the detector works as before.
+- **Setting texts corrected.** Help on the device and the page: the Arousal Limit stops the motor (it said
+  "orgasm detection"), Sensor Sensitivity is explained, Pressure Smoothing warns that 30 or more with
+  averaged values can hide squeezes from the limit, Auto Re-zero does affect the motor with Clench
+  Boost on, and mDNS, the SSL files, the language file and the update address have a help text.
+  [Configuration.md](doc/Configuration.md) now has every setting (the screen, knob light and network ones
+  were missing), says which values are corrected and which ignored, and when Arousal Decay Mode 1 is
+  faster or slower. `examples/config.json` has the three Series settings.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

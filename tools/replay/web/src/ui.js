@@ -46,7 +46,7 @@
                 { key: "od_clench_arousal_boost", label: "Clench Boost", note: "Add to arousal while a clench is seen, so a clench brings the stop sooner." },
                 { key: "od_clench_arousal_boost_amount", label: "Boost Amount", min: 0, max: 50, note: "How much is added each control step (about 35 a second).", when: function (get) { return get("od_clench_arousal_boost"); } },
                 { key: "arousal_decay_rate", label: "Arousal Decay Rate", min: 0, max: 100, note: "How slowly arousal fades: the share kept per 1.42 s." },
-                { key: "arousal_decay_mode", label: "Decay mode", choices: { 0: "0: as always", 1: "1: plain exponential" }, note: "Plain exponential fades faster and needs re-tuning." },
+                { key: "arousal_decay_mode", label: "Decay mode", choices: { 0: "0: as always", 1: "1: plain exponential" }, note: "Plain exponential fades faster from a high arousal and slower from a low one: it needs re-tuning." },
                 { key: "arousal_early_stop", label: "Early Stop", note: "Stop as soon as the squeeze in progress would cross the limit, not at its peak." },
                 { key: "arousal_drift_follow_s", label: "Drift follow", min: 0, max: 120, note: "Seconds over which a slow rise of the pressure is followed, not counted as a squeeze. 0: off." },
                 { key: "arousal_holdoff_ms", label: "Arousal Hold-Off", min: 0, max: 5000, step: 50, note: "ms after the motor restarts during which arousal is not checked against the limit." },

@@ -339,7 +339,7 @@ session. With Auto Re-zero set, once the new level has lasted that long and has 
 10 seconds, the detector takes it as the new resting pressure and starts watching again. 2 min is
 a good value.
 
-It does not affect the motor or edging. Side effect: a very long orgasm whose contractions pause
+It does not affect the motor or edging, unless Clench Boost is on. Side effect: a very long orgasm whose contractions pause
 for about 10 seconds and then resume may be reported twice; a longer time makes that less likely.
 If a value that is not one of the choices was set in `config.json`, the list shows an extra row,
 "Keep ...", and the value only changes if you pick another row.
