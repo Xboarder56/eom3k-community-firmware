@@ -343,6 +343,23 @@ test('wheel: a number box is not changed by it', async () => {
   }
 });
 
+test('settings: every setting of the firmware has its place and names', async () => {
+  const page = await bare(['util.js', 'settings_meta.js']);
+  const items = JSON.parse(fs.readFileSync(path.join(UI, 'dev', 'fixtures', 'device.json'), 'utf8')).schemaPagesHelp.flatMap((p) => p.items);
+  const r = await page.evaluate((list) => {
+    const rows = TREE.flatMap((s) => [s].concat(s.subs || [])).flatMap((p) => p.rows.concat(p.web || [])).filter((x) => typeof x === 'string');
+    const keys = list.map((i) => i.key);
+    const old = ['store_command_history', 'console_basic_mode']; // only firmware before 2.1.1 describes them
+    return {
+      nowhere: keys.filter((k) => !rows.includes(k)), gone: rows.filter((k) => !keys.includes(k) && !old.includes(k)), unnamed: keys.filter((k) => !LABELS[k]),
+      choices: list.filter((i) => ENUM_LABELS[i.key] && ENUM_LABELS[i.key].length !== i.values.length).map((i) => i.key),
+    };
+  }, items);
+  check('settings: all ' + items.length + ' settings are in a menu of the page, with a name', items.length > 60 && !r.nowhere.length && !r.unnamed.length, r);
+  check('settings: no menu row for a setting the firmware does not have', !r.gone.length, r.gone);
+  check('settings: every choice of a list has its name', !r.choices.length, r.choices);
+});
+
 test('settings: what is typed during a save stays', async () => {
   const dev = await mockDevice();
   await dev.set('rtt=400');

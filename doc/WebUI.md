@@ -227,7 +227,7 @@ The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `
 framework, no build tools beyond Python). `web/ui/build_page.py` joins and minifies them into one
 gzipped page; every firmware build runs it (`bin/pio/web_ui.py`) and embeds the result, so the
 build needs nothing but Python. The build fails if the page grows beyond 60 KB gzipped (it is about
-57 KB).
+58.5 KB).
 
 ```
 python3 web/ui/build_page.py                 # build into web/ui/build (sizes printed)
@@ -250,7 +250,10 @@ use `location.hash`.
 `websockets`, version 13 or later). It serves the page from `web/ui/src`, rebuilt on every load (the
 development build; `--prod` serves the firmware's), at `/` like the device, and
 answers the WebSocket commands the page uses, with the device's refusals, from a settings schema
-taken from the firmware (`web/ui/dev/fixtures/device.json`). A simulated session makes readings,
+taken from the firmware (`web/ui/dev/fixtures/device.json`). After a change to the settings, their ranges or
+their help texts write that file again: `python3 web/ui/dev/fixtures/make_fixture.py` asks the firmware's
+own `configSchema` and `configList`, built for this computer (a C compiler and the submodules; CI runs it with
+`--check`). A simulated session makes readings,
 denials and events.
 
 ```
@@ -278,7 +281,7 @@ before `getState` `sensorFault`);
 
 **Tests of the page** (`web/ui/tests/`) open it in a browser against a mock device of their own and
 ask nothing of the network: `page_test.js` (single behaviours, each on its own), `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
-theme; about 3 minutes) and `phone_test.js` (the layout at phone widths). They need Node, Playwright
+theme; about 3 minutes) and `phone_test.js` (the layout at phone widths). CI runs all three (build.yml, `web-page`). They need Node, Playwright
 with its Chromium and the Python package `websockets`; `lib.js` says how to point them at copies you have.
 
 ```
@@ -286,7 +289,7 @@ node web/ui/tests/live_test.js
 ```
 
 **Demo page:** `python3 web/ui/build_page.py --demo` writes `web/ui/dist/demo.html` (not in git):
-one self-contained file, about 170 KB (51 KB gzipped), that runs anywhere a browser can open it,
+one self-contained file, about 260 KB (76 KB gzipped), that runs anywhere a browser can open it,
 from a file or any static web host, with no device. It is the firmware's page as built, plus
 `web/ui/dev/demo_device.js`, which replaces `WebSocket` with a pretend device: the essentials of
 `mock_device.py` ported to JavaScript, with the settings schema from `web/ui/dev/fixtures/device.json`.

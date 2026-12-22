@@ -260,6 +260,9 @@ Bluetooth stack is short of buffers, and a real session.
   what your limit works as after "Use this adjustment". One notice for a mark instead of two, the card's size in GB, an offer
   to reload the page after a firmware update, readable red labels in light mode, the Tab key stays
   in a dialog, and notices no longer cover STOP on a very low screen.
+- **Tests of the web page are part of the repository** (`web/ui/tests`) and run in CI, and the settings that its mock device and the
+  demo page have are now made from the firmware's own code: they had missed Series mode and the newer
+  help texts.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
