@@ -113,9 +113,16 @@ with a note.)
 
 The button downloads the file and checks it; then the page shows what to know before anything goes to the
 device: the warning the plugin comes with (such as "Untested on real hardware"), what it may do, in plain
-words (changing the device's settings and network access are in a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
+words (changing the device's settings and network access are in a colour), what it replaces, how much memory it
+takes, its author, and a link to its page on GitHub. After that it is the same install as
 **Install a file**: only in manual mode with the motor off, not while the controls are locked, loaded
 at once if the device can. It sends nothing to the motor, and STOP works all the while.
+
+**Memory.** The figure in the list is what a plugin takes of the device's memory for as long as it is installed: the kind
+**Free heap** (Device > Diagnostics) counts. Before the install the page also names the size of its code, which goes to
+a space of its own, about 25 KB for all plugins together; code that no longer fits there takes ordinary memory.
+The plugin repository measures both with the device's own loader, so they are close, not exact. Loading a
+plugin takes more for a moment. A list need not have the figure: without it the page says nothing about memory.
 
 **Update all** appears when more than one update is offered. It names them with their versions and asks
 once; then it updates one after the other, each checked as above, with a line for each. An update that asks for more

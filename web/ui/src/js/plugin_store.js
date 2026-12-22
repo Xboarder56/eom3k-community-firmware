@@ -14,6 +14,13 @@ const STORE_SOURCE = 'https://github.com/Xboarder56/eom3k-community-plugins/tree
 const STORE_TEXTS = ['name', 'title', 'version', 'group', 'description', 'author', 'warning', 'warning_id', 'firmware', 'path'];
 const VERSION = /^\d+\.\d+\.\d+(-[\w.-]+)?$/;
 
+// What a plugin takes of the device's memory, if its list says so (a list need not): ordinary memory, the
+// kind Free heap counts, and its code, in memory of its own. null without a figure that can be one.
+function storeMemory(p) {
+  const { data, code } = p.memory || {};
+  return data > 0 && data < 1e6 && code >= 0 && code < 1e6 ? { data: 'about ' + fmtBytes(data), code: code ? fmtBytes(code) : '' } : null;
+}
+
 // By permission, or by its group. In a colour: what reaches further than the device's own job.
 const PERM_TEXT = {
   __proto__: null,
@@ -140,7 +147,7 @@ const pluginStore = {
       if (step > 0 && !old) this.updates.push([p, have, early]);
       add(table, h('tr', { 'data-name': p.name },
         h('td', null, h('div', { text: p.title }),
-          h('div.small.muted', { text: p.version + ' · ' + p.description }),
+          h('div.small.muted', { text: p.version + ' · ' + (storeMemory(p) ? storeMemory(p).data + ' of memory · ' : '') + p.description }),
           have ? h('div.small', { text: 'Installed' + (have.version && step ? ': ' + have.version : '') }) : null,
           old ? h('div.small.warn-text', { text: 'Needs firmware ' + p.firmware + ' or newer. This device has ' + (fw || 'an unknown one') + '.' }) : null),
         h('td.actions', null, old ? null : h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + p.title,
@@ -162,12 +169,15 @@ const pluginStore = {
   async open(p, have, word, step, early) {
     const [bytes, doc] = await this.file(p);
     const can = permItems(doc.permissions);
+    const mem = storeMemory(p);
+    const free = store.state && store.state.freeHeap;
     if (await dialog(p.title + ' ' + p.version, h('div', null,
       p.warning ? h('p.warn-text', { text: p.warning }) : null,
       early ? h('p.warn-text', { text: 'It needs firmware ' + p.firmware + '. This test version may lack something it uses.' }) : null,
       h('p', { text: p.description }),
       have ? h('p', { text: 'Replaces the installed ' + p.name + (have.version ? ' ' + have.version : '') + ', wherever it came from' + (step < 0 && have.version ? ', with an older version' : '') + '. Its settings stay.' }) : null,
       h('p', { text: can.length ? 'What it may do:' : 'It asks for no permissions.' }), h('ul.small.skips', null, can),
+      mem ? h('p.small', { text: 'While installed it takes ' + mem.data + ' of memory' + (mem.code ? ', and ' + mem.code + ' of the space kept for plugin code' : '') + '. ' + (free && !have ? 'Free now: ' + fmtBytes(free) + '. ' : '') + 'Loading it takes more for a moment.' }) : null,
       h('p.small', { text: 'By ' + (p.author || 'an unknown author') + ', ' + fmtBytes(p.size) + '. Try it with nothing attached first. ' }, h('a', { href: STORE_SOURCE + p.path, target: '_blank', rel: 'noopener noreferrer', text: 'Its page on GitHub' }))),
     [{ label: 'Cancel', value: false }, { label: word, value: true, kind: 'primary' }])) await pagePlugins.put(p.name, bytes);
   },

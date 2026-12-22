@@ -1006,7 +1006,7 @@
   ].map(([group, path, doc, firmware, warning]) => {
     doc.warning_id = warning ? crc32(warning).toString(16).padStart(8, '0') : '';
     const text = JSON.stringify(doc);
-    return { text, entry: { name: doc.name, title: doc.display_name, version: doc.version, group, description: doc.description, author: doc.author, warning, warning_id: doc.warning_id, firmware, permissions: doc.permissions, size: text.length, crc32: crc32(text), path } };
+    return { text, entry: { name: doc.name, title: doc.display_name, version: doc.version, group, description: doc.description, author: doc.author, warning, warning_id: doc.warning_id, firmware, permissions: doc.permissions, size: text.length, crc32: crc32(text), path, memory: { data: 2600 + 9 * text.length, code: 5 * text.length } } };
   });
   window.fetch = async (url) => {
     const file = String(url).split('/').pop();

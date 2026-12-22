@@ -190,6 +190,7 @@ of it with the firmware's own code, and not yet tried on a device.
   - Your browser gets the list from GitHub, only when you tap **Show**. The device does not go online.
   - Before the install it shows the plugin's warning, what it may do, and what it replaces. A plugin that
     needs newer firmware is not offered.
+  - It shows how much memory each plugin takes, measured with the device's own loader.
   - **Update all** updates several. One that asks for more permissions or has a new warning waits for its own
     Update button.
 - **Update > Update Plugins** on the device: finds newer versions of the installed plugins, asks once and

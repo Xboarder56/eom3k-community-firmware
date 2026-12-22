@@ -123,6 +123,37 @@ test('list: asked for only on a tap, and compared with what is installed', async
   check('list: no page errors', page.errors.length === 0, page.errors);
 });
 
+test('list: memory, where the list says it', async () => {
+  const dev = await mockDevice();
+  const bad = [null, 5, 'x', [], {}, { data: 100 }, { data: '<b>8</b>', code: 0 }, { data: -5, code: 0 }, { data: 1e9, code: 0 }, { data: 100, code: -1 }];
+  const A = plugin('sized', {}, { memory: { data: 8460, code: 9276 } });
+  const B = plugin('no-code', {}, { memory: { data: 992, code: 0 } });
+  const C = plugin('unsized');
+  const D = plugin('smart-lock', { version: '0.10.0' }, { memory: { data: 8460, code: 9276 } });
+  const page = await open(dev, { 'index.json': listOf(A, B, C, D, ...bad.map((memory, i) => plugin('bad-' + i, {}, { memory }))), 'sized.json': A.data, 'no-code.json': B.data, 'unsized.json': C.data, 'smart-lock.json': D.data });
+  await show(page);
+  const text = (name) => row(page, name).innerText();
+  check('memory: in the list, ordinary memory only', /1\.0\.0 · about 8\.3 KB of memory · What sized does/.test(await text('sized')), await text('sized'));
+  check('memory: a list without it is as good', /1\.0\.0 · What unsized does/.test(await text('unsized')), await text('unsized'));
+  for (let i = 0; i < bad.length; i++) check('memory: not a figure (' + JSON.stringify(bad[i]) + '): not shown', /1\.0\.0 · What bad/.test(await text('bad-' + i)), await text('bad-' + i));
+  const ask = async (name) => {
+    await button(page, name).click();
+    await modal(page).waitFor();
+    const said = await modal(page).innerText();
+    await modal(page).getByRole('button', { name: 'Cancel' }).click();
+    await modal(page).waitFor({ state: 'detached' });
+    return said;
+  };
+  const sized = await ask('sized');
+  check('memory: before the install: both kinds, and what is free', /While installed it takes about 8\.3 KB of memory, and 9\.1 KB of the space kept for plugin code\. Free now: [\d.]+ KB\. Loading it takes more for a moment\./.test(sized), sized);
+  const small = await ask('no-code');
+  check('memory: no code: not named', /takes about 992 B of memory\. Free now/.test(small), small);
+  check('memory: unknown: nothing said', !/memory/i.test(await ask('unsized')));
+  const update = await ask('smart-lock');
+  check('memory: an update: not compared with what is free, as the old one goes', /takes about 8\.3 KB/.test(update) && !/Free now/.test(update), update);
+  check('memory: no page errors', page.errors.length === 0, page.errors);
+});
+
 test('list: test versions of the firmware', async () => {
   const dev = await mockDevice();
   const list = listOf(plugin('needs-it', {}, { firmware: '2.1.4' }), plugin('needs-rc', {}, { firmware: '2.1.4-rc.10' }), plugin('later', {}, { firmware: '2.1.5' }));
