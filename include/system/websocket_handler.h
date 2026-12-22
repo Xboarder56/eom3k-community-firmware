@@ -52,7 +52,7 @@ struct websocket_command {
     const char* command;
     websocket_command_func_t func;
     // Runs during a firmware update too (every other command then answers "busy"). Only for a
-    // command that never touches what the update uses: "stop".
+    // command that never touches what the update uses ("stop"), and those of the update itself.
     bool during_update;
 };
 
@@ -80,7 +80,7 @@ enum {
 // which produces one new sample per tick (~33 Hz on current firmware).
 #define WS_READINGS_MAX_HZ 50
 
-// Largest inbound text frame accepted. Larger frames get an error and the session is closed
+// Largest inbound frame accepted. Larger frames get an error and the session is closed
 // (the unread payload would otherwise desynchronize the stream).
 #define WS_MAX_INBOUND_FRAME 4096
 

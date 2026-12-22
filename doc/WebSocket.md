@@ -81,7 +81,7 @@ build supports (since 2.1.1):
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
-                 "phoneLink"],
+                 "phoneLink", "firmwareUpdate"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -94,7 +94,7 @@ build supports (since 2.1.1):
 **Errors.** A failed command keeps the existing `error` text and/or `errno` number and, since
 2.1.1, adds a stable `code` string meant for programs: `unknown_command` (`"error": "NOT
 IMPLEMENTED"`), `parse_error` (invalid JSON, top level), `busy` (firmware update in progress;
-never for `stop`),
+never for `stop` and the `firmware...` commands),
 `invalid_argument` (`errno` 1), `failed` (`errno` -1), `not_found` (`errno` 255),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
@@ -102,7 +102,8 @@ ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature 
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
-During a firmware update every command but `stop` is answered `busy`; `updating`, which some commands
+During a firmware update every command but `stop`, `firmwareInfo`, `firmwareOnline` and
+`firmwareUpload` is answered `busy`; `updating`, which some commands
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
@@ -128,7 +129,8 @@ up the device's memory. Send one command per message where you can, as the web p
 
 **One frame per message.** A message split into WebSocket fragments is not put together: the first
 fragment is taken as the whole message (normally answered `parse_error`), the others are ignored. A
-`stop` sent that way does not run. A binary message, and valid JSON that is not an object
+`stop` sent that way does not run. A binary message is a piece of a firmware file
+(`firmwareUpload`; before 2.1.3 it got no answer). Valid JSON that is not an object
 (`"stop"`, `["stop"]`), get no answer, and nothing runs. Browsers and the usual libraries send short messages in one frame.
 
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
@@ -526,6 +528,135 @@ is not a whole number in the range or `timeZone` is not a TZ string; nothing is 
             "timeZone": "PST8PDT,M3.2.0,M11.1.0"}
 ```
 
+
+### `firmwareInfo`
+Since 2.1.3 (`info.features` has `firmwareUpdate`; not over Phone Link, nor are the two commands
+below). How a firmware update goes, asked for by this client or another; also answered during the
+update. Takes `{}`.
+
+|Key|Type|Description|
+|---|---|---|
+|version|String|The firmware that runs, as `info` `fwVersion`|
+|partition|String|Where it runs from, `"app0"` or `"app1"`. Every update changes it: the sure sign, after the restart, of whether the new firmware runs, also when both have the same version|
+|confirmed|Boolean|`false` while a new firmware is on trial: it keeps itself after 30 seconds, and a restart before that goes back to the old one|
+|state|String|`idle`, `preparing`, `receiving` (an upload: send the pieces), `downloading` (online), `verifying`, `restarting`, or `ending` (over; back to normal in a moment)|
+|upload|Boolean|During an update: a file that a client sends (`true`) or the online update|
+|done, size|Numeric|During an update: bytes written so far, and in all (0 until it is known)|
+|result|String|Why the last update asked for over the WebSocket ended without a new firmware, until the next one starts or the device restarts: see the table below. Left out if there was none|
+
+```json
+"firmwareInfo": {}
+```
+**Reply:**
+```json
+"firmwareInfo": {"version": "2.1.3", "partition": "app0", "confirmed": true, "state": "receiving",
+                 "upload": true, "done": 409200, "size": 1622208}
+```
+
+**What an update does,** for both commands below. The reply only says that it was accepted
+(`state` `preparing`); then the device prepares, which takes up to about 15 seconds while toys
+disconnect: it disconnects every Bluetooth accessory and a Phone Link phone, stops wired accessories,
+and pauses Bluetooth. From then until the restart nothing can start the motor, plugins stand still and
+every other command but `stop` is answered `busy`. Ask `firmwareInfo` about once a second. When the
+new firmware is in place `state` is `restarting` for about 3 seconds, then the device closes the
+connections (1012) and restarts. If it ends in any other way, the firmware that ran goes on running,
+everything works again, Bluetooth is started again (the toys must be connected again), `state` is
+`idle` and `result` says why.
+
+An update asked for this way never ends a session or a recording. Refused with `code`, before
+anything is stopped:
+
+|Code|When|
+|---|---|
+|`updating`|Another update is under way, from a client or in the device's Update menu|
+|`locked`|The controls are locked|
+|`session_active`|Automatic or plugin mode is running, or the motor is on|
+|`recording_active`|A recording is running or still being saved|
+|`busy`|A plugin is being installed|
+|`not_confirmed`|The firmware that runs is itself new and has not kept itself yet (30 seconds after its first start)|
+
+`result` can be any of these (it came up while the device prepared), or:
+
+|`result`|Why|
+|---|---|
+|`cancelled`|`abort`|
+|`disconnected`|The connection that sent the file closed|
+|`timeout`|No piece came for 20 seconds|
+|`toy_connected`|A Bluetooth accessory would not disconnect|
+|`accessory_no_answer`|A wired accessory did not answer its stop. If it was unplugged, start the update again: it then goes on|
+|`accessory_failed`|A wired accessory did not take its stop|
+|`flash_failed`|Writing to the device's flash failed|
+|`verify_failed`|What arrived is not whole and undamaged (SHA-256), not the file that was announced, or, online, not firmware for this device|
+|`no_update`|Online: the device's update feed has nothing newer|
+|`feed_failed`|Online: the feed did not answer, or not with a version|
+|`download_failed`|Online: the download broke off|
+
+**What is safe.** Only the app partition that is not running is written. The device starts from it only after
+all of it was written and its SHA-256 found right, so a lost connection, a closed page or a power cut
+leaves the running firmware in place. The version that was in the other partition is gone once writing
+has begun. A new firmware that does not run for 30 seconds is taken back by the next restart, on a
+device whose bootloader can (doc/UserGuide.md, "Automatic rollback").
+
+### `firmwareOnline`
+Since 2.1.3. The device's own online update, as Update via Internet in its Update menu: it asks the
+feed in `remote_update_url`, downloads the image and installs it, if it is newer than what runs. It
+goes on when the client that asked for it disconnects. Takes `{}`. `{"abort": true}` gives it up
+(from any client), until the image has arrived; the reply's `aborted` says whether it did.
+
+Refused as above, and with `no_feed` when `remote_update_url` is empty.
+```json
+"firmwareOnline": {}
+```
+**Reply:**
+```json
+"firmwareOnline": {"state": "preparing"}
+```
+
+### `firmwareUpload`
+Since 2.1.3. Installs a firmware file that the client sends.
+
+1. **Begin:** `{"size", "head", "segments"}`: the file's size in bytes, its first 288 bytes in base64, and
+   the length of each segment. (An ESP32 image is a 24-byte header, whose second byte is the number of
+   segments, then for each an 8-byte header, load address and length, little endian, and its data.) From these the device
+   knows, before it erases anything, whether the file is its firmware and whole: the lengths must
+   add up to `size`. The reply has the file's `version`, `compare` (`"older"`, `"same"` or
+   `"newer"` than what runs; left out if one of them is not a version number), `state` and `chunk`, the
+   most bytes a piece may carry (4092). With `"check": true` it stops there: the reply is what a begin
+   would get, without `state` and `chunk`, and nothing starts.
+2. Ask `firmwareInfo` until `state` is `receiving`.
+3. **Pieces:** binary messages, in order: 4 bytes with the offset (little endian), then up to `chunk`
+   bytes of the file. Each is answered `{"firmwareUpload": {"next": <offset of the next>}}` once it is
+   written, or with `error` and `code`. A second piece may be on its way before the first is
+   answered: more gain nothing.
+4. After the last piece `state` is `verifying` for a second or two, then `restarting`.
+
+`{"abort": true}` gives it up, from the client that began it; `aborted` says whether it did (not once
+all pieces are there). It also ends when that client's connection closes. To start again wait for
+`idle`.
+
+About 30 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 60 ms
+in the flash). An older version is taken too: it is the way back.
+
+|Code|When|
+|---|---|
+|`not_firmware`|Not an ESP32 application image: a partition table, an ELF, a merged image, anything else|
+|`wrong_chip`|For another chip|
+|`wrong_firmware`|A bootloader, or another project's firmware|
+|`wrong_size`|The file is cut short or has something behind the image, or `segments` are not its own|
+|`too_large`|Does not fit; the reply's `maxSize` is the most|
+|`invalid_argument`|A missing or malformed argument; a piece that is empty, longer than `chunk` or goes past `size`. The upload goes on|
+|`no_memory`|The device ran short of memory. Nothing was started|
+|`bad_offset`|A piece is not the one expected; `next` is. The upload goes on|
+|`no_upload`|A piece while no upload of this client is `receiving`|
+|`flash_failed`, `verify_failed`|As above. The upload has ended|
+
+```json
+"firmwareUpload": {"size": 1622208, "head": "6QYCICHICEDu…", "segments": [371260, 21940, 1124852, 2620, 101376, 40]}
+```
+**Reply:**
+```json
+"firmwareUpload": {"version": "2.1.4", "compare": "newer", "state": "preparing", "chunk": 4092}
+```
 
 ### `info`
 Since 1.0.2; `apiLevel`, `features`, `readingsMaxHz`, `maxFrame` and `maxDepth` since 2.1.1. Takes

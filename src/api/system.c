@@ -312,12 +312,12 @@ static command_err_t cmd_system_info(cJSON* command, cJSON* response, websocket_
         "clientList", "pluginRemove", "setTime",      "configSave",
         "timeQuery",   "restartReply", "configRestart", "stop",
         "calibrate",   "inflation",    "knobLight",    "statePlugins",
-        "pluginConfig", "configResult", "phoneLink",
+        "pluginConfig", "configResult", "phoneLink", "firmwareUpdate",
     };
     // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes;
     // the features whose commands answer not_over_ble are left out (11.3).
     bool ble = client != NULL && client->transport == WS_TRANSPORT_BLE;
-    static const char* const wifi_only[] = { "pluginInstall", "logGet", "pluginRemove" };
+    static const char* const wifi_only[] = { "pluginInstall", "logGet", "pluginRemove", "firmwareUpdate" };
     for (size_t i = 0; i < sizeof(feature_list) / sizeof(feature_list[0]); i++) {
         bool skip = false;
         for (size_t k = 0; ble && k < sizeof(wifi_only) / sizeof(wifi_only[0]); k++) {

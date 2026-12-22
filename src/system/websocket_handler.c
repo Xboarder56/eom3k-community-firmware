@@ -1,5 +1,6 @@
 #include "system/websocket_handler.h"
 
+#include "api/index.h"
 #include "cJSON.h"
 #include "config.h"
 #include "esp_heap_caps.h"
@@ -888,6 +889,7 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
     list_foreach(_client_list, client) {
         if (client->fd == sockfd) {
             websocket_client_set_readings(client, false, 0);
+            api_firmware_client_gone(client->id);
             _list_take();
             list_remove(&_client_list, client);
             if (_sessions > 0) _sessions--;
@@ -1014,6 +1016,20 @@ esp_err_t websocket_handler(httpd_req_t* req) {
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Failed to send frame: %s", esp_err_to_name(ret));
         }
+    } else if (ws_pkt.type == HTTPD_WS_TYPE_BINARY && req->sess_ctx != NULL) {
+        // A piece of a firmware file (doc/WebSocket.md, firmwareUpload). Written to flash here, at
+        // most one sector erased: the server is free for other clients after each.
+        char reply[160];
+        api_firmware_piece(
+            ((websocket_client_t*)req->sess_ctx)->id, ws_pkt.payload, ws_pkt.len, reply, sizeof(reply)
+        );
+        httpd_ws_frame_t resp_pkt = {
+            .final = true,
+            .type = HTTPD_WS_TYPE_TEXT,
+            .payload = (uint8_t*)reply,
+            .len = strlen(reply),
+        };
+        ret = httpd_ws_send_frame(req, &resp_pkt);
     }
 
 cleanup:

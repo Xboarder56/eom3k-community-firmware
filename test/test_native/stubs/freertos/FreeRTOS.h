@@ -1,0 +1,16 @@
+#ifndef __native_stub_freertos_h
+#define __native_stub_freertos_h
+
+// Native-test stand-in: see README.md in the directory above. The test supplies the functions.
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef uint32_t TickType_t;
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(mux) ((void)(mux))
+#define portEXIT_CRITICAL(mux) ((void)(mux))
+#define portMAX_DELAY 0xFFFFFFFFu
+#define pdMS_TO_TICKS(ms) ((TickType_t)((ms) / 10))
+
+#endif

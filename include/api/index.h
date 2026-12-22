@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 void api_register_fsutils(void);
 void api_register_config(void);
@@ -14,6 +16,7 @@ void api_register_edging(void);
 void api_register_state(void);
 void api_register_plugins(void);
 void api_register_serial(void);
+void api_register_firmware(void);
 
 void api_broadcast_events_init(void);
 
@@ -22,6 +25,17 @@ void api_broadcast_events_init(void);
  * Any task; a plain read of state the WebSocket task writes.
  */
 bool api_plugin_install_active(void);
+
+/**
+ * Firmware updates from a web page (api/firmware.c). tick: the main loop, on every pass; it does
+ * the device's part and blocks for as long as that takes. piece: a binary WebSocket frame, on the
+ * web server's task; writes the reply's text. client_gone: a session has closed, same task.
+ */
+void api_firmware_tick(void);
+void api_firmware_piece(
+    uint32_t client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
+);
+void api_firmware_client_gone(uint32_t client);
 
 /**
  * A setMotor 0 ended automatic or plugin control since the last call (then cleared). Read by the
@@ -37,6 +51,7 @@ static inline void api_register_all(void) {
     api_register_state();
     api_register_plugins();
     api_register_serial();
+    api_register_firmware();
     api_broadcast_events_init();
 }
 

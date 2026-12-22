@@ -242,6 +242,27 @@ void test_report_cooldown_left_across_the_clock_wrap(void);
 void test_report_cooldown_left_of_a_very_long_cooldown(void);
 // end of test_control_report.c
 
+// test_firmware_image.c
+void test_firmware_image_takes_our_builds(void);
+void test_firmware_image_refuses_other_files(void);
+void test_firmware_image_refuses_other_projects(void);
+void test_firmware_image_size_must_be_exact(void);
+void test_firmware_image_partition_limit(void);
+void test_firmware_image_follows_the_file(void);
+void test_firmware_check_codes(void);
+
+// test_firmware_update.c
+void test_firmware_update_upload(void);
+void test_firmware_update_connection_lost_at_every_piece(void);
+void test_firmware_update_power_cut_at_every_step(void);
+void test_firmware_update_flash_errors(void);
+void test_firmware_update_damaged_on_the_way(void);
+void test_firmware_update_order_and_repeats(void);
+void test_firmware_update_two_clients(void);
+void test_firmware_update_refusals(void);
+void test_firmware_update_things_that_happen_while_it_prepares(void);
+void test_firmware_update_online(void);
+
 // test_transfer.c
 void test_transfer_plugin_names(void);
 void test_transfer_log_names(void);
@@ -695,6 +716,27 @@ int main(void) {
     RUN_TEST(test_console_sanitize_keeps_good_utf8);
     RUN_TEST(test_console_sanitize_replaces_what_is_not_utf8);
     // end of test_console_policy.c
+    // test_firmware_image.c
+    RUN_TEST(test_firmware_image_takes_our_builds);
+    RUN_TEST(test_firmware_image_refuses_other_files);
+    RUN_TEST(test_firmware_image_refuses_other_projects);
+    RUN_TEST(test_firmware_image_size_must_be_exact);
+    RUN_TEST(test_firmware_image_partition_limit);
+    RUN_TEST(test_firmware_image_follows_the_file);
+    RUN_TEST(test_firmware_check_codes);
+    // end of test_firmware_image.c
+    // test_firmware_update.c
+    RUN_TEST(test_firmware_update_upload);
+    RUN_TEST(test_firmware_update_connection_lost_at_every_piece);
+    RUN_TEST(test_firmware_update_power_cut_at_every_step);
+    RUN_TEST(test_firmware_update_flash_errors);
+    RUN_TEST(test_firmware_update_damaged_on_the_way);
+    RUN_TEST(test_firmware_update_order_and_repeats);
+    RUN_TEST(test_firmware_update_two_clients);
+    RUN_TEST(test_firmware_update_refusals);
+    RUN_TEST(test_firmware_update_things_that_happen_while_it_prepares);
+    RUN_TEST(test_firmware_update_online);
+    // end of test_firmware_update.c
     // test_transfer.c
     RUN_TEST(test_transfer_plugin_names);
     RUN_TEST(test_transfer_log_names);
