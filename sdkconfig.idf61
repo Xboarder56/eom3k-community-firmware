@@ -63,3 +63,11 @@ CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
 CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP=n
 CONFIG_ESP_WIFI_ENABLE_SAE_PK=n
 CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT=n
+
+# Locks for the crypto library's key store. mbedTLS 4 (ESP-IDF 6) does its cryptography through PSA
+# Crypto, which keeps one table of keys for the whole firmware, and the Wi-Fi task, the Bluetooth
+# host, plugins (hmac_sha256), HTTPS and the update all use it, on both cores. Without this option
+# "the PSA cryptography subsystem is not thread-safe" (psa/crypto_config.h). ESP-IDF 6 turns it on by
+# default; sdkconfig.defaults, from ESP-IDF 4.4 where contexts were never shared, turns it off.
+CONFIG_MBEDTLS_THREADING_C=y
+CONFIG_MBEDTLS_THREADING_PTHREAD=y
