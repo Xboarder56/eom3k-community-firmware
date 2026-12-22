@@ -34,72 +34,56 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - No setting changes value, but **Motor Ramp Time 0 now means full speed at once** (see below).
 
 ### In short
-- **Built on ESP-IDF 6.1.1** instead of 4.4 (Espressif's 4.4 is no longer maintained). The switch
-  itself changes no setting, menu, web page or WebSocket command, and no control code (it is built
-  with a newer compiler). What you may notice:
-  - **Wi-Fi:** a network on channel 12 or 13 is found only when its beacon is heard (passive scan),
-    so joining it can take longer. Channels 1 to 11 are unchanged.
-  - **Updates from your own server:** a custom `remote_update_url` whose image address is `http://`
-    no longer installs (the Update menu shows "Failed"); image addresses must be `https://`. The
-    official update channels already are.
-  - **Plugins:** a plugin's HTTPS request may be refused while a recording runs (less free memory
-    than on 4.4); plain HTTP is unaffected. No shipped plugin uses HTTPS.
-- **Plugin settings on the web page:** the Plugins page has a settings form for each plugin, and the
-  WebSocket can read and change them (`pluginConfig`, `pluginConfigSet`). Text settings, such as
-  a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can now be edited. While the controls are locked, the only change
-  taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
-  STOP does (also in Plugin Settings on the device), and turning off the plugin that locked the
-  controls (such as Post-Orgasm Torture) unlocks them; turning off any other plugin changes nothing else.
-- **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
-  with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
-  restarts by itself.
-- **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
-  reconnect (before, it gave up after five tries and the control page stayed unreachable until a
-  restart). With several access points it now joins the strongest one, and the web page also
-  connects on iPhones when the device's name is long.
-- **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
-  set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
-  kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
-  slow connection. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
-- **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
-  a "?". Apart from the fixes, every control does and sends the same as before. It now says when settings are in
-  use but not saved (no SD card), keeps unsaved changes, lists the newest recording first, and its
-  charts no longer cut off tall clenches or draw lines where there were no readings. Checked in
-  a browser against a mock device; not yet tried on a device or an iPhone.
-- **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
-  limit like Ramp/Stop. Not yet tried on a device.
-- **Phone Link, experimental: control from a phone over Bluetooth, without Wi-Fi.** Off by default
-  (Networking > Phone Link, while Bluetooth is on). Android with Chrome, or Chrome or Edge on a computer; not iPhones.
-  Checked only against a simulated phone and device: never used with a real one yet. A motor speed
-  you set from the phone stops when the phone goes quiet for 3 seconds or is lost. **An automatic
-  session does not, nor does a motor left running by switching from Automatic to Manual:** use it at close
-  range, with the device's own STOP button within reach. The page for the phone:
-  <https://xboarder56.github.io/eom3k-community-firmware/start/>.
+- **Built on ESP-IDF 6.1.1** instead of 4.4, which Espressif no longer maintains. What you may notice:
+  - **Wi-Fi:** joining a network on channel 12 or 13 can take longer. Channels 1 to 11 are unchanged.
+  - **Updates from your own server:** the image address behind a custom `remote_update_url` must be
+    `https://` now. The official update channels already are.
+  - **Plugins:** a plugin's HTTPS request may be refused while a recording runs. No shipped plugin
+    uses HTTPS.
+- **More free memory: about 20 KB, a third more** (calculated, not yet measured on a device). Most of it
+  was set aside for things the firmware never used. Saving settings, recordings, plugins and a web
+  page left open on a sleeping phone also take less, and so do bursts of traffic in your network.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
   case one missed it.
-- **Motor watchdog:** if something holds the device up for 5 seconds while its motor is on, the
-  motor stops. Nothing restarts by itself.
-- **Motor Ramp Time 0** now means full speed at once, as in the original 0.x firmware. Before, the
-  motor stayed at its minimum speed. Check this setting before a session if yours is 0.
-- **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
-  plugin that raises the limit or runs the motor no longer stops the orgasm reports, a
-  Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
-  whether Bluetooth really runs, a broken update feed can no longer halt the device, one
-  WebSocket message can no longer use up its memory, and plugins that use byte arrays of their
-  own can no longer crash it. See Fixed below.
+- **The motor also stops by itself** if the pressure sensor gives no reading for about 0.3 seconds, if
+  something holds the device up for 5 seconds, or if the plugin that runs it keeps failing for 5
+  seconds. The screen says so, and nothing restarts by itself.
+- **Motor Ramp Time 0** means full speed at once, as in the original 0.x firmware. Before, the motor
+  stayed at its minimum speed. Check this setting before a session if yours is 0.
+- **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
+  set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
+  kept 600. Fixed. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
+- **Wi-Fi comes back by itself** after a router restart or an outage; before, it gave up after five
+  tries. With several access points the device joins the strongest one, and the web page also
+  connects on iPhones when the device's name is long.
+- **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
+  a "?". It says when settings are in use but not saved, keeps unsaved changes, and its charts no
+  longer cut off tall clenches.
+- **Plugin settings on the web page:** each plugin has a form, text settings included. While the
+  controls are locked, only turning a plugin off is taken. Turning off the plugin that has the motor
+  stops the motor.
+- **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
+  limit like Ramp/Stop.
+- **Phone Link, experimental: control from a phone over Bluetooth, without Wi-Fi.** Off by default
+  (Networking > Phone Link, while Bluetooth is on). Android with Chrome, or Chrome or Edge on a
+  computer; not iPhones. A motor speed you set from the phone stops when the phone goes quiet for 3
+  seconds or is lost. **An automatic session does not, nor does a motor left running by switching
+  from Automatic to Manual:** use it at close range, with the device's own STOP button within
+  reach. The page for the phone: <https://xboarder56.github.io/eom3k-community-firmware/start/>
+  (for a release candidate: <https://xboarder56.github.io/eom3k-community-firmware/phone/test/>).
+- **Many fixes** for plugins, toys, menus and recordings: see Fixed below.
 
 ### Tried on a bench unit
-The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
-restarts, crash handling (the motor stops), a Lovense Domi paired and driven through its plugin,
-installing from the SD card from 4.4 to 6.1 and back, the Bluetooth pairing clean-up on both, and
-a new image keeping itself after 30 seconds.
-Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
-inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
-the first start (the automatic way back), an online update from a 6.1 image, stack readings under
-load, the pressure sensor fault stop and the motor watchdog on a device, the quick settings and plugin array fixes, Wi-Fi reconnecting by itself (router off at
-start-up and turned on later, a router restart with Bluetooth on), a toy write retried when the
-Bluetooth stack is short of buffers, Phone Link with any phone, and a real session.
+An earlier ESP-IDF 6.1.1 build: Wi-Fi, the web page, recordings, restarts, crash handling (the
+motor stops), a Lovense Domi paired and driven through its plugin, installing from the SD card from
+4.4 to 6.1 and back, and a new image keeping itself after 30 seconds.
+
+**Everything else in this version was only tested on a computer so far**, much of it with the
+firmware's own code: the memory changes, the new stops, Phone Link, the new vibration modes, Wi-Fi
+reconnecting, the new web page, and a real session. Of the toys and accessories only a Lovense Domi was
+ever at hand: Lovense Edge, Nora and Max, Nobra, Coyote and wired accessories were only simulated,
+and no iPhone was tried.
 <!-- /release-notes -->
 
 ### Added
@@ -197,6 +181,19 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
   on the chart; a recording's chart marks it too. Tried against the pretend device only.
 
 ### Changed
+- **More free memory.** About 14 KB of heap and 6 KB of static memory more at all times with Wi-Fi and
+  Bluetooth on, and 157 KB less flash (the image fills 82 % of its partition, was 90 %). Calculated from
+  the builds and from the image's own code run on a computer; not yet measured on a device.
+  - ESP-IDF 6.1 settings that came unchanged from 2020 or that nothing uses: queues for 200 display
+    transfers, the FreeRTOS timer task, texts of assertions, IPv6 (it never had an address), access point
+    code, a certificate store, path buffers, idle task stacks, the Bluetooth scan list (doc/IDF61.md).
+  - Saving the settings takes 3 KB instead of 10. Readings, replies and events take about half. A
+    recording's waiting rows lie in memory nothing else can use (4 KB).
+  - A small network frame waits for its acknowledgement in a buffer of its own size, not in 1.5 KB: a
+    client that stopped answering holds up to 7 KB, not 25. Ten announcements at once from other devices
+    in the network (mDNS) usually hold 4 KB, not 18.
+  - For developers: a failed assertion prints its address, not file and line; the release has the ELF that
+    turns it back. The serial log has no colours any more.
 - **A client's `stop` takes no lock.** Commands now run one at a time whichever way they come (Wi-Fi or
   Phone Link), and `stop` alone does not wait for its turn. A `setMotor` or `setMode` that was running
   when a stop came no longer ends it. Over Wi-Fi alone nothing else changes. Checked on the host.
@@ -261,6 +258,11 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
   in this fork's examples or plugin repository uses `delay` (doc/PluginHostAPI.md).
 
 ### Fixed
+- **Closing or restarting a Bluetooth scan** at the moment a toy was found could crash the device.
+- **Half a message on a weak connection:** a reply the network took only in part was left unfinished, and
+  the client read the next one as its rest. The device now finishes it or closes the connection.
+- **Opening UI Settings > Language** read every `.json` file on the card whole: with a plugin of 48 KB it
+  took nearly all the memory there is. It takes about 3 KB now.
 
 - **Web page: tall clenches were cut off in the charts.** The top of the pressure lane was rounded to the
   nearest step, so it could end up to 28 % below the highest clench, on Live and in recordings; the
