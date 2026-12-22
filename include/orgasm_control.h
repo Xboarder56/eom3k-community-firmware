@@ -187,14 +187,14 @@ orgasm_output_mode_t orgasm_control_str_to_output_mode(const char* str);
 bool orgasm_control_request_plugin_control(const char* owner, const void* holder);
 /**
  * `holder` is gone (a driver plugin's toy has disconnected, a plugin was unloaded): if it was the
- * last to take the motor and still has it, the motor stops (OC_STOP_PLUGIN_GONE). A speed scale it
- * set ends. Any task.
+ * last to take the motor and still has it, or its pulses run, the motor stops
+ * (OC_STOP_PLUGIN_GONE). A speed scale it set ends. Any task.
  */
 void orgasm_control_plugin_gone(const void* holder);
 /**
  * A handler of the plugin that `holder` stands for failed. If it has the motor and no longer runs
  * it (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). The same for the plugin that
- * set automatic mode's scale last in this session. Any task.
+ * set automatic mode's scale or pulses last in this session. Any task.
  */
 void orgasm_control_plugin_error(const void* holder);
 /**
@@ -228,6 +228,26 @@ void orgasm_control_set_motor_scale(const char* owner, const void* holder, int p
 int orgasm_control_get_motor_scale(void);
 /** Plugin `owner` was turned off or removed: 100 again if it set the scale. Any task. */
 void orgasm_control_drop_motor_scale(const char* owner);
+
+/**
+ * A plugin's pulses (set_motor_pulse): the motor output goes on and off at `bpm` beats a minute (20
+ * to 1000), `duty` percent of each beat on (20 to 80), whatever it is set to while on. They only
+ * interrupt a motor that runs: limit, cooldown, stops and every rule above act as without them.
+ * In automatic mode for any plugin, in plugin control for the one that has the motor; the last to
+ * set them counts. A change counts from the next beat. False, and nothing changes, in manual mode
+ * (so after a stop too), while another plugin has the motor, or without memory. Any task.
+ *
+ * They end with the motor off: in manual mode, with every stop, and when another plugin takes the
+ * motor. When their plugin is gone, turned off or keeps failing, the motor stops as for one that
+ * has the motor.
+ */
+bool orgasm_control_set_motor_pulse(const char* owner, const void* holder, int bpm, int duty);
+/** `holder` ends its pulses: the motor runs steadily again. Not if they are another's. Any task. */
+void orgasm_control_end_motor_pulse(const void* holder);
+/** The name of the plugin whose pulses run, cut as above; "" without pulses. Any task. */
+size_t orgasm_control_get_pulse_owner(char* out, size_t out_size);
+/** The pulses are those of plugin `owner`: turning it off must stop the motor. Any task. */
+bool orgasm_control_pulsed_by(const char* owner);
 
 /**
  * The user stop (WebSocket "stop"). Any task; never waits on anything. Latches, then sets manual

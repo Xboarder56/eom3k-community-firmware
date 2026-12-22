@@ -971,7 +971,8 @@ bool action_manager_stop_motor_of(const char* name) {
     char cut[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
     name_cut(cut, sizeof(cut), name);
     orgasm_control_get_plugin_owner(owner, sizeof(owner)); // "" if no plugin has the motor
-    if (owner[0] == '\0' || strcasecmp(cut, owner) != 0) return false;
+    bool has_motor = owner[0] != '\0' && strcasecmp(cut, owner) == 0;
+    if (!has_motor && !orgasm_control_pulsed_by(name)) return false;
     orgasm_control_stop();
     return true;
 }

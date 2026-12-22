@@ -53,7 +53,9 @@ static inline void actions_register_all(void) {
 
     /**
      * Fires when the motor speed changes, and with 0 on every stop, also if it was 0 already
-     * (since 2.1.3). A BLE driver also gets the present speed once after "connect".
+     * (since 2.1.3). A BLE driver also gets the present speed once after "connect". While a plugin
+     * pulses the motor (set_motor_pulse, since 2.2.0) it carries the average, speed times the
+     * percentage on, and comes when that changes, not with the beats.
      * @event speed_change
      * @module system
      * @payload speed:int New speed value (0-255)

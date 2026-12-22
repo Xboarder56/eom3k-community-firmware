@@ -1,6 +1,7 @@
 #include "actions/motor.h"
 #include "esp_log.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 
 #define PERM_MOTOR_READ "motor:read"
 #define PERM_MOTOR_WRITE "motor:write"
@@ -28,7 +29,8 @@ static const char* _mode_str(orgasm_output_mode_t mode) {
 }
 
 /**
- * Read the current commanded motor speed. In automatic mode, with set_motor_scale applied.
+ * Read the current commanded motor speed. In automatic mode, with set_motor_scale applied. With
+ * set_motor_pulse, the speed of each beat's time on.
  *
  * @plugin get_motor_speed
  * @module motor
@@ -109,9 +111,9 @@ static int host_request_motor_control(
 }
 
 /**
- * Release plugin motor control, returning the device to manual mode at the speed set last. Does
- * nothing, with no error, unless this plugin has the motor (since 2.1.3): not in automatic or
- * manual mode, nor after another plugin has taken the motor.
+ * Release plugin motor control, returning the device to manual mode at the speed set last, or with
+ * the motor off if set_motor_pulse was on. Does nothing, with no error, unless this plugin has the
+ * motor (since 2.1.3): not in automatic or manual mode, nor after another plugin has taken the motor.
  *
  * @plugin release_motor_control
  * @module motor
@@ -264,6 +266,89 @@ host_get_motor_scale(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
     return mta_return_int(plugin, scope, orgasm_control_get_motor_scale());
 }
 
+/**
+ * Switch the motor output on and off at a steady rhythm. On is the speed the motor is set to, off is
+ * 0. It only interrupts a motor that runs: the arousal limit, cooldown, stops and everything else
+ * act as without it, and a new beat begins when automatic mode starts the motor again. In automatic
+ * mode for any plugin, in plugin mode for the one that has the motor. The device's own timer makes
+ * the edges, to about 1 ms. A change counts from the next beat; calling it again with the same
+ * values changes nothing. It ends in manual mode, with every stop, and when another plugin takes the
+ * motor or this one is turned off, removed, keeps failing or loses its toy: always with the motor
+ * off. The last plugin to set it counts. Toys, accessories and "speed_change" get the average
+ * instead of the pulses. Since 2.2.0.
+ *
+ * @plugin set_motor_pulse
+ * @module motor
+ * @arg bpm:int Beats per minute, held to 20-1000
+ * @arg duty:int Percentage of each beat with the output on, held to 20-80
+ * @returns int 1 if set, 0 if not: manual mode (so after every stop too), another plugin has the motor, or no memory
+ */
+static int
+host_set_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    static const mta_arg_spec_t specs[] = {
+        { "bpm", MTA_KIND_INT },
+        { "duty", MTA_KIND_INT },
+    };
+
+    mta_argv_t v[2];
+    int ret = mta_read_args(plugin, scope, args, arg_count, specs, 2, v, "set_motor_pulse");
+    if (ret != 0) return ret;
+
+    ESP_LOGD(TAG, "Setting motor pulses to: %d BPM, %d %%", v[0].val.i, v[1].val.i);
+
+    bool set = orgasm_control_set_motor_pulse(
+        mta_plugin_get_name(plugin), _holder(plugin, scope), v[0].val.i, v[1].val.i
+    );
+    return mta_return_int(plugin, scope, set ? 1 : 0);
+}
+
+/**
+ * End this plugin's pulses: the motor runs steadily again, at the speed it is set to. Does nothing,
+ * with no error, if they are not this plugin's. To end them with the motor off, end the session
+ * instead (request_motor_control, set_motor_speed 0, release_motor_control). Since 2.2.0.
+ *
+ * @plugin end_motor_pulse
+ * @module motor
+ * @returns void
+ */
+static int
+host_end_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    (void)args;
+    if (arg_count != 0) {
+        return mta_raise(
+            plugin,
+            MTA_RT_ERR_ARG_COUNT_MISMATCH,
+            "end_motor_pulse: expected no args, got %d",
+            arg_count
+        );
+    }
+
+    orgasm_control_end_motor_pulse(_holder(plugin, scope));
+    return mta_return_void(plugin, scope);
+}
+
+/**
+ * Read the pulses of the motor output, whichever plugin set them. Since 2.2.0.
+ *
+ * @plugin get_motor_pulse
+ * @module motor
+ * @returns int Beats per minute (20-1000), 0 when there are none
+ */
+static int
+host_get_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    (void)args;
+    if (arg_count != 0) {
+        return mta_raise(
+            plugin,
+            MTA_RT_ERR_ARG_COUNT_MISMATCH,
+            "get_motor_pulse: expected no args, got %d",
+            arg_count
+        );
+    }
+
+    return mta_return_int(plugin, scope, motor_output_pulse().bpm);
+}
+
 void action_motor_init(void) {
     mta_register_system_function("get_motor_speed", host_get_motor_speed, PERM_MOTOR_READ);
     mta_register_system_function("get_output_mode", host_get_output_mode, PERM_MOTOR_READ);
@@ -276,6 +361,9 @@ void action_motor_init(void) {
     mta_register_system_function("set_motor_speed", host_set_motor_speed, PERM_MOTOR_WRITE);
     mta_register_system_function("set_motor_scale", host_set_motor_scale, PERM_MOTOR_WRITE);
     mta_register_system_function("get_motor_scale", host_get_motor_scale, PERM_MOTOR_READ);
+    mta_register_system_function("set_motor_pulse", host_set_motor_pulse, PERM_MOTOR_WRITE);
+    mta_register_system_function("end_motor_pulse", host_end_motor_pulse, PERM_MOTOR_WRITE);
+    mta_register_system_function("get_motor_pulse", host_get_motor_pulse, PERM_MOTOR_READ);
     mta_register_system_function(
         "start_automatic_control", host_start_automatic_control, PERM_MOTOR_WRITE
     );

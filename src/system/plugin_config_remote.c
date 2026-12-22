@@ -373,15 +373,17 @@ void plugin_config_change(
     }
     ESP_LOGI(TAG, "Settings of '%s' changed: %u", mta_plugin_get_name(plugin), report->changed);
 
-    // Turned off while it has the motor: stopped as by the WebSocket "stop", with no lock held.
+    // Turned off while it has the motor, or pulses it (set_motor_pulse): stopped as by the WebSocket
+    // "stop", with no lock held.
     char name[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
     name_cut(name, sizeof(name), mta_plugin_get_name(plugin));
     orgasm_control_get_plugin_owner(owner, sizeof(owner));
-    if (was_on && !now_on) orgasm_control_drop_motor_scale(name);
-    if (plugin_config_off_stops_motor(name, was_on, now_on, owner)) {
+    if (plugin_config_off_stops_motor(name, was_on, now_on, owner) ||
+        (was_on && !now_on && orgasm_control_pulsed_by(name))) {
         ESP_LOGI(TAG, "'%s' turned off while it had the motor: stopped", name);
         orgasm_control_stop();
     }
+    if (was_on && !now_on) orgasm_control_drop_motor_scale(name);
     // Turned off while its lock_controls holds the controls: unlocked (only if it was the last to
     // lock them; a setLock lock stays). Outside the plugin's lock, as the stop.
     if (was_on && !now_on && control_lock_release_if_owner(mta_plugin_get_name(plugin))) {

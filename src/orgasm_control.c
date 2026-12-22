@@ -180,6 +180,16 @@ static plugin_errors_t scaler_errors;
 // until the plugin sets its own. Without it the motor would go up to the speed behind the scale.
 static volatile uint8_t carried_scale = MOTOR_SCALE_NONE;
 
+/*
+ * The plugin that set pulses last in this session (set_motor_pulse), as scale_holder and
+ * scale_owner for the scale, and its run of errors. NULL: no pulses. The pulses are motor_output's.
+ * They end with the session, and when that plugin is turned off, gone or fails: then with the motor
+ * off, never steadily on. For a valve, steadily on is suction without end. Under the motor's lock.
+ */
+static const void* pulse_holder;
+static char pulse_owner[NAME_CUT_PLUGIN_MAX + 1];
+static plugin_errors_t pulse_errors;
+
 // Under the motor's lock.
 static void forget_scale(void) {
     motor_scale = MOTOR_SCALE_NONE;
@@ -198,6 +208,20 @@ static bool has_motor(const void* holder) {
 // Under the motor's lock.
 static bool scales_motor(const void* holder) {
     return holder != NULL && scaler == holder && output_state.output_mode == OC_AUTOMAITC_CONTROL;
+}
+
+// Under the motor's lock.
+static bool pulses_motor(const void* holder) {
+    return holder != NULL && pulse_holder == holder;
+}
+
+// Under the motor's lock. With the speed at 0, except when the plugin itself ends its pulses: what
+// is set goes out steadily from here on.
+static void forget_pulse(void) {
+    pulse_holder = NULL;
+    pulse_owner[0] = '\0';
+    plugin_errors_clear(&pulse_errors);
+    motor_output_end_pulse();
 }
 
 // Under the motor's lock.
@@ -277,9 +301,10 @@ static void _drive_motor(void) {
         uint8_t speed = orgasm_control_get_motor_speed();
         if (speed != motor_output_speed()) motor_output_set(speed);
     }
-    uint8_t now = motor_output_speed();
+    motor_output_poll();
+    uint8_t told = motor_output_told_speed();
     motor_output_unlock();
-    _report_speed_if_due(now);
+    _report_speed_if_due(told);
 }
 
 void orgasm_control_init(void) {
@@ -892,6 +917,45 @@ void orgasm_control_drop_motor_scale(const char* owner) {
     motor_output_unlock();
 }
 
+bool orgasm_control_set_motor_pulse(const char* owner, const void* holder, int bpm, int duty) {
+    if (holder == NULL || !motor_output_pulse_ready()) return false;
+    char name[sizeof(pulse_owner)];
+    name_cut(name, sizeof(name), owner);
+    motor_output_lock();
+    // Not in manual mode, so not after a stop either: as for the scale.
+    bool taken = !motor_output_stopped() &&
+                 (output_state.output_mode == OC_AUTOMAITC_CONTROL || has_motor(holder));
+    if (taken) {
+        pulse_holder = holder;
+        memcpy(pulse_owner, name, sizeof(pulse_owner));
+        plugin_errors_clear(&pulse_errors);
+        motor_output_set_pulse(bpm, duty);
+    }
+    motor_output_unlock();
+    return taken;
+}
+
+void orgasm_control_end_motor_pulse(const void* holder) {
+    motor_output_lock();
+    if (pulses_motor(holder)) forget_pulse();
+    motor_output_unlock();
+}
+
+size_t orgasm_control_get_pulse_owner(char* out, size_t out_size) {
+    if (out == NULL || out_size == 0) return 0;
+    char copy[sizeof(pulse_owner)];
+    motor_output_lock();
+    memcpy(copy, pulse_owner, sizeof(copy));
+    motor_output_unlock();
+    return name_cut(out, out_size, copy);
+}
+
+bool orgasm_control_pulsed_by(const char* owner) {
+    char name[sizeof(pulse_owner)], by[sizeof(pulse_owner)];
+    name_cut(name, sizeof(name), owner);
+    return orgasm_control_get_pulse_owner(by, sizeof(by)) > 0 && strcasecmp(name, by) == 0;
+}
+
 float orgasm_control_get_motor_speed_percent() {
     return (float)orgasm_control_get_motor_speed() / 255.0f;
 }
@@ -1056,7 +1120,7 @@ void orgasm_control_control_motor(orgasm_output_mode_t control) {
 // plugin's holder: for manual mode it gives the motor back, which only the plugin that has it can;
 // for plugin control it takes the motor, named `owner`. Neither while a stop holds.
 static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const void* caller);
-// The stop. `only_for`: only if this plugin (its holder) has the motor.
+// The stop. `only_for`: only if this plugin (its holder) has the motor or its pulses run.
 static void _stop(orgasm_stop_cause_t cause, const void* only_for);
 
 bool orgasm_control_request_plugin_control(const char* owner, const void* holder) {
@@ -1080,7 +1144,8 @@ void orgasm_control_plugin_error(const void* holder) {
     uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     motor_output_lock();
     bool failed = (has_motor(holder) && plugin_errors_add(&plugin_errors, now_ms)) ||
-                  (scales_motor(holder) && plugin_errors_add(&scaler_errors, now_ms));
+                  (scales_motor(holder) && plugin_errors_add(&scaler_errors, now_ms)) ||
+                  (pulses_motor(holder) && plugin_errors_add(&pulse_errors, now_ms));
     motor_output_unlock();
     if (failed) _stop(OC_STOP_PLUGIN_ERRORS, holder);
 }
@@ -1201,6 +1266,16 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         // No plugin has the motor any more. (A client's setMode plugin leaves the one that has it.)
         forget_owner();
     }
+    bool ends_pulse = mode == OC_MANUAL_CONTROL ||
+                      (mode == OC_PLUGIN_CONTROL && plugin_holder != pulse_holder);
+    if (pulse_holder != NULL && ends_pulse) {
+        // Pulses end with the session, and when another plugin takes the motor. The motor is off then,
+        // not at the speed of their time on: that would be steadily on from here.
+        output_state.motor_speed = 0;
+        motor_output_set(0);
+        forget_pulse();
+        commanded = 0;
+    }
     if (mode == OC_PLUGIN_CONTROL && plugin_holder == NULL) {
         // A client's setMode with no plugin to run the motor: nothing would ever stop it.
         hand_speeds++;
@@ -1306,7 +1381,7 @@ void orgasm_control_resume_control() {
 
 static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     motor_output_lock();
-    if (only_for != NULL && !has_motor(only_for) &&
+    if (only_for != NULL && !has_motor(only_for) && !pulses_motor(only_for) &&
         !(cause == OC_STOP_PLUGIN_ERRORS && scales_motor(only_for))) {
         motor_output_unlock();
         return;
@@ -1335,6 +1410,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     output_state.motor_speed = 0;
     speed_report_due = true;
     forget_scale();
+    forget_pulse();
     motor_output_unlock();
     arousal_state.update_flag = ocTRUE;
 }
@@ -1506,6 +1582,7 @@ static void _apply_stop(void) {
     output_state.motor_speed = 0;
     motor_output_set(0);
     forget_scale();
+    forget_pulse();
     motor_output_unlock();
 
     // Tell the accessories even if the last speed they were sent was already 0.

@@ -751,10 +751,10 @@ static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
         ctx->op_requested != BLE_OP_NONE || ctx->op_running != BLE_OP_NONE) {
         return;
     }
-    uint8_t speed = motor_output_speed();
+    uint8_t speed = motor_output_told_speed();
     dispatch_to(instance, "speed_change", speed);
     // Changed meanwhile: the control step's own event may have come before this one. Again, then.
-    ctx->tell_speed = motor_output_speed() != speed;
+    ctx->tell_speed = motor_output_told_speed() != speed;
 }
 
 void plugin_driver_tick(void) {
