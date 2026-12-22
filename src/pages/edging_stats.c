@@ -295,7 +295,7 @@ static void _draw_pressure_icon(u8g2_t* d) {
     float pressure_pct = (float)pressure / PRESSURE_MAX;
     float sensitivity_pct = (float)Config.sensor_sensitivity / 255.0f;
 
-    char pres_str[4];
+    char pres_str[13]; // room for any int, for the compiler's check
     char sens_str[4];
     char pres_str_full[16];
     char sens_str_full[16];
@@ -305,7 +305,7 @@ static void _draw_pressure_icon(u8g2_t* d) {
     } else if (pressure_pct >= 1.0f) {
         strncpy(pres_str, _("MAX"), 4);
     } else {
-        snprintf(pres_str, 4, "%02d%%", percent);
+        snprintf(pres_str, sizeof(pres_str), "%02d%%", percent);
     }
 
     if (sensitivity_pct >= 1.0f) {
