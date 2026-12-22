@@ -17,19 +17,25 @@ extern "C" {
  * other side sees it. Kept apart from data_logger.c so that it has no device dependencies and is
  * covered by the native tests (test/test_native/test_sample_ring.c).
  *
+ * The rows are read and written only as whole 32-bit words, so they may lie in instruction RAM, which
+ * takes no other access (data_logger.c puts them there).
+ *
  * A full ring takes no new row: the row is dropped and counted, and the producer keeps its markers
  * for the next row (data_logger.c), so marks and events are never lost, only moved one row later.
  */
 typedef struct {
-    recording_sample_t* rows;
+    volatile uint32_t* words; // the rows, one after the other
     uint32_t mask;    // capacity - 1; the capacity is a power of two
     uint32_t head;    // rows pushed; written by the producer only
     uint32_t tail;    // rows taken; written by the consumer only
     uint32_t dropped; // rows the producer could not push; written by the producer only
 } sample_ring_t;
 
-/** `capacity` must be a power of two. Returns false otherwise. */
-bool sample_ring_init(sample_ring_t* ring, recording_sample_t* rows, uint32_t capacity);
+/**
+ * `rows`: room for `capacity` rows of type recording_sample_t, aligned to 4 bytes. `capacity` must be
+ * a power of two. Returns false otherwise.
+ */
+bool sample_ring_init(sample_ring_t* ring, void* rows, uint32_t capacity);
 
 /** Producer. False (and one more dropped row) if the ring is full. */
 bool sample_ring_push(sample_ring_t* ring, const recording_sample_t* row);
