@@ -28,6 +28,12 @@ function niceStep(x) {
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
 }
 
+// The top of a scale: the next round number at or above x, so that x is never cut off.
+function niceTop(x) {
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  return [1, 1.5, 2, 3, 4, 6, 8, 10].find((s) => s * p >= x) * p;
+}
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // The state of each sample (d.st): what the readout and the bands say.
@@ -168,7 +174,7 @@ function drawLanes(cv, d, ev, o) {
   const P = lane.p;
   const Ya = (v) => A.y + A.h - clamp(v / ymax, 0, 1) * A.h;
   const Ym = (v) => M.y + M.h - clamp(v / 255, 0, 1) * M.h;
-  const pTop = niceStep(Math.max(100, pmax * 1.08) / 2) * 2;
+  const pTop = niceTop(Math.max(100, pmax * 1.08));
   const Yp = P ? (v) => P.y + P.h - clamp(v / pTop, 0, 1) * P.h : null;
   const vline = (px, color, dash, width) => {
     x.save();

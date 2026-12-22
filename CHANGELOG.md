@@ -210,6 +210,9 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Web page: tall clenches were cut off in the charts.** The top of the pressure lane was rounded to the
+  nearest step, so it could end up to 28 % below the highest clench, on Live and in recordings; the
+  figure read out was right. It is now always at or above the highest value.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
