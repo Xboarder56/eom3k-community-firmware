@@ -119,6 +119,11 @@ Bluetooth stack is short of buffers, and a real session.
   the device was busy."; while it is held up they cannot be told, and keep their speed. It is not
   reported as `user_stop`. Nothing restarts by itself. Checked on the host; not yet tried on a
   device.
+- **Plugins can lower automatic mode's speed** for the rest of a session: `set_motor_scale` (0 to
+  100 %) and `get_motor_scale` (doc/PluginHostAPI.md). It can only lower. The ramp, the Arousal
+  Limit, stops and cooldown stay the same, and it ends in manual mode, at every stop and when the
+  plugin is turned off or gone. `getState` has it as `motorScale`. Nothing changes without a plugin
+  that uses it. Checked on the host; not yet tried on a device.
 - Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
   value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
   all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a

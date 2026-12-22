@@ -28,7 +28,7 @@ static const char* _mode_str(orgasm_output_mode_t mode) {
 }
 
 /**
- * Read the current commanded motor speed.
+ * Read the current commanded motor speed. In automatic mode, with set_motor_scale applied.
  *
  * @plugin get_motor_speed
  * @module motor
@@ -210,6 +210,60 @@ host_set_motor_speed(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
     return mta_return_void(plugin, scope);
 }
 
+/**
+ * Lower the motor speed of automatic mode for the rest of the session: every speed it works out is
+ * scaled by this percentage on its way to the motor, toys and accessories. It can only lower.
+ * The ramp, the arousal limit, stops and cooldown stay as they are, and the motor is not taken
+ * below Motor Min Speed, except by 0, which turns it off. Not applied in manual or plugin mode.
+ * Back to 100 in manual mode, after every stop, and when this plugin is turned off, removed or
+ * replaced, or its toy disconnects. The last plugin to set it counts. Does nothing, with no error,
+ * in manual mode: set it from "mode_set" 1 or later. Since 2.1.3.
+ *
+ * @plugin set_motor_scale
+ * @module motor
+ * @arg percent:int Percentage, clamped to 0-100; 100 is no change
+ * @returns void
+ */
+static int
+host_set_motor_scale(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    static const mta_arg_spec_t specs[] = {
+        { "percent", MTA_KIND_INT },
+    };
+
+    mta_argv_t v[1];
+    int ret = mta_read_args(plugin, scope, args, arg_count, specs, 1, v, "set_motor_scale");
+    if (ret != 0) return ret;
+
+    ESP_LOGD(TAG, "Setting automatic mode's motor scale to: %d %%", v[0].val.i);
+
+    orgasm_control_set_motor_scale(
+        mta_plugin_get_name(plugin), _holder(plugin, scope), v[0].val.i
+    );
+    return mta_return_void(plugin, scope);
+}
+
+/**
+ * Read the speed scale of automatic mode in use, whichever plugin set it. Since 2.1.3.
+ *
+ * @plugin get_motor_scale
+ * @module motor
+ * @returns int Percentage (0-100), 100 when none is set
+ */
+static int
+host_get_motor_scale(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    (void)args;
+    if (arg_count != 0) {
+        return mta_raise(
+            plugin,
+            MTA_RT_ERR_ARG_COUNT_MISMATCH,
+            "get_motor_scale: expected no args, got %d",
+            arg_count
+        );
+    }
+
+    return mta_return_int(plugin, scope, orgasm_control_get_motor_scale());
+}
+
 void action_motor_init(void) {
     mta_register_system_function("get_motor_speed", host_get_motor_speed, PERM_MOTOR_READ);
     mta_register_system_function("get_output_mode", host_get_output_mode, PERM_MOTOR_READ);
@@ -220,6 +274,8 @@ void action_motor_init(void) {
         "release_motor_control", host_release_motor_control, PERM_MOTOR_WRITE
     );
     mta_register_system_function("set_motor_speed", host_set_motor_speed, PERM_MOTOR_WRITE);
+    mta_register_system_function("set_motor_scale", host_set_motor_scale, PERM_MOTOR_WRITE);
+    mta_register_system_function("get_motor_scale", host_get_motor_scale, PERM_MOTOR_READ);
     mta_register_system_function(
         "start_automatic_control", host_start_automatic_control, PERM_MOTOR_WRITE
     );

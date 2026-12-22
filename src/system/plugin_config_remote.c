@@ -376,6 +376,7 @@ void plugin_config_change(
     char name[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
     name_cut(name, sizeof(name), mta_plugin_get_name(plugin));
     orgasm_control_get_plugin_owner(owner, sizeof(owner));
+    if (was_on && !now_on) orgasm_control_drop_motor_scale(name);
     if (plugin_config_off_stops_motor(name, was_on, now_on, owner)) {
         ESP_LOGI(TAG, "'%s' turned off while it had the motor: stopped", name);
         orgasm_control_stop();

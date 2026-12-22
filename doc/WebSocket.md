@@ -742,6 +742,7 @@ by one client also resets it for every other.
 |mode|Numeric|0 manual, 1 automatic, 2 plugin|
 |motor|Numeric|Current motor speed (0-255)|
 |motorMax|Numeric|Configured maximum motor speed|
+|motorScale|Numeric|Since 2.1.3: the percentage a plugin has lowered automatic mode's motor speed to (`set_motor_scale`, [PluginHostAPI.md](PluginHostAPI.md)), 0 to 100. 100 when none has, and always in manual mode. `motor` is the lowered speed|
 |arousal|Numeric|Current arousal value|
 |threshold|Numeric|Arousal threshold in force, without a plugin's offset: `sensitivity_threshold` as configured, or with Limit Scaling (`cal_enabled`) on, that times the calibration scale (`calScale`). The limit in effect, with a plugin's offset, is `threshold` in `readings`|
 |pressure|Numeric|Last pressure reading|

@@ -51,6 +51,8 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(response, "mode", orgasm_control_get_output_mode());
     cJSON_AddNumberToObject(response, "motor", eom_hal_get_motor_speed());
     cJSON_AddNumberToObject(response, "motorMax", Config.motor_max_speed);
+    // A plugin's speed scale for automatic mode, percent; `motor` has it applied (2.1.3).
+    cJSON_AddNumberToObject(response, "motorScale", orgasm_control_get_motor_scale());
     cJSON_AddNumberToObject(response, "arousal", orgasm_control_get_arousal());
     cJSON_AddNumberToObject(response, "threshold", orgasm_control_get_arousal_threshold_in_force());
     cJSON_AddNumberToObject(response, "pressure", orgasm_control_get_last_pressure());
