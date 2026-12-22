@@ -500,16 +500,12 @@ const char* wifi_manager_get_local_ip(void) {
     return s_wifi_ip_addr_str;
 }
 
-void wifi_manager_get_names(char mdns[64], char dhcp[64]) {
-    mdns[0] = dhcp[0] = '\0';
-    if (s_mdns_running) {
+void wifi_manager_get_mdns_name(char name[64]) {
+    name[0] = '\0';
+    if (!s_mdns_running) return;
 #if ESP_IDF_VERSION_MAJOR < 5
-        strlcpy(mdns, s_mdns_name, 64);
+    strlcpy(name, s_mdns_name, 64);
 #else
-        if (mdns_hostname_get(mdns) != ESP_OK) mdns[0] = '\0';
+    if (mdns_hostname_get(name) != ESP_OK) name[0] = '\0';
 #endif
-    }
-    const char* name = NULL;
-    esp_netif_t* sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-    if (sta != NULL && esp_netif_get_hostname(sta, &name) == ESP_OK && name != NULL) strlcpy(dhcp, name, 64);
 }

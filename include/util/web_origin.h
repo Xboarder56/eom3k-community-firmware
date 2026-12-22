@@ -30,8 +30,7 @@ typedef struct {
     bool https;
     uint16_t port;
     const char* ip;        // "192.168.1.20"; "" or NULL: none
-    const char* mdns_name; // announced as <name>.local
-    const char* dhcp_name; // told to the router
+    const char* mdns_name; // announced as <name>.local; "" or NULL: none
 } web_origin_self_t;
 
 // Room for the longest origin of our own ("https://" + 63 + ".local." + ":65535"); a longer one is
@@ -39,11 +38,19 @@ typedef struct {
 #define WEB_ORIGIN_MAX 96
 
 /**
- * `origin`: the header's text, NULL if there was none. A name of ours counts only if it is a single label
- * (letters, digits, "-", "_"): the Host Name setting is open to every client, and set to "evil.example"
- * it would otherwise let that site in.
+ * `origin`: the header's text, NULL if there was none. Ours are the IP address and <name>.local, nothing
+ * else. Any client can change the Host Name, and a name without .local is resolved by DNS, where it can be
+ * somebody's site; .local is resolved on the local network only. The name must be a single label (letters,
+ * digits, "-", "_").
  */
 web_origin_t web_origin_check(const char* origin, const web_origin_self_t* self);
+
+/**
+ * May the client at `peer` (its IP address) update the firmware? The own page and programs may, but never the
+ * device itself: a plugin, which any web page can install, could open a WebSocket to the device it
+ * runs on with http_request, and would come without an Origin.
+ */
+bool web_origin_may_update(const char* origin, const char* peer, const web_origin_self_t* self);
 
 #ifdef __cplusplus
 }

@@ -70,6 +70,14 @@ host_set_system_config(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
         );
     }
 
+    // Nor where firmware comes from, for the same reason.
+    if (config_schema_is_update_address(v[0].val.s)) {
+        return mta_raise(
+            plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "set_system_config: %s cannot be changed by a plugin",
+            v[0].val.s
+        );
+    }
+
     bool require_reboot = false;
     
     if (set_config_value(v[0].val.s, v[1].val.s, &require_reboot)) {

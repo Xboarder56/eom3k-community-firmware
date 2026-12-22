@@ -111,8 +111,8 @@ There are two channels:
   before a release; they may have problems.
 
 The channel is the `remote_update_url` setting. There is no menu item for it. To change it, edit
-`config.json` on the SD card and restart the device (or send it with the WebSocket `configSet`
-command):
+`config.json` on the SD card and restart the device, or use the control page: Settings > Advanced > Update >
+Update Channel URL, with the page open at the device's own address (its IP address or `eom3k.local`):
 
 - Join the test channel:
   `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`

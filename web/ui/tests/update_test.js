@@ -321,6 +321,18 @@ test('own page: another address, the demo, a file', async () => {
     ws.onmessage = (e) => /firmware/.test(e.data) && resolve(JSON.parse(e.data));
   }));
   check('own page: the commands are refused', r.firmwareOnline.code === 'not_own_page' && r.firmwareUpload.code === 'not_own_page', r);
+  // Nor may it change where updates come from: the other settings of the same save are taken.
+  await page.evaluate(() => (location.hash = '#settings'));
+  await page.locator('button', { hasText: /^Advanced$/ }).first().click();
+  await page.evaluate(() => document.querySelectorAll('#p-settings details').forEach((d) => (d.open = true)));
+  const field = (key) => page.locator('#p-settings [data-key="' + key + '"] input').first();
+  await field('remote_update_url').fill('https://evil.example');
+  await field('screen_dim_seconds').fill('33');
+  await page.locator('#savebar button', { hasText: 'Save' }).click();
+  const t = await until(async () => /Not taken/.test(await toasts(page)) && toasts(page), 8000);
+  check('own page: the update address is not changed from elsewhere, and why', /Not taken: Update Channel URL\. The update address can be changed only at the device's own address, http:\/\/127/.test(t), t);
+  const conf = (await dev.state()).config;
+  check('own page: the other setting is', conf.remote_update_url === FEED && conf.screen_dim_seconds === 33, [conf.remote_update_url, conf.screen_dim_seconds]);
   // An update address that is not the project's is named before it is used.
   await dev.set('cfg_remote_update_url=https%3A%2F%2Felsewhere.example%2Ffeed&fwonline=9.9.9');
   const mine = await open(dev, 'offline');

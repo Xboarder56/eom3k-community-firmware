@@ -124,8 +124,11 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
   - WebSocket: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, feature `firmwareUpdate`
     ([doc/WebSocket.md](doc/WebSocket.md)). Taken only from the page at the device's own address, or from a
     program that is no browser: a web page from elsewhere cannot start one (`not_own_page`).
+  - The update address (`remote_update_url`) can be changed only there too, no longer by other web pages
+    (`configSet` lists it as `ignored`), over Phone Link or by a plugin (`set_system_config`).
 - **Update via Internet** (also in the Update menu) refuses an image of another project before it erases
-  anything, and gives up when the server sends nothing for 20 seconds.
+  anything, and gives up when the server sends nothing for 20 seconds. The server of the image must have a
+  certificate for its own name; before, one for any name was taken.
 - **Web page: Browse plugins** (Plugins). Shows the plugins of eom3k-community-plugins and installs the one
   you pick, with the same `pluginInstall` as a file. doc/WebUI.md, "Browse plugins".
   - **Only when you ask:** nothing is requested before you tap Show. The browser asks GitHub, not the device, which

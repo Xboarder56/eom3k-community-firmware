@@ -184,6 +184,12 @@ of its other values are applied. Sending the value it already has (as `true` or 
 accepted, so a client that sends back everything `configList` gave it keeps working.
 `configSchema` marks such a setting with `"localOnly": true`.
 
+`remote_update_url`, the address firmware updates come from, is taken only from the device's own page or from a
+program that is no browser (since 2.1.3; see `firmwareInfo`, "Only from the device's own page"), and not over Phone
+Link. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
+`{"remote_update_url": "not_own_page"}`, and `address` names the page to use. The other values of the same `configSet` are
+in use. Sending the value it already has is no change and not listed.
+
 A `time_zone` that is not a POSIX TZ string is refused the same way, with `"code":
 "invalid_argument"` (since 2.1.1; see `setTime`). A value that is not an object is refused with
 `invalid_argument`. Out-of-range numbers are corrected, not refused (see `configSchema`). A
@@ -201,6 +207,7 @@ says so with two more members, each absent when there is nothing to report. They
 |Member|Type|Description|
 |---|---|---|
 |ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `use_ssl` is listed when turning it on would leave no web page: the certificate or key is missing from the SD card or unusable; with it on already, so are `ssl_cacert_path` and `ssl_prvtkey_path` for files that cannot be used ([Configuration.md](Configuration.md#https-use_ssl)). `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
+|ignoredReasons, address|Object, String|Only when `remote_update_url` was left out: see above|
 |notSaved|String|The values are in use, but are gone after a restart: `no_sd` (there is no SD card) or `save_failed` (the last save could not write the card; this one is still tried)|
 
 ```json
@@ -572,15 +579,17 @@ from anywhere, open in a browser on the same network, could replace the firmware
 `Origin` header of the WebSocket's handshake, which a page cannot change, and compares it with itself, not with
 `Host` (with DNS rebinding both name the foreign site):
 
-- its IP address, `<name>.local` and `<name>` as it announces itself over mDNS, and the name it gives the router
-  (`espressif`), with `http` or `https` and the port, as its server runs. Case and a dot at the end do not matter.
+- its IP address and `<name>.local`, the name it announces over mDNS now, with `http` or `https` and the port, as its
+  server runs. Case and a dot at the end do not matter.
 - Everything else is refused with `code` `not_own_page` before anything of the command is looked at, and `address` says what to
-  open instead: another site, `null` (a page opened from a file), a router's own name for the device
-  (`eom3k.lan`), a reverse proxy, a port forward.
+  open instead: another site, `null` (a page opened from a file), the bare name (`http://eom3k/`: DNS resolves it, and any
+  client can change the name), a router's own name for the device (`eom3k.lan`), a reverse proxy, a port forward.
 - Without an `Origin` the client is allowed: it is a script or a tool, not a browser, and could write any
   header it likes. This keeps out web pages, not programs on your network: those need no password, as for
   every command.
-- A Host Name with a dot in it does not count as a name of the device here, since any client can set it.
+- The device itself is not: a plugin could open a WebSocket to the device it runs on.
+- `remote_update_url`, where updates come from, belongs to it: `configSet` takes it from the device's own page only,
+  and a plugin's `set_system_config` never.
 
 An update asked for this way never ends a session or a recording. Refused with `code`, before
 anything is stopped:

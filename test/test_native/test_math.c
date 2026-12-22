@@ -264,12 +264,19 @@ void test_firmware_update_things_that_happen_while_it_prepares(void);
 void test_firmware_update_online(void);
 void test_firmware_update_from_another_page(void);
 
+// test_update_address.c
+void test_update_address_config_set_from_another_page(void);
+void test_update_address_config_set_from_the_own_page(void);
+void test_update_address_has_no_old_name(void);
+void test_update_address_plugins_never(void);
+
 // test_web_origin.c
 void test_web_origin_own_addresses(void);
 void test_web_origin_scheme_and_port(void);
 void test_web_origin_foreign_sites(void);
 void test_web_origin_malformed(void);
 void test_web_origin_no_header(void);
+void test_web_origin_who_may_update(void);
 void test_web_origin_names_we_do_not_have(void);
 
 // test_transfer.c
@@ -747,12 +754,18 @@ int main(void) {
     RUN_TEST(test_firmware_update_online);
     RUN_TEST(test_firmware_update_from_another_page);
     // end of test_firmware_update.c
+    // test_update_address.c
+    RUN_TEST(test_update_address_config_set_from_another_page);
+    RUN_TEST(test_update_address_config_set_from_the_own_page);
+    RUN_TEST(test_update_address_has_no_old_name);
+    RUN_TEST(test_update_address_plugins_never);
     // test_web_origin.c
     RUN_TEST(test_web_origin_own_addresses);
     RUN_TEST(test_web_origin_scheme_and_port);
     RUN_TEST(test_web_origin_foreign_sites);
     RUN_TEST(test_web_origin_malformed);
     RUN_TEST(test_web_origin_no_header);
+    RUN_TEST(test_web_origin_who_may_update);
     RUN_TEST(test_web_origin_names_we_do_not_have);
     // end of test_web_origin.c
     // test_transfer.c

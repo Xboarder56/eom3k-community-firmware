@@ -36,7 +36,7 @@ struct websocket_client {
     // which is never in the WebSocket client list and has no server or socket.
     uint8_t transport;
     // Opened by the device's own page, or by a program and not a browser (websocket_note_origin). Only
-    // firmware updates ask (api/firmware.c). False until the handshake has said so.
+    // firmware updates ask (api/firmware.c), and configSet for their address, remote_update_url. False until the handshake has said so.
     bool own_page;
 };
 

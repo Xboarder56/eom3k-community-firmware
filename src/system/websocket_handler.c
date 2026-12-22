@@ -911,16 +911,14 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
 esp_err_t websocket_note_origin(httpd_req_t* req) {
     websocket_client_t* client = (websocket_client_t*)req->sess_ctx;
     if (client == NULL) return ESP_OK;
-    char origin[WEB_ORIGIN_MAX], mdns[64], dhcp[64];
-    web_origin_self_t self = {
-        .ip = wifi_manager_get_local_ip(), .mdns_name = mdns, .dhcp_name = dhcp
-    };
+    char origin[WEB_ORIGIN_MAX], mdns[64];
+    web_origin_self_t self = { .ip = wifi_manager_get_local_ip(), .mdns_name = mdns };
     http_server_get_address(&self.https, &self.port);
-    wifi_manager_get_names(mdns, dhcp);
+    wifi_manager_get_mdns_name(mdns);
     esp_err_t err = httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin));
     // One that does not fit is longer than any of ours: foreign, like any other failure to read it.
-    client->own_page = err == ESP_ERR_NOT_FOUND ||
-                       (err == ESP_OK && web_origin_check(origin, &self) == WEB_ORIGIN_OWN);
+    client->own_page = (err == ESP_OK || err == ESP_ERR_NOT_FOUND) &&
+                       web_origin_may_update(err == ESP_OK ? origin : NULL, client->peer, &self);
     return ESP_OK;
 }
 

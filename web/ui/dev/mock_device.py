@@ -929,7 +929,10 @@ class Device:
         ignored = []
         for k, v in vals.items():
             # The mock's card has no certificate: use_ssl cannot be turned on.
-            if self.takes(k, v) and not (k == "use_ssl" and v):
+            foreign = k.lower() == "remote_update_url" and self.fw_foreign(c)
+            if foreign and v == self.config["remote_update_url"]:
+                continue
+            if self.takes(k, v) and not (k == "use_ssl" and v) and not foreign:
                 new[k] = self.coerce(k, v)
             elif not k.startswith(("_", "$")) and k != "notSaved":
                 ignored.append(k)
@@ -946,6 +949,8 @@ class Device:
         if not self.hooks["noconfigresult"]:
             if ignored:
                 out["ignored"] = ignored
+                if "remote_update_url" in ignored and self.fw_foreign(c):
+                    out.update(ignoredReasons={"remote_update_url": "not_own_page"}, address=self.fw_address() + "/")
             if not self.hooks["sd"] or self.not_saved:
                 out["notSaved"] = self.not_saved if self.hooks["sd"] else "no_sd"
         return out

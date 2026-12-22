@@ -121,6 +121,12 @@ bool config_schema_is_secret(const char* key);
 bool config_schema_is_local_only(const char* key);
 
 /**
+ * The address firmware updates come from (remote_update_url), in any letter case. Changing it is part of
+ * updating: no web page but the device's own may (configSet), and no plugin (set_system_config).
+ */
+bool config_schema_is_update_address(const char* key);
+
+/**
  * True for settings left out of the schema (configSchema, the web settings page) because they do
  * nothing in this firmware: store_command_history and console_basic_mode, which only the serial
  * console reads, and this firmware never starts it. They still load from and save to config.json

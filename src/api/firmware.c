@@ -281,8 +281,7 @@ static bool _refused(cJSON* response) {
     return why.code != NULL;
 }
 
-/** The address of the device's own page, by number: the one that always works. "" without one. */
-static void _own_address(char* out, size_t size) {
+void api_firmware_own_address(char* out, size_t size) {
     bool https;
     uint16_t port;
     const char* ip = wifi_manager_get_local_ip();
@@ -303,7 +302,7 @@ static void _own_address(char* out, size_t size) {
 static bool _foreign_page(cJSON* response, const websocket_client_t* client) {
     if (client->own_page) return false;
     char address[48];
-    _own_address(address, sizeof(address));
+    api_firmware_own_address(address, sizeof(address));
     cJSON_AddStringToObject(response, "address", address);
     _fail(response, "Firmware updates are taken from the device's own page only", "not_own_page");
     return true;
@@ -495,7 +494,7 @@ cmd_firmware_info(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON_AddStringToObject(response, "partition", running != NULL ? running->label : "");
     cJSON_AddBoolToObject(response, "confirmed", !_on_trial());
     char address[48];
-    _own_address(address, sizeof(address));
+    api_firmware_own_address(address, sizeof(address));
     cJSON_AddBoolToObject(response, "allowed", client != NULL && client->own_page);
     cJSON_AddStringToObject(response, "address", address);
     cJSON_AddStringToObject(response, "state", firmware_job_state_name(now.state));

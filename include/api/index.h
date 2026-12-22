@@ -38,6 +38,8 @@ void api_firmware_piece(
     const struct websocket_client* client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
 );
 void api_firmware_client_gone(uint32_t client);
+/** The address of the device's own page, by number ("http://192.168.1.20/"); "" without one. */
+void api_firmware_own_address(char* out, size_t size);
 
 /**
  * A setMotor 0 ended automatic or plugin control since the last call (then cleared). Read by the

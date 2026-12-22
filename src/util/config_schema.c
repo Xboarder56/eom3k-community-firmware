@@ -163,6 +163,10 @@ bool config_schema_is_local_only(const char* key) {
     return key != NULL && equal_nocase(key, "remote_console_enabled");
 }
 
+bool config_schema_is_update_address(const char* key) {
+    return key != NULL && equal_nocase(key, "remote_update_url");
+}
+
 bool config_schema_is_hidden(const char* key) {
     return key != NULL
         && (equal_nocase(key, "store_command_history") || equal_nocase(key, "console_basic_mode"));

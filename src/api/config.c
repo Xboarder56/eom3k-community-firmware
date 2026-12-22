@@ -155,6 +155,37 @@ static void _drop_unusable_ssl(cJSON* command, cJSON* ignored) {
     }
 }
 
+/**
+ * remote_update_url is where firmware comes from: a web page that is not the device's own may not change it
+ * (nor update, api/firmware.c), or the user's next tap on Update would install what that page chose. Every
+ * member of that name goes, in any letter case. One that repeats the value it has is no change, and is
+ * not reported: a client may send back all that configList gave.
+ */
+static void _drop_foreign_update_address(
+    cJSON* command, cJSON* response, cJSON* ignored, const websocket_client_t* client
+) {
+    if (client != NULL && client->own_page) return;
+    const char* now = Config.remote_update_url != NULL ? Config.remote_update_url : "";
+    bool changes = false;
+    for (cJSON *member = command->child, *next; member != NULL; member = next) {
+        next = member->next;
+        if (!config_schema_is_update_address(member->string)) continue;
+        if (!cJSON_IsString(member) || strcmp(member->valuestring, now) != 0) {
+            if (!changes) cJSON_AddItemToArray(ignored, cJSON_CreateString(member->string));
+            changes = true;
+        }
+        cJSON_DetachItemViaPointer(command, member);
+        cJSON_Delete(member);
+    }
+    if (!changes) return;
+
+    char address[48];
+    api_firmware_own_address(address, sizeof(address));
+    cJSON* reasons = cJSON_AddObjectToObject(response, "ignoredReasons");
+    if (reasons != NULL) cJSON_AddStringToObject(reasons, "remote_update_url", "not_own_page");
+    cJSON_AddStringToObject(response, "address", address);
+}
+
 static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (!cJSON_IsObject(command)) return CMD_ARG_ERR;
 
@@ -179,6 +210,7 @@ static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_c
     }
 
     cJSON* ignored = cJSON_CreateArray();
+    _drop_foreign_update_address(command, response, ignored, client);
     _drop_unusable_ssl(command, ignored);
 
     // Settings read only at start-up (CFG_RESTART in config.c) are listed when their value

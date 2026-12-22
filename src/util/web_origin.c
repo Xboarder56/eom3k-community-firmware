@@ -46,10 +46,13 @@ web_origin_t web_origin_check(const char* origin, const web_origin_self_t* self)
     if (len > 0 && host[len - 1] == '.') len--;
     if (len == 0) return WEB_ORIGIN_FOREIGN;
     if (self->ip != NULL && _is(host, len, self->ip)) return WEB_ORIGIN_OWN;
-    if (_single_label(self->mdns_name) &&
-        (_is(host, len, self->mdns_name) || _is_local(host, len, self->mdns_name))) {
-        return WEB_ORIGIN_OWN;
-    }
-    if (_single_label(self->dhcp_name) && _is(host, len, self->dhcp_name)) return WEB_ORIGIN_OWN;
+    if (_single_label(self->mdns_name) && _is_local(host, len, self->mdns_name)) return WEB_ORIGIN_OWN;
     return WEB_ORIGIN_FOREIGN;
+}
+
+bool web_origin_may_update(const char* origin, const char* peer, const web_origin_self_t* self) {
+    // Not known who it is, or the device: by its own address or the loopback one.
+    if (peer == NULL || peer[0] == '\0' || strncmp(peer, "127.", 4) == 0) return false;
+    if (self->ip != NULL && strcmp(peer, self->ip) == 0) return false;
+    return web_origin_check(origin, self) != WEB_ORIGIN_FOREIGN;
 }

@@ -127,6 +127,11 @@ Values and variables:
 * **One character counts as its code.** In a calculation or a comparison the text `"5"` is 53, so
   `"5"` + 1 is 54, while `"12"` + 1 is 13. `get_system_config` returns text: a setting of 9 reads as
   57 there.
+* **Two settings are not for plugins.** `set_system_config` gives an error for `remote_console_enabled` (Remote
+  Console, changed only on the device) and, since 2.1.3, for `remote_update_url` (where firmware updates come from), in
+  any letter case. A plugin can be installed by any web page on the network, and must not decide what firmware
+  the device gets. For the same reason the device does not take firmware updates over a WebSocket that a plugin
+  opens to the device itself. `get_system_config` reads both.
 * **Text that starts with `$` is taken for a variable.** `notify("$5")` is an error. Put something in
   front of it.
 * **A function cannot calculate straight into a plugin variable.** In a function, `$x += 1`,
