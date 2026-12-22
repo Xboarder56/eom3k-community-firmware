@@ -426,6 +426,14 @@ read. A file without damage reads exactly as with `--strict`.
 - **Plugins are not run.** A plugin's effect on the limit is in the recording (`--follow-limit`);
   what a plugin would have done with other settings is not known. In plugin control mode the
   motor is taken from the recording.
+- **A followed limit is taken as a changed Arousal Limit.** The recording has only the limit in
+  use, so it cannot tell a limit changed with the knob, the menu or an app from a plugin's
+  session offset (`set_arousal_threshold_offset`). `--follow-limit` replays every recorded limit
+  as a changed Arousal Limit (with Limit Scaling on, a few counts left over by the rounding go
+  into the offset). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
+  limit but not an offset that raises it, so for a recording in which a plugin raised the limit
+  the gates are replayed too high, and the replay can miss orgasm reports the device made. A
+  plugin offset that lowered the limit replays as on the device.
 - **The start of a recording** that began in the middle of things is not checked (see above).
 - **Events the device recorded are its own.** An `orgasm` in the `events` column is what the
   detector reported, not what happened. Your marks are the only record of that.

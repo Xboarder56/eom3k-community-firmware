@@ -20,6 +20,7 @@
 #include "system/event_manager.h"
 #include "ui/control_lock.h"
 #include "update_mode.h"
+#include "util/arousal_limit.h"
 #include "util/pressure_fault.h"
 #include "util/recording_csv.h"
 
@@ -329,6 +330,51 @@ static size_t recorded_restart_row(size_t from) {
     return at;
 }
 
+// --follow-limit: the limit in use at a step is the recorded one. A recording cannot tell a
+// changed Arousal Limit from a plugin's session offset; the replay takes it as a changed limit
+// (the knob, the menu, a client), so the saved limit becomes the one that gives the recorded
+// limit in force. The detector's arousal gates then follow it, as they follow a changed limit on
+// the device (they leave out an offset that raises the limit). With Limit Scaling on, a saved
+// value may not scale to the recorded limit exactly: the few counts left over go into the offset,
+// lowering if the limit in use still comes out exact, else raising. Config is set up afresh for
+// every run (replay_config_defaults), so the value does not outlive the run.
+static void follow_recorded_limit(int recorded) {
+    int permille = orgasm_control_get_cal_scale_permille();
+    int floor_percent = Config.arousal_limit_floor_percent;
+    int saved = arousal_scale_saved_for(recorded, permille, Config.sensitivity_threshold);
+    int pick = -1, pick_offset = 0;
+    if (saved >= 1 && arousal_scale_apply(saved, permille) == recorded) {
+        pick = saved;
+    } else {
+        // The neighbours of the rounded value: first one just above (a lowering remainder, which
+        // the gates count), then one just below (a raising remainder).
+        for (int s = saved - 3; s <= saved + 3 && pick < 0; s++) {
+            if (s < 1) continue;
+            int in_force = arousal_scale_apply(s, permille);
+            int offset = recorded - in_force;
+            if (offset <= 0 && arousal_limit_effective(in_force, offset, floor_percent) == recorded) {
+                pick = s;
+                pick_offset = offset;
+            }
+        }
+        for (int s = saved + 3; s >= saved - 3 && pick < 0; s--) {
+            if (s < 1) continue;
+            int in_force = arousal_scale_apply(s, permille);
+            int offset = recorded - in_force;
+            if (offset > 0 && arousal_limit_effective(in_force, offset, floor_percent) == recorded) {
+                pick = s;
+                pick_offset = offset;
+            }
+        }
+    }
+    if (pick >= 1) Config.sensitivity_threshold = pick;
+    // No saved value fits (a recorded limit under 10): all of it in the offset, as before.
+    if (pick < 1) pick_offset = recorded - orgasm_control_get_arousal_threshold_in_force();
+    if (pick_offset != orgasm_control_get_threshold_offset()) {
+        orgasm_control_set_threshold_offset(pick_offset);
+    }
+}
+
 typedef struct {
     long ms;
     char* key;
@@ -477,12 +523,7 @@ static int cmd_replay(int argc, char** argv) {
         }
         if (mode == OC_MANUAL_CONTROL) motor_out = (uint8_t)row->motor;
         if (mode == OC_PLUGIN_CONTROL) replay_set_motor_speed(row->motor); // the plugin's speed
-        if (follow_limit) {
-            int offset = row->threshold - orgasm_control_get_arousal_threshold_in_force();
-            if (offset != orgasm_control_get_threshold_offset()) {
-                orgasm_control_set_threshold_offset(offset);
-            }
-        }
+        if (follow_limit) follow_recorded_limit(row->threshold);
         bool cooling = mode == OC_AUTOMAITC_CONTROL && replay_ctl_state() == REPLAY_CTL_COOLDOWN;
         if (cooling && following) {
             replay_set_cooldown_jitter(i >= restart_row ? 0 : JITTER_HOLD_MS);
