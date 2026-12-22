@@ -410,6 +410,7 @@ function makeField(it, onChange, opts) {
   };
   // put: shows v without making it the saved value (a copy of this setting elsewhere changed).
   f.put = (v) => {
+    f.shown = v; // what the page put there: another value in the box is the user's
     if (ro) setText(ro, valueText(it, v));
     else if (it.secret) input.value = '';
     else if (it.type === 'bool') input.checked = !!v;
