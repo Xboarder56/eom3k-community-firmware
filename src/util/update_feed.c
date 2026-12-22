@@ -11,6 +11,28 @@ bool update_feed_text_ok(const char* text, size_t len) {
            json_scan_depth(text, len) <= UPDATE_FEED_MAX_DEPTH;
 }
 
+bool update_feed_status_ok(int status) {
+    return status == 200;
+}
+
+static bool is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+const char* update_feed_version(char* text) {
+    if (text == NULL) return NULL;
+    if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) text += 3;
+    while (is_space(*text)) text++;
+    size_t len = strlen(text);
+    while (len > 0 && is_space(text[len - 1])) len--;
+    text[len] = '\0';
+    if (*text == 'v') {
+        text++;
+        len--;
+    }
+    return len > 0 && len <= UPDATE_FEED_VERSION_MAX ? text : NULL;
+}
+
 const char* update_feed_image_url(const cJSON* feed) {
     if (!cJSON_IsObject(feed)) return NULL;
 

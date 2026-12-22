@@ -375,6 +375,12 @@ Bluetooth stack is short of buffers, and a real session.
   online feed before using it, and refuses an answer that is too large (over 8 KB) or too deeply
   nested, instead of halting on an unexpected value.
 
+- **Check for Updates crashed on versions of 40 characters or more,** such as a build of your own from a
+  branch with a long name; releases are shorter. Their length no longer matters.
+- **Updates from your own server:** a `version.txt` that ends in a line break, as editors write it, is
+  understood again (it was in 0.6.4), and an error page is no longer read as a version ("404" was
+  offered as an update). Checked on the host; not yet tried on a device.
+
 - **Update via Internet stayed offered after a failed check.** Each check now starts afresh, so
   an earlier "update available" no longer stands when the next check fails.
 

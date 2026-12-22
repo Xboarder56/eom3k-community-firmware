@@ -18,6 +18,8 @@ void test_update_feed_reads_the_image_url_of_a_real_feed(void);
 void test_update_feed_skips_members_of_the_wrong_type(void);
 void test_update_feed_version_and_date_only_as_strings(void);
 void test_update_feed_length_is_capped_before_allocating(void);
+void test_update_feed_version_text(void);
+void test_update_feed_only_status_200_is_the_file(void);
 void test_update_feed_deep_nesting_is_refused_before_parsing(void);
 // end of test_update_feed.c
 
@@ -1049,6 +1051,8 @@ int main(void) {
     RUN_TEST(test_update_feed_skips_members_of_the_wrong_type);
     RUN_TEST(test_update_feed_version_and_date_only_as_strings);
     RUN_TEST(test_update_feed_length_is_capped_before_allocating);
+    RUN_TEST(test_update_feed_version_text);
+    RUN_TEST(test_update_feed_only_status_200_is_the_file);
     RUN_TEST(test_update_feed_deep_nesting_is_refused_before_parsing);
     // test_ble_tx_retry.c
     RUN_TEST(test_ble_tx_sent);

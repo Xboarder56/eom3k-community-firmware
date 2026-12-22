@@ -80,3 +80,32 @@ void test_update_feed_deep_nesting_is_refused_before_parsing(void) {
     TEST_ASSERT_TRUE(update_feed_text_ok(deep + 1000 - UPDATE_FEED_MAX_DEPTH, 2 * UPDATE_FEED_MAX_DEPTH));
     TEST_ASSERT_FALSE(update_feed_text_ok(NULL, 0));
 }
+
+void test_update_feed_version_text(void) {
+    char plain[] = "2.1.3", editor[] = "2.1.3\r\n", v[] = "v2.1.3-rc.1\n", bom[] = "\xEF\xBB\xBF 2.1.3 ";
+    char inside[] = "2.1.3\n2.1.4\n", empty[] = "", blank[] = " \r\n", only_v[] = "v\n";
+    TEST_ASSERT_EQUAL_STRING("2.1.3", update_feed_version(plain));
+    TEST_ASSERT_EQUAL_STRING("2.1.3", update_feed_version(editor));
+    TEST_ASSERT_EQUAL_STRING("2.1.3-rc.1", update_feed_version(v));
+    TEST_ASSERT_EQUAL_STRING("2.1.3", update_feed_version(bom));
+    // Two lines are left as they are: no version, the parser refuses them.
+    TEST_ASSERT_EQUAL_STRING("2.1.3\n2.1.4", update_feed_version(inside));
+    TEST_ASSERT_NULL(update_feed_version(empty));
+    TEST_ASSERT_NULL(update_feed_version(blank));
+    TEST_ASSERT_NULL(update_feed_version(only_v));
+    TEST_ASSERT_NULL(update_feed_version(NULL));
+    char longest[UPDATE_FEED_VERSION_MAX + 3];
+    memset(longest, '1', sizeof(longest));
+    longest[UPDATE_FEED_VERSION_MAX + 1] = '\0';
+    TEST_ASSERT_NULL(update_feed_version(longest));
+    longest[UPDATE_FEED_VERSION_MAX] = '\0';
+    TEST_ASSERT_NOT_NULL(update_feed_version(longest));
+}
+
+void test_update_feed_only_status_200_is_the_file(void) {
+    TEST_ASSERT_TRUE(update_feed_status_ok(200));
+    static const int not_the_file[] = { 0, -1, 204, 206, 301, 304, 401, 403, 404, 500, 503 };
+    for (size_t i = 0; i < sizeof(not_the_file) / sizeof(not_the_file[0]); i++) {
+        TEST_ASSERT_FALSE(update_feed_status_ok(not_the_file[i]));
+    }
+}
