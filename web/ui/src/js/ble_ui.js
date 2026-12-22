@@ -213,9 +213,6 @@ const blePhoneCard = {
 const bleDeviceBuild = pageDevice.build;
 pageDevice.build = function (fs, free) {
   bleDeviceBuild.call(this, fs, free);
-  for (const p of fs.querySelectorAll('p.small.muted')) {
-    if (/WebSocket connection/.test(p.textContent)) setText(p, 'Every connection to the device: this phone over Bluetooth, and any over Wi-Fi.');
-  }
   blePhoneCard.build(fs);
 };
 

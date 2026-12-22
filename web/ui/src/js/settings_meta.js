@@ -69,6 +69,8 @@ const LABELS = {
   bt_on: 'Enable Bluetooth',
   bt_display_name: 'Bluetooth Name',
   force_bt_coex: 'Bluetooth With WiFi',
+  phone_link_on: 'Enable Phone Link',
+  phone_link_lease_ms: 'Phone Link Lease',
   use_ssl: 'Use SSL',
   ssl_cacert_path: 'SSL Certificate File',
   ssl_prvtkey_path: 'SSL Key File',
@@ -208,6 +210,7 @@ const TREE = [
     rows: ['bt_on', 'wifi_on', { row: 'Connection Status', text: 'Wi-Fi network and signal: on the Device page.', btn: 'Device', go: 'device' }, 'remote_console_enabled'],
     web: ['wifi_ssid', 'wifi_key', 'hostname', 'mdns_enabled', 'websocket_port', 'time_zone', 'bt_display_name', 'force_bt_coex', 'use_ssl',
       'ssl_cacert_path', 'ssl_prvtkey_path'],
+    subs: [{ title: 'Phone Link', rows: ['phone_link_on'], web: ['phone_link_lease_ms'] }],
   },
   { title: 'Update', rows: [], web: ['remote_update_url'] },
   {

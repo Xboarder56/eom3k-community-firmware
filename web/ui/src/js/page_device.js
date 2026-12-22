@@ -139,7 +139,7 @@ const pageDevice = {
     const list = r.clients || [];
     clear(this.clients, h('ul.files', null, list.map((c) => h('li', null,
       h('div.grow', null,
-        h('div.fname', { text: (c.ip || '?') + ':' + c.port + (c.you ? ' \u00b7 this page' : '') }),
+        h('div.fname', { text: (c.transport === 'ble' ? 'Phone, over Bluetooth' : (c.ip || '?') + ':' + c.port) + (c.you ? ' \u00b7 this page' : '') }),
         h('div.small.muted', { text: 'Open for ' + fmtDur(c.connectedMs) + ' \u00b7 readings ' + (c.readingsHz ? c.readingsHz + '/s' : 'off') + (c.readingsDropped ? ', ' + c.readingsDropped + ' dropped' : '') +
           ' \u00b7 events ' + (c.events ? 'on' : 'off') + ' \u00b7 last command ' + (c.lastCommandAgoMs != null ? fmtMs(c.lastCommandAgoMs) + ' ago' : 'none') }))))));
   },
