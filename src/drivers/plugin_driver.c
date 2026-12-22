@@ -644,11 +644,17 @@ void plugin_driver_disconnect_peer(peer_t* peer) {
 static void ctx_start_op(ble_conn_ctx_t* ctx);
 static void rx_deliver_all(void);
 
+// For plugin_driver_wait_sent(): ticks done, and whether a write was queued or unanswered after
+// the last tick's flush. Written by the plugin task only.
+static volatile uint32_t _ticks;
+static volatile bool _tx_waiting;
+
 static void tick_flush_cb(mta_driver_instance_t* instance, void* arg) {
-    (void)arg;
+    bool* waiting = (bool*)arg;
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
     if (!ctx) return;
     ctx_flush_tx(ctx);
+    if ((ctx->pending_len > 0 || ctx->pending_tx_flag) && !ctx_detached(ctx)) *waiting = true;
     ctx_start_op(ctx);
 }
 
@@ -669,7 +675,9 @@ void plugin_driver_tick(void) {
     action_http_poll(true);
 
     // Flush pending BLE TX for all active driver connections.
-    mta_driver_instance_foreach(tick_flush_cb, NULL);
+    bool waiting = false;
+    mta_driver_instance_foreach(tick_flush_cb, &waiting);
+    _tx_waiting = waiting;
 
     // Deliver reads, notifications and procedure results (ble_read, ble_notify, ...).
     rx_deliver_all();
@@ -684,6 +692,34 @@ void plugin_driver_tick(void) {
     // boilerplate.
     tick_dispatch_ctx_t tctx = { .now_ms = esp_timer_get_time() / 1000LL };
     mta_driver_instance_foreach(tick_dispatch_cb, &tctx);
+    _ticks++;
+}
+
+static void any_connected_cb(mta_driver_instance_t* instance, void* arg) {
+    ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
+    if (ctx && !ctx_detached(ctx)) *(bool*)arg = true;
+}
+
+bool plugin_driver_wait_sent(uint32_t timeout_ms) {
+    bool connected = false;
+    mta_driver_instance_foreach(any_connected_cb, &connected);
+    if (!connected) return true;
+
+    // The tick under way may be past its flush, and a plugin may write only in the next one's
+    // "tick" handler: the third tick's flush is the first that surely had everything. A plugin
+    // that writes from "tick" every 100 ms (coyote) needs the shortest wait.
+    const TickType_t least = pdMS_TO_TICKS(150);
+    TickType_t start = xTaskGetTickCount();
+    uint32_t first = _ticks;
+    for (;;) {
+        TickType_t waited = xTaskGetTickCount() - start;
+        if (waited >= least && _ticks - first >= 3 && !_tx_waiting) return true;
+        if (waited >= pdMS_TO_TICKS(timeout_ms)) {
+            ESP_LOGW(TAG, "Writes still waiting after %u ms", (unsigned)timeout_ms);
+            return false;
+        }
+        vTaskDelay(1);
+    }
 }
 
 typedef struct {

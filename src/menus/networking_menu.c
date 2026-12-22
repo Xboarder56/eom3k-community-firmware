@@ -3,7 +3,6 @@
 #include "config.h"
 #include "menus/common.h"
 #include "menus/index.h"
-#include "orgasm_control.h"
 #include "ui/input.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
@@ -61,13 +60,7 @@ static void on_bluetooth_state_save(int value, int final, UI_INPUT_ARG_TYPE arg)
         // it cannot write to the accessory any more. Bluetooth can only stop once no connection
         // is left (a plugin could still be calling NimBLE for one).
         if (bluetooth_manager_has_connections()) {
-            // The wait blocks this task, so the UI and the control loop stop: stop the motor (the
-            // knob can't be used meanwhile), and leave automatic or plugin control, in which
-            // nothing would react to arousal and a denial could be missed.
-            orgasm_control_set_motor_speed(0);
-            if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) {
-                orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-            }
+            menu_stop_before_wait(); // the wait blocks this task
         }
         bool stopped = menu_disconnect_accessories(); // shows why if not
         if (stopped && !bluetooth_manager_deinit()) {
@@ -115,13 +108,8 @@ on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_
         ui_reenter_menu();
     } else {
         // Connecting blocks this task (wifi_manager_connect_to_ap waits up to 30 s, then up to
-        // WIFI_TIMEOUT_TICKS for the link), so the UI and the control loop stop: stop the motor
-        // (the knob can't be used meanwhile), and leave automatic or plugin control, in which
-        // nothing would react to arousal and a denial could be missed.
-        orgasm_control_set_motor_speed(0);
-        if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) {
-            orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-        }
+        // WIFI_TIMEOUT_TICKS for the link).
+        menu_stop_before_wait();
         ui_toast_blocking(_("Connecting to %s..."), Config.wifi_ssid);
         esp_err_t err = wifi_manager_connect_to_ap(Config.wifi_ssid, Config.wifi_key);
 

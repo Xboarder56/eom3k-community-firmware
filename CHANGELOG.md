@@ -155,6 +155,13 @@ Bluetooth stack is short of buffers, and a real session.
   left the motor running. STOP now stops the motor as the button goes down, however long it is
   held, also with a message on screen. While the controls are locked it is ignored, as before.
   Checked on the host with the firmware's own screen and button code; not yet tried on a device.
+- **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
+  Networking > Connect to ..., turning Bluetooth off and pairing a toy stopped only the device's
+  own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
+  for Wi-Fi, longer for pairing), and STOP on the web page could not reach them. They are now sent
+  speed 0 first, and the wait starts once that has gone out to a Bluetooth toy (up to 1 s). Only
+  these actions, started in the menu, do this; a Wi-Fi drop or reconnect stops nothing. Checked on
+  the host; not yet tried on a device.
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release

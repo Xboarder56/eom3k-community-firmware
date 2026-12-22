@@ -1,7 +1,14 @@
 #include "menus/common.h"
 #include "bluetooth_manager.h"
+#include "drivers/plugin_driver.h"
+#include "orgasm_control.h"
 #include "ui/toast.h"
 #include "util/i18n.h"
+
+void menu_stop_before_wait(void) {
+    orgasm_control_stop_before_wait();
+    plugin_driver_wait_sent(1000);
+}
 
 bool menu_disconnect_accessories(void) {
     if (!bluetooth_manager_has_connections()) return true;

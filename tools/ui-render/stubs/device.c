@@ -5,6 +5,7 @@
 #include "host.h"
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
 WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
+WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
 WEAK bool orgasm_control_session_running(void) { return host_mode != 0 || host_motor > 0; }

@@ -154,6 +154,19 @@ void plugin_driver_disconnect_peer(peer_t* peer);
 void plugin_driver_tick(void);
 
 /**
+ * @brief Wait until what the driver plugins have just queued has gone out.
+ *
+ * A plugin's write is only queued by its handler (on any task) and sent by plugin_driver_tick().
+ * Call after an event that makes plugins write (EVT_SPEED_CHANGE), before blocking the main task
+ * or dropping the link. Covers plugins that write from "tick" at up to 10 Hz. A write with
+ * response has then been answered by the toy; one without is with the Bluetooth stack.
+ *
+ * Main task, not from a plugin's handler. Returns at once if no toy is connected.
+ * @return false if writes were still pending after timeout_ms.
+ */
+bool plugin_driver_wait_sent(uint32_t timeout_ms);
+
+/**
  * @brief Enumerate connected plugin-driven BLE peers.
  *
  * Calls cb for each active connection's peer. The peer pointer is only valid during cb; to act

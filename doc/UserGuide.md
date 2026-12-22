@@ -465,6 +465,11 @@ Only accessories that one of your installed plugins can drive appear in the list
 **Two accessories at once:** pair the second one the same way. Pairing a second accessory no
 longer disconnects the first.
 
+Pairing, and Networking > **Connect to ...** for Wi-Fi, make the device wait, for up to about
+40 seconds. It first stops the motor, the toys already connected and wired accessories, and switches to
+manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). Wi-Fi
+reconnecting by itself stops nothing.
+
 To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC).
 
 ### Turning Bluetooth off, and Check for Updates

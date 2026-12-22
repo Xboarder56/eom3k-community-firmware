@@ -141,6 +141,13 @@ bool orgasm_control_start_automatic_control(void);
 // Set Controls
 void orgasm_control_control_motor(orgasm_output_mode_t control);
 void orgasm_control_set_motor_speed(uint8_t speed);
+/**
+ * Before a wait that holds up the main task (menus): motor 0, manual mode, and speed 0 sent to
+ * wired accessories and Bluetooth driver plugins now, not at the next control step, which comes
+ * only after the wait. Not a latched stop. Main task. Menus call menu_stop_before_wait()
+ * (menus/common.h), which also waits for the toys' writes to go out.
+ */
+void orgasm_control_stop_before_wait(void);
 
 void orgasm_control_pause_control(void);
 void orgasm_control_resume_control(void);

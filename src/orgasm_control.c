@@ -956,6 +956,15 @@ void orgasm_control_set_motor_speed(uint8_t speed) {
     ui_redraw_all();
 }
 
+void orgasm_control_stop_before_wait(void) {
+    orgasm_control_set_motor_speed(0);
+    if (output_state.output_mode != OC_MANUAL_CONTROL) {
+        orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    }
+    // In manual mode the lines above write the device's own motor only.
+    _set_speed(0);
+}
+
 bool orgasm_control_set_motor_speed_direct(uint8_t speed) {
     if (!orgasm_control_plugin_allowed("set_motor_speed")) return false;
     if (speed && update_mode_active()) return true;
