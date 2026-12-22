@@ -311,6 +311,38 @@ test('banner and save bar keep the focus', async () => {
   check('banner: Reconnect keeps the focus while the seconds count down', (await focused(page)) === 'Reconnect', await focused(page));
 });
 
+// ---- settings and plugin forms ----
+
+test('wheel: a number box is not changed by it', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { vp: { width: 1000, height: 500 } });
+  const wheel = async (sel, open1) => {
+    await open1();
+    const box = page.locator(sel).first();
+    await box.waitFor({ timeout: 5000 });
+    await box.scrollIntoViewIfNeeded();
+    await box.click();
+    const before = await box.inputValue();
+    const y0 = await page.evaluate(() => scrollY);
+    await box.hover();
+    await page.mouse.wheel(0, y0 > 60 ? -60 : 60);
+    await sleep(400);
+    return [before, await box.inputValue(), Math.abs((await page.evaluate(() => scrollY)) - y0)];
+  };
+  const spots = [
+    ['Quick settings', '#p-live [data-key="sensitivity_threshold"] input', () => page.click('#p-live summary:has-text("Quick settings")')],
+    ['Settings', '#p-settings [data-key="sensitivity_threshold"] input', () => page.evaluate(() => (location.hash = '#settings'))],
+    ['a plugin\'s settings', '#p-plugins [data-key="lock_min"] input', async () => {
+      await page.evaluate(() => (location.hash = '#plugins'));
+      await page.click('details.pcfg summary:has-text("Smart Lock")');
+    }],
+  ];
+  for (const [name, sel, go] of spots) {
+    const [a, b, moved] = await wheel(sel, go);
+    check('wheel: over a number box in ' + name + ' it scrolls the page, the value stays', a === b && a !== '' && moved > 20, [a, b, moved]);
+  }
+});
+
 // ---- loading ----
 
 test('loading: a page cut off part way', async () => {

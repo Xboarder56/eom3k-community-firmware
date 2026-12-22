@@ -235,6 +235,9 @@ Bluetooth stack is short of buffers, and a real session.
   four times a second and a button replaced under the pointer gets no click. (Touch worked, and the motor
   is off during a calibration.) The buttons of the calibration, the Save bar and the "Not connected" banner now stay
   in place, so they also keep the keyboard focus.
+- **Web page: the mouse wheel changed a number box that had the focus.** In Chrome, scrolling with the
+  pointer over the Arousal Limit just typed changed it, and Quick settings applied that. The wheel now
+  scrolls the page there, in Quick settings, Settings and the plugins' settings.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

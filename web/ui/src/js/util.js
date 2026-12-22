@@ -51,6 +51,17 @@ function setText(el, v) {
   if (el.textContent !== s) el.textContent = s;
 }
 
+// The mouse wheel over a number box that has the focus changes its value in some browsers: it
+// scrolls the page instead.
+function noWheel(input) {
+  input.addEventListener('wheel', (e) => {
+    if (document.activeElement !== input || e.ctrlKey) return;
+    e.preventDefault();
+    window.scrollBy(0, e.deltaMode ? e.deltaY * 16 : e.deltaY);
+  }, { passive: false });
+  return input;
+}
+
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');

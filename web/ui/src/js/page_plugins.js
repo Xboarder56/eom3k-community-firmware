@@ -144,7 +144,7 @@ const pluginCfg = {
     const id = 'pc' + ++fieldSeq;
     let input;
     if (s.type === 'bool') input = h('input.switch', { type: 'checkbox', role: 'switch', id, checked: !!s.value });
-    else if (s.type === 'int') input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: s.min, max: s.max, id, value: String(s.value) });
+    else if (s.type === 'int') input = noWheel(h('input', { type: 'number', inputmode: 'numeric', step: 1, min: s.min, max: s.max, id, value: String(s.value) }));
     else input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: s.maxLength, id, value: s.value == null ? '' : String(s.value) });
     const f = { key: s.key, item: s, input, base: s.value };
     f.get = () => (s.type === 'bool' ? input.checked : s.type === 'int' ? (input.value.trim() === '' ? NaN : Number(input.value)) : input.value);

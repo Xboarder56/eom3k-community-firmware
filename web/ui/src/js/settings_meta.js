@@ -394,7 +394,7 @@ function makeField(it, onChange, opts) {
   } else if (it.type === 'enum') {
     input = h('select', { id }, (it.values || []).map((v, i) => h('option', { value: String(i), text: enumLabel(key, i, v) })));
   } else if (it.type === 'int') {
-    input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, id });
+    input = noWheel(h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, id }));
   } else if (it.secret) {
     input = h('input', { type: 'password', autocomplete: 'new-password', maxlength: it.maxLen, placeholder: 'Hidden: type to replace', id });
   } else {
