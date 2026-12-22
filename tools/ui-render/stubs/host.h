@@ -11,6 +11,9 @@ extern eom_hal_encoder_callback_t host_encoder_cb;
 extern uint8_t host_motor;
 extern uint8_t host_buttons;   /* the buttons that are down (eom_hal_button_t bits) */
 extern uint16_t host_pressure;
+extern void (*host_on_draw)(void); /* called as a frame is about to go out (the bus is asked for) */
+extern bool host_arousal_still; /* the control loop reports nothing new: arousal and motor stand still */
+extern int host_inflation_percent, host_inflation_status; /* the at-rest pressure and its mark, as orgasm_control.h */
 extern int host_sensitivity;      /* the gain last written to the sensor, -1: none */
 extern int host_led_brightness;   /* the knob light's, -1: none */
 extern int host_toy;              /* the speed toys and wired accessories were told last */

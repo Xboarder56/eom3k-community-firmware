@@ -89,6 +89,24 @@ static void _end_mark_blink(bool now) {
     orgasm_control_refresh_led();
 }
 
+// The pressure as shown, in percent of the sensor's range.
+static int _pressure_percent(void) {
+    return orgasm_control_get_last_pressure() * 100 / 4095;
+}
+
+// The pressure or the inflation check has changed on the screen since the last call.
+static bool _pressure_moved(void) {
+    static int shown, shown_inflation, shown_status;
+    int pressure = _pressure_percent();
+    int inflation = orgasm_control_get_inflation_percent();
+    int status = orgasm_control_get_inflation_status();
+    bool moved = pressure != shown || inflation != shown_inflation || status != shown_status;
+    shown = pressure;
+    shown_inflation = inflation;
+    shown_status = status;
+    return moved;
+}
+
 static ui_render_flag_t on_loop(void* arg) {
     ui_render_flag_t render = NORENDER;
     uint32_t millis = esp_timer_get_time() / 1000UL;
@@ -113,6 +131,9 @@ static ui_render_flag_t on_loop(void* arg) {
         state.arousal_peak_update_ms = millis;
         render = RENDER;
     }
+
+    // Arousal and motor speed may both stand still (manual, motor off) while the pressure moves.
+    if (_pressure_moved()) render = RENDER;
 
     // Clear notices
     if (state.arousal_change_notice_ms > 0 && millis > state.arousal_change_notice_ms) {
@@ -278,7 +299,7 @@ static void _draw_pressure_icon(u8g2_t* d) {
     if (pressure_pct >= 1.0f) {
         strncpy(pres_str, _("MAX"), 4);
     } else {
-        snprintf(pres_str, 4, "%02d%%", (int)floor(pressure_pct * 100.0f));
+        snprintf(pres_str, 4, "%02d%%", _pressure_percent());
     }
 
     if (sensitivity_pct >= 1.0f) {

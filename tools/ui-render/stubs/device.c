@@ -16,7 +16,14 @@ WEAK uint16_t orgasm_control_get_average_pressure(void) { return host_pressure; 
 WEAK uint16_t orgasm_control_get_arousal(void) { return (uint16_t)host_arousal; }
 WEAK unsigned long orgasm_control_get_last_update_ms(void) { return (unsigned long)(host_clock_us / 1000); }
 WEAK int orgasm_control_get_cal_scale_permille(void) { return 1000; }
-WEAK bool orgasm_control_updated(void) { return true; }
+/* The frame goes out over a bus shared with the SD card: ui.c asks for it here, drawing done. */
+void (*host_on_draw)(void);
+WEAK bool sd_display_bus_try_lock_for_display(void) { if (host_on_draw) host_on_draw(); return true; }
+bool host_arousal_still;
+WEAK bool orgasm_control_updated(void) { return !host_arousal_still; }
+int host_inflation_percent, host_inflation_status;
+WEAK int orgasm_control_get_inflation_percent(void) { return host_inflation_percent; }
+WEAK int orgasm_control_get_inflation_status(void) { return host_inflation_status; }
 WEAK void orgasm_control_start_recording(void) { host_recording = true; }
 WEAK void orgasm_control_stop_recording(void) { host_recording = false; }
 WEAK bool orgasm_control_is_recording(void) { return host_recording; }

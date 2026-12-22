@@ -327,7 +327,7 @@ static void walk(void) {
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config);
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -470,6 +470,35 @@ static void check_press_screen(void) {
     reset_device();
 }
 
+/* The main screen in manual mode with the motor off: the control loop has nothing new to report, but
+ * what changes must still be drawn at once: the pressure, the inflation check, and a message, also
+ * one posted by another task just then. */
+static void check_drawn(const char* what) {
+    uint8_t before[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    run_ms(30);
+    memcpy(before, buf, sizeof before);
+    ui_redraw_all(); run_ms(30);
+    if (memcmp(before, buf, sizeof before)) PROBLEM("idle main screen: %s is not drawn until something else is", what);
+}
+static void post_while_drawing(void) { host_on_draw = NULL; ui_toast("%s", "Posted meanwhile"); }
+static void check_idle_screen(void) {
+    uint16_t pressure = host_pressure;
+    reset_device(); Config.inflation_target_percent = 78; open_main_screen(); run_ms(5000);
+    host_arousal_still = true; run_ms(100);
+    check_drawn("nothing");
+    host_pressure = 3000; check_drawn("a pressure change");
+    host_inflation_percent = 80; host_inflation_status = 3; check_drawn("the inflation check");
+    host_inflation_status = 1; check_drawn("the inflation mark");
+    ui_toast("%s", "Message"); check_drawn("a message");
+    ui_toast_clear(); check_drawn("the end of a message");
+    ui_toast_multiline("Help\ntext"); check_drawn("a long message");
+    ui_toast_clear(); run_ms(30);
+    host_on_draw = post_while_drawing; ui_redraw_all(); run_ms(10); host_on_draw = NULL;
+    check_drawn("a message posted while the screen is drawn");
+    host_pressure = pressure; host_inflation_percent = host_inflation_status = 0;
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -568,6 +597,7 @@ int main(int argc, char** argv) {
         host_pressure = 2870;
         check_stop_button();
         check_press_screen();
+        check_idle_screen();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_menu_wait("Check for Updates", "");

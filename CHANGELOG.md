@@ -201,6 +201,12 @@ Bluetooth stack is short of buffers, and a real session.
   main screen, or ended it with the motor left on. A button now acts only if the screen is still
   the one it was pushed on. So a message that comes up while you are pressing a button is no
   longer closed unseen either. Checked on the host; not yet tried on a device.
+- **The main screen stood still in manual mode with the motor off.** The pressure and the inflation mark
+  were drawn again only when arousal or the motor speed changed, so while you inflated the plug
+  or let air out they were seconds behind or stopped short (since 1.2.0). They now follow the pressure. A
+  message that came up then (from a plugin, "Screenshot saved.", "Update complete.") was not drawn
+  either, and the next button press closed it unseen; it now shows at once. Checked on the host;
+  not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

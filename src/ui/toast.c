@@ -80,6 +80,8 @@ static toast_place_t toast_post(bool blocking, const char* fmt, va_list args) {
     toast_unlock(held);
 
     if (place == TOAST_DROPPED) ESP_LOGW(TAG, "Toast dropped: too many waiting, or no memory");
+    // The page below may have nothing new to draw for a long time (the main screen, idle).
+    if (place == TOAST_SHOWN) ui_redraw_all();
     return place;
 }
 
@@ -98,6 +100,7 @@ void ui_toast_multiline(const char* msg) {
     SemaphoreHandle_t held = toast_lock();
     toast_state_post(&toast, toast_owner(), false, 0, msg, &buf);
     toast_unlock(held);
+    ui_redraw_all();
 }
 
 void ui_toast_append(const char* fmt, ...) {
@@ -162,8 +165,9 @@ void ui_toast_clear(void) {
     ESP_LOGD(TAG, "Toast clear.");
 
     SemaphoreHandle_t held = toast_lock();
-    toast_state_clear(&toast, toast_owner());
+    bool changed = toast_state_clear(&toast, toast_owner());
     toast_unlock(held);
+    if (changed) ui_redraw_all();
 }
 
 void ui_toast_dismiss(void) {

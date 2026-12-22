@@ -639,6 +639,10 @@ void ui_tick(void) {
         return;
     }
 
+    // Taken before anything is drawn: a redraw asked for from here on (a message from another task
+    // while the frame goes out) is for the next pass, not lost.
+    bool force = __atomic_exchange_n(&UI.force_rerender, NORENDER, __ATOMIC_ACQ_REL) == RENDER;
+
     // Reset render conditions:
     u8g2_SetDrawColor(display, 1);
     u8g2_SetFont(display, UI_FONT_DEFAULT);
@@ -648,7 +652,7 @@ void ui_tick(void) {
         void* arg = UI.current_input_arg;
 
         ui_render_flag_t rf = ui_input_handle_loop(i, arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         if (!rendered) {
             if (rf == RENDER) {
@@ -677,7 +681,7 @@ void ui_tick(void) {
         void* arg = UI.menu_arg_history[UI.menu_history_depth];
 
         ui_render_flag_t rf = ui_menu_handle_loop(m, arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         if (!rendered) {
             if (rf == RENDER) {
@@ -696,7 +700,7 @@ void ui_tick(void) {
 
         // TODO: Swap pages to take an arg, not the current page.
         ui_render_flag_t rf = p->on_loop == NULL ? NORENDER : p->on_loop(arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         // The record dot blinks by the clock, but a page redraws only when its on_loop asks: the
         // edging pages in manual mode with the motor off ask for nothing, so the dot froze until
@@ -716,8 +720,6 @@ void ui_tick(void) {
             rendered = 1;
         }
     }
-
-    UI.force_rerender = NORENDER;
 }
 
 void ui_redraw_all(void) {
