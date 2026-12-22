@@ -100,3 +100,10 @@ CONFIG_LWIP_IPV6=n
 # were in RAM: 2.7 KB. All of them together are 59 KB of flash.
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=n
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+
+# Flash only (70 KB; and 0.3 KB of RAM): no colour codes in the serial log, and no Wi-Fi access point
+# with its DHCP server. The device only ever joins a network (wifi_manager.c, WIFI_MODE_STA); WPA3
+# as a station is separate and stays on.
+CONFIG_LOG_COLORS=n
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+CONFIG_LWIP_DHCPS=n
