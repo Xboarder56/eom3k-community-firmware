@@ -8,6 +8,7 @@ const store = {
   config: null, // configList without the Wi-Fi password
   schema: null, // configSchema items, by key
   schemaOrder: [],
+  notSaved: null, // why the settings in use are not on the card: 'no_sd', 'save_failed'
   restartKeys: [], // settings (and plugins) waiting for a restart
   events: [], // last device events, newest first
 
@@ -32,6 +33,25 @@ const store = {
 const MODE_NAMES = { MANUAL_CONTROL: 'Manual', AUTOMAITC_CONTROL: 'Automatic', PLUGIN_CONTROL: 'Plugin' };
 const modeName = (m) => MODE_NAMES[m] || m || '-';
 const isManualStopped = (r) => !!r && r.runMode === 'MANUAL_CONTROL' && r.motor === 0;
+
+// ---- are the settings on the card? (info.features configResult; older firmware does not say) ----
+
+const NOT_SAVED = { no_sd: 'there is no SD card', save_failed: 'the SD card could not be written' };
+const notSavedText = () => (NOT_SAVED[store.notSaved] || store.notSaved) + '. They are lost at the next restart.';
+const saveWaits = [];
+
+function setNotSaved(why) {
+  if (why !== store.notSaved) store.set('notSaved', why);
+}
+
+// Resolves when the device has tried to save (its config_changed event), or after 5 s: whether it
+// said so. The save comes a moment after configSet's reply: ask before sending that.
+function saveTried() {
+  return new Promise((resolve) => {
+    saveWaits.push(resolve);
+    setTimeout(() => resolve(false), 5000);
+  });
+}
 
 // With Wi-Fi off in the settings a page that came over Wi-Fi cannot connect after the restart.
 const WIFI_OFF_TEXT = 'After the restart this page cannot connect, until Wi-Fi is turned on again at the device (Networking > Enable WiFi).';
@@ -111,6 +131,9 @@ function ingestState(s) {
 function ingestConfig(c) {
   if (!c || typeof c !== 'object') return;
   const copy = Object.assign({}, c);
+  // The message after a save has it, a reply never.
+  if (copy.notSaved) setNotSaved(copy.notSaved);
+  delete copy.notSaved;
   delete copy.nonce;
   for (const k of SECRET_KEYS) delete copy[k];
   store.set('config', copy);
@@ -122,6 +145,10 @@ function ingestEvent(e) {
     if (store.state && e.knobLight) store.state.knobLight = e.knobLight;
     store.emit('knobLight', e.knobLight);
     return;
+  }
+  if (e.name === 'config_changed') {
+    setNotSaved(e.notSaved || null);
+    for (const done of saveWaits.splice(0)) done(true);
   }
   e.at = Date.now();
   store.events.unshift(e);

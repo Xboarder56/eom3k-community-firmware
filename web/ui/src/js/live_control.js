@@ -328,8 +328,11 @@ const liveCtl = {
     }
     f.sent = v;
     let failed = null;
+    let taken = true;
     try {
-      await conn.request('configSet', { [f.key]: v });
+      const r = await conn.request('configSet', { [f.key]: v });
+      if (r.notSaved) setNotSaved(r.notSaved);
+      taken = !(r.ignored || []).includes(f.key);
     } catch (e) {
       failed = e;
     }
@@ -353,7 +356,7 @@ const liveCtl = {
     f.again = false;
     if (failed) toastError(failed, labelOf(f.key));
     else if (!read) toast(labelOf(f.key) + ': ' + valueText(f.item, v) + ' was sent, but could not be read back.', 'warn');
-    else if (now !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, now), 'warn');
+    else if (now !== v) toast(labelOf(f.key) + (taken ? ': the device set ' : ': not taken. The device keeps ') + valueText(f.item, now), 'warn');
     else toast(labelOf(f.key) + ': ' + valueText(f.item, v), 'ok', 2000);
   },
 

@@ -265,7 +265,7 @@ const calib = {
     this.checkList = null;
     const c = this.cal();
     const limit = store.config && store.config.sensitivity_threshold;
-    renew(this.body, 'result' + JSON.stringify([st.result, c.ref, !!c.clench, limit]), () => this.resultView(st.result, limit));
+    renew(this.body, 'result' + JSON.stringify([st.result, c.ref, !!c.clench, limit, store.notSaved]), () => this.resultView(st.result, limit));
   },
   resultView(r, limit) {
     const ref = this.cal().ref;
@@ -292,7 +292,7 @@ const calib = {
       kids.push(h('p.cal-reject', { role: 'alert', text: 'Not used: ' + (CAL_REJECT[r.reject] || r.reject) + ' Nothing was changed.' }));
       kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Try again', onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') }), this.abortBtn('Close')));
     } else if (r.applied) {
-      kids.push(h('p.cal-ok', { text: '✓ Applied and saved.' }));
+      kids.push(h('p.cal-ok', { text: store.notSaved ? '✓ Applied, but not saved: ' + NOT_SAVED[store.notSaved] + '.' : '✓ Applied and saved.' }));
       kids.push(this.buttons(this.abortBtn('Close'), this.refBtn()));
     } else {
       kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Use this adjustment', onclick: () => this.apply(r, limit, actsAs) }), this.abortBtn('Discard')));

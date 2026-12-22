@@ -249,6 +249,11 @@ Bluetooth stack is short of buffers, and a real session.
   asks, and says that after the restart only the device can turn Wi-Fi on again.
 - **Web page: Bluetooth turned on beside Wi-Fi went off again "for the device's limits".** The page now gives the
   reason, Wi-Fi is on, and names the setting that allows both (Bluetooth With WiFi, under Advanced).
+- **Web page: "Saved" although nothing was saved.** Without an SD card, or with one that cannot be written,
+  changed settings are in use only until the next restart. The page now waits for the device to say how
+  the save went, says "In use, but not saved" with the reason, and shows a banner as long as it is so. A
+  value the device did not take, such as a password that is too long or Use SSL without its certificate,
+  is named and stays in its box.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
@@ -672,7 +677,7 @@ Bluetooth stack is short of buffers, and a real session.
   `ignored`, the names it left out: not a setting, a wrong type, or a text too long, such as a 65-character
   Wi-Fi password. The `configList` message and the `config_changed` event that follow a save
   have `notSaved` too. Both members are absent when all is well, so existing clients see no difference;
-  the web page does not show them yet. Feature `configResult` (doc/WebSocket.md). Checked on the host
+  the web page shows them (above). Feature `configResult` (doc/WebSocket.md). Checked on the host
   with the real web server; not yet tried on a device.
 
 - **The Wi-Fi symbol showed full strength at any signal.** It has its four pictures again: a cross without a

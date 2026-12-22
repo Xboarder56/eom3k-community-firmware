@@ -280,7 +280,7 @@ async function setDeviceLock(locked) {
 // button, which is always on screen (stopCtl.show); the banner does not repeat it.
 function renderBanners() {
   const off = conn.state !== 'open' && everConnected && conn.state !== 'paused';
-  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs]), () => bannerList(off));
+  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs, store.notSaved]), () => bannerList(off));
 }
 
 function bannerList(off) {
@@ -289,6 +289,9 @@ function bannerList(off) {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
       h('button.small', { type: 'button', text: 'Reconnect', onclick: () => conn.now() })));
+  }
+  if (store.notSaved) {
+    root.appendChild(h('div.banner', { role: 'alert' }, h('span.grow', { text: 'The settings are in use but not saved: ' + notSavedText() })));
   }
   if (store.restartKeys.length) {
     const names = store.restartKeys.map((k) => (k.startsWith('plugin:') ? 'plugin ' + k.slice(7) : k === '?' ? 'changes' : labelOf(k)));

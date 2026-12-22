@@ -363,10 +363,10 @@ test('settings: what is typed during a save stays', async () => {
   check('settings: the box being saved, changed again: the newer value stays, unsaved', (await box('cooldown_delay_ms').inputValue()) === '3500' && /1 unsaved change/.test(await text(page, '#savebar')), await box('cooldown_delay_ms').inputValue());
   // The device corrects a value: the box shows what it uses.
   await page.locator('#savebar button', { hasText: 'Discard' }).click();
-  await box('motor_max_speed').fill('999');
+  await box('sensitivity_threshold').fill('99999999');
   await page.locator('#savebar button', { hasText: 'Save' }).click();
-  await until(async () => (await box('motor_max_speed').inputValue()) !== '999', 6000);
-  check('settings: a corrected value is shown', (await box('motor_max_speed').inputValue()) === String((await dev.state()).config.motor_max_speed), await box('motor_max_speed').inputValue());
+  await until(async () => (await box('sensitivity_threshold').inputValue()) !== '99999999', 6000);
+  check('settings: a corrected value is shown', (await box('sensitivity_threshold').inputValue()) === String((await dev.state()).config.sensitivity_threshold), await box('sensitivity_threshold').inputValue());
 });
 
 test('plugins: unsaved settings outlive a lost connection', async () => {
@@ -413,6 +413,76 @@ test('plugins: unsaved settings outlive a lost connection', async () => {
   await sleep(700);
   check('plugins: Reload drops what was typed', (await lock.inputValue()) === '45', await lock.inputValue());
   check('plugins: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('saving: what was not taken or not saved is said', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#settings' });
+  const box = (k) => page.locator('#p-settings [data-key="' + k + '"] input').first();
+  const banner = () => page.locator('#banners').innerText();
+  // Changes a setting, saves, and gives the notice that came.
+  const save = async (k, v) => {
+    if (k) await box(k).fill(String(v));
+    await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+    await page.locator('#savebar button', { hasText: 'Save' }).click();
+    await until(async () => (await toasts(page)).length, 8000);
+    return (await toasts(page)).join(' | ');
+  };
+  let t = await save('cooldown_delay_ms', 2000);
+  check('saving: all well: "Saved." and no banner', t === 'Saved.' && (await banner()) === '', [t, await banner()]);
+  t = await save('motor_max_speed', 999);
+  check('saving: a value the device cannot hold is named, and stays in its box, unsaved', /^Not taken: Motor Max Speed\./.test(t) && !/Saved/.test(t) && (await box('motor_max_speed').inputValue()) === '999' && /1 unsaved/.test(await text(page, '#savebar')), t);
+  await box('cooldown_delay_ms').fill('2100');
+  t = await save('motor_max_speed', 999);
+  check('saving: one taken, one not: both are said', /^Saved\. Not taken: Motor Max Speed\./.test(t) && (await dev.state()).config.cooldown_delay_ms === 2100, t);
+  await page.click('#savebar button:has-text("Discard")');
+  await dev.set('savefail=1');
+  t = await save('cooldown_delay_ms', 2200);
+  check('saving: the card cannot be written: in use, not saved', /^In use, but not saved: the SD card could not be written/.test(t), t);
+  check('saving: a banner says it as long as it is so', /in use but not saved/.test(await banner()), await banner());
+  await dev.set('savefail=0');
+  t = await save('cooldown_delay_ms', 2300);
+  check('saving: saved again: "Saved." and the banner goes', t === 'Saved.' && (await banner()) === '', [t, await banner()]);
+  await dev.set('sd=0');
+  t = await save('cooldown_delay_ms', 2400);
+  check('saving: no card: in use, not saved', /^In use, but not saved: there is no SD card/.test(t), t);
+  await page.evaluate(() => (location.hash = '#device'));
+  await page.click('#p-device button:has-text("Restart the device")');
+  t = await text(page, '.modal');
+  check('saving: the restart question says what is lost', /not saved: there is no SD card/.test(t), t);
+  await page.keyboard.press('Escape');
+  await dev.set('sd=1');
+  await page.click('#p-device button:has-text("Save settings to the card")');
+  await sleep(600);
+  check('saving: written from the Device page: the banner goes', (await banner()) === '', await banner());
+  // A quick setting, as soon as it changes.
+  await dev.set('sd=0');
+  await page.evaluate(() => (location.hash = '#live'));
+  await page.click('#p-live summary:has-text("Quick settings")');
+  await page.click('button[aria-label="Arousal Limit up"]');
+  await until(async () => /not saved/.test(await banner()), 4000);
+  check('saving: a quick setting without a card: the banner', /there is no SD card/.test(await banner()), await banner());
+  const m = page.locator('#p-live [data-key="motor_max_speed"] input');
+  await m.fill('300');
+  await m.press('Enter');
+  await sleep(1200);
+  t = (await toasts(page)).join(' | ');
+  check('saving: a quick setting that is not taken', /Motor Max Speed: not taken\. The device keeps 128/.test(t) && (await m.inputValue()) === '128', t);
+  // SSL without its files.
+  await page.evaluate(() => (location.hash = '#settings'));
+  await page.click('.levels button:has-text("Advanced")');
+  await page.click('#p-settings details.group > summary:has-text("Networking")');
+  await page.click('#p-settings [data-key="use_ssl"] input');
+  t = await save();
+  check('saving: Use SSL without its files: the reason', /Not taken: Use SSL\. Use SSL needs its certificate and key files/.test(t), t);
+  check('saving: no page errors', page.errors.length === 0, page.errors);
+  // Firmware before the two members.
+  await dev.set('noconfigresult=1&sd=0');
+  const old = await open(dev, { hash: '#settings' });
+  await old.locator('#p-settings [data-key="cooldown_delay_ms"] input').first().fill('2600');
+  await old.locator('#savebar button', { hasText: 'Save' }).click();
+  await sleep(900);
+  check('saving: older firmware: "Saved." at once, as before', (await toasts(old)).join() === 'Saved.', await toasts(old));
 });
 
 test('network: Wi-Fi off and Bluetooth on', async () => {

@@ -20,6 +20,9 @@ each answering JSON:
                                      still run one at a time), biglog=rows (adds
                                      log-20261205-200000.csv with that many rows; 48000 is 2.1 MB),
                                      manylogs=N (N small recordings, one a day from 2026-01-01),
+                                     savefail=1 (the settings cannot be written to the card:
+                                     notSaved), noconfigresult=1 (firmware before configSet's
+                                     ignored and notSaved),
                                      noload=<code> (pluginInstall does not load the plugin now:
                                      loaded false with that loadError; empty: loads again),
                                      loadms (the load after the last piece takes that long, and
@@ -91,6 +94,7 @@ FEATURES = [
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
+    "configResult",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -290,7 +294,8 @@ class Device:
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
-                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
+                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False}
+        self.not_saved = None  # the last save: None, "no_sd" or "save_failed"
         self.busy_until = 0.0
         self.race_write = None  # the race hook: the speed the automatic step under way writes next
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
@@ -753,6 +758,7 @@ class Device:
                 "fwVersion": "2.1.1-dev.15+mock", "apiLevel": 1,
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
                              and not (f == "statePlugins" and self.hooks["nostateplugins"])
+                             and not (f == "configResult" and self.hooks["noconfigresult"])
                              and not (f == "pluginConfig" and self.hooks["nopluginconfig"])], "readingsMaxHz": 50,
                 "maxFrame": 4096, "maxDepth": 8}
 
@@ -835,18 +841,29 @@ class Device:
             out["next"] = offset + len(page)
         return out
 
+    def takes(self, key, v):
+        """As config_schema_takes: the right type, and one the setting's field can hold."""
+        it = self.by_key.get(key)
+        if it is None:
+            return key in self.config  # one of the settings configSchema leaves out
+        t = it["type"]
+        if t == "bool":
+            return isinstance(v, (bool, int, float))
+        if t in ("int", "enum"):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                return False
+            byte = it.get("max") is not None and it["max"] <= 255 and it.get("min", 0) >= 0
+            return 0 <= v <= 255 if byte else -2**31 <= v < 2**31
+        return isinstance(v, str) and len(v.encode()) <= it.get("maxLen", 255)
+
     def coerce(self, key, v):
         it = self.by_key.get(key)
         if it is None:
-            return None
+            return v
         t = it["type"]
         if t == "bool":
-            if not isinstance(v, bool):
-                raise Refused("invalid_argument", errno=1)
-            return v
+            return bool(v)
         if t in ("int", "enum"):
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
-                raise Refused("invalid_argument", errno=1)
             v = int(v)
             lo = it.get("min")
             hi = it.get("max")
@@ -858,10 +875,7 @@ class Device:
                 v = hi
             if it.get("minNonZero") and 0 < v < it["minNonZero"]:
                 v = it["minNonZero"]
-            return v
-        if not isinstance(v, str):
-            raise Refused("invalid_argument", errno=1)
-        return v[: it.get("maxLen", 255)]
+        return v
 
     def cmd_configSet(self, arg, c):
         if not isinstance(arg, dict):
@@ -872,31 +886,42 @@ class Device:
         if "time_zone" in vals and not re.match(r"^[A-Za-z]{3,}[-+]?\d", str(vals["time_zone"])):
             raise Refused("invalid_argument", "time_zone is not a POSIX TZ string", errno=1)
         new = {}
+        ignored = []
         for k, v in vals.items():
-            cv = self.coerce(k, v)
-            if cv is not None or k in self.by_key:
-                new[k] = cv
+            # The mock's card has no certificate: use_ssl cannot be turned on.
+            if self.takes(k, v) and not (k == "use_ssl" and v):
+                new[k] = self.coerce(k, v)
+            elif not k.startswith(("_", "$")) and k != "notSaved":
+                ignored.append(k)
         after = dict(self.config, **new)
         if after["wifi_on"] and after["bt_on"] and not after["force_bt_coex"]:
             new["bt_on"] = False  # config_defs.c, _validate_config
         changed = [k for k, v in new.items() if self.config.get(k) != v]
         restart = [k for k in changed if self.by_key[k].get("restart")]
         self.config.update(new)
-        if changed:
-            asyncio.get_running_loop().call_later(0.3, self.saved)
+        asyncio.get_running_loop().call_later(0.3, self.saved)
         out = {}
         if restart:
             out = {"restartNeeded": True, "restartKeys": restart}
+        if not self.hooks["noconfigresult"]:
+            if ignored:
+                out["ignored"] = ignored
+            if not self.hooks["sd"] or self.not_saved:
+                out["notSaved"] = self.not_saved if self.hooks["sd"] else "no_sd"
         return out
 
     def saved(self):
-        msg = dict(self.config)
-        self.broadcast_system({"configList": msg})
-        self.emit_event("config_changed", 0)
+        self.not_saved = "no_sd" if not self.hooks["sd"] else "save_failed" if self.hooks["savefail"] else None
+        why = {"notSaved": self.not_saved} if self.not_saved and not self.hooks["noconfigresult"] else {}
+        self.broadcast_system({"configList": dict(self.config, **why)})
+        self.emit_event("config_changed", 0, **why)
 
     def cmd_configSave(self, arg, c):
         if not self.hooks["sd"]:
             raise Refused("no_sd")
+        if self.hooks["savefail"]:
+            raise Refused("save_failed", "Could not write the settings file (ESP_FAIL)")
+        self.not_saved = None
         return {"saved": True, "path": "/config.json"}
 
     def knob_report(self, now):
@@ -1397,7 +1422,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):

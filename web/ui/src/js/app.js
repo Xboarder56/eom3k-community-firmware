@@ -163,6 +163,7 @@ async function restartDevice() {
   const gone = overWifi() && store.config && store.config.wifi_on === false;
   const ok = await confirmDialog('Restart the device?',
     (gone ? 'Wi-Fi is off in the settings. ' + WIFI_OFF_TEXT : 'Back in 10 to 20 seconds; this page connects again by itself.') + ' A running recording is saved first.' +
+    (store.notSaved ? ' The settings are not saved: ' + notSavedText() : '') +
     (net && !gone ? ' Network settings have changed: the device may come back at another address, where this page cannot find it.' : ''),
     'Restart', true);
   if (!ok) return;
@@ -296,6 +297,7 @@ function init() {
   conn.on('deviceError', (e) => toastError(e));
   conn.on('stop', (r) => stopCtl.replied(r));
   store.on('restartKeys', renderBanners);
+  store.on('notSaved', renderBanners);
   store.on('knobLight', renderKnobLight);
   store.on('state', (s) => {
     renderStatusPills();
@@ -316,6 +318,7 @@ function init() {
     }
   });
   store.on('deviceRestarted', () => {
+    setNotSaved(null);
     toast('The device has restarted.', 'ok');
     pageLive.chart.reset();
   });
