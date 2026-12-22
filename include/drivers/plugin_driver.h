@@ -17,7 +17,6 @@ extern "C" {
  * @brief Maximum TX buffer size for plugin-driven BLE writes (one more than fits a write)
  */
 #define PLUGIN_DRIVER_TX_MAX (BLE_TX_FRAME_MAX + 1)
-#define PLUGIN_DRIVER_TX_MAX_RETRIES 5
 
 /**
  * @brief Maximum bytes kept from one GATT read or notification
@@ -211,6 +210,12 @@ int plugin_driver_queue_tx(ble_conn_ctx_t* ctx, const void* data, size_t len, bo
 
 /**
  * @brief Whether a write is waiting to go out, or has not been answered yet. Any task.
+ */
+bool plugin_driver_tx_waiting(ble_conn_ctx_t* ctx);
+
+/**
+ * @brief What ble_tx_busy() tells a plugin: as plugin_driver_tx_waiting(), but false once the
+ * Bluetooth stack has not taken the write BLE_TX_FAST_TRIES times (util/ble_tx_retry.h).
  */
 bool plugin_driver_tx_busy(ble_conn_ctx_t* ctx);
 

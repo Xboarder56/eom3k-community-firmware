@@ -348,7 +348,8 @@ Bluetooth stack is short of buffers, and a real session.
 - **A Bluetooth toy could miss its last speed, such as stop.** When the Bluetooth stack was briefly
   out of buffers or busy, a toy plugin's write was dropped instead of tried again (the retry
   tested the wrong error code), so the toy could keep its last speed. Such a write is now tried
-  again up to 5 times, 50 ms apart; a newer write always replaces it, so the newest speed is the
+  again every 50 ms, and after 5 tries every 200 ms, for as long as the toy is connected, so a stop
+  is not given up; a newer write of the same command replaces it, so the newest speed is the
   one that goes out. A write to a toy that is no longer connected is not retried.
 
 - **Wi-Fi gave up for good.** After a router restart or a short outage the device tried five times

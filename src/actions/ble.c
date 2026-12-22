@@ -338,6 +338,7 @@ host_ble_mtu(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t 
 /**
  * Whether a write is still queued or waiting for its response. A new write replaces a waiting one
  * of the same kind (see ble_write), so wait for 0 before sending the next frame of a sequence.
+ * Also 0 once the Bluetooth stack has not taken the write 5 times: it is still tried, but write on.
  *
  * @plugin ble_tx_busy
  * @module ble

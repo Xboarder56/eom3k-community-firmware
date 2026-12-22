@@ -24,7 +24,7 @@ void test_update_feed_deep_nesting_is_refused_before_parsing(void);
 // test_ble_tx_retry.c
 void test_ble_tx_sent(void);
 void test_ble_tx_out_of_memory_and_busy_are_retried(void);
-void test_ble_tx_retries_are_bounded(void);
+void test_ble_tx_retries_slow_down(void);
 void test_ble_tx_not_connected_and_other_errors_are_not_retried(void);
 // end of test_ble_tx_retry.c
 // test_ble_tx_queue.c
@@ -1024,7 +1024,7 @@ int main(void) {
     // test_ble_tx_retry.c
     RUN_TEST(test_ble_tx_sent);
     RUN_TEST(test_ble_tx_out_of_memory_and_busy_are_retried);
-    RUN_TEST(test_ble_tx_retries_are_bounded);
+    RUN_TEST(test_ble_tx_retries_slow_down);
     RUN_TEST(test_ble_tx_not_connected_and_other_errors_are_not_retried);
     // test_ble_tx_queue.c
     RUN_TEST(test_ble_tx_queue_command_names);

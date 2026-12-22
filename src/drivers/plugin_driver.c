@@ -10,6 +10,7 @@
 #include "util/ble_tx_retry.h"
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <limits.h>
 #include "freertos/queue.h"
 #include "host/ble_store.h"
 #include "host/util/util.h"
@@ -185,12 +186,21 @@ int plugin_driver_queue_tx(ble_conn_ctx_t* ctx, const void* data, size_t len, bo
     return 0;
 }
 
-bool plugin_driver_tx_busy(ble_conn_ctx_t* ctx) {
+static bool tx_pending(ble_conn_ctx_t* ctx, int tries_below) {
     if (!xSemaphoreTake(ctx->tx_mutex, TX_LOCK_TICKS)) return true;
     // A write leaves the queue only after pending_tx_flag has been set for it.
-    bool busy = ble_tx_queue_front(&ctx->tx_queue) != NULL || ctx->pending_tx_flag;
+    const ble_tx_frame_t* front = ble_tx_queue_front(&ctx->tx_queue);
+    bool pending = (front != NULL && front->tries < tries_below) || ctx->pending_tx_flag;
     xSemaphoreGive(ctx->tx_mutex);
-    return busy;
+    return pending;
+}
+
+bool plugin_driver_tx_waiting(ble_conn_ctx_t* ctx) {
+    return tx_pending(ctx, INT_MAX);
+}
+
+bool plugin_driver_tx_busy(ble_conn_ctx_t* ctx) {
+    return tx_pending(ctx, BLE_TX_FAST_TRIES);
 }
 
 // Plugin task: sends the next waiting write, unless one is in flight.
@@ -228,7 +238,8 @@ static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
         if (rc != 0) ctx->pending_tx_flag = false; // no callback comes
     }
 
-    ble_tx_outcome_t outcome = ble_tx_outcome(rc, frame.tries, PLUGIN_DRIVER_TX_MAX_RETRIES);
+    ble_tx_outcome_t outcome = ble_tx_outcome(rc);
+    int tries = frame.tries + 1;
     ctx->retry_after = 0;
 
     switch (outcome) {
@@ -242,15 +253,11 @@ static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
 
     case BLE_TX_RETRY:
         // NimBLE is out of GATT procedures or buffers, or busy: this passes. The frame is still in
-        // the queue (so ble_tx_busy() stays 1), or a newer one has taken its place.
-        ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(50);
-        ESP_LOGD(
-            TAG, "BLE busy (rc=%d), retry %d/%d", rc, frame.tries + 1, PLUGIN_DRIVER_TX_MAX_RETRIES
-        );
-        break;
-
-    case BLE_TX_GIVE_UP:
-        ESP_LOGW(TAG, "Write dropped after %d retries (rc=%d, BLE busy)", frame.tries, rc);
+        // the queue, or a newer one has taken its place. Never given up: it may be the toy's stop.
+        ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(ble_tx_retry_ms(tries));
+        if (tries == BLE_TX_FAST_TRIES) {
+            ESP_LOGW(TAG, "Write not taken %d times (rc=%d, BLE busy), still trying", tries, rc);
+        }
         break;
 
     case BLE_TX_FAILED:

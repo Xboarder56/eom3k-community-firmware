@@ -197,9 +197,10 @@ Details:
   Up to 4 kinds wait; a fifth drops the oldest. A toy may get a command twice, but never an older
   value after a newer one, and what the plugin wrote last is what it gets last. For a sequence of
   frames of one kind, wait for `ble_tx_busy()` to be `0` before the next one.
-* When the Bluetooth stack is briefly out of buffers or busy, the EOM tries a write again up
-  to 5 times, 50 ms apart (`ble_tx_busy()` stays `1` meanwhile), unless a newer write replaced
-  it. A write to a device that is no longer connected is not retried.
+* When the Bluetooth stack is out of buffers or busy, the EOM tries a write again every 50 ms,
+  and after 5 tries every 200 ms, until it is out, a newer write has replaced it or the device
+  has disconnected (since 2.1.3). `ble_tx_busy()` is `1` for the first 5 tries, then `0`, so that a
+  plugin that waits for it goes on and replaces the old frame with its present value.
 * `ble_secure` bonds with LE Secure Connections, "Just Works" (the EOM cannot show or enter a
   passkey). Bonds are stored and survive restarts (up to 3). If the device forgot the bond, the
   EOM drops its copy so the next `ble_secure` pairs again.
