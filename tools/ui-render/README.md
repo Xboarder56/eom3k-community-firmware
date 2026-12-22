@@ -83,7 +83,8 @@ And the two inputs that apply each turn of the knob at once, Sensor Sensitivity 
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.
 And that Check for Updates says so when the online check failed (`check_update_messages()`).
-And the rows that make the device wait, Check for Updates and Connect to ... (`check_menu_wait()`):
+And the rows that make the device wait, Check for Updates, Connect to ... (`check_menu_wait()`) and the
+Accessory Port's Start Scan (`check_port_scan()`):
 toys and wired accessories must have been sent speed 0 before the wait begins.
 
 ## Exit status

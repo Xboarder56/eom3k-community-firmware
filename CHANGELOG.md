@@ -323,9 +323,12 @@ Bluetooth stack is short of buffers, and a real session.
 - **Languages the screen cannot show are no longer offered.** The device's fonts have Western European
   letters only, so with Russian or Japanese every label was blank, STOP included. A device set to one of
   them now shows English.
+- **Accessory Port > Start Scan left the motor running** while it held up the device, for up to about 6 seconds
+  if the bus hangs. It now stops the motor, toys and wired accessories first and switches to manual,
+  as the other menu actions that make the device wait do. Checked on the host; not yet tried on a device.
 - **Texts on the device's screen:**
   - While the controls are locked the button labels read LOCKED, as in earlier versions.
-  - Connect to Wi-Fi, pairing, turning Bluetooth off and Check for Updates say "Motor stopped, now in manual."
+  - Connect to Wi-Fi, pairing, scanning the accessory port, turning Bluetooth off and Check for Updates say "Motor stopped, now in manual."
     if they ended a session.
   - A recording that cannot start says whether the SD card is missing or to check it (was "Error opening
     logfile!"); "Preapring recording..." is spelled right.

@@ -11,7 +11,7 @@ extern "C" {
 void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg);
 
 // Before a menu action that holds up the main task (connecting to Wi-Fi, disconnecting or pairing a
-// toy, Check for Updates): the UI and the control loop stop meanwhile, so nothing would react to arousal, a denial
+// toy, scanning the accessory port, Check for Updates): the UI and the control loop stop meanwhile, so nothing would react to arousal, a denial
 // could be missed and the knob is dead. Stops the motor, goes to manual mode and sends speed 0 to
 // toys and wired accessories; returns once it has gone out (at most 1 s, only with a toy
 // connected). Only for actions the user starts here, never for a reconnection.

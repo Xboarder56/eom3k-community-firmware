@@ -519,7 +519,8 @@ longer disconnects the first.
 Pairing, and Networking > **Connect to ...** for Wi-Fi, make the device wait, for up to about
 40 seconds. It first stops the motor, the toys already connected and wired accessories, and switches to
 manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). If anything was
-running, the message says "Motor stopped, now in manual." Wi-Fi
+running, the message says "Motor stopped, now in manual." Networking > Accessory Port > **Start Scan...** does the
+same, for a few seconds at most. Wi-Fi
 reconnecting by itself stops nothing.
 
 To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC). A wired accessory is listed
