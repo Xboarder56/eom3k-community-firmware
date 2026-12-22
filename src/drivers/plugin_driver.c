@@ -727,7 +727,7 @@ static void tick_flush_cb(mta_driver_instance_t* instance, void* arg) {
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
     if (!ctx) return;
     ctx_flush_tx(ctx);
-    if ((ctx->pending_len > 0 || ctx->pending_tx_flag) && !ctx_detached(ctx)) *waiting = true;
+    if (!ctx_detached(ctx) && plugin_driver_tx_waiting(ctx)) *waiting = true;
     ctx_start_op(ctx);
 }
 
@@ -744,7 +744,7 @@ static void tick_dispatch_cb(mta_driver_instance_t* instance, void* arg) {
 static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
     (void)arg;
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
-    if (!ctx || !ctx->tell_speed || ctx->pending_len > 0 || ctx->pending_tx_flag ||
+    if (!ctx || !ctx->tell_speed || plugin_driver_tx_waiting(ctx) ||
         ctx->op_requested != BLE_OP_NONE || ctx->op_running != BLE_OP_NONE) {
         return;
     }
