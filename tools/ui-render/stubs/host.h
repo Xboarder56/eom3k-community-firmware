@@ -9,6 +9,7 @@ extern u8g2_t host_display;
 extern eom_hal_button_callback_t host_button_cb;
 extern eom_hal_encoder_callback_t host_encoder_cb;
 extern uint8_t host_motor;
+extern uint8_t host_buttons;   /* the buttons that are down (eom_hal_button_t bits) */
 extern uint16_t host_pressure;
 extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */

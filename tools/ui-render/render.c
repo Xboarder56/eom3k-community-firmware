@@ -408,6 +408,20 @@ static void check_stop_button(void) {
             ui_toast_clear();
         }
     }
+    /* The button beside STOP goes down with it and is let go last: the motor stays off. A push of it
+     * after that works again. */
+    reset_device(); open_main_screen();
+    host_mode = 1; host_motor = 200;
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_MID;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_buttons |= EOM_HAL_BUTTON_OK;
+    run_ms(150);
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_PRESS); host_buttons = EOM_HAL_BUTTON_OK;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS); host_buttons = 0;
+    run_ms(60);
+    if (host_mode != 0 || host_motor != 0)
+        PROBLEM("STOP together with OK leaves mode %d, motor %d", host_mode, host_motor);
+    click(EOM_HAL_BUTTON_OK);
+    if (host_mode != 1) PROBLEM("OK does not start automatic mode after STOP together with OK");
     reset_device();
 }
 

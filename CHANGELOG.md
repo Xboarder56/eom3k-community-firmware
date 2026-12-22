@@ -145,6 +145,10 @@ Bluetooth stack is short of buffers, and a real session.
   left the motor running. STOP now stops the motor as the button goes down, however long it is
   held, also with a message on screen. While the controls are locked it is ignored, as before.
   Checked on the host with the firmware's own screen and button code; not yet tried on a device.
+- **STOP pressed together with the button beside it could start the motor again.** STOP stopped the
+  motor, then the release of AUTO/MANUAL (right) switched automatic mode on. Any button that is
+  down together with STOP is now ignored until it is let go; its next push works as usual. Checked
+  on the host; not yet tried on a device.
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release
