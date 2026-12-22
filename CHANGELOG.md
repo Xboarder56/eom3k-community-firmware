@@ -5,869 +5,378 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
+## 2.1.3 (unreleased): safety stops, updates and plugins from the web page, ESP-IDF 6.1.1
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** This is the Xboarder56 fork of the
 Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Maus-Tec support.
 
 ### Installing
-- **Before you update, put `eom3k-firmware-2.1.2.bin` on the SD card** (from the
-  [2.1.2 release](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2)).
-  It is the way back if 2.1.3 misbehaves: install it from the SD card like any update. On a device
-  that never had a bootloader from 2.0.1 or later flashed over USB (for example one that came
-  with 2.0.0 and was only updated over the air), a failed update is not rolled back by itself, and
-  this file is the only way back.
+- **First put `eom3k-firmware-2.1.2.bin` on the SD card** (from the
+  [2.1.2 release](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.2)). It is your
+  way back: install it in the Update menu like any update. A new version that fails in its first 30
+  seconds goes back by itself, but not on a device that came with 2.0.0 or older and was never flashed
+  over USB since.
 - **From 2.1.2:** Update menu, as usual.
-- **From 2.1.1 or older:** with mDNS on (the default) the screen stays on "Update successful.
-  Restarting...", the Wi-Fi freeze fixed in 2.1.2, in the old firmware one last time. Turn the
-  power off and on, then leave it on for a minute: a new version keeps itself only after 30 seconds
-  of running. From 2.1.0 or older, install by hand once (USB, or the SD card with
-  `eom3k-firmware-2.1.3.bin`); 2.1.0's update feed address no longer works.
-- **Bluetooth:** the first start of 2.1.3 clears the pairings of plugins that use encrypted
-  Bluetooth (`ble_secure`). Pair those accessories again. To go back to 2.0.x or the stock firmware
-  later, install 2.1.1 or 2.1.2 first and let it start once.
-- **From 1.2.0 or older (0.x too):** Edge Delay, Max Additional Delay, Minimum On Time and Motor Start
-  Speed now keep their values, as Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
-  Speed. Updating to 1.3.0 up to 2.1.2 dropped them: if you came that way, check those four in
-  Edging Settings.
-- No setting changes value, but **Motor Ramp Time 0 now means full speed at once** (see below).
+- **From 2.1.1:** Update menu. If the screen stays on "Update successful. Restarting...", turn the power
+  off and on, and leave the device on for a minute.
+- **From 2.1.0 or older:** install by hand once (USB, or `eom3k-firmware-2.1.3.bin` on the SD card); the
+  online update does not find it. The screen can stay on "Restarting..." too.
+- **Then update your plugins** on the web page: Plugins > Browse plugins > Show. Older versions of
+  Post-Orgasm Torture can run the motor at full speed without an end, and STOP ends a Coyote zap only with
+  version 0.1.1 or newer of its plugin.
+- **Going back:** to 2.1.2 or 2.1.1 at any time. Before 2.0.x or the original firmware, install 2.1.2 and
+  let it start once. Encrypted Bluetooth pairings (the Mercury 1000 plugin) are lost each way: pair again.
+- **Release candidates:** the file is `eom3k-firmware-2.1.3-rc.N.bin`; online, only on the test channel.
 
-### In short
-- **Built on ESP-IDF 6.1.1** instead of 4.4, which Espressif no longer maintains. What you may notice:
-  - **Wi-Fi:** joining a network on channel 12 or 13 can take longer. Channels 1 to 11 are unchanged.
-  - **Updates from your own server:** the image address behind a custom `remote_update_url` must be
-    `https://` now. The official update channels already are.
-  - **Plugins:** a plugin's HTTPS request may be refused while a recording runs. No shipped plugin
-    uses HTTPS.
-- **More free memory: about 20 KB, a third more** (calculated, not yet measured on a device). Most of it
-  was set aside for things the firmware never used. Saving settings, recordings and a web page left
-  open on a sleeping phone also take less, and so do bursts of traffic in your network. **Each plugin
-  takes 3 to 24 KB less** (a small Lovense one 0.5): what a plugin does is stored more tightly, in
-  memory nothing else could use. Plugin files stay as they are.
-- **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
-  half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
-  case one missed it.
-- **The motor also stops by itself** if the pressure sensor gives no reading for about 0.3 seconds, if
-  something holds the device up for 5 seconds, or if the plugin that runs it keeps failing for 5
-  seconds. The screen says so, and nothing restarts by itself.
-- **Motor Ramp Time 0** means full speed at once, as in the original 0.x firmware. Before, the motor
-  stayed at its minimum speed. Check this setting before a session if yours is 0.
-- **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
-  set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
-  kept 600. Fixed. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
-- **Wi-Fi comes back by itself** after a router restart or an outage; before, it gave up after five
-  tries. With several access points the device joins the strongest one, and the web page also
-  connects on iPhones when the device's name is long.
-- **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
-  a "?". It says when settings are in use but not saved, keeps unsaved changes, and its charts no
-  longer cut off tall clenches.
-- **Plugin settings on the web page:** each plugin has a form, text settings included. While the
-  controls are locked, only turning a plugin off is taken. Turning off the plugin that has the motor
-  stops the motor.
-- **Browse plugins on the web page:** install and update the project's plugins without downloading a
-  file first. Your browser gets them from GitHub, only when you ask. Permissions and warnings are
-  shown before the install.
-- **Firmware updates from the web page** (Device > Firmware): check for a new version and have the device
-  install it, or send it a firmware file. Only the device's own page can do it, only whole firmware for this
-  device is taken, and the version you have stays until all of it has arrived undamaged.
-- **Update > Update Plugins on the device:** updates the installed plugins without a computer.
-- **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
-  limit like Ramp/Stop.
-- **Phone Link, experimental: control from a phone over Bluetooth, without Wi-Fi.** Off by default
-  (Networking > Phone Link, while Bluetooth is on). Android with Chrome, or Chrome or Edge on a
-  computer; not iPhones. A motor speed you set from the phone stops when the phone goes quiet for 3
-  seconds or is lost. **An automatic session does not, nor does a motor left running by switching
-  from Automatic to Manual:** use it at close range, with the device's own STOP button within
-  reach. The page for the phone: <https://xboarder56.github.io/eom3k-community-firmware/start/>
-  (for a release candidate: <https://xboarder56.github.io/eom3k-community-firmware/phone/test/>).
-- **Many fixes** for plugins, toys, menus and recordings: see Fixed below.
+### Check before your next session
+- **Motor Ramp Time 0 now means full speed at once,** at the start and after every pause. Before, the
+  motor stayed at its minimum speed.
+- **MANUAL or STOP, then AUTO, no longer skips the pause after a stop.** The motor stays off until the
+  pause is over; the screen shows "Paused 3 s".
+- **If you once updated from 1.2.0 or older,** check Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and
+  Motor Min Speed: versions 1.3.0 to 2.1.2 set them back to the defaults. 2.1.3 keeps them.
 
-### Tried on a bench unit
-An earlier ESP-IDF 6.1.1 build: Wi-Fi, the web page, recordings, restarts, crash handling (the
-motor stops), a Lovense Domi paired and driven through its plugin, installing from the SD card from
-4.4 to 6.1 and back, and a new image keeping itself after 30 seconds.
+### Safety
+- **STOP on the device** works as soon as the button goes down. Before, a push of more than half a second
+  did not stop the motor.
+- **Toys with two motors** (Lovense Edge and Nora, sometimes Max) could keep one running after STOP. Fixed.
+  Every STOP now also sends all toys and accessories a stop again.
+- **The motor stops by itself** if the pressure sensor gives no reading for 0.3 seconds, if something
+  holds the device up for 5 seconds, or if the plugin that runs the motor is gone or keeps failing. The
+  screen says why. Nothing restarts by itself.
+- **A plugin that stopped the motor and gave it back** could leave it running without a limit. Fixed.
+- **Live page, Quick settings:** a value changed back was not sent. The page could show an Arousal Limit of
+  180 while the device used 600. Fixed.
+- **SD card problems are shown:** when the device cannot read the card and starts with default settings
+  (Arousal Limit 600), and when a setting could not be saved.
 
-**Everything else in this version was only tested on a computer so far**, much of it with the
-firmware's own code: the memory changes, the new stops, Phone Link, the new vibration modes, Wi-Fi
-reconnecting, the new web page, and a real session. Of the toys and accessories only a Lovense Domi was
-ever at hand: Lovense Edge, Nora and Max, Nobra, Coyote and wired accessories were only simulated,
-and no iPhone was tried.
+### New
+- **Firmware updates on the web page** (Device > Firmware): check for a new version, or send a file.
+- **Plugins:** Browse plugins on the web page installs and updates this project's plugins, and first shows
+  what each one may do. Update > Update Plugins updates them on the device. Plugin settings are on the web
+  page too.
+- **Four vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the limit like
+  Ramp/Stop.
+- **Phone Link, experimental:** control over Bluetooth, without Wi-Fi, from Chrome on an Android phone, or
+  Chrome or Edge on a computer. Not on iPhones. Off by default (Networking > Phone Link, with Bluetooth on).
+  - The page: <https://xboarder56.github.io/eom3k-community-firmware/start/> (release candidates:
+    <https://xboarder56.github.io/eom3k-community-firmware/phone/test/>).
+  - **Stay close, with the device's STOP button within reach.** If the phone is lost, a speed set on the
+    phone stops within about 3 seconds. **An automatic session goes on. So does a motor left running by
+    switching from Automatic to Manual.**
+- **Wi-Fi networks without a password.** Anyone nearby can then open the control page and run the motor.
+
+### Better
+- **Wi-Fi comes back by itself** after a router restart, and joins the strongest access point. The web
+  page also connects on iPhones when the device's name is long.
+- **Web page:** a calmer look with fewer words, and a better layout on phones.
+- **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
+- **Built on ESP-IDF 6.1.1;** 4.4 is no longer maintained. Joining Wi-Fi on channel 12 or 13 can take
+  longer, and your own update server must give an `https://` address for the image.
+
+### What was tested
+On a bench unit, with an earlier ESP-IDF 6.1.1 build: Wi-Fi, the web page, recordings, restarts, the motor
+stop on a crash, a Lovense Domi, SD card installs both ways, and a new version keeping itself after 30
+seconds.
+
+**Everything else was only tested on a computer so far,** and nobody has used this version in a session.
+Other toys, wired accessories and iPhones were not tried.
+
+**Remember:** the device's STOP button works on the main screen, and not while the controls are locked (hold
+the left and right button for 5 seconds to unlock).
+
+All changes: [CHANGELOG.md](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/CHANGELOG.md).
 <!-- /release-notes -->
 
-### Added
-- **Firmware updates from the web page.** Device > Firmware: **Check for updates** and **Update** (the device
-  downloads it, as Update via Internet), or **Install a file**. doc/WebUI.md, "Firmware updates".
-  - **Not during a session:** refused while the motor is on, automatic or plugin mode runs, the controls are
-    locked, or a recording or a plugin install is under way. Then it does what the Update menu does: disconnects
-    toys, pauses Bluetooth, and nothing can start the motor until the restart.
-  - **Only this firmware:** the device checks the first bytes and the size before it erases anything (another
-    project, another chip, a bootloader, a merged image, a cut-off download), and the SHA-256 of the whole image
-    before it starts from it. A lost connection, a closed page or a power cut leaves the old one running.
-  - **The page says how it ended,** after the restart too: the new version, or that the old one is back.
-  - An older version can be installed, with a warning. Not over Phone Link.
-  - WebSocket: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, feature `firmwareUpdate`
-    ([doc/WebSocket.md](doc/WebSocket.md)). Taken only from the device's own page (under any name, through a
-    forwarded port or a reverse proxy that passes on `Host`), or from a program that is no browser: a web page from
-    elsewhere cannot start one (`not_own_page`).
-  - The update address (`remote_update_url`) can no longer be changed by other web pages (`configSet` lists it as
-    `ignored`) or by a plugin (`set_system_config`).
-- **Update via Internet** (also in the Update menu) refuses an image of another project before it erases
-  anything, and gives up when the server sends nothing for 20 seconds. The server of the image must have a
-  certificate for its own name; before, one for any name was taken.
-- **Web page: Browse plugins** (Plugins). Shows the plugins of eom3k-community-plugins and installs the one
-  you pick, with the same `pluginInstall` as a file. doc/WebUI.md, "Browse plugins".
-  - **Only when you ask:** nothing is requested before you tap Show. The browser asks GitHub, not the device, which
-    has no memory to spare for it. Phone Link does not have it.
-  - **Before the install:** the plugin's warning ("Untested on real hardware"), its permissions in plain
-    words, read from the file itself, and what it replaces. Update shows where the list has a newer version.
-  - **Too old firmware:** the list knows the oldest firmware each plugin runs on, and the page does not
-    offer one that needs newer. (Install a file still takes any plugin, as before.)
-  - **Checked first:** size, CRC-32, name and version, before the first byte goes to the device.
-  - **Update all,** when more than one update is offered: one after the other, with a line for each. One that asks
-    for more permissions than before, or has a new warning, waits for its own Update button.
-  - The page did not grow past its limit: it leaves out more characters that mean nothing (2.6 KB less).
-- **Update menu: Update Plugins.** The device reads the project's list over HTTPS, shows which installed plugins
-  have a newer version, asks once and updates them. doc/UserGuide.md, "Updating the plugins".
-  - Only with the motor off and no session, recording or lock: otherwise it says so and touches nothing. Nothing can
-    start the motor meanwhile, as during a firmware update; Bluetooth is paused.
-  - An update that asks for more permissions, has a new warning or needs newer firmware is named, not made.
-  - Files are checked (size, CRC-32, name, version, permissions) before they take the old one's place. A power cut
-    at any moment leaves the old plugin or the new one.
-  - It needs 50 KB of free memory while it connects, and says "Low memory" if they are not there. 8 KB of flash.
-- **`pluginList` has each plugin's `version`,** and the Plugins page shows it; with `{"details": true}` also its
-  permissions and the number of its warning. 36 bytes of memory per plugin.
-- **`pluginInstall` refuses a file with its name, version, permissions or warning number in it twice.** The device reads the first,
-  most other programs the last, so such a file could look harmless and not be.
-- **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
-  on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.
-  - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is
-    off the device does not advertise. While it is on, people nearby can see the device's Bluetooth
-    name, and one of the three Bluetooth links is kept for the phone: at most two toys connect, and a
-    third is refused with a message, without stopping the motor.
-  - **Pairing:** Pair a Phone accepts a new phone for 60 seconds, and the device asks "Allow this phone?".
-    Only a click of the knob or of ALLOW, made on that question, allows it: not a long push, not a push
-    that began earlier. BACK or 30 seconds refuse. There is no code, so allow a phone only when you
-    have just tapped Connect on it. Two phones at most; Paired Phones forgets them. Another device
-    cannot take a paired phone's place.
-  - **Stopping:** the phone's STOP has a way of its own that waits for nothing. It wins over everything the
-    phone sent before it. If the link drops before the device confirmed a STOP, the page sends it
-    again as soon as it is connected.
-  - **When the phone is lost:** a speed the phone set stops when the phone is silent for
-    `phone_link_lease_ms` (3000) or its link is lost: the screen says "Motor stopped: phone link lost.",
-    and clients get `user_stop` with `source` `"link"`. Setting the speed at the device takes the motor
-    over; a button that only closes a message does not. **An automatic session goes on without
-    the phone, and so does a motor left running by switching from Automatic to Manual.** That is
-    intended: it is for control at close range. A lock set from the phone is released.
-  - **The page** is the device's control page over Bluetooth, for Chrome on Android, and Chrome or Edge on
-    a computer. No iPhone browser can do this. Downloading recordings and installing plugins need
-    Wi-Fi. It is a separate page on this project's website, <https://xboarder56.github.io/eom3k-community-firmware/phone/>,
-    not part of the firmware ([doc/WebUI.md](doc/WebUI.md#phone-link)). Release candidates have theirs at
-    `/phone/test/`.
-  - Settings `phone_link_on` and `phone_link_lease_ms`. Protocol: [doc/BLE.md](doc/BLE.md); feature
-    `phoneLink`, `info.transport`, `info.ble`, `getState.phoneLink`, `transport` in `clientList`, and
-    the codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble` and `stopped`
-    ([doc/WebSocket.md](doc/WebSocket.md)). `tools/ble-phone/ble_check.py` checks a device from a computer.
-  - Without it: the device has about 1.2 KB less free memory (2.2 KB in the ESP-IDF 4.4 build), and about
-    1 KB less again while Bluetooth is on (worked out from the build, not measured on a device).
-- **A start page for the project's website,** <https://xboarder56.github.io/eom3k-community-firmware/start/>: it
-  leads to phone control and to the replay, and says what each needs. Both now say in their top line which
-  page they are and link back. A release publishes the phone page that matches it
-  ([doc/Building.md](doc/Building.md#the-projects-web-pages)).
-- **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
-  Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
-  run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
-  open or weaker network of the same name. WEP and WPA1 stay unsupported. Checked with a
-  simulated radio; not yet tried on a device.
-- **Four new vibration modes, experimental** (Edging Settings > Vibration Mode; `vibration_mode` 5 to
-  8; the web page's Vibration Mode). Not yet tried on a device. Each stays between Motor Min Speed and
-  Motor Max Speed and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench
-  Boost, STOP and orgasm detection are the same. After a cooldown each starts again from the beginning.
-  - **Tide** (5): slow swells on the ramp, a mix of an 11 s and a 29 s wave, never under 40 % of it.
-  - **Staircase** (6): 12 levels, a step every 8 s, four up and one back; about 2 minutes 15 seconds to
-    the top. It has its own pace: Motor Ramp Time does not change it.
-  - **Heartbeat** (7): two 0.13 s pulses at the ramp's height, then a rest at 35 % of it; a beat
-    every 1.2 s at the start of the ramp, every 0.6 s at its top.
-  - **Surge** (8): a hum at 30 % of the ramp, and every 6 to 18 s a burst to the ramp's full height
-    for 1.5 to 3 s, at random.
+**How this was tested:** unless an entry says otherwise, everything below was tested on a computer only, much
+of it with the firmware's own code, and not yet tried on a device.
 
-  With Motor Ramp Time 0, Tide, Heartbeat and Surge start at full height at once, also after every
-  cooldown. Mean speed over the first 150 s at Motor Min Speed 10, Motor Max Speed 255, ramp 60: Tide
-  132, Staircase 154, Heartbeat 116, Surge about 82 (Ramp/Stop 186). A config with one of them, read by
-  2.1.2 or older, runs as Pattern. The replay tool knows them (`--vibration-mode tide`, ...).
-- **Heartbeat and Surge may make the device stop sooner.** The motor's vibration shows in the
-  pressure reading: a speed step of 80 lifts it by 26 to 44 counts within a second, and a rise above
-  the gate counts as a squeeze. Tide and Staircase change speed slowly and are less affected.
-- **Motor watchdog.** If the control loop has not run for 5 seconds while the device's motor is on
-  (a plugin, the SD card or a menu action holds it up, or it hangs), the motor stops. Until now it
-  kept its speed, with no limit check and dead buttons. A timer outside the main loop stops it the
-  way the WebSocket `stop` does: manual mode, motor 0, plugins held off until a user action. When
-  the loop runs again, toys and wired accessories are told 0 and the screen says "Motor stopped:
-  the device was busy."; while it is held up they cannot be told, and keep their speed. It is not
-  reported as `user_stop`. Nothing restarts by itself. Checked on the host; not yet tried on a
-  device.
-- **Plugins can lower automatic mode's speed** for the rest of a session: `set_motor_scale` (0 to
-  100 %) and `get_motor_scale` (doc/PluginHostAPI.md). It can only lower. The ramp, the Arousal
-  Limit, stops and cooldown stay the same, and it ends in manual mode, at every stop and when the
-  plugin is turned off or gone. If that plugin's handlers keep failing for 5 s, the motor stops.
-  `getState` has it as `motorScale`. Nothing changes without a plugin
-  that uses it. Checked on the host; not yet tried on a device.
-- Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
-  value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
-  all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a
-  plugin off (`enabled` false) is taken. `pluginList` gains `hasSettings`; feature `pluginConfig`
-  (doc/WebSocket.md). Turning off the plugin that has the motor (`pluginControlBy`) stops the motor
-  as `stop` does, reported as `user_stop` `"remote"`; the device's Plugin Settings menu does the
-  same. A WebSocket `stop` sent while one of these runs waits at most 1 s (0.5 s for the main task
-  to take it, 0.5 s for the answer; `busy` and `timeout` otherwise). Turning off the plugin whose
-  `lock_controls` was the last to lock the controls unlocks them (`lock_changed` 0), here and in
-  the device's menu; a `setLock` lock, or one another plugin took after it, stays.
-- Web page: the Plugins page has a settings form per plugin (switches, number fields with the
-  plugin's range, text boxes). Text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can be edited
-  there; the device's menu cannot edit them (doc/WebUI.md).
-- `getState` `btRunning`: whether Bluetooth is actually running. `btOn` stays the setting, which
-  is still on when Bluetooth did not start or Check for Updates has paused it. The web page's
-  Device page shows "Bluetooth on in settings, not running" then (doc/WebSocket.md, doc/WebUI.md).
-- Web page: a pressure sensor fault is shown. The Live page says under the controls that the motor
-  was stopped for it until the readings are back, lists it with the device's events, and marks it
-  on the chart; a recording's chart marks it too. Tried against the pretend device only.
+### Safety
+- **STOP on the device acts as the button goes down,** however long it is held, also with a message on screen
+  or a dark screen. It used to act when the button came up, and only after a normal press: a push of more than
+  half a second (or a tap under about 25 ms) did not stop the motor. While the controls are locked it is
+  ignored, as before.
+- **Nothing pressed together with STOP, or before it, starts the motor again.** Letting go of AUTO after a
+  STOP pressed with it switched automatic mode on, and a turn of the knob made just before a stop could be
+  handled after it. Both are ignored now.
+- **Two buttons together no longer start the motor by accident.** Left and right pressed together in a menu,
+  or two buttons on a dark screen, could start automatic mode. A button now acts only on the screen it was
+  pressed on.
+- **Toys with two motors kept one running after STOP** (Lovense Edge and Nora; the Max now and then). Of the
+  two commands such a plugin sends, the second replaced the first. Both go out now, for a new speed too. The
+  plugins need no change.
+- **A toy could miss its stop.** A command the Bluetooth stack was too busy for was dropped. It is now tried
+  again until it is sent or the toy disconnects. Every stop also sends 0 again to toys and wired accessories,
+  so pressing STOP once more helps if one still runs. One that has just been connected gets the present speed.
+- **Toys and wired accessories kept running while a menu made the device wait** (up to 40 seconds to connect
+  to Wi-Fi, longer for pairing). Connect to Wi-Fi, pairing, turning Bluetooth off, Check for Updates and the
+  accessory port's Start Scan now stop them first, and the screen says if that ended a session.
+- **Pressure sensor fault:** with no reading for about 0.3 seconds the motor stops, in every mode, with a
+  message. Without readings arousal cannot rise, so the limit would never stop it. The screen shows "Pres: --"
+  until the sensor works again, the web page shows the fault, and recordings mark those steps `sensor_fault`.
+- **Motor watchdog:** if the control loop has not run for 5 seconds while the motor is on (a plugin, the SD
+  card or a menu holds it up, or it hangs), the motor stops. It used to keep its speed, with no limit and dead
+  buttons. A toy cannot be told while the device is held up; it stops when the device runs again.
+- **The motor stops when the plugin that runs it is gone:** its toy disconnected, it was removed or replaced,
+  or it gave errors for 5 seconds. It used to keep the last speed.
+- After each of these three stops nothing restarts by itself.
+- **Only the plugin that has the motor can drive it or give it back.** Any plugin could end automatic mode and
+  leave the motor on without a limit, or change the speed of another plugin's motor.
+- **A plugin that stopped the motor and gave it back at once left it running,** up to full speed and without a
+  limit. The same could happen, very rarely, when it took the motor from automatic mode and set it to 0.
+- **At the limit the motor stops before plugins hear of it.** A slow plugin kept it on meanwhile.
+- **Cooldown Delay 0 with Cooldown Jitter 0** let the motor run on over the limit. It now stays off until
+  arousal is under the limit.
+- **Update Frequency below 10** could keep the Arousal Limit from working: most squeezes fell between two
+  readings. 10 is the lowest value now. (The default is 50; the setting is not in the menus.)
+- **Arousal Hold-Off is at most 30 seconds,** however it is set. The limit is not checked during it, so a
+  typing mistake on the web page could give minutes without a stop.
+- **Live page, Quick settings: a value changed back was not sent** (since 2.1.1). Arousal Limit 600, Enter,
+  then 180, Enter: the page showed 180, the device kept 600. In 2.1.1 and 2.1.2 go by the limit inside the
+  ring.
+- **Web page: a STOP on a dead connection was lost.** For up to 10 seconds after Wi-Fi dropped or a phone
+  slept, the page looked connected. It now notices within about a second, connects again and sends the stop,
+  unless you have set a speed or mode since or it is more than a minute old. A page that is not loaded
+  completely says that its STOP does not work yet.
+- **Sensor Sensitivity: BACK kept the value you were trying out** until the next restart. With a lower one,
+  arousal might never have reached the limit. The saved value is now always the one in use; the same for LED
+  Brightness.
+- **No usable SD card:** the device starts with default settings, so with an Arousal Limit of 600, and now
+  says so.
+- **WebSocket `stop`** also works when memory has run out, and never waits for another command.
+- **`setMode` to plugin control** from an app sets the motor to 0 if no plugin has it. It kept running with
+  nobody in charge.
+
+### What works differently
+- **Motor Ramp Time 0 is full speed at once,** at the start and after every pause, as in the original 0.x
+  firmware. Since 1.0 the motor stayed at Motor Min Speed. Other values work as before (the default is 30).
+- **The pause after a stop goes on in manual mode.** MANUAL or STOP, then AUTO, used to start the motor at
+  once, however long Cooldown Delay was. The main screen shows the pause: "Paused 3 s".
+- **An update from 1.2.0 or older keeps four settings:** Edge Delay, Max Additional Delay, Minimum On Time and
+  Motor Start Speed become Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min Speed. Versions
+  1.3.0 to 2.1.2 dropped them; a device that went through one of those has lost the old values.
+- **Values out of range are corrected:** Rhythmic Min Peaks is 2 to 8 (with 9 or more in the menu the rhythm
+  rule never reported; with 1, Series mode reported a single squeeze), and Rhythm Interval Min is lowered to
+  Max. A network name has at most 32 bytes.
+- **A long push works like a short one** for ENTER, EDIT, SAVE, HELP, OK, BACK and to close a message. AUTO,
+  MANUAL, MENU, START, STOP and DISC in a list, RUN and APPLY still need a short one.
+- **Use SSL with a port of your own:** the port counts now. It was always 443. Port 80, the default, still
+  means 443; with another one open `https://<name>:<port>/`.
+- **Languages the screen cannot show** (Russian, Japanese) are no longer offered: every label was blank, STOP
+  included. A device set to one of them shows English.
+- **ESP-IDF 6.1.1 instead of 4.4** for all published images. Wi-Fi channels 12 and 13 can take longer to join,
+  an update server of your own must give an `https://` image address, and a plugin's HTTPS request may be
+  refused while a recording runs ([doc/IDF61.md](doc/IDF61.md)). `bootloader.bin` is the same as in earlier
+  releases.
+
+### Added
+- **Firmware updates from the web page** (Device > Firmware): **Check for updates** and **Update**, or
+  **Install a file** ([doc/WebUI.md](doc/WebUI.md#firmware-updates)).
+  - Not while the motor is on, a session or a recording runs, or the controls are locked. Then toys are
+    disconnected, and nothing can start the motor until the restart.
+  - Only whole firmware for this device is taken. The old version stays until everything has arrived
+    undamaged, and the page says afterwards which version runs.
+  - An older version can be installed, with a warning. Not over Phone Link.
+  - Only the device's own page or a program can start it, not a page from elsewhere. Like the rest of the page
+    it has no password.
+- **Browse plugins** on the web page (Plugins): shows this project's plugins and installs or updates them
+  ([doc/WebUI.md](doc/WebUI.md#browse-plugins)).
+  - Your browser gets the list from GitHub, only when you tap **Show**. The device does not go online.
+  - Before the install it shows the plugin's warning, what it may do, and what it replaces. A plugin that
+    needs newer firmware is not offered.
+  - **Update all** updates several. One that asks for more permissions or has a new warning waits for its own
+    Update button.
+- **Update > Update Plugins** on the device: finds newer versions of the installed plugins, asks once and
+  updates them ([doc/UserGuide.md](doc/UserGuide.md#updating-the-plugins)). Only with the motor off and no
+  session, recording or lock. A power cut leaves the old plugin or the new one.
+- **Plugin settings on the web page:** a form for each plugin, also for texts the device's menu cannot edit,
+  such as a lock plugin's Timer Address. While the controls are locked, a plugin can only be turned off.
+  Turning off the plugin that has the motor stops the motor; turning off or removing the one that locked the
+  controls unlocks them. Both also in the device's menu.
+- **Phone Link, experimental:** a paired phone controls the device over Bluetooth, without Wi-Fi
+  ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
+  - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is on,
+    people nearby can see the device's Bluetooth name, and at most two toys can connect.
+  - **Pairing:** Pair a Phone waits 60 seconds, and the device asks "Allow this phone?". There is no code:
+    allow a phone only when you have just tapped Connect on it. Two phones at most; Paired Phones forgets
+    them.
+  - **When the phone is lost,** a speed set on it stops: at once if the link breaks, after 3 seconds of
+    silence otherwise (`phone_link_lease_ms`). **An automatic session goes on, and so does a motor left
+    running by switching from Automatic to Manual.** A lock set from the phone is released.
+  - **STOP on the phone** goes ahead of everything else. One that was lost with the link is sent again.
+  - **The page** is the device's control page, for Chrome on Android, and Chrome or Edge on a computer:
+    <https://xboarder56.github.io/eom3k-community-firmware/phone/>. No iPhone browser can do this. Downloading
+    recordings, installing plugins and firmware updates need Wi-Fi.
+- **Four vibration modes, experimental** (Edging Settings > Vibration Mode). Each stays between Motor Min
+  Speed and Motor Max Speed, stops at the Arousal Limit like Ramp/Stop and begins again after a pause.
+  - **Tide:** slow swells that grow with the ramp.
+  - **Staircase:** 12 steps, one every 8 seconds, four up and one back; about 2 minutes 15 seconds to the top.
+    It has its own pace and does not use Motor Ramp Time.
+  - **Heartbeat:** two short pulses and a rest, faster as the ramp goes up.
+  - **Surge:** a low hum, and every 6 to 18 seconds a burst of 1.5 to 3 seconds.
+  - Heartbeat and Surge may stop sooner: a sudden change of speed shows in the pressure and can count as a
+    squeeze.
+  - 2.1.2 and older run them as Pattern.
+- **Wi-Fi networks without a password:** leave the password empty, or press "No password" at WiFi Password on
+  the web page. **Anyone nearby can then open the control page and run the motor.** With a password set, the
+  device never joins an open or weaker network of the same name.
+- **A start page for this project's website,** <https://xboarder56.github.io/eom3k-community-firmware/start/>:
+  it leads to phone control and to the replay.
 
 ### Changed
-- **More free memory.** About 14 KB of heap and 6 KB of static memory more at all times with Wi-Fi and
-  Bluetooth on, and 157 KB less flash (the image fills 82 % of its partition, was 90 %). Calculated from
-  the builds and from the image's own code run on a computer; not yet measured on a device.
-  - ESP-IDF 6.1 settings that came unchanged from 2020 or that nothing uses: queues for 200 display
-    transfers, the FreeRTOS timer task, texts of assertions, IPv6 (it never had an address), access point
-    code, a certificate store, path buffers, idle task stacks, the Bluetooth scan list (doc/IDF61.md).
-  - Saving the settings takes 3 KB instead of 10. Readings, replies and events take about half. A
-    recording's waiting rows lie in memory nothing else can use (4 KB).
-  - A plugin's compiled actions are words instead of structures with pointers, in instruction RAM no code
-    fills (mt-actions, `MTA_CODE_IN_IRAM`): magbound-lock holds 8.4 KB instead of 32, opensmarttimer-lock 7.8
-    instead of 25, coyote 5.8 instead of 14. A tick takes 12 to 27 % fewer instructions. The runtime
-    behaves as before: the same trace for 28 plugin files and 3,000 random programs.
-  - A small network frame waits for its acknowledgement in a buffer of its own size, not in 1.5 KB: a
-    client that stopped answering holds up to 7 KB, not 25. Ten announcements at once from other devices
-    in the network (mDNS) usually hold 4 KB, not 18.
-  - For developers: a failed assertion prints its address, not file and line; the release has the ELF that
-    turns it back. The serial log has no colours any more.
-- **Plugins can no longer read the Wi-Fi password.** `get_system_config("wifi_key")` is an error now. No
-  shipped plugin asked for it.
-- **A client's `stop` takes no lock.** Commands now run one at a time whichever way they come (Wi-Fi or
-  Phone Link), and `stop` alone does not wait for its turn. A `setMotor` or `setMode` that was running
-  when a stop came no longer ends it. Over Wi-Fi alone nothing else changes. Checked on the host.
-- **Bluetooth pairings:** the device keeps five instead of three, two of them for phones. A toy that pairs when
-  three are stored replaces the oldest toy that is not connected; before, it was the oldest
-  of all, connected or not.
-- **The main screen shows the pause after a stop:** "Paused 3 s" in place of "Auto Edging", counting down
-  to when the motor starts again by itself. Checked on the host; not yet tried on a device.
-- The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
-  env `eom3k-idf61` (doc/IDF61.md); it is also the default env. The ESP-IDF 4.4 build (`eom3k`)
-  is still built by CI, so merges from upstream keep compiling, but is no longer published; the
-  last 4.4 image is 2.1.2's. A release's `bootloader.bin` stays the ESP-IDF 4.4 bootloader every
-  release has shipped (CI checks its SHA-256); updates never change the bootloader.
-- ESP-IDF 6.1 build: Wi-Fi dynamic RX buffers capped at 10 (was 16). A burst of mDNS packets from
-  the network used to hold about 27 KB of memory for a few milliseconds and took the lowest free
-  memory during a recording to about 20 KB; the cap holds about 10 KB less.
-- ESP-IDF 6.1 build: the two inter-processor call task stacks are 1536 bytes (was 1024); one had
-  only 192 bytes left at idle, and flash writes go through it.
-- **Web page on a phone**, tidied (layout and wording only; no control does or sends anything
-  else). A recording's chart has no text above it: "How to read this chart" is folded under it, and
-  a tapped moment is read out under the chart, as on Live. Marks are shown only while a recording
-  runs, as a 3 x 3 pad. The recordings list keeps each name on one line. The loaded plugins are a
-  block each instead of a table, and the plugin settings start with one line (the rest under
-  "more"). A dialog is a sheet above STOP with large buttons. While the page is not connected the
-  top bar says "Offline" in words (the knob light's dot gives way), and the banner no longer repeats
-  what the STOP button says. The clock card shows "not set" without a "Set by: -" row. Limit
-  Scaling's prompt keeps its height, so the bar and Stop do not jump. Chart text is 12 px on a
-  phone (was 11). A pull down at the top no longer reloads the page; buttons dim when pressed; the
-  page keeps clear of a notch when the phone is held sideways, and STOP in its top bar stays whole
-  on screen when the bar is full (a recording, the lock and no connection at once used to push its
-  end off the screen). Wide screens: the recording chart's
-  new order, the Marks and the texts are the same; nothing else changes there.
-- **Web page, new look and far fewer words** (look, layout and wording only; no control does or
-  sends anything else, and STOP is untouched). The page is flat: its sections are parted by a thin
-  line instead of each being a bordered card. Colour is for data and state (the chart, STOP, a
-  warning); buttons, switches and the chosen mode are neutral, filled in the text colour when on.
-  Four type sizes instead of twenty-one. The top bar says things in plain words with a dot or an
-  icon, not in pills. **Settings**: the grey line under every setting is gone; a small "?"
-  after its name opens its help (one text: the device's, or the page's own line where the
-  device's is misleading), key, range and default in a popover. The paragraphs at the top of the page and
-  of the menus moved to doc/WebUI.md, and a link row's button is named for where it goes
-  (Recordings, Live, Limit Scaling, Device). **Live**: the session's time is under the ring; the inflation line shows only with an Inflation Target
-  set, as on the device's screen (it was a bare figure without one); the
-  chart's lanes carry their names only and its legend six marks instead of nine entries; orgasm
-  detection and pressure are one line under the chart instead of two tiles; Limit Scaling lists
-  only what still has to hold before a start, and folds the result's details; no notice repeats a
-  change of mode. **Recordings**: no "Not recording." above Start, a recording's summary in one
-  line of facts. **Plugins**: the install note is one line (the rest under "more"). **Device**:
-  the buttons' lock comes first, Diagnostics is folded and no longer repeats the Wi-Fi signal, the
-  SD card, the connections or Limit Scaling, and on a wide screen the short lists sit side by
-  side. Dialogs and notices say the same in fewer words. The device's page is about 1.8 KB
-  smaller.
-
-- **Toy plugins get `mode_set` and `user_stop`.** A `ble_driver` plugin was told only the speed,
-  arousal, denials, permits and orgasm events, so one that runs a pattern of its own (the Coyote's
-  denial zap, up to 10 s) could not end it on STOP. The arguments are those other plugins get:
-  the mode (0 manual, 1 automatic, 2 plugin), and 0 (doc/PluginHostAPI.md). A plugin has to use
-  them; in the plugin repository the Coyote does from its version 0.1.1.
-- **A plugin's `delay` waits at most 100 ms per call.** It took any length and held up the whole
-  device meanwhile, with the motor at its speed. A longer delay is cut to 100 ms with a warning in
-  the log; a negative one, which waited more or less for ever, does not wait. None of the plugins
-  in this fork's examples or plugin repository uses `delay` (doc/PluginHostAPI.md).
+- **More free memory:** about 20 KB more than this version had before the clean-up, and about 10 KB more than
+  2.1.2, because ESP-IDF 6.1 and Phone Link need some of it. Calculated, not measured. Saving a setting takes
+  3 KB for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of
+  25.
+- **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
+  6 instead of 14. Plugin files stay as they are.
+- **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
+  is behind a "?". On a phone, dialogs and the recordings and plugins lists fit the screen, and STOP stays
+  whole when the phone is held sideways. No control does anything else than before.
+- **The page says when a setting is in use but not saved,** and which values the device did not take.
+- **Update via Internet** refuses firmware of another project before it erases anything, gives up when the
+  server is silent for 20 seconds, and checks that the server's certificate is for its own name.
+- **A toy that pairs when the list is full** replaces the oldest one that is not connected, not simply the
+  oldest.
 
 ### Fixed
-- **A turn of the knob could start the motor again after STOP.** If something held the device up for a moment, a
-  turn (or a press) made before the stop was handled after it. Whatever was turned or pressed before a
-  stop does nothing now.
-- **A plugin that took the motor from automatic mode and set it to 0** could, very rarely, lose that 0: the motor
-  then ran on without a limit until STOP. The same for a client's `setMode` plugin with `setMotor` 0.
-- **A lock taken while the Update menu prepared an update** could not be taken off again from the web page, and BACK
-  did nothing. Unlocking works during an update now, locking does not.
-- **A power cut during a plugin install could lose a plugin** that is kept as a file in the `plugins` folder itself
-  (`plugins/foo.json`, not `plugins/foo/plugin.json`): the old file stayed behind as `foo.prev` and was not put
-  back at the next start. Now both kinds are.
-- **Closing or restarting a Bluetooth scan** at the moment a toy was found could crash the device.
-- **Half a message on a weak connection:** a reply the network took only in part was left unfinished, and
-  the client read the next one as its rest. The device now finishes it or closes the connection.
-- **`info` and `pluginList`** lost up to 2 KB of memory until the next restart each time they ran short of
-  it, and `configList` left settings out. They answer `no_memory` now.
-- **Opening UI Settings > Language** read every `.json` file on the card whole: with a plugin of 48 KB it
-  took nearly all the memory there is. It takes about 3 KB now.
 
-- **Web page: tall clenches were cut off in the charts.** The top of the pressure lane was rounded to the
-  nearest step, so it could end up to 28 % below the highest clench, on Live and in recordings; the
-  figure read out was right. It is now always at or above the highest value.
-- **Web page: time without readings was drawn as a straight line.** After a hidden tab or a lost connection
-  the Live chart joined the last reading to the next one: a motor that had stopped at once looked as if
-  it had slowed down gradually, and a cooldown could stretch over the gap. The lines now stop where there
-  were no readings for more than 2 seconds, and the limit line starts with the first reading.
-- **Web page: denials and rounds had different numbers in different places.** On Live the chart numbered
-  denials from the start of the session and the figures above it used the device's count, so one
-  denial could be "Denial 1" and "8". The chart now has the device's numbers, the legend says so, and in a
-  recording with several sessions a round has the number of the denial that ends it. A round's chip says "limit 176"
-  instead of "stopped at 176": with Early Stop the motor stops before the limit is reached.
-- **Web page: a session that began while the page was hidden or not connected had a wrong time,** without
-  the "+" that marks one the page did not see begin, and a stop and a new start in a hidden tab
-  counted as one session. A hidden tab now follows starts, stops and denials; after a lost connection
-  the time has a "+" or, if the connection was away for more than 10 seconds during a session, a "~".
-- **Web page: a recording just made could be missing from the list.** The device lists its files in the card's
-  order, about 58 at a time, so with more files a new one showed only after "Load more". The page now
-  reads the whole list and shows the newest first.
-- **Web page: a page load that was cut off left a STOP button that did nothing** and did not say so. Until the
-  page has loaded completely, the button now says "Loading: use the STOP button on the device".
-- **Web page: Stop in the calibration missed about half of all mouse clicks,** because the card was built anew
-  four times a second and a button replaced under the pointer gets no click. (Touch worked, and the motor
-  is off during a calibration.) The buttons of the calibration, the Save bar and the "Not connected" banner now stay
-  in place, so they also keep the keyboard focus.
-- **Web page: the mouse wheel changed a number box that had the focus.** In Chrome, scrolling with the
-  pointer over the Arousal Limit just typed changed it, and Quick settings applied that. The wheel now
-  scrolls the page there, in Quick settings, Settings and the plugins' settings.
-- **Web page: typed settings could disappear.** On Settings, what was typed while a save was under way was
-  thrown away without a word. On Plugins (new in this release), a short loss of the connection, Refresh, or
-  a look at another page closed the form and dropped what was typed. Unsaved changes now stay.
-- **Web page: "Not installed" although the plugin was installed.** If the connection was lost while the device
-  was loading a new plugin, the page could not know the outcome but said "Not installed". It now says that
-  the install is not confirmed, looks at the device's list once it is connected again, and says what it
-  finds.
-- **Web page: turning Wi-Fi off had no real warning.** The page said it would connect again by itself. It now
-  asks, and says that after the restart only the device can turn Wi-Fi on again.
-- **Web page: Bluetooth turned on beside Wi-Fi went off again "for the device's limits".** The page now gives the
-  reason, Wi-Fi is on, and names the setting that allows both (Bluetooth With WiFi, under Advanced).
-- **Web page: "Saved" although nothing was saved.** Without an SD card, or with one that cannot be written,
-  changed settings are in use only until the next restart. The page now waits for the device to say how
-  the save went, says "In use, but not saved" with the reason, and shows a banner as long as it is so. A
-  value the device did not take, such as a password that is too long or Use SSL without its certificate,
-  is named and stays in its box.
-- **Web page: small corrections.** Vibration Mode says that Global Sync runs as Depletion, and Detection
-  Mode names Series, in its choices and its help. The calibration no longer says "without Limit
-  Scaling" when Calibrate Limit was only just opened on the device, says why a start failed at once and
-  what your limit works as after "Use this adjustment". One notice for a mark instead of two, the card's size in GB, an offer
-  to reload the page after a firmware update, readable red labels in light mode, the Tab key stays
-  in a dialog, and notices no longer cover STOP on a very low screen.
-- **Tests of the web page are part of the repository** (`web/ui/tests`) and run in CI, and the settings that its mock device and the
-  demo page have are now made from the firmware's own code: they had missed Series mode and the newer
-  help texts.
-- **Replay page: three texts were wrong or missing.** With Motor Max Speed below Min Speed the stops stay the
-  same; only at 0 is nothing stopped. Orgasm reports in Series mode are labelled "series", not "rhythm".
-  Where the device would use another value than the one typed (Auto Re-zero 1000 is 30000 there, Drift
-  follow 2 is 5), the page says so.
-- **Web page: a STOP pressed on a connection that had died was lost.** After Wi-Fi drops or a phone's
-  sleep the page could look connected for up to 10 seconds; a STOP pressed then never reached the device,
-  and the motor ran on. The page now notices within about a second, connects again and sends the stop. It does not
-  if you have set the speed or the mode since, or if the STOP is more than a minute old.
-- **Web page: old figures were shown as if they were live.** If the first read after a connect failed, the
-  page kept the figures from before for good, or stayed empty. It now tries again every 3 seconds, and greys the
-  figures out when no reading has come for about 3 seconds.
-- **Web page: with a fifth page or app open, all of them lost the connection in turn.** The device has room for
-  four. The pages now wait longer between attempts and say what is wrong. Also: one notice instead of two when the
-  device is short of memory, and screen readers hear "Stopping" and "Stopped".
-- **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
-  lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
-  that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
-  that. The boost now ends in every mode once a clench has lasted Sustained Fallback (5 s by default) and
-  is back for the next clench. Auto and Sustained Only work as before, and there are no other orgasm
-  reports than before. Checked on the host; not yet tried on a device.
-- **Update Frequency below 10 could keep the Arousal Limit from working.** With `update_frequency_hz` 1
-  the pressure was read once a second, most squeezes fell between two readings, and automatic mode
-  never stopped the motor; at 2 and 3 it stopped much later. The lowest value is now 10, and a lower
-  one in `config.json` or from a client is raised to it. The default is 50, and the setting is not in the
-  device's menus. Checked on the host.
-- **Arousal Hold-Off had no upper limit outside the device's menu.** The Arousal Limit is not checked during
-  the hold-off, so a typing mistake such as 300000 on the web page or in `config.json` gave five
-  minutes without a stop after every start. It is now at most 30000 (30 s, the menu's top) however it
-  is set. Checked on the host.
-- **An update from 1.2.0 or older (0.x too) dropped four timing settings.** Edge Delay, Max Additional Delay, Minimum
-  On Time and Motor Start Speed were deleted from the settings file, and the settings that replaced
-  them started at their defaults: the 0.6.4 pause of 10 to 20 seconds after a stop became 1 to 2
-  seconds. Their values now go to Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
-  Speed. One of these that is already in the file is not changed, Arousal Hold-Off is held at 30 s,
-  and Motor Min Speed at Motor Max Speed. A device already updated to 1.3.0 or later has lost the old values.
-  Checked on the host; not yet tried on a device.
-- **The menu took rhythm settings that switch the rhythm rule off.** Rhythmic Min Peaks went from 0 to 15,
-  but the detector remembers 8 contractions: with 9 or more the rhythm rule never reported, until the
-  value became 8 by itself at the next start. The menu now offers 2 to 8. 1 is no longer possible
-  anywhere (raised to 2): with it, Series mode reported an orgasm after a single squeeze; the rhythm
-  rule needs three contractions with 1, 2 or 3 alike. Rhythm Interval Min saved above Rhythm Interval
-  Max stopped both the rhythm rule and Series mode: the menu now lowers Min to Max and says so, as it
-  does for the motor speeds. Checked on the host with the firmware's own menu code; not yet tried on a
-  device.
-- **The texts about the long-clench rule said too much** (help, guide, Configuration.md, web page). A
-  clench that lasts Sustained Fallback is reported as an orgasm only if arousal is still at Arousal
-  Gate at that moment. While you only hold, arousal fades, so at the default gate of 70 % a steady
-  hold is not reported, as in stock 2.0.4. The texts now say so; the detector works as before.
-- **Setting texts corrected.** Help on the device and the page: the Arousal Limit stops the motor (it said
-  "orgasm detection"), Sensor Sensitivity is explained, Pressure Smoothing warns that 30 or more with
-  averaged values can hide squeezes from the limit, Auto Re-zero does affect the motor with Clench
-  Boost on, and mDNS, the SSL files, the language file and the update address have a help text.
-  [Configuration.md](doc/Configuration.md) now has every setting (the screen, knob light and network ones
-  were missing), says which values are corrected and which ignored, and when Arousal Decay Mode 1 is
-  faster or slower. `examples/config.json` has the three Series settings.
-- **MANUAL or STOP, then AUTO, skipped the rest of the pause after a stop.** The motor started again at
-  once, however long Cooldown Delay was. The pause now goes on meanwhile, as up to 1.2.0, and automatic
-  mode starts in what is left of it, with the motor off. A plugin that has taken the motor or starts
-  automatic mode itself still starts at once. Checked on the host; not yet tried on a device.
-- **Calibrate Limit suggested a limit that could never be reached** when `arousal_peak_min_amplitude`
-  (config file and web page only) was set above your squeeze: such squeezes add nothing to arousal,
-  and the motor never stops. The result now says "! Squeezes do not count", with Limit Scaling too.
-  Checked on the host; not yet tried on a device.
-- **A new SD card got no `config.json`** until a setting was changed, so there was no file to edit and
-  "Configuration not found. Default values will be used." came at every start. The first start now
-  writes one with the defaults, as 0.x did. It never does if a settings file or a copy of one is on the card,
-  also when it could not be read. Checked on the host; not yet tried on a device.
-- **An SD card taken out while the device runs was never noticed.** The card's icon stayed, and saving and
-  recording failed until a restart, also with the card back in. At the next write that fails (a setting,
-  a recording, a screenshot) the device now checks whether the card still answers. If not, the icon goes
-  out and the screen says "SD card is gone: put it in and restart." The device does not look for the card
-  in between, because that would hold up the screen. Checked on the host in part; not yet tried on a
-  device.
-- **A recording asked for with `recordingStart` could end by itself.** If an automatic recording (Auto CSV
-  Record) was still running, in the session or the three minutes after it, the request was answered with
-  that file, which then ended with the three minutes. The request now takes the recording over: it runs
-  until it is stopped. The web page hides its Start button at that time, so this concerned other clients.
-  Checked on the host; not yet tried on a device.
-- **`tools/recording_download.py --latest` could fetch an old recording.** One made before the clock was
-  set (`log-boot...`) sorted after every dated one and stayed "the latest" for good. Dated recordings now
-  come last, and one with `-1` after its name comes after the one without.
-- **Files on the SD card:** an update file whose name ends in `.BIN` is offered in the Update menu like one
-  in `.bin`; a screenshot taken before the clock is set is named by the start's number
-  (`screenshot-boot12-000345.bmp`), so a later start no longer replaces it; a language or certificate file
-  the card cannot give the size of is not read, where it could have overrun the device's memory.
-- **Messages:** a recording that cannot be made says "Not recording: check the SD card." (or "low memory")
-  instead of "Error opening logfile!"; settings from a newer firmware are used, and the message now says
-  so and that unknown ones are dropped at the next save; "Preparing recording..." is spelled right.
-- **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
-  kept the motor on meanwhile (half a second in a test); the motor is now written first.
-- **The device's STOP button did nothing when held for more than half a second** (or tapped for less
-  than about 25 ms): it acted only on a normal press, when the button came up. So a long, firm push
-  left the motor running. STOP now stops the motor as the button goes down, however long it is
-  held, also with a message on screen. While the controls are locked it is ignored, as before.
-  Checked on the host with the firmware's own screen and button code; not yet tried on a device.
-- **STOP pressed together with the button beside it could start the motor again.** STOP stopped the
-  motor, then the release of AUTO/MANUAL (right) switched automatic mode on. Any button that is
-  down together with STOP is now ignored until it is let go; its next push works as usual. Checked
-  on the host; not yet tried on a device.
-- **The left and right button pressed together in a menu could start the motor.** The left one closed
-  the menu (or left the chart page), then the release of the right one started automatic mode on the
-  main screen, or ended it with the motor left on. A button now acts only if the screen is still
-  the one it was pushed on. So a message that comes up while you are pressing a button is no
-  longer closed unseen either. Checked on the host; not yet tried on a device.
-- **The main screen stood still in manual mode with the motor off.** The pressure and the inflation mark
-  were drawn again only when arousal or the motor speed changed, so while you inflated the plug
-  or let air out they were seconds behind or stopped short (since 1.2.0). They now follow the pressure. A
-  message that came up then (from a plugin, "Screenshot saved.", "Update complete.") was not drawn
-  either, and the next button press closed it unseen; it now shows at once. Checked on the host;
-  not yet tried on a device.
-- **"Saved!" was shown although a setting could not be saved.** Settings are written in the
-  background, and a failed write (the card pulled out, full or broken) was only logged, so the
-  change was gone after the next restart. The screen now says "Not saved: check the SD card." A
-  setting changed with the knob on the main screen, by an app or by a plugin says so once, until a save
-  works again. The new value stays in use until the restart. UI Settings > Language no longer says
-  "Saved!" without a card. Checked on the host; not yet tried on a device.
-- **"No updates found." was shown when the online check had failed,** for example without Wi-Fi. It
-  now says "Online check failed. None on the SD card." Checked on the host; not yet tried on a device.
-- **Without a usable SD card the device started with default settings and did not say so,** so the
-  Arousal Limit was 600 instead of your own. It now shows "No usable SD card: default settings." at the
-  start. Checked on the host; not yet tried on a device.
-- **A push longer than half a second did nothing on most buttons.** ENTER, EDIT, SAVE, HELP, OK, BACK and
-  "Press any key..." now take a long push as they take a short one. AUTO/MANUAL and MENU on the main
-  screen, a row's START, STOP or DISC, and START, RUN and APPLY in Calibrate still need a short one.
-  Holding BACK in a menu still goes straight to the main screen, and the left and right button
-  held together still only unlock the controls. Holding HELP in a number or on/off input no longer puts
-  the saved value back without a word; BACK does that. Checked on the host; not yet tried on a device.
-- **A message covered the main screen for as long as the controls were locked,** because no button closes
-  it then. While they are locked, messages now close by themselves after 5 seconds, except one that
-  belongs to something still going on ("Connecting..."). Checked on the host; not yet tried on a device.
-- **In plugin control the right button read PLUGIN** but switched to manual. It now reads MANUAL.
-- **The arousal bar became short again at high arousal.** Above about twice its full scale it started from
-  the left again, so with an Arousal Limit of 158 or less, arousal 822 looked like 45 %. It now stays full. The
-  peak mark the same. Checked on the host; not yet tried on a device.
-- **Networking: "Connect to ..." could disconnect.** The row was not updated when the device got its link by
-  itself (new in 2.1.3) or lost it, and pressing it then did the opposite of what it said. It now
-  follows the link, and a press does what the row says. Turning Enable WiFi on says "Connecting...", and
-  the cursor stays on its row. Checked on the host; not yet tried on a device.
-- **UI Settings > Language used up memory** each time it was opened (about 3 KB with 200 files on the card)
-  and for each text a language file does not have (about 100 bytes; the example files have 16 of the texts).
-  A `.json` file on the card with a number where the language's name belongs crashed the device. All fixed; the
-  menu also opens faster, and menu titles are translated too. The French file showed no pressure.
-  Checked on the host; not yet tried on a device.
-- **Languages the screen cannot show are no longer offered.** The device's fonts have Western European
-  letters only, so with Russian or Japanese every label was blank, STOP included. A device set to one of
-  them now shows English.
-- **Accessory Port > Start Scan left the motor running** while it held up the device, for up to about 6 seconds
-  if the bus hangs. It now stops the motor, toys and wired accessories first and switches to manual,
-  as the other menu actions that make the device wait do. Checked on the host; not yet tried on a device.
-- **Texts on the device's screen:**
-  - While the controls are locked the button labels read LOCKED, as in earlier versions.
-  - Connect to Wi-Fi, pairing, scanning the accessory port, turning Bluetooth off and Check for Updates say "Motor stopped, now in manual."
-    if they ended a session.
-  - A recording that cannot start says whether the SD card is missing or to check it (was "Error opening
-    logfile!"); "Preapring recording..." is spelled right.
-  - Greyed Enable WiFi and Enable Bluetooth say which one to turn off first (was "Please see manual").
-  - Accessories: a wired accessory is no longer struck through, an empty list says "Nothing connected.", and
-    a row stays selected after DISC.
-  - Motor speeds, Sensor Sensitivity and LED Brightness (0 to 255) also show the percentage.
-  - A setting's title that is too long for its bar moves through it (many plugin settings), numbers of 8 or more
-    digits and limits of 5 digits are shown whole, and scrolling rows no longer cut accented letters in half.
-  - Denial Display and plugin settings say "Saved!". Limit Scaling's left button reads CANCEL while it measures.
-  - The screensaver's plug follows the pressure again.
+**Limit, pauses and detection**
+- Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good after a lasting
+  rise of the resting pressure (air added). The boost now ends when a clench has lasted Sustained Fallback.
+- A plugin that raised the limit also raised Arousal Gate, so no orgasm was reported. Series Gate now also
+  counts a motor that a plugin runs.
+- Depletion with Motor Min Speed 0 stopped at the limit without counting a denial or making a pause.
+- Cooldown Jitter gave the same pauses in the same order after every start. It is random again.
+- Vibration Mode, Motor Min Speed and Motor Max Speed changed during a session count at once.
+- Calibrate Limit warns "! Squeezes do not count" when `arousal_peak_min_amplitude` is set above your squeeze.
+- The texts about Sustained Fallback said too much: at the default Arousal Gate of 70 % a clench that is only
+  held is not reported. The detector works as before.
 
-  Checked on the host; not yet tried on a device.
-- **Two buttons pressed together on a dark screen could start the motor.** The first only woke the screen,
-  but the second still acted, so MENU with AUTO started automatic mode. A button that goes down while the one
-  that woke the screen is held is now ignored too. STOP always stops the motor, also then. Checked on the
-  host; not yet tried on a device.
-- **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
-  Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
-  the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
-  for Wi-Fi, longer for pairing), and STOP on the web page could not reach them. They are now sent
-  speed 0 first, and the wait starts once that has gone out to a Bluetooth toy (up to 1 s). Only
-  these actions, started in the menu, do this; a Wi-Fi drop or reconnect stops nothing. Checked on
-  the host; not yet tried on a device.
-- **Sensor Sensitivity kept the value you were trying out.** Leaving it with BACK did not put the
-  saved sensitivity back: the sensor went on with the tried one until a restart, while the screen
-  and the web page showed the saved one. With a lower one, squeezes read smaller and arousal might
-  never have reached the limit. The saved value is now back in use however the setting is
-  closed without SAVE; LED Brightness the same. SAVE could also leave the old sensitivity in use
-  until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
-  saved value is now always the one in use. Checked on the host with the firmware's own menu code
-  (`tools/ui-render --check`); not yet tried on a device.
-- **The first start after an update from 2.0.x or 2.1.0 could save half-read settings, or halt.** The
-  converted settings were saved in the background while they were still being read, so the file could
-  be written with zeros in it, and the save could give back a lock it never took. The save now
-  waits until everything is read. Checked on the host; not yet tried on a device.
-- **Changing the language twice crashed the device.** The first dictionary was freed again and the
-  later ones never. Each is now freed once, and a language file that is missing or broken leaves
-  English. Checked on the host; not yet tried on a device.
-- **A plugin that took the motor while it was being removed kept it.** `pluginRemove` is refused while a
-  plugin has the motor, but one could take it in the moment the card was being written, and it runs
-  until the restart. The motor now stops then, as when a plugin is turned off. Checked on the host; not
-  yet tried on a device.
-- **The WebSocket `stop` could be skipped when memory ran out.** Reading the message, parsing it and
-  setting up its reply each need memory; if any of it was missing the stop did not run. It now
-  runs in all these cases, and is counted and reported once. A message of up to 63 bytes, as the web
-  page's STOP is, needs no memory to arrive; a longer one that finds none still ends the connection,
-  so send `stop` alone. The reply may be missing. Valid JSON that could not be read for lack of memory is
-  answered `no_memory`, not `parse_error`. Two errors in one reply no longer use freed memory.
-  Checked on the host with the real web server and every allocation failing in turn; not yet tried on
-  a device.
-- **A toy that missed its stop could not be stopped from the device.** Speed 0 went to toys and wired
-  accessories only when the speed changed. If a toy missed it (a write given up, an error reply),
-  the motor was already at 0 and pressing STOP again sent nothing; a wired accessory ignored the
-  repeat from every kind of stop. Every stop now sends 0 again: STOP on the device and from a client,
-  `setMotor` 0, the sensor fault, the motor watchdog and the menus that make the device wait. A toy
-  or accessory that has just been connected gets the present speed once, so one that is still
-  running stops. Checked on the host; not yet tried on a device.
-- **`setMode` to plugin control from a client left the motor running with nobody in charge.** With no
-  plugin holding the motor it kept its last speed, without a limit. It is now set to 0. If a plugin
-  has the motor, nothing changes. Checked on the host; not yet tried on a device.
-- **`ble_subscribe` worked only for the first characteristic of a service.** For any other the
-  search for its notification setting ended before it began (error `-3`). It now ends at the next
-  characteristic. Checked on the host; not yet tried with a toy.
-- **A plugin without the motor could end automatic mode, or drive another plugin's motor.** Any
-  plugin's `release_motor_control` switched to manual mode at the present speed, also from automatic
-  mode, where the motor then ran on without a limit; and while one plugin had the motor, another
-  could set its speed or release it. Both now work only for the plugin that has the motor (for a
-  toy's plugin: that toy, as two toys can use the same one). From any other, `release_motor_control`
-  does nothing, and `set_motor_speed` is an error as before, but a plugin that has lost the motor
-  gets it once, not on every call: each one put a message on the screen that took the next button
-  press. A second plugin that asks for the motor still takes it over. In plugin mode set by a
-  client (`setMode`), a plugin must now ask for the motor before it can set a speed. Checked on the
-  host with the real plugin code and two tasks interrupting each other; not yet tried on a device.
-- **The motor kept running when the plugin that ran it was gone.** If a plugin had taken the motor
-  and its toy disconnected, it was replaced by a new version, or it failed on every
-  step before setting a speed, the device stayed in plugin mode at the last speed. The motor now
-  stops as with the WebSocket `stop`, in manual mode, with the message "Motor stopped: its plugin
-  is gone." (or "failed"; that takes 5 s of errors in a row without a new speed). Another plugin or
-  another toy disconnecting changes nothing. Checked on the host with real plugin
-  code; not yet tried on a device.
-- **A plugin that failed on every step made the menus unusable.** It put a message on the screen up to
-  50 times a second, and each message takes the next button press, so the plugin could not be turned
-  off on the device (STOP worked). A plugin's errors are now shown at most once every 10 seconds;
-  the log has them all. Checked on the host; not yet tried on a device.
-- **Wired accessories (accessory port).** An accessory that had been unplugged made Check for Updates
-  refuse with "Accessory stop failed" until a restart. The check now says "No accessory answer.
-  Unplugged? Retry, or BACK to resume.", and the retry goes on. Networking > Accessories lists only
-  those that answer; one that is plugged in again works again, as before. Choosing the same
-  accessory twice sent it every command twice, and an unknown chip was reported as connected: it now
-  says "Unsupported device." Checked on the host; not yet tried on a device.
-- **`ble_write` cut a message at 63 bytes and reported success.** Longer data is now an error that names
-  the limit, and nothing is sent; the limit is in doc/PluginHostAPI.md. No plugin in the plugin
-  repository sends more than 20 bytes.
-- **For plugin authors:** doc/PluginHostAPI.md lists the traps of the plugin language, and says what
-  `arousal_change` and `sensor_fault` carry. `set_led_color` holds a value over 255 at 255 (256
-  was 0, off).
-- **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
-  but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
-  as arousal fell. It is now a stop like any other (lost in 1.3.0).
-- **Vibration Mode changed during a session** starts from the new mode's start speed. Depletion went on
-  from the speed it had when it last ran, which could be a jump to full speed.
-- **Motor Min Speed raised, or Motor Max Speed lowered, during a session** counts at once: Ramp/Stop
-  stayed below the new minimum until the next start, and Depletion stopped easing off.
-- **Cooldown Jitter is random again.** Since 1.0 it gave the same pauses in the same order after every
-  start.
-- **Cooldown Delay 0 with Cooldown Jitter 0 let the motor run on over the limit.** It stopped for one
-  control step, about 0.03 s, and started again although arousal was still over the Arousal Limit,
-  about once a second. The motor now stays off until arousal is back under the limit, as with any
-  other cooldown. Other settings are not affected. Checked on the host; not yet tried on a device.
-- **Motor Ramp Time 0 is full speed at once again**, as in the original 0.x firmware. From 1.0 on
-  the motor stayed at Motor Min Speed for good with it (Ramp/Stop and Depletion). **If you have it
-  at 0, the motor now goes straight to Motor Max Speed**, at the start and after every pause: set a
-  ramp time first if you do not want that. Any other value works as before (the default is 30).
-- **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
-  speed is written at the next control step, but manual mode started from the speed last written.
-  So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release
-  straight from the `orgasm_denial` handler) left the motor running in manual mode at its old
-  speed, up to full speed. Manual mode now starts from the speed that was asked for last, written
-  at once (0 while STOP holds or during an update). Switching from automatic to manual keeps the
-  motor at its speed as before. Found with the replay tool on the host; not yet tried on a device.
-- **A plugin that raised the limit stopped the orgasm reports.** The detector's arousal gates
-  (`od_arousal_gate_percent`) were a percentage of the limit in use, which includes a plugin's
-  offset (`set_arousal_threshold_offset`). A plugin that raised the limit, to let arousal go
-  higher, raised the gates with it, so arousal never reached them and no orgasm was reported. The
-  gates now leave out an offset that raises the limit; one that lowers it lowers them as before,
-  held at the same Limit Floor. Nothing changes without a plugin's offset (the same replayed rows
-  on real recordings).
-- **Series Gate ignored a plugin running the motor.** With `od_series_context_gate` on, Series
-  mode reported only while automatic mode had run the motor in the last 15 s, so once a plugin had
-  held the motor for longer, nothing was reported even with the motor on. The motor on under a
-  plugin's control now counts as in automatic mode; manual mode still does not. A plugin acting on
-  `orgasm_start` (such as one that runs the motor on after an orgasm) now gets Series reports while
-  it holds the motor, including those of a quick run of deliberate squeezes, as automatic mode does.
-- **A quick setting changed back was not sent** (Live page). The box in use kept the value from
-  before the first change as the saved one, so going back to that value counted as no change: Arousal
-  Limit 600, Enter, then 180, Enter, and the page showed 180 while the device kept 600. The same
-  went for every quick number and list, and in Chrome for the switches. The page now always
-  compares with the device's value. Since 2.1.1. Two more in the same place: when a change was
-  taken but the settings could not be read back, the page showed the old value again; and quick
-  taps on − and + were lost when replies were slow (six taps of +10 from 200 gave 240 with replies
-  150 ms late). Tried in Chromium and WebKit against the pretend device, not yet with a real one.
-- **The web page said "A firmware update is running" whenever the device was busy**, and "A
-  calibration is already running" when it was only slow to take a request. It now says that the
-  device is busy, with its reason, and names an update only when there is one.
-- **Plugins with byte arrays of their own could crash the device.** An event handler's array was
-  added to the plugin's memory on every run and never freed: memory shrank, and at the 128th array
-  the device used freed memory. A function that returned its own array, or stored it in a plugin
-  variable, did so at once. One such variable could also stand for another of a different handler.
-  No plugin in this fork's plugin repository or in Maus-Tec's uses such arrays. Tested on the host,
-  not yet tried on a device.
-- **`true` in a plugin counted as 0**, so `return 0 unless config.enabled == true` did the opposite
-  of what it says. It is 1 now. No known plugin uses it. Not yet tried on a device.
-- **A deeply nested JSON reply could overflow the stack** when a plugin read it
-  (`http_json_string` and the like). A reply nested more than 16 levels deep is now not read. Not
-  yet tried on a device.
-- **The Plugins page showed its lock hint twice** while the controls were locked (once at the top,
-  once in the plugin settings card). It shows once.
-- **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new
-  `pluginConfigSet`). The settings were changed on the main task while the plugin's handlers could
-  be reading them on another (a Bluetooth toy plugin with its toy connected reads its settings at
-  every tick), which could crash the device; a change that ran out of memory could leave the
-  plugin with its defaults. Settings are now read and changed under the plugin's own lock, and a
-  change that cannot be completed puts the previous settings back whole. If the plugin keeps
-  running for more than 0.1 s the change is refused ("Plugin busy" on the device, `busy` over the
-  WebSocket).
+**Screen and buttons**
+- The main screen follows the pressure while the motor is off, and shows messages at once.
+- While the controls are locked, the button labels read LOCKED and messages close by themselves after 5
+  seconds.
+- In plugin control the right button reads MANUAL, which is what it does.
+- The arousal bar stays full at high arousal. It started again from the left.
+- Going back through more than ten menus could open the wrong one.
+- The Wi-Fi symbol shows the signal again, and the Bluetooth icon whether Bluetooth really runs. If Bluetooth
+  cannot start, the screen says why and the setting stays off.
+- A plugin's errors are shown at most every 10 seconds. Fifty a second made the menus unusable.
+- Long setting titles move through their bar, large numbers are shown whole, speeds also in percent.
+- UI Settings > Language: changing it twice crashed the device, and opening it could take nearly all memory.
 
-- **Pressure sensor fault stops the motor** (ESP-IDF 6.1 build). When the ADC could take no
-  sample, the 6.1 HAL returned 0, which reads as far below the baseline: arousal never rose and
-  the motor kept running. The HAL (eom-hal v2.4.1+xb.3.idf61) now returns
-  `EOM_HAL_PRESSURE_FAULT` (0xFFFF), and the firmware never uses it as a pressure: the last good
-  reading is kept, and arousal, the average, detection and calibration leave the step out. After
-  about 300 ms without a reading (time, not steps, whatever `update_frequency_hz`) the motor is
-  stopped through the WebSocket `stop` path in every mode, manual included (accessories and
-  plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
-  motor stopped." and an error in the log. Nothing restarts when the readings come back;
-  automatic or plugin control started again before the fault has cleared (1 s of good
-  readings) is stopped again; pressing AUTO on the device then shows the message again. The main
-  screen shows "Pres: --" until the fault has cleared, not the last good value. The 4.4 build
-  cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
-  without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
-  serial stream leaves those steps out), WebSocket clients and plugins get the event
-  `sensor_fault` once per fault (1 stopped, 0 back) and `getState` has `sensorFault`. A user's
-  stop in the same control-loop pass as a fault stop is still reported as `user_stop`. The replay tool replays
-  `sensor_fault` rows as faults. Bench builds can simulate it with `-DEOM_ADC_FAULT_TEST=<s>`.
+**SD card and settings**
+- "Saved!" was shown although the setting could not be written. The screen now says "Not saved: check the SD
+  card."
+- A card taken out while the device runs is noticed at the next write.
+- A new card gets a `config.json` with the defaults.
+- The first start after an update from 2.0.x or 2.1.0 could save half-read settings, or halt.
+- A recording asked for by an app while an automatic one ran could end by itself.
+- `.BIN` files are found, and screenshots made before the clock is set no longer replace each other.
+- Help texts corrected; [doc/Configuration.md](doc/Configuration.md) now has every setting.
 
-- **Bluetooth icon shows whether Bluetooth runs.** The status-bar icon was set only at boot, and
-  there even when NimBLE could not start (ESP-IDF 6.1 build: `nimble_port_init` failed, logged as
-  "NimBLE init failed"). Turning Bluetooth on or off in Networking, and Check for Updates pausing
-  and restarting it, left the icon as it was. The icon now follows every start, stop and failed
-  start. `getState` `btOn` stays the configured setting (see `btRunning` under Added).
+**Wi-Fi and network**
+- The device tries again for as long as Wi-Fi is on. It gave up after five tries, and the control page stayed
+  away until a restart. A device that started while the router was off now gets its control page too.
+- With several access points it joins the strongest one, not the first it finds. It still does not change over
+  while the link holds.
+- The web page stayed on "connecting" on iPhones when the device's address had 20 characters or more.
+- Names of 32 characters and keys of 64 hex digits lost their last character.
+- Networking > Connect to ... says why it failed, for example "Wrong password?" or "Network not found.", and
+  the row always does what it says. Enable WiFi connects without a restart, and says so when there is too
+  little memory.
+- Use SSL without a certificate left no web page, without a word. The setting is refused without its files,
+  and the screen says so if HTTPS cannot start.
+- A lock text or setting cut inside a special character took every browser offline.
 
-- **"Bluetooth off" message names the cause.** When Bluetooth would not start from Networking >
-  Enable Bluetooth or on leaving Check for Updates, the message always said "low memory". It now
-  says "low memory" only when too little memory was free, and "start failed" when the Bluetooth
-  stack itself failed to start (ESP-IDF 6.1 build; the 4.4 build reports no such failure).
-- **Enable Bluetooth is saved as on only if Bluetooth started.** Before, a failed start from
-  Networking > Enable Bluetooth still saved the setting as on, so the menu showed on while
-  Bluetooth was off and the next start-up tried again. The setting now stays off.
+**Web page**
+- Tall clenches were cut off in the charts, by up to 28 %. Gaps without readings were drawn as a straight
+  line.
+- Denials and rounds have the same numbers everywhere, and the session time says when the page missed a part.
+- A recording just made could be missing from the list. All are listed now, newest first.
+- Stop in the calibration missed about half of all mouse clicks.
+- The mouse wheel changed a number box that had the focus.
+- Settings typed while a save was under way were lost, and so were quick taps on − and + over a slow
+  connection.
+- It asks before Wi-Fi is turned off: only the device can turn it on again.
+- Old figures were shown as if they were live. They are greyed out after 3 seconds without a reading.
+- With a fifth page or app open, all of them lost the connection in turn.
+- "A firmware update is running" was shown whenever the device was busy, and "Not installed" for a plugin
+  whose end the page had not heard.
+- It could show the controls unlocked while they were locked.
 
-- **Toys with two motors kept one running after STOP** (Lovense Edge and Nora; the Max now and then).
-  The device kept only one waiting write per toy, so of the two commands such a plugin sends for a
-  new speed, the second replaced the first: the first motor seldom got its speed, and when it had
-  got one, its stop was lost in the same way, at a denial as well as at STOP. Now the newest write
-  of each command waits (`Vibrate:`, `Vibrate2:`, `Rotate:`, `Air:Level:`; up to 4), so both motors
-  follow the speed and both stop. A toy with one motor gets its stop as fast as before, with no
-  outdated speeds ahead of it. No plugin needs a change (doc/PluginHostAPI.md). Checked on the host
-  with the real plugins and simulated toys; not yet tried with a toy.
+**Bluetooth and accessories**
+- A wired accessory chosen twice got every command twice, and an unknown one was shown as connected.
+- Closing or restarting a scan at the moment a toy was found could crash the device.
+- An unplugged wired accessory blocked Check for Updates until a restart. The accessories list shows only what
+  answers.
 
-- **A Bluetooth toy could miss its last speed, such as stop.** When the Bluetooth stack was briefly
-  out of buffers or busy, a toy plugin's write was dropped instead of tried again (the retry
-  tested the wrong error code), so the toy could keep its last speed. Such a write is now tried
-  again every 50 ms, and after 5 tries every 200 ms, for as long as the toy is connected, so a stop
-  is not given up; a newer write of the same command replaces it, so the newest speed is the
-  one that goes out. A write to a toy that is no longer connected is not retried.
+**Updates**
+- "No updates found." was shown when the online check had failed.
+- A broken or oversized answer from the update server could halt the device.
+- Check for Updates crashed on version names of 40 characters or more.
+- The SD card list shows only firmware for this device.
+- `version.txt` on a server of your own may end in a line break.
+- A lock set while the Update menu prepared an update could not be taken off, and BACK did nothing.
 
-- **Wi-Fi gave up for good.** After a router restart or a short outage the device tried five times
-  and then never again, so the control page (and its stop button) stayed unreachable until a
-  restart. It now keeps trying for as long as Wi-Fi is on, every 5 s at first and then once a
-  minute; the pauses keep the scans rare for Bluetooth running alongside. Whenever it gets an address the
-  control page and the `.local` name start too; before, a device that started while the router was
-  off could join the network later with no control page. Networking > Connect no longer reports a
-  failure at once because of an earlier failed attempt, and turning Networking > Enable WiFi on now
-  actually connects (it did nothing until a restart).
+**Plugins**
+- Changing the settings of a running plugin could crash the device.
+- Removing the plugin that locked the controls unlocks them. Removing one that takes the motor meanwhile stops
+  the motor.
+- A power cut during an install could lose a plugin kept as a single file in `plugins`.
 
-- **A broken update feed could halt the device.** Check for Updates now checks every part of the
-  online feed before using it, and refuses an answer that is too large (over 8 KB) or too deeply
-  nested, instead of halting on an unexpected value.
+**Replay page**
+- Three texts corrected, and it says when the device would use another value than the one typed.
 
-- **Check for Updates crashed on versions of 40 characters or more,** such as a build of your own from a
-  branch with a long name; releases are shorter. Their length no longer matters.
-- **Updates from your own server:** a `version.txt` that ends in a line break, as editors write it, is
-  understood again (it was in 0.6.4), and an error page is no longer read as a version ("404" was
-  offered as an update). Checked on the host; not yet tried on a device.
+### For apps and scripts
+[doc/WebSocket.md](doc/WebSocket.md) has the details; new members and commands have an entry in
+`info.features`. Existing clients keep working, but check these:
+- **Limits:** a message may hold 256 values and 16 commands (`too_many_values`, `too_many_commands`). When
+  memory is short only its first command runs, and `stop`.
+- **`setMode` to plugin control** sets the motor to 0 if no plugin has it.
+- **`configSet`** reports what it did not take (`ignored`) and what was not saved (`notSaved`).
+  `remote_update_url` is taken only from the device's own page or a program, `use_ssl` only when its files are
+  there.
+- **`recordingStart`** takes over a running automatic recording and answers with that file. It then runs until
+  it is stopped.
+- **`pluginInstall`** refuses a file that has its name, version, permissions or warning number twice.
+- **`setLock`** is refused during an update; unlocking works.
+- **`info`, `pluginList` and `configList`** answer `no_memory` when memory is short. The first two lost memory
+  then.
+- **`user_stop`** has a new `source`: `"link"`, for a phone that was lost.
+- `sdCard` in `getState` turns `false` when a card that was taken out is noticed.
+- `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
+- A reply that the network took only in part is finished, or the connection is closed.
+- New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
+  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale` and `phoneLink` in `getState`; the
+  event `sensor_fault`.
+- `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
+  newest.
 
-- **Update via Internet stayed offered after a failed check.** Each check now starts afresh, so
-  an earlier "update available" no longer stands when the next check fails.
+### For plugin authors
+[doc/PluginHostAPI.md](doc/PluginHostAPI.md) has the details, and now lists the traps of the plugin language.
+- **New:** `set_motor_scale` (0 to 100 %) lowers automatic mode's speed for the rest of a session,
+  `get_motor_scale` reads it. It can only lower; the limit and every stop work as before.
+- **Toy plugins get `mode_set` and `user_stop`,** so that one with a pattern of its own can end it on STOP.
+- **`set_motor_speed` and `release_motor_control`** work only for the plugin that has the motor. Ask for it
+  first, also in plugin mode set by an app.
+- **`delay` waits at most 100 ms.** It held up the whole device, with the motor at its speed.
+- **No longer for plugins:** the Wi-Fi password, and changing `remote_update_url`.
+- `ble_write` refuses more than 63 bytes; it cut the data and reported success. `ble_subscribe` works for
+  every characteristic, not only the first of a service.
+- `true` is 1 (it counted as 0). `set_led_color` holds values over 255 at 255.
+- Arrays of a plugin's own no longer use up memory or crash the device. A JSON reply nested more than 16
+  levels deep is not read.
 
-- **SD update list showed any ESP32 program.** Only `.bin` files built for this device are listed
-  now.
-
-- **One WebSocket message could use up the device's memory.** A message is now limited to 256
-  values and 16 commands (`too_many_values`, `too_many_commands`); a full `configSet` has about
-  80 values and the web page sends one command per message. When memory is short, only the first
-  command of a message runs (`stop` always runs). See doc/WebSocket.md, "Size of a message".
-
-- **Going back in the menus after many submenus** could open the wrong menu once the menu history
-  had wrapped around (after ten levels).
-
-- **With several access points, Wi-Fi settled on a weak one.** The device joined the first access
-  point of your network it found, starting on the channel it had used last, so after a drop it went back
-  to the same one, however far away. It now listens on all channels and joins the strongest, at
-  every connect and reconnect. That makes a connect up to 2 seconds longer; while the network is
-  away nothing changes, also for Bluetooth toys. It still stays with an access point for as long
-  as the link holds. Checked with a simulated radio; not yet tried on a device.
-
-- **The web page stayed on "connecting" on iPhones when the device's address was long.** The web server
-  refused requests with more than about 510 bytes of headers. Safari's request for the page's
-  connection has about 494 at `eom3k.local`, and the address counts twice, so a name of 20 characters
-  or more (`edge-o-matic-3000.local`) was too long: the page loaded but never connected, STOP
-  included. The limit is now 1024 bytes. Checked on the host with the real web server; not yet tried with an
-  iPhone.
-
-- **Networks with a 32-character name, and keys of 64 hex digits, could not be joined.** Both lost
-  their last character on the way to the Wi-Fi driver. A name (`wifi_ssid`) can now have at most 32
-  bytes, the longest there is; the setting used to take 64. Checked with a simulated radio; not yet
-  tried on a device.
-
-- **Networking > Connect says why it failed:** "Wrong password?", "Network not found.", "The
-  network needs a password." or "Network has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
-  networks work (doc/UserGuide.md). Not yet tried on a device.
-
-- **A lock text cut inside an accented letter or emoji took every browser offline.** A reason longer than
-  63 bytes (`setLock`, or a plugin's `lock_controls`) could be cut in the middle of a character; browsers
-  must close a connection that sends such text, so the page stayed offline, STOP and Unlock included, until
-  the lock was released at the device. The cut now falls between characters. Likewise a text the
-  device cannot read, such as an accented network name in a `config.json` saved in an old Windows encoding:
-  its bad bytes are now sent as `?`. Checked on the host with the real web server; not yet tried on a
-  device.
-
-- **The WebSocket `configSet` answered like a success when nothing was saved or taken.** Its reply now has
-  `notSaved` (`no_sd` without a card, `save_failed` when the last save could not write it) and
-  `ignored`, the names it left out: not a setting, a wrong type, or a text too long, such as a 65-character
-  Wi-Fi password. The `configList` message and the `config_changed` event that follow a save
-  have `notSaved` too. Both members are absent when all is well, so existing clients see no difference;
-  the web page shows them (above). Feature `configResult` (doc/WebSocket.md). Checked on the host
-  with the real web server; not yet tried on a device.
-
-- **The Wi-Fi symbol showed full strength at any signal.** It has its four pictures again: a cross without a
-  connection, a dot below -80 dBm, one arc, and two from -60 dBm. It also follows a drop or a new connection
-  at once (before, up to 10 seconds later). Not yet tried on a device.
-
-- **WebSocket clients missed events, denials included, while the server was busy** (starting a recording, a
-  settings save, a slow page load). Only four messages can wait for it, and in automatic mode the knob's
-  colour (`knob_light`, up to 5 a second) took the places. Only one `knob_light` waits now, and the
-  latest colour always follows. In a test with the server busy half of the time 18 to 19 of 19 denials
-  arrived (before, 11 to 13). One can still be lost when several events come at once; the log then says so
-  (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
-
-- **Use SSL without a certificate locked you out.** Without `cert.pem` and `key.pem` on the SD card no web
-  server started and nothing said so. `configSet`, and so the web page, now leaves `use_ssl` out
-  when the files are missing or are not PEM files (`ignored` in the reply). If HTTPS still cannot
-  start, there is no web page, as before, but the device's screen says why and what to do; it
-  never uses plain HTTP instead. How to turn SSL off on the card is in doc/Configuration.md. **The port setting now
-  counts with SSL too:** it always listened on 443. Port 80, the default, still means 443; if you have
-  another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
-  yet tried on a device.
-
-- **Small things for apps and lists.** A WebSocket `nonce` comes back as it was sent, also a number above
-  2147483647 (a clock in milliseconds) or a text. A plugin without a `display_name` is listed by its
-  name instead of `<untitled>`, on the device too. Update files on the SD card are also found with
-  `.BIN` in capitals. doc/WebSocket.md now describes the limit of four connections and what gets no
-  answer; doc/Serial.md is no longer empty.
-
-- **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
-  when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
-  show it as connected, without the control page or mDNS. Such a link is now dropped at once.
-
-- **Turning Wi-Fi on with too little free memory halted the device.** Networking > Enable WiFi now
-  shows "WiFi off: low memory." (or "start failed.") and leaves Wi-Fi off instead.
-
-- **The control page could show the controls unlocked while they were locked.** When a lock and an
-  unlock came at nearly the same moment, the last `lock_changed` sent could be the older one, and
-  the reason could be read while it was being changed. The last report now always matches the lock.
-
-- **A removed plugin kept the controls locked.** Removing the plugin that locked the controls
-  (`pluginRemove`, the Plugins page's Remove) now unlocks them, as turning it off does; it still
-  runs until the restart and may lock them again. A lock from an app, or from another plugin after
-  it, stays.
+### For developers
+- `eom3k-idf61` is the released build and the default. `eom3k` (ESP-IDF 4.4) is only built by CI, to keep
+  merges from upstream working; it cannot detect a sensor fault.
+- A failed assertion prints an address instead of file and line. The release has the ELF that turns it back.
+- The web page's tests are in `web/ui/tests` and run in CI. A release also publishes the phone page that
+  matches it ([doc/Building.md](doc/Building.md#the-projects-web-pages)). `tools/ble-phone/ble_check.py`
+  checks Phone Link from a computer.
 
 ## 2.1.2 (2026-12-07): crash motor stop, Wi-Fi drop fix
 
