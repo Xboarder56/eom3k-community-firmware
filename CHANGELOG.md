@@ -54,6 +54,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restart).
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Layout and wording only: every control does and sends the same as before.
+- **Motor Ramp Time 0** now means full speed at once, as in the original 0.x firmware. Before, the
+  motor stayed at its minimum speed. Check this setting before a session if yours is 0.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
   Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
   whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
@@ -138,6 +140,10 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Motor Ramp Time 0 is full speed at once again**, as in the original 0.x firmware. From 1.0 on
+  the motor stayed at Motor Min Speed for good with it (Ramp/Stop and Depletion). **If you have it
+  at 0, the motor now goes straight to Motor Max Speed**, at the start and after every pause: set a
+  ramp time first if you do not want that. Any other value works as before (the default is 30).
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release

@@ -38,6 +38,8 @@ typedef struct vibration_mode_controller {
 // scaled by the measured tick length, so that duration no longer depends on the tick rate.
 //   increment_per_old_tick = (target - start) / (time_s * 50)
 //   increment_this_tick = increment_per_old_tick * (seconds_in_this_tick / OC_LEGACY_TICK_S)
+// A time of 0 is no ramp: the whole span in one tick, as in the 0.x firmware. (1.0 to 2.1.2
+// returned 0 here, so the speed never left the start of the ramp.)
 #include "orgasm_control.h"
 
 #define OC_LEGACY_TICKS_PER_SETTING_SECOND 50.0f
@@ -46,7 +48,7 @@ typedef struct vibration_mode_controller {
     ((time_s > 0)                                                                                  \
          ? ((float)(target - start) / ((float)time_s * OC_LEGACY_TICKS_PER_SETTING_SECOND)) *      \
                (orgasm_control_get_tick_seconds() / OC_LEGACY_TICK_S)                              \
-         : 0)
+         : (float)(target - start))
 
 // Vibration Modes
 extern const vibration_mode_controller_t RampStopController;

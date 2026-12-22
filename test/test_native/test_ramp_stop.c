@@ -25,6 +25,26 @@ void test_ramp_stop_ramps_from_min_to_max(void) {
     TEST_ASSERT_EQUAL_FLOAT(128.0f, ramp(10, 128, 2000));
 }
 
+void test_ramp_stop_ramp_time_0_is_full_speed_at_once(void) {
+    Config.motor_min_speed = 10;
+    Config.motor_max_speed = 128;
+    Config.motor_ramp_time_s = 0;
+    // At the start of a session and again after a cooldown (stop, then start).
+    for (int round = 0; round < 2; round++) {
+        TEST_ASSERT_EQUAL_FLOAT(10.0f, RampStopController.start());
+        for (int i = 0; i < 3; i++) {
+            float s = RampStopController.increment();
+            TEST_ASSERT_EQUAL_FLOAT(128.0f, s);
+            RampStopController.tick(s, 0);
+        }
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, RampStopController.stop());
+    }
+    // The shortest ramp still ramps.
+    Config.motor_ramp_time_s = 1;
+    RampStopController.start();
+    TEST_ASSERT_TRUE(RampStopController.increment() < 20.0f);
+}
+
 void test_ramp_stop_min_above_max_holds_max(void) {
     // Past the config check (a replay's --set): the motor must not fall to 0 and stay off.
     TEST_ASSERT_EQUAL_FLOAT(40.0f, ramp(60, 40, 0));

@@ -38,7 +38,7 @@ extern "C" {
 #define COOLDOWN_DELAY_MS_HELP _HELPSTR("Minimum time in milliseconds after a denial event before the motor resumes.")
 #define COOLDOWN_RANDOM_MS_HELP _HELPSTR("Maximum random time in milliseconds added to cooldown delay each cycle. Set to 0 to disable jitter.")
 #define AROUSAL_HOLDOFF_MS_HELP _HELPSTR("Time in milliseconds after motor resumes before arousal threshold detection re-engages. Prevents immediate re-trigger when motor restarts.")
-#define MOTOR_RAMP_TIME_S_HELP _HELPSTR("How long the motor takes to reach Motor Max Speed in automatic mode. The real time is about 1.4 times this value.")
+#define MOTOR_RAMP_TIME_S_HELP _HELPSTR("How long the motor takes to reach Motor Max Speed in automatic mode. The real time is about 1.4 times this value. 0: no ramp, full speed at once, also after every pause.")
 #define SCREEN_DIM_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen dims. 0 to disable.")
 #define SCREEN_TIMEOUT_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen turns off. 0 to disable.")
 #define REVERSE_MENU_SCROLL_HELP _HELPSTR("Reverse the direction of the scroll wheel when navigating menus.")
