@@ -235,6 +235,7 @@ test('session: seen from hidden tabs and lost connections', async () => {
   await sleep(500);
   await dev.get('/_mock/down?s=4');
   await dev.set('mode=auto');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'offline', null, { timeout: 9000 });
   await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 20000 });
   await sleep(1500);
   s = await sess();
