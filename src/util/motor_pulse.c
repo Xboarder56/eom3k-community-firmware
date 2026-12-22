@@ -20,9 +20,9 @@ static void take_rhythm(motor_pulse_t* p) {
     p->off_us = beat - p->on_us;
 }
 
-// The output goes on now, for a beat that was due at `due_us`.
+// The output goes on now, for a beat that was due at `due_us`. How late that is counts at its end.
 static void begin_beat(motor_pulse_t* p, int64_t now_us, int64_t due_us) {
-    p->beat_us = now_us - due_us > MOTOR_PULSE_SLACK_US ? now_us : due_us;
+    p->beat_us = due_us;
     p->edge_us = now_us;
     take_rhythm(p);
     p->phase = MOTOR_PULSE_BEAT;
