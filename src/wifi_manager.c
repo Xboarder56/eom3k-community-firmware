@@ -3,7 +3,6 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_system.h"
-#include "esp_tls.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -259,7 +258,6 @@ void wifi_manager_init(void) {
     ESP_ERROR_CHECK(esp_timer_create(&retry_timer_args, &s_retry_timer));
 
     ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_tls_init_global_ca_store());
 
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();
