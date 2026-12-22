@@ -76,3 +76,8 @@ CONFIG_MBEDTLS_THREADING_PTHREAD=y
 # held from boot on. Nothing in the firmware or in ESP-IDF's parts of it uses one (they use
 # esp_timer); a use would show as a link error (xTimerCreate).
 CONFIG_FREERTOS_USE_TIMERS=n
+
+# Idle task stacks (one per core): ESP-IDF's default again. 2304 came with sdkconfig.defaults, from
+# 2020, without a reason given. The idle tasks had used 656 bytes at most (60 s after boot, with the
+# start-up task's clean-up behind them; four runs, 2026-12-07). Saves 2 x 768 bytes of heap.
+CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1536
