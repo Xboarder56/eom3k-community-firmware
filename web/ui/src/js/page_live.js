@@ -62,6 +62,7 @@ const pageLive = {
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
     this.fault = h('p.small.fault-note', { hidden: true, 'aria-live': 'polite', text: 'Pressure sensor fault: the motor was stopped. Check the sensor, then start again.' });
+    this.oldNote = h('p.small.fault-note', { hidden: true, role: 'status' });
     this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
     this.lastCard = h('div.card', { hidden: true });
     this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },
@@ -78,7 +79,7 @@ const pageLive = {
     liveCtl.build();
     liveCtl.resetBtn = stops;
     add(fs,
-      h('div.card.hero', null,
+      (this.hero = h('div.card.hero', null,
         h('div.hero-b', null, h('div.ring-w', null, this.ring, v.sess),
           h('div.hero-s', null,
             h('div.hs', null, h('div.stat-l', { text: 'Motor' }), (v.motor = h('div.hs-v', { text: '-' })), h('div.meter.thin', null, this.motorBar)),
@@ -86,10 +87,11 @@ const pageLive = {
             stops,
             hs('since', 'Last denial')),
           liveCtl.el),
+        this.oldNote,
         liveCtl.note,
         this.fault,
         this.infl,
-        this.limitNote),
+        this.limitNote)),
       liveCtl.quickBox,
       h('div.card', null,
         h('div.cbar', null, h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns), h('label.switchrow', null, 'Pressure', pSwitch)),
@@ -129,7 +131,18 @@ const pageLive = {
     this.chart.visible = false;
     setReadingsHz(wantHz());
   },
+  // Whether the figures are old: no reading for 3 s (app.js tick). Nothing on the page moves then,
+  // and what it shows of the motor and the mode may no longer be so.
+  stale(on) {
+    if (on === this.isStale) return;
+    this.isStale = on;
+    this.hero.classList.toggle('stale', on);
+    this.oldNote.hidden = !on;
+    setText(this.oldNote, !on ? '' : pageRecordings.job ? 'The figures are old: readings pause while a recording is read.'
+      : 'No readings are coming: the figures are old, and the motor may be running.');
+  },
   reading(r) {
+    this.stale(false);
     const v = this.v;
     const limit = r.threshold != null ? r.threshold : store.config && store.config.sensitivity_threshold;
     setText(v.arousal, r.arousal);

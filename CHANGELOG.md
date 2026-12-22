@@ -312,6 +312,16 @@ Bluetooth stack is short of buffers, and a real session.
   same; only at 0 is nothing stopped. Orgasm reports in Series mode are labelled "series", not "rhythm".
   Where the device would use another value than the one typed (Auto Re-zero 1000 is 30000 there, Drift
   follow 2 is 5), the page says so.
+- **Web page: a STOP pressed on a connection that had died was lost.** After Wi-Fi drops or a phone's
+  sleep the page could look connected for up to 10 seconds; a STOP pressed then never reached the device,
+  and the motor ran on. The page now notices within about a second, connects again and sends the stop. It does not
+  if you have set the speed or the mode since, or if the STOP is more than a minute old.
+- **Web page: old figures were shown as if they were live.** If the first read after a connect failed, the
+  page kept the figures from before for good, or stayed empty. It now tries again every 3 seconds, and greys the
+  figures out when no reading has come for about 3 seconds.
+- **Web page: with a fifth page or app open, all of them lost the connection in turn.** The device has room for
+  four. The pages now wait longer between attempts and say what is wrong. Also: one notice instead of two when the
+  device is short of memory, and screen readers hear "Stopping" and "Stopped".
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

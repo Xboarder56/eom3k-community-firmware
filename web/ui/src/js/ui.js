@@ -291,7 +291,7 @@ async function setDeviceLock(locked) {
 // button, which is always on screen (stopCtl.show); the banner does not repeat it.
 function renderBanners() {
   const off = conn.state !== 'open' && everConnected && conn.state !== 'paused';
-  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs, store.notSaved, store.newFw]), () => bannerList(off));
+  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs, store.notSaved, store.newFw, store.crowded]), () => bannerList(off));
 }
 
 function bannerList(off) {
@@ -300,6 +300,9 @@ function bannerList(off) {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
       h('button.small', { type: 'button', text: 'Reconnect', onclick: () => conn.now() })));
+  }
+  if (store.crowded) {
+    root.appendChild(h('div.banner', { role: 'alert' }, h('span.grow', { text: 'The device closed this connection: it has room for four, and probably another page or app has connected. Close one you do not need.' })));
   }
   if (store.newFw) {
     root.appendChild(h('div.banner', null, h('span.grow', { text: 'The device has another firmware now. Reload to get its page.' }),
@@ -398,11 +401,11 @@ const stopCtl = {
   heldAt: null,
   released: false, // the device reported the hold ended after this stop
   confirmed: false, // this STOP's own reply came back with the hold set: no resends needed
-  owed: false, // pressed, and the device has not said that it stopped (reconnected())
+  owed: 0, // Date.now() of a STOP the device has not answered yet (reconnected()); 0: none
   press() {
     const t = performance.now();
     this.at = t;
-    this.owed = true;
+    const now = (this.owed = Date.now());
     this.heldAt = null;
     this.released = false;
     this.confirmed = false;
@@ -416,7 +419,7 @@ const stopCtl = {
       sent = false;
     }
     if (!sent) {
-      toast('Not connected: nothing was sent. Use the STOP button on the device.' + (conn.resendsStop ? ' The stop is sent once this page is connected again.' : ''), 'error');
+      toast('Not connected: nothing was sent. Use the STOP button on the device. The stop is sent if this page connects again within a minute.', 'error');
       conn.now();
       return;
     }
@@ -430,14 +433,27 @@ const stopCtl = {
       }, ms);
     }
     setTimeout(() => this.verify(t, 0), 900);
+    // Nothing at all came since (readings come 10 times a second): over Wi-Fi the connection has
+    // probably died without a close. A new one, at once, takes the stop (reconnected()). Not while a
+    // plugin is installed: the device is silent then, with the motor off.
+    setTimeout(() => {
+      if (this.at === t && this.owed && conn.open && conn.lastMsgAt < now && overWifi() && !pagePlugins.uploading) {
+        conn.restart();
+        conn.now();
+      }
+    }, 1200);
   },
-  // A new connection, before anything else is sent on it. A STOP the device never confirmed is sent
-  // again, unless the user has set the motor or the mode since: the link can have gone with it.
-  // Only over a connection that asks for it (conn.resendsStop).
+  // A new connection, before anything else is sent on it. A STOP the device never answered is sent
+  // again: the link can have gone with it. Not once the user has set the motor or the mode since,
+  // nor after a minute: something new may have been started at the device by then.
   reconnected() {
-    if (!this.owed || !conn.resendsStop) return;
-    this.owed = false;
-    if (this.userAt > this.at) return;
+    const old = Date.now() - this.owed > 60000;
+    if (!this.owed || this.userAt > this.at) return;
+    this.owed = 0;
+    if (old) {
+      toast('Your last STOP was never confirmed, and it is too old to send now. Press STOP if the motor should stop.', 'warn', 12000);
+      return;
+    }
     this.press();
     toast('Your STOP was not confirmed before the connection was lost: sent again.', 'warn', 8000);
   },
@@ -452,12 +468,15 @@ const stopCtl = {
   // pressed last. Readings already on their way when the stop arrived lack the hold, so only one
   // made after the hold was seen (its millis) counts as the hold ended.
   observe(r) {
+    // Readings long after it: the connection works, so the stop has arrived, whatever came of it.
+    if (this.owed && Date.now() - this.owed > 6000) this.owed = 0;
     if (!this.at || !r || typeof r.stopLatched !== 'boolean') return;
     const ms = typeof r.millis === 'number' ? r.millis : null;
     if (r.stopLatched) {
       if (this.heldAt == null && ms != null) this.heldAt = ms;
     } else if (this.heldAt != null && ms != null && ms > this.heldAt && !this.released) {
       this.released = true;
+      this.owed = 0;
       if (this.state === 'sent' || this.state === 'stopped') {
         this.show('ended');
         // The label only: back to STOP after 4 s, as verify() does, which does not get here when
@@ -474,7 +493,7 @@ const stopCtl = {
     if (r.stopLatched === true && this.heldAt == null && typeof r.millis === 'number') this.heldAt = r.millis;
     if (r.stopLatched === true) {
       this.confirmed = true;
-      this.owed = false;
+      this.owed = 0;
     }
     if (this.state === 'sent' && r.stopLatched === true && isManualStopped({ runMode: r.mode, motor: r.motor })) this.show('stopped');
   },
@@ -493,7 +512,6 @@ const stopCtl = {
     }
     if (this.at !== t || this.userAt > t) return this.userActed(t);
     if (this.released) {
-      this.owed = false;
       // Someone ended the hold after this stop: their choice stands, whatever the motor does now.
       this.show('ended');
       toast('Stopped, then the hold was ended (a button or the knob on the device, or another page): the motor may run again, and plugins may take it.', 'warn', 8000);
@@ -505,7 +523,7 @@ const stopCtl = {
     const unheld = !!r && this.held && r.stopLatched === false;
     if (r) ok = isManualStopped(r) && (!this.held || r.stopLatched === true || unheld);
     if (ok) {
-      this.owed = false;
+      this.owed = 0;
       this.show('stopped');
       if (unheld) toast('Stopped. The hold has ended (a button or the knob on the device, or another page, was used): plugins may take the motor again.', 'warn', 8000);
       setTimeout(() => this.at === t && this.show(''), 2500);
@@ -529,7 +547,12 @@ const stopCtl = {
     if (this.at === t) setTimeout(() => this.at === t && (this.state === 'sent' || this.state === 'stopped') && this.show(''), 2500);
   },
   show(st) {
-    if (st !== undefined) this.state = st;
+    if (st !== undefined) {
+      this.state = st;
+      // For a screen reader, which does not hear a button's name change. The other outcomes come
+      // with a notice, which it reads.
+      setText($('#stop-said'), st === 'sent' ? 'Stopping' : st === 'stopped' ? 'Stopped' : '');
+    }
     const b = $('#stop');
     if (!conn.open) {
       b.dataset.state = 'offline';

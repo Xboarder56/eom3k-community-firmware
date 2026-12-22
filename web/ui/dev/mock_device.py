@@ -59,6 +59,11 @@ each answering JSON:
                                      (no clenches at all: no_squeeze after 15 s)
                                      calnomem=1 (the next start fails at once, short of memory),
                                      calopen=1 (Calibrate Limit just opened on the device; 0: closed)
+                                     failreads=N (the next N of info, streamReadings, getState,
+                                     configList and configSchema are answered no_memory),
+                                     toperror=<command> (the next such command is answered with a
+                                     bare no_memory, without its name), endreadings=1 (the readings
+                                     of every client stop, unasked),
                                      fw=<version> (the firmware it reports)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
@@ -297,7 +302,8 @@ class Device:
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
-                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False}
+                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
+                      "failreads": 0, "toperror": ""}
         self.fw = "2.1.3+mock"
         self.not_saved = None  # the last save: None, "no_sd" or "save_failed"
         self.busy_until = 0.0
@@ -744,6 +750,13 @@ class Device:
                 nonce = arg.get("nonce") if isinstance(arg, dict) else None
                 fn = getattr(self, "cmd_" + cmd, None)
                 try:
+                    if self.hooks["failreads"] and cmd in ("info", "streamReadings", "getState", "configList", "configSchema"):
+                        self.hooks["failreads"] -= 1
+                        raise Refused("no_memory", "Out of memory")
+                    if self.hooks["toperror"] and cmd == self.hooks["toperror"]:
+                        self.hooks["toperror"] = ""
+                        client.queue.put_nowait({"error": "Out of memory", "code": "no_memory"})
+                        return
                     if self.hooks["fail_next"] and cmd not in ("getState", "streamReadings", "streamEvents", "info"):
                         code = self.hooks["fail_next"]
                         self.hooks["fail_next"] = None
@@ -1454,9 +1467,12 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k == "calreject":
+            elif k in ("calreject", "toperror"):
                 d.hooks[k] = v
-            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):
+            elif k == "endreadings":
+                for c in d.clients:
+                    c.readings_ms = 0
+            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest", "failreads"):
                 d.hooks[k] = int(v)
             elif k == "manylogs":
                 # So many small recordings, one a day, in no particular order on the card.

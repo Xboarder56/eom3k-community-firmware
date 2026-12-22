@@ -17,6 +17,8 @@ let fastToldOnce = false;
 let dropHist = []; // [Date.now(), readingsDropped] from the state polls at 30 a second
 let lastPoll = 0;
 let hiddenTimer = 0;
+let seenAt = 0; // performance.now() when this connection opened, or the tab was shown again
+let askedAt = 0; // when readings that stopped coming were last asked for again
 
 function readingsHz() {
   return readingsRate;
@@ -35,23 +37,30 @@ function setReadingsHz(hz) {
   subscribe();
 }
 
-function subscribe() {
+// Asks for the readings; rejects if the device did not take it.
+function askReadings() {
   if (!conn.open) return Promise.resolve();
   // Hidden, or a recording being downloaded: no readings (the download's pieces go faster).
   if (document.hidden || pageRecordings.job) {
     conn.send({ streamReadings: false });
     return Promise.resolve();
   }
-  return conn.request('streamReadings', { hz: readingsRate }, { timeout: 4000 }).catch((e) => toastError(e, 'Readings'));
+  return conn.request('streamReadings', { hz: readingsRate }, { timeout: 4000 });
+}
+
+const subscribe = () => askReadings().catch((e) => toastError(e, 'Readings'));
+
+async function readState() {
+  const s = await conn.request('getState', {}, { timeout: 5000 });
+  ingestState(s);
+  renderStatusPills();
+  return s;
 }
 
 async function refreshState() {
   if (!conn.open) return null;
   try {
-    const s = await conn.request('getState', {}, { timeout: 5000 });
-    ingestState(s);
-    renderStatusPills();
-    return s;
+    return await readState();
   } catch (e) {
     return null;
   }
@@ -135,30 +144,70 @@ async function refreshSchemaLimits() {
 
 // ---- after every connect: read everything again ----
 
-async function onOpen() {
-  dropHist = [];
-  try {
+// What the device says when it could do it a little later: worth asking again.
+const askAgain = (e) => /^(no_answer|no_memory|busy|updating|timeout|ble_busy|ble_frame_error)$/.test(e.code);
+let readRun = 0; // the steps under way; a newer run ends them
+let reading = false;
+
+// Runs the steps in order. One that fails is tried again every 3 s, as long as this connection lasts:
+// without it the page would show old values as if they were the device's.
+async function readSteps(steps) {
+  const run = ++readRun;
+  let told = false;
+  reading = true;
+  for (const step of steps) {
+    for (;;) {
+      if (run !== readRun) return;
+      try {
+        await step();
+        break;
+      } catch (e) {
+        if (run !== readRun) return;
+        const again = askAgain(e);
+        if (!told && e.code !== 'disconnected') toastError(e, again ? 'Reading the device, trying again' : 'Reading the device');
+        told = true;
+        if (!again) {
+          reading = false;
+          return;
+        }
+        await sleep(3000);
+      }
+    }
+  }
+  reading = false;
+}
+
+const openSteps = [
+  async () => {
     const info = await conn.request('info', {}, { timeout: 5000 });
     store.set('info', info);
     conn.maxFrame = info.maxFrame || 4096;
     const f = info.features || [];
     if (!f.includes('getState') || !f.includes('configSchema')) toast('This firmware is older than this page: some parts will not work.', 'warn', 10000);
-    await subscribe();
-    await conn.request('streamEvents', {}, { timeout: 4000 }).catch(() => undefined);
-    await refreshState();
-    await refreshConfig();
+  },
+  askReadings,
+  () => conn.request('streamEvents', {}, { timeout: 4000 }).catch((e) => {
+    if (askAgain(e)) throw e; // else older firmware
+  }),
+  readState,
+  refreshConfig,
+  async () => {
     // Some limits follow other settings (Motor Min Speed up to Motor Max Speed): a schema kept
     // from before gets them afresh.
     let fresh = false;
-    if (!store.schema || store.schemaFw !== info.fwVersion) {
+    if (!store.schema || store.schemaFw !== store.info.fwVersion) {
       fresh = !(await loadSchema());
-      store.schemaFw = info.fwVersion;
+      store.schemaFw = store.info.fwVersion;
     }
     if (!fresh) await refreshSchemaLimits();
     if (currentPage && currentPage.show) currentPage.show();
-  } catch (e) {
-    if (e.code !== 'disconnected') toastError(e, 'Reading the device');
-  }
+  },
+];
+
+function onOpen() {
+  dropHist = [];
+  seenAt = performance.now();
+  readSteps(openSteps);
 }
 
 async function restartDevice() {
@@ -246,11 +295,12 @@ function onVisibility() {
     hiddenTimer = setTimeout(pauseIfIdle, store.otherTabs ? 20000 : 120000);
     return;
   }
-  conn.lastMsgAt = Date.now();
+  // A connection can have died while the phone slept: over Wi-Fi it gets 3 s to answer, not 9 (tick).
+  conn.lastMsgAt = Date.now() - (overWifi() ? 6000 : 0);
+  seenAt = performance.now();
   if (conn.open) {
     subscribe();
-    refreshState();
-    refreshConfig().catch(() => undefined);
+    if (!reading) readSteps([readState, refreshConfig]);
   } else {
     conn.now();
   }
@@ -267,6 +317,17 @@ function tick() {
   if (onPage('recordings')) pageRecordings.renderStatus();
   if (!conn.open || document.hidden) return;
   const now = Date.now();
+  if (store.crowded && now - conn.openAt > LASTED_MS) setCrowded(false);
+  const t = performance.now();
+  const last = Math.max(seenAt, store.reading ? store.reading.at : 0);
+  if (t - last > 2500) {
+    pageLive.stale(true);
+    // Asked for, and none come: again every 5 s.
+    if (t - last > 5000 && t - askedAt > 5000 && !reading && !pageRecordings.job && !pagePlugins.uploading) {
+      askedAt = t;
+      askReadings().catch(() => undefined);
+    }
+  }
   // A connection with no message for 9 s (readings, or this poll's replies) has gone without a
   // close, as when Wi-Fi drops: give it up and connect again. During a plugin install the device's
   // web server sends nothing while it waits for the plugin to load (up to about 25 s, then the
@@ -284,6 +345,11 @@ function tick() {
   }
 }
 
+function setCrowded(on) {
+  store.crowded = on;
+  renderBanners();
+}
+
 function init() {
   restartLoad();
   buildPages();
@@ -291,6 +357,11 @@ function init() {
   bindTheme();
   conn.on('state', renderConn);
   conn.on('open', onOpen);
+  conn.on('close', (closed) => {
+    readRun++;
+    // Closed by the device with all its connections in use: the one a new page or app pushed out.
+    if (closed && store.state && store.state.clients >= 4) setCrowded(true);
+  });
   conn.on('readings', (r) => {
     ingestReading(r);
     stopCtl.observe(r);

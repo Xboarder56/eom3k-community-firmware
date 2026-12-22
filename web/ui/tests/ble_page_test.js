@@ -471,11 +471,28 @@ async function main() {
     await fake(page, 'dropLink()');
     await sleep(600);
     await stop();
-    check('STOP without a link: says that it is sent later', await waitFor(async () => /The stop is sent once this page is connected again/.test(await text(page, '#toasts')), 2000), await text(page, '#toasts'));
+    check('STOP without a link: says that it is sent later', await waitFor(async () => /The stop is sent if this page connects again within a minute/.test(await text(page, '#toasts')), 2000), await text(page, '#toasts'));
     n0 = await stops();
     await fake(page, 'set({ inRange: true })');
     check('STOP without a link: sent once connected', !!(await waitFor(async () => (await stops()) > n0, 12000)));
     await waitFor(async () => (await mode()) === 'false', 3000);
+
+    // The same, but more than a minute old by then: something new may run on the device.
+    await sleep(4500);
+    await auto();
+    await fake(page, 'set({ inRange: false })');
+    await fake(page, 'dropLink()');
+    await sleep(600);
+    await stop();
+    n0 = await stops();
+    await page.evaluate(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 70000;
+    });
+    await fake(page, 'set({ inRange: true })');
+    check('STOP without a link, a minute ago: the page says that it is too old', !!(await waitFor(async () => /too old to send/.test(await text(page, '#toasts')), 15000)), await text(page, '#toasts'));
+    await sleep(1000);
+    check('STOP without a link, a minute ago: not sent', (await stops()) === n0 && (await mode()) === 'true', [n0, await stops(), await mode()]);
 
     await ctx.close();
   }
