@@ -37,7 +37,7 @@ SD logging) no longer stretches them.
 
 | Setting | What the number means in practice |
 |---|---|
-| `motor_ramp_time_s` | The ramp from `motor_min_speed` to `motor_max_speed` takes about **1.4 times** this value: 60 takes about 85 s. |
+| `motor_ramp_time_s` | The ramp from `motor_min_speed` to `motor_max_speed` takes about **1.4 times** this value: 60 takes about 85 s. *2.1.3* 0 is no ramp: Ramp/Stop and Depletion go to `motor_max_speed` at once, at the start and after every cooldown (up to 2.1.2 they stayed at `motor_min_speed`). |
 | `arousal_decay_rate` | Percentage of arousal kept per 1.42 s, about two thirds per second at the default 60. At low arousal it fades at least about **35 points per second**, whatever the value, so high values behave much alike. |
 | `arousal_decay_mode` | `0` (default): the decay described above. `1`: plain exponential; the rate is exactly the percentage kept per second, with no minimum loss. Mode 1 makes arousal fade faster, so it needs re-tuning. |
 | `od_clench_arousal_boost_amount` | Points added per loop step while a clench is detected, about 35 times per second. |

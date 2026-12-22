@@ -6,10 +6,11 @@
 #include "replay.h"
 #include <stdlib.h>
 
-// The control code calls random() in one place: the random part of a cooldown.
-#define random replay_random
+// The control code calls esp_random() in one place: the random part of a cooldown.
+#include "esp_random.h"
+#define esp_random replay_random
 #include "../../src/orgasm_control.c"
-#undef random
+#undef esp_random
 
 void replay_force_due(void) {
     unsigned long now = esp_timer_get_time() / 1000UL;

@@ -509,6 +509,7 @@ void test_name_cut_never_splits_a_character(void);
 void test_name_cut_small_buffers(void);
 // test_ramp_stop.c
 void test_ramp_stop_ramps_from_min_to_max(void);
+void test_ramp_stop_ramp_time_0_is_full_speed_at_once(void);
 void test_ramp_stop_min_above_max_holds_max(void);
 // test_motor_speed_range.c
 void test_motor_speed_range_min_above_max_is_lowered_to_max(void);
@@ -953,6 +954,7 @@ int main(void) {
     RUN_TEST(test_name_cut_small_buffers);
     // test_ramp_stop.c
     RUN_TEST(test_ramp_stop_ramps_from_min_to_max);
+    RUN_TEST(test_ramp_stop_ramp_time_0_is_full_speed_at_once);
     RUN_TEST(test_ramp_stop_min_above_max_holds_max);
     // test_motor_speed_range.c
     RUN_TEST(test_motor_speed_range_min_above_max_is_lowered_to_max);

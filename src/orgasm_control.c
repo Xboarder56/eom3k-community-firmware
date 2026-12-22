@@ -4,6 +4,7 @@
 #include "data_logger.h"
 #include "eom-hal.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "orgasm_detection.h"
@@ -99,7 +100,7 @@ typedef enum {
 
 static struct {
     orgasm_output_mode_t output_mode;
-    vibration_mode_t vibration_mode;
+    const vibration_mode_controller_t* controller; // the vibration mode started last
     uint8_t control_motor;
     uint8_t prev_control_motor;
     float motor_speed;
@@ -246,7 +247,6 @@ static void _drive_motor(void) {
 
 void orgasm_control_init(void) {
     output_state.output_mode = OC_MANUAL_CONTROL;
-    output_state.vibration_mode = Config.vibration_mode;
     output_state.control_state = OC_STATE_RESUMING;
     output_state.resume_start_ms = esp_timer_get_time() / 1000UL;
     output_state.cooldown_start_ms = 0;
@@ -525,6 +525,13 @@ static void orgasm_control_updateMotorSpeed() {
     }
 
     const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
+    if (controller != output_state.controller) {
+        // Vibration Mode changed in a session: the new mode starts at its start speed, not at the
+        // speed it was left with the last time it ran.
+        output_state.controller = controller;
+        float first = controller->start();
+        if (output_state.control_state != OC_STATE_COOLDOWN) output_state.motor_speed = first;
+    }
     controller->tick(output_state.motor_speed, arousal_state.arousal);
 
     unsigned long now_ms = esp_timer_get_time() / 1000UL;
@@ -543,7 +550,7 @@ static void orgasm_control_updateMotorSpeed() {
         // kept for the denial event; the test is _over_limit().
         control_over_t over = _over_limit_reason();
         if (over != CONTROL_OVER_NONE &&
-            output_state.motor_speed > 0 &&
+            Config.motor_max_speed > 0 && // not the speed: Depletion eases to 0 at the limit
             (now_ms - output_state.resume_start_ms) >= (unsigned long)Config.arousal_holdoff_ms) {
             float edge_response = controller->on_edge();
 
@@ -551,10 +558,11 @@ static void orgasm_control_updateMotorSpeed() {
                 // Denial: transition RUNNING -> COOLDOWN
                 output_state.control_state = OC_STATE_COOLDOWN;
                 output_state.cooldown_start_ms = now_ms;
+                // Read once: a client can set it to 0 in between. esp_random(), not random(): that
+                // one is never seeded, so the pauses were the same after every power-on.
+                int jitter_max = Config.cooldown_random_ms;
                 output_state.cooldown_jitter_ms =
-                    (Config.cooldown_random_ms > 0)
-                        ? (unsigned long)(random() % Config.cooldown_random_ms)
-                        : 0;
+                    jitter_max > 0 ? esp_random() % (unsigned long)jitter_max : 0;
                 controller->stop();
                 output_state.motor_speed = 0;
                 arousal_state.update_flag = ocTRUE;
@@ -579,9 +587,11 @@ static void orgasm_control_updateMotorSpeed() {
         // Motor is off, waiting for cooldown to expire.
         output_state.motor_speed = 0;
 
-        // Anti-twitch: reset cooldown timer on arousal spike
+        // Anti-twitch: reset cooldown timer on arousal spike. The motor stays off while over the
+        // limit, also with no cooldown at all (delay and jitter 0), whose time is up at once.
         if (_over_limit()) {
             output_state.cooldown_start_ms = now_ms;
+            break;
         }
 
         // Check if cooldown period has elapsed
@@ -1091,6 +1101,7 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
         (old == OC_PLUGIN_CONTROL && mode == OC_AUTOMAITC_CONTROL)) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
+        output_state.controller = controller;
         if (mode != OC_PLUGIN_CONTROL) output_state.motor_speed = controller->start();
         output_state.control_state = OC_STATE_RESUMING;
         output_state.resume_start_ms = esp_timer_get_time() / 1000UL;

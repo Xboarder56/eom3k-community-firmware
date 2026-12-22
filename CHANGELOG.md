@@ -55,9 +55,12 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Layout and wording only: every control does and sends the same as before.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
-  half a second did not stop the motor.
+  half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
+  case one missed it.
 - **Motor watchdog:** if something holds the device up for 5 seconds while its motor is on, the
   motor stops. Nothing restarts by itself.
+- **Motor Ramp Time 0** now means full speed at once, as in the original 0.x firmware. Before, the
+  motor stayed at its minimum speed. Check this setting before a session if yours is 0.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
   Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
   whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
@@ -210,8 +213,8 @@ Bluetooth stack is short of buffers, and a real session.
   does nothing, and `set_motor_speed` is an error as before, but a plugin that has lost the motor
   gets it once, not on every call: each one put a message on the screen that took the next button
   press. A second plugin that asks for the motor still takes it over. In plugin mode set by a
-  client (`setMode`), a plugin must now ask for the motor before it can set a speed. Checked on the host with the real plugin code and two tasks interrupting each other;
-  not yet tried on a device.
+  client (`setMode`), a plugin must now ask for the motor before it can set a speed. Checked on the
+  host with the real plugin code and two tasks interrupting each other; not yet tried on a device.
 - **The motor kept running when the plugin that ran it was gone.** If a plugin had taken the motor
   and its toy disconnected, it was replaced by a new version, or it failed on every
   step before setting a speed, the device stayed in plugin mode at the last speed. The motor now
@@ -219,6 +222,23 @@ Bluetooth stack is short of buffers, and a real session.
   is gone." (or "failed"; that takes 5 s of errors in a row without a new speed). Another plugin or
   another toy disconnecting changes nothing. Checked on the host with real plugin
   code; not yet tried on a device.
+- **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
+  but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
+  as arousal fell. It is now a stop like any other (lost in 1.3.0).
+- **Vibration Mode changed during a session** starts from the new mode's start speed. Depletion went on
+  from the speed it had when it last ran, which could be a jump to full speed.
+- **Motor Min Speed raised, or Motor Max Speed lowered, during a session** counts at once: Ramp/Stop
+  stayed below the new minimum until the next start, and Depletion stopped easing off.
+- **Cooldown Jitter is random again.** Since 1.0 it gave the same pauses in the same order after every
+  start.
+- **Cooldown Delay 0 with Cooldown Jitter 0 let the motor run on over the limit.** It stopped for one
+  control step, about 0.03 s, and started again although arousal was still over the Arousal Limit,
+  about once a second. The motor now stays off until arousal is back under the limit, as with any
+  other cooldown. Other settings are not affected. Checked on the host; not yet tried on a device.
+- **Motor Ramp Time 0 is full speed at once again**, as in the original 0.x firmware. From 1.0 on
+  the motor stayed at Motor Min Speed for good with it (Ramp/Stop and Depletion). **If you have it
+  at 0, the motor now goes straight to Motor Max Speed**, at the start and after every pause: set a
+  ramp time first if you do not want that. Any other value works as before (the default is 30).
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release

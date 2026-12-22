@@ -27,6 +27,9 @@ static float increment(void) {
     float motor_increment =
         calculate_increment(min_speed(), Config.motor_max_speed, Config.motor_ramp_time_s);
 
+    // Motor Min Speed raised in a session holds at once.
+    if (state.motor_speed < min_speed()) state.motor_speed = min_speed();
+
     if (state.motor_speed < (Config.motor_max_speed - motor_increment)) {
         return state.motor_speed + motor_increment;
     } else {
