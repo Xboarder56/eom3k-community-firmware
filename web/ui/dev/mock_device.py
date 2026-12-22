@@ -731,7 +731,8 @@ class Device:
                     if self.hooks["fail_next"] and cmd not in ("getState", "streamReadings", "streamEvents", "info"):
                         code = self.hooks["fail_next"]
                         self.hooks["fail_next"] = None
-                        raise Refused(code)
+                        # What every command can be refused with as busy: a firmware update.
+                        raise Refused(code, "Firmware update in progress" if code == "busy" else None)
                     if fn is None:
                         raise Refused("unknown_command", "NOT IMPLEMENTED")
                     reply = await fn(arg, client) if asyncio.iscoroutinefunction(fn) else fn(arg, client)

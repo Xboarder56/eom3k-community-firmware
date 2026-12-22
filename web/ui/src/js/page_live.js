@@ -60,7 +60,7 @@ const pageLive = {
     this.events = h('ul.events');
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
-    this.fault = h('p.small.lc-note', { hidden: true, 'aria-live': 'polite', text: 'Pressure sensor fault: the motor was stopped. Check the sensor, then start again.' });
+    this.fault = h('p.small.fault-note', { hidden: true, 'aria-live': 'polite', text: 'Pressure sensor fault: the motor was stopped. Check the sensor, then start again.' });
     this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
     this.lastCard = h('div.card', { hidden: true });
     this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },

@@ -486,7 +486,7 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .orgasm span { font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .orgasm.fired { background: var(--c-orgasm); color: var(--bg); }
 .orgasm.fired span { color: var(--bg); }
-.lc-note { margin: 12px 0 0; color: var(--warn); }
+.lc-note, .fault-note { margin: 12px 0 0; color: var(--warn); }
 .lc > .lockhint { flex: 0 0 100%; margin: 0; }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (min-width: 700px) {
