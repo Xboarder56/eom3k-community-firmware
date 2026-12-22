@@ -477,8 +477,8 @@ To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC).
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
 your accessories first**. You see "Disconnecting accessories..." for a moment. Losing the
 connection is what stops an accessory that runs patterns on its own. If accessories are
-connected, the motor stops and the device switches to manual first, because edging pauses while
-it waits.
+connected, the motor, the toys and wired accessories stop and the device switches to manual first,
+because edging pauses while it waits.
 
 If an accessory will not disconnect, you see **"Couldn't disconnect accessories. Try again."**
 Bluetooth stays on (or the update does not start). Try again; if it keeps happening, switch the

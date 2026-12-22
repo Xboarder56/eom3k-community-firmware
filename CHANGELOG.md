@@ -173,8 +173,8 @@ Bluetooth stack is short of buffers, and a real session.
   down together with STOP is now ignored until it is let go; its next push works as usual. Checked
   on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
-  Networking > Connect to ..., turning Bluetooth off and pairing a toy stopped only the device's
-  own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
+  Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
+  the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
   for Wi-Fi, longer for pairing), and STOP on the web page could not reach them. They are now sent
   speed 0 first, and the wait starts once that has gone out to a Bluetooth toy (up to 1 s). Only
   these actions, started in the menu, do this; a Wi-Fi drop or reconnect stops nothing. Checked on
