@@ -38,6 +38,15 @@ int arousal_limit_floor(int limit, int floor_percent);
 int arousal_limit_effective(int limit, int offset, int floor_percent);
 
 /**
+ * The limit the orgasm detector's arousal gates (od_arousal_gate_percent) are a percentage of:
+ * arousal_limit_effective() with an offset that raises the limit left out. A plugin that raises
+ * the limit (to let arousal go higher, as in a release phase) does not raise the gates with it;
+ * an offset that lowers the limit lowers them as before, held at the same floor. With an offset
+ * of 0 or less it is arousal_limit_effective().
+ */
+int arousal_limit_gate_base(int limit, int offset, int floor_percent);
+
+/**
  * The calibration scale in thousandths: clench * 1000 / ref_clench, rounded, held to
  * AROUSAL_SCALE_MIN..AROUSAL_SCALE_MAX. AROUSAL_SCALE_ONE (no scaling) when either is 0 or less:
  * nothing calibrated yet, or no reference.

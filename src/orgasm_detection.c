@@ -349,7 +349,7 @@ static bool _rise_started(uint16_t pressure) {
 // Readings kept to measure a pulse's width: 2.7 s at the default rate (about 35 a second), more
 // than twice the largest width allowed. A pulse wider than the ring is never counted.
 #define SERIES_RING 96
-// od_series_context_gate: automatic mode with the motor on within this time.
+// od_series_context_gate: the motor on in automatic mode or under a plugin within this time.
 #define SERIES_CONTEXT_MS 15000UL
 
 static struct {
@@ -400,7 +400,9 @@ static bool _series_tick(uint16_t pressure, uint16_t arousal, unsigned long now)
     series.ring_idx = (series.ring_idx + 1) % SERIES_RING;
     series.ring_ms[series.ring_idx] = now;
     series.ring_p[series.ring_idx] = pressure;
-    if (orgasm_control_get_output_mode() == OC_AUTOMAITC_CONTROL &&
+    // The motor on in automatic mode or under a plugin's control; manual mode does not count.
+    orgasm_output_mode_t out_mode = orgasm_control_get_output_mode();
+    if ((out_mode == OC_AUTOMAITC_CONTROL || out_mode == OC_PLUGIN_CONTROL) &&
         orgasm_control_get_motor_speed() > 0) {
         series.last_motor_ms = now;
     }
@@ -469,7 +471,7 @@ static bool _series_tick(uint16_t pressure, uint16_t arousal, unsigned long now)
                     bool gate = true;
                     if (Config.od_arousal_gate_percent > 0) {
                         // Halved, as on the rhythmic path.
-                        int gate_level = (orgasm_control_get_effective_threshold() *
+                        int gate_level = (orgasm_control_get_detector_gate_base() *
                                           Config.od_arousal_gate_percent) /
                                          200;
                         gate = arousal >= (uint16_t)gate_level;
@@ -557,7 +559,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
     bool arousal_gate_met = true;
     if (Config.od_arousal_gate_percent > 0) {
         int gate_level =
-            (orgasm_control_get_effective_threshold() * Config.od_arousal_gate_percent) / 100;
+            (orgasm_control_get_detector_gate_base() * Config.od_arousal_gate_percent) / 100;
         arousal_gate_met = (arousal >= (uint16_t)gate_level);
     }
 
@@ -776,7 +778,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
                 bool rhythmic_gate_met = true;
                 if (Config.od_arousal_gate_percent > 0) {
                     int gate_level =
-                        (orgasm_control_get_effective_threshold() * Config.od_arousal_gate_percent) /
+                        (orgasm_control_get_detector_gate_base() * Config.od_arousal_gate_percent) /
                         200;
                     rhythmic_gate_met = (arousal >= (uint16_t)gate_level);
                 }

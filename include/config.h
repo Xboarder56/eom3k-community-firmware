@@ -264,8 +264,8 @@ struct config {
     // Series mode: the widest a contraction may be at half its height (ms). A wider rise is a
     // squeeze or a hold, not a contraction. Default 1000.
     int od_series_max_width_ms;
-    // Series mode: report only while automatic mode has had the motor on within the last 15 s.
-    // Off by default.
+    // Series mode: report only while automatic mode or a plugin has had the motor on within the
+    // last 15 s (not manual mode). Off by default.
     bool od_series_context_gate;
 
     //= Vibration Output Mode

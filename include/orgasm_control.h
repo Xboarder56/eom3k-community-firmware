@@ -124,6 +124,12 @@ void orgasm_control_increment_arousal_threshold_in_force(int amount);
  */
 int orgasm_control_get_effective_threshold(void);
 /**
+ * The limit the orgasm detector's arousal gates (od_arousal_gate_percent) are taken from: the
+ * effective threshold (above), except that a session offset that raises the limit is left out.
+ * A lowered limit lowers the gates; a raised one does not raise them.
+ */
+int orgasm_control_get_detector_gate_base(void);
+/**
  * The pressure calibration scale in thousandths (cal_clench / cal_ref_clench, 500-2000), or 1000
  * when cal_enabled is off or nothing is calibrated. The limit, the plugin's offset and a fixed
  * arousal_peak_min_amplitude are multiplied by it.

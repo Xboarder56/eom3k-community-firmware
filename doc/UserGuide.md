@@ -244,7 +244,7 @@ contractions with the pressure relaxing in between: Rhythmic Min Peaks of them, 
 Interval Min to Max after the one before, each narrower than Series Max Width. A held clench, a
 long hold and single firm clenches are not reported, and contractions on top of a held clench still
 count. A quick run of deliberate squeezes about a second apart **is** reported (Series Gate
-stops that at rest and in manual mode). It only changes the orgasm report; it never stops the
+stops that at rest and in manual mode, not while automatic mode or a plugin runs the motor). It only changes the orgasm report; it never stops the
 motor. Its values come from the existing settings and published measurements, not from anyone's
 recordings; see [Configuration.md](Configuration.md#series-mode-od_mode-3-experimental).
 
@@ -274,7 +274,7 @@ anything or not.
 | Detection Armed | `od_detection_armed` | On | Send the edge and orgasm reports. | Off to only record what the detector does, without plugins or apps reacting. |
 | Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. Series (exp.) only reports a series of short contractions that relax in between (experimental, see below). | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports; Series to test it. |
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
-| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). | Lower if real orgasms come at low arousal; 0 to always watch. |
+| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
 | ***Rhythm Rule >*** | | | | |
 | Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported. | Higher for fewer false reports, at the cost of a later report. |
 | Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
@@ -294,7 +294,7 @@ anything or not.
 | ***Series (exp.) >*** | | | | |
 | Series Min Rise | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as a contraction. 0 uses Peak Min Amplitude. | Higher if small movements are counted. |
 | Series Max Width | `od_series_max_width_ms` | 1000 ms | Series mode only: a rise wider than this is a squeeze, not a contraction. | Rarely. |
-| Series Gate | `od_series_context_gate` | Off | Series mode only: report only while automatic mode runs the motor (or did in the last 15 s). | On if quick squeezes at rest are reported. |
+| Series Gate | `od_series_context_gate` | Off | Series mode only: report only while automatic mode or a plugin runs the motor (or did in the last 15 s). | On if quick squeezes at rest are reported. |
 | ***In Edging Settings > Arousal Tuning*** (they act on arousal, not on detection) | | | | |
 | Clench Boost | `od_clench_arousal_boost` | Off | Add to arousal while a clench is seen. | On if clenching should bring the stop sooner. |
 | Boost Amount | `od_clench_arousal_boost_amount` | 5 | How much is added each control step (about 35 a second). | With Boost on, to taste. |

@@ -855,6 +855,15 @@ int orgasm_control_get_effective_threshold(void) {
     );
 }
 
+// The base of the orgasm detector's arousal gates: the limit in use, but an offset that raises it
+// is left out (arousal_limit_gate_base). The offset is read once.
+int orgasm_control_get_detector_gate_base(void) {
+    int offset = threshold_offset;
+    return arousal_limit_gate_base(
+        orgasm_control_get_arousal_threshold_in_force(), offset, Config.arousal_limit_floor_percent
+    );
+}
+
 int orgasm_control_get_cal_scale_permille(void) {
     if (!Config.cal_enabled) return AROUSAL_SCALE_ONE;
     return arousal_scale_permille(Config.cal_clench, Config.cal_ref_clench);

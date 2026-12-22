@@ -90,7 +90,7 @@ extern "C" {
 #define OD_DETECTION_ARMED_HELP _HELPSTR("When enabled, orgasm detection dispatches events. Disable for log-only data collection mode.")
 #define OD_SERIES_MIN_RISE_HELP _HELPSTR("Series detection (experimental) only: how far the pressure must rise above its lowest point of the last 2.5 s to count as one contraction, in sensor counts. 0 uses Peak Min Amplitude. Limit Scaling scales it. Too low and small movements count; too high and weak contractions are missed.")
 #define OD_SERIES_MAX_WIDTH_MS_HELP _HELPSTR("Series detection (experimental) only: the longest a contraction may stay above half its height, in milliseconds (200-2000). A longer rise is a squeeze or a hold and does not count. 1000 is from published measurements (contractions of about 0.8 s).")
-#define OD_SERIES_CONTEXT_GATE_HELP _HELPSTR("Series detection (experimental) only: report only while automatic mode has run the motor in the last 15 seconds. Stops reports from squeezes made in manual mode or at rest; also stops reports of a real orgasm in manual mode. Off by default.")
+#define OD_SERIES_CONTEXT_GATE_HELP _HELPSTR("Series detection (experimental) only: report only while automatic mode or a plugin has run the motor in the last 15 seconds. Stops reports from squeezes made in manual mode or at rest; also stops reports of a real orgasm in manual mode. Off by default.")
 
 #ifdef __cplusplus
 }

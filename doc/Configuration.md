@@ -205,7 +205,8 @@ by how today's clench compares with a reference clench.
   `cal_enabled` on, the limit in force is s x Arousal Limit, and the limit in use is that plus a
   plugin's offset, held at Limit Floor (a percentage of the limit in force). The peak gate `arousal_peak_min_amplitude` is s x its value (when it is 0 the gate is a tenth
   of the scaled limit, as before). The detector's arousal gate (`od_arousal_gate_percent`) follows
-  the scaled limit too. The detector's settings in sensor counts are scaled by s as well:
+  the scaled limit too (a plugin's offset can lower it, never raise it: see
+  `od_arousal_gate_percent`). The detector's settings in sensor counts are scaled by s as well:
   `od_sustained_threshold`, `od_peak_min_amplitude` and `od_relax_gate_counts` (rounded, a setting
   of 0 stays 0, `od_relax_gate_counts` at most 500). The other `od_*` settings are times, a
   percentage of the limit, or arousal points, and are not scaled.
@@ -291,7 +292,7 @@ works". The keys:
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
 | `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
-| `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. |
+| `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
 | `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
 | `od_sustained_dropout_ms` | 500 | Pressure below the threshold this long resets to idle. See the note below before raising it. |
@@ -310,7 +311,7 @@ works". The keys:
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
 | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Detection > Series (exp.): "Series Min Rise". |
 | `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Detection > Series (exp.): "Series Max Width". |
-| `od_series_context_gate` | false | Series mode only: report only while automatic mode has had the motor on within the last 15 s. Orgasm Detection > Series (exp.): "Series Gate". |
+| `od_series_context_gate` | false | Series mode only: report only while automatic mode or a plugin has had the motor on within the last 15 s (manual mode does not count). Orgasm Detection > Series (exp.): "Series Gate". |
 
 ### Raising `od_sustained_dropout_ms`
 
@@ -390,7 +391,8 @@ control step:
   `od_rhythmic_interval_min_ms` to `od_rhythmic_interval_max_ms` after the one before. One report
   (`orgasm_start`) per series; nothing more until the detector is back at rest for `od_recovery_ms`.
 - **Gates:** half of `od_arousal_gate_percent`, as for a report by rhythm; with
-  `od_series_context_gate`, also automatic mode with the motor on in the last 15 s.
+  `od_series_context_gate`, also the motor on in the last 15 s, in automatic mode or under a
+  plugin's control (not in manual mode).
 - Times are measured on the readings' own clock: a gap in the readings (a busy main loop) inside a
   rise makes it at least as wide as the gap, so a gap longer than `od_series_max_width_ms` cannot
   turn a hold into a contraction.
@@ -429,7 +431,8 @@ needs a higher value there; small movements counting as contractions need a high
 
 - **A deliberate run of quick squeezes about 1 s apart is reported**, as it is by every other
   mode. `od_series_context_gate` stops that for squeezes made at rest or in manual mode, but also
-  stops a report of a real orgasm in manual mode. A plugin acting on `orgasm_start` must expect
+  stops a report of a real orgasm in manual mode. While a plugin runs the motor the gate is open,
+  as in automatic mode, so such squeezes are reported then. A plugin acting on `orgasm_start` must expect
   such reports.
 - Contractions made as one held clench without relaxation between them are not found; such
   patterns are published (Carmichael 1994: orgasms with and without a quiet period between the

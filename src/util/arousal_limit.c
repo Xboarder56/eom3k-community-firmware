@@ -50,3 +50,9 @@ int arousal_limit_effective(int limit, int offset, int floor_percent) {
     int floor = arousal_limit_floor(limit, floor_percent);
     return effective >= floor ? effective : floor;
 }
+
+int arousal_limit_gate_base(int limit, int offset, int floor_percent) {
+    // Only an offset that lowers the limit counts. With an offset of 0 or less this is exactly
+    // arousal_limit_effective(), so nothing changes without a plugin.
+    return arousal_limit_effective(limit, offset > 0 ? 0 : offset, floor_percent);
+}
