@@ -41,8 +41,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   - **Plugins:** a plugin's HTTPS request may be refused while a recording runs. No shipped plugin
     uses HTTPS.
 - **More free memory: about 20 KB, a third more** (calculated, not yet measured on a device). Most of it
-  was set aside for things the firmware never used. Saving settings, recordings, plugins and a web
-  page left open on a sleeping phone also take less, and so do bursts of traffic in your network.
+  was set aside for things the firmware never used. Saving settings, recordings and a web page left
+  open on a sleeping phone also take less, and so do bursts of traffic in your network. **Each plugin
+  takes 3 to 24 KB less** (a small Lovense one 0.5): what a plugin does is stored more tightly, in
+  memory nothing else could use. Plugin files stay as they are.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
   case one missed it.
@@ -239,6 +241,10 @@ and no iPhone was tried.
     code, a certificate store, path buffers, idle task stacks, the Bluetooth scan list (doc/IDF61.md).
   - Saving the settings takes 3 KB instead of 10. Readings, replies and events take about half. A
     recording's waiting rows lie in memory nothing else can use (4 KB).
+  - A plugin's compiled actions are words instead of structures with pointers, in instruction RAM no code
+    fills (mt-actions, `MTA_CODE_IN_IRAM`): magbound-lock holds 8.4 KB instead of 32, opensmarttimer-lock 7.8
+    instead of 25, coyote 5.8 instead of 14. A tick takes 12 to 27 % fewer instructions. The runtime
+    behaves as before: the same trace for 28 plugin files and 3,000 random programs.
   - A small network frame waits for its acknowledgement in a buffer of its own size, not in 1.5 KB: a
     client that stopped answering holds up to 7 KB, not 25. Ten announcements at once from other devices
     in the network (mDNS) usually hold 4 KB, not 18.
