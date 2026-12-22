@@ -175,7 +175,9 @@ Bluetooth stack is short of buffers, and a real session.
   saved sensitivity back: the sensor went on with the tried one until a restart, while the screen
   and the web page showed the saved one. With a lower one, squeezes read smaller and arousal might
   never have reached the limit. The saved value is now back in use however the setting is
-  closed without SAVE; LED Brightness the same. Checked on the host with the firmware's own menu code
+  closed without SAVE; LED Brightness the same. SAVE could also leave the old sensitivity in use
+  until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
+  saved value is now always the one in use. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
 - **The WebSocket `stop` could be skipped when memory ran out.** If the device had no memory to
   read the message or set up its reply, the stop did not run. It now stops first, whatever

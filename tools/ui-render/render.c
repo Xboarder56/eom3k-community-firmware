@@ -427,7 +427,8 @@ static void check_stop_button(void) {
 
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
- * after SAVE. */
+ * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
+ * hardware meanwhile (`others_write`). */
 static bool open_row(const char* label) {
     for (int i = 0; i < all_menus_n; i++) {
         open_main_screen(); ui_open_menu(all_menus[i], NULL); run_ms(50);
@@ -442,17 +443,18 @@ static bool open_row(const char* label) {
     return false;
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
-static void check_input_preview(const char* label, uint8_t* saved, const int* applied) {
+static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
     static const char* ways[] = { "BACK", "holding BACK", "holding MID (default)", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
     static int other_value; static ui_input_numeric_t other = IntegerInput("Other", &other_value, "", NULL);
-    for (int w = 0; w < WAYS; w++) {
+    for (int others_write = 0; others_write < 2; others_write++) for (int w = 0; w < WAYS; w++) {
         reset_device();
         int before = *saved;
         if (!open_row(label)) { PROBLEM("%s: no such input", label); return; }
         turn(-9);
         int preview = *applied;
         if (preview == before || *saved != before) PROBLEM("%s: turning the knob applied %d (saved %d, before %d)", label, preview, *saved, before);
+        if (others_write) *applied = before;
         switch (w) {
         case BACK: click(EOM_HAL_BUTTON_BACK); break;
         case HOLD_BACK: hold(EOM_HAL_BUTTON_BACK); break;
@@ -463,7 +465,7 @@ static void check_input_preview(const char* label, uint8_t* saved, const int* ap
         }
         int want = w == SAVE ? preview : before;
         if (*applied != want || *saved != want)
-            PROBLEM("%s: after %s the device uses %d and %d is saved (expected %d)", label, ways[w], *applied, *saved, want);
+            PROBLEM("%s: after %s%s the device uses %d and %d is saved (expected %d)", label, others_write ? "a settings change meanwhile and " : "", ways[w], *applied, *saved, want);
     }
     reset_device();
 }

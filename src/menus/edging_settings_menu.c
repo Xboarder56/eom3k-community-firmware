@@ -276,12 +276,9 @@ void edging_settings_menu_return(bool on_arousal_limit) {
 }
 
 static int get_sensor_reading(int sens, int final, UI_INPUT_ARG_TYPE arg) {
-    static int last_setting = 0;
-
-    if (sens != last_setting) {
-        eom_hal_set_sensor_sensitivity((uint8_t)sens);
-        last_setting = sens;
-    }
+    // Written every time (on opening, a turn, SAVE and closing), not only when it differs from the
+    // value written here last: a settings change from a client or a plugin writes the saved one too.
+    eom_hal_set_sensor_sensitivity((uint8_t)sens);
 
     // A sensor fault (util/pressure_fault.h) is no pressure: the chart keeps the last reading.
     static uint16_t last_reading = 0;

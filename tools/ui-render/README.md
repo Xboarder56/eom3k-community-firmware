@@ -63,7 +63,8 @@ python3 tools/ui-render/sheet.py --compare <before-out> <after-out> <file.png> \
 It also checks the main screen's STOP button (`check_stop_button()` in `render.c`): a very short tap,
 a press and a hold must each stop the motor as the button goes down, with and without a message up.
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
-(`check_input_preview()`): however they close, the saved value is back in use, unless SAVE was pressed.
+(`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
+from elsewhere wrote the hardware meanwhile.
 
 ## Exit status
 
