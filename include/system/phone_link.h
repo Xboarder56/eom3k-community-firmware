@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "cJSON.h"
+#include "util/json_text.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -109,6 +110,10 @@ const struct websocket_client* phone_link_client(void);
 
 /** A copy of a broadcast for the phone (events, readings at most 2 Hz, wifiStatus). Any task. */
 void phone_link_broadcast(cJSON* root, int broadcast_flags);
+/** The same for one written as text (websocket_broadcast_text). */
+void phone_link_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+);
 
 /**
  * Whether a knob_light event may go out now: not while other broadcasts wait for the phone. In

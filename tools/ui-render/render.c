@@ -28,6 +28,7 @@
 #include "ui/toast.h"
 #include "util/wifi_join.h"
 #include "ui/ui.h"
+#include "system/plugin_update.h"
 #include "update_manager.h"
 #include "esp_err.h"
 #include "host.h"
@@ -71,7 +72,7 @@ static const char* state_name = "default";
 #define PROBLEM(...) do { problems++; fprintf(stderr, "ui-render: PROBLEM: "); fprintf(stderr, __VA_ARGS__); fprintf(stderr, "\n"); } while (0)
 
 /* ---- driving the UI ---- */
-static void pass(void) { host_clock_us += 10000; ui_tick(); }
+static void pass(void) { host_clock_us += 10000; ui_inputs_polled(); ui_tick(); } /* as the main loop */
 static void run_ms(unsigned long t) { for (unsigned long i = 0; i < t; i += 10) pass(); }
 static void click(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(b, EOM_HAL_BUTTON_PRESS); run_ms(60); }
 static void turn(int d) { host_encoder_cb(d); run_ms(40); }
@@ -244,7 +245,8 @@ static void walk(void) {
     }
     for (int r = 0; r < (int)n; r++) {
         if (++steps > 20000) { PROBLEM("walk too long, stopped in %s", m->title); return; }
-        if (uitest_current_menu() != m) {
+        /* A row may also have put others in their place (Update): opened afresh. */
+        if (uitest_current_menu() != m || !ui_menu_get_nth_item(m, n - 1)) {
             path[path_n].m = m; path[path_n].row = r;
             if (!reopen(path_n + 1)) { PROBLEM("%s: lost the menu at row %d", m->title, r + 1); return; }
         }
@@ -683,6 +685,81 @@ static void check_update_messages(void) {
     host_online_update = UM_UPDATE_NOT_AVAILABLE;
     reset_device();
 }
+/* Update Plugins: what it does not interrupt, what it finds, and how it ended. */
+static void update_plugins_row(void) {
+    open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+    cursor_to(1); click(EOM_HAL_BUTTON_OK);
+}
+static void check_update_plugins(void) {
+    static const struct { const char* set; int mode, motor; bool lock; size_t heap; int error, updates; const char* want; } c[] = {
+        { "host:wifi=1", 0, 0, false, 0, 0, 0, "No plugins loaded" },
+        { "host:plugins=6", 0, 0, false, 0, 0, 0, "No Wi-Fi." },
+        { "host:plugins=6 host:wifi=1", 1, 120, false, 0, 0, 1, "Stop the motor or\nsession first." },
+        { "host:plugins=6 host:wifi=1", 0, 60, false, 0, 0, 1, "Stop the motor or\nsession first." },
+        { "host:plugins=6 host:wifi=1 host:recording=1", 0, 0, false, 0, 0, 1, "Stop the recording\nfirst." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 49999, 0, 1, "Low memory.\nRestart the device\nand try again." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, PLUGIN_UPDATE_NO_ANSWER, 1, "No answer from\nGitHub." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, PLUGIN_UPDATE_REFUSED, 1, "Not found on\nGitHub." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, PLUGIN_UPDATE_BROKEN, 1, "Damaged download." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, PLUGIN_UPDATE_NEWER, 1, "Update the\nfirmware first." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, 0, 0, "All plugins are\nup to date." },
+        { "host:plugins=6 host:wifi=1", 0, 0, false, 0, 0, 2, "No update here.\nSelect one to see\nwhy." },
+    };
+    for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+        reset_device(); apply_state(c[i].set);
+        host_mode = c[i].mode; host_motor = c[i].motor; host_waits = 0;
+        host_free_heap = c[i].heap ? c[i].heap : 1 << 20; host_list_error = c[i].error; host_list_updates = c[i].updates;
+        update_plugins_row();
+        if (strcmp(ui_toast_get_str(), c[i].want)) PROBLEM("Update Plugins: \"%s\" where \"%s\" was expected", ui_toast_get_str(), c[i].want);
+        /* What runs goes on: nothing was stopped, nothing waited for. */
+        if (c[i].motor && (host_motor != c[i].motor || host_mode != c[i].mode || host_waits)) PROBLEM("Update Plugins touches a running session: motor %d, mode %d, %d waits", host_motor, host_mode, host_waits);
+        if (strstr(c[i].set, "recording") && !host_recording) PROBLEM("Update Plugins stops a recording");
+        char said[80]; strlcpy(said, c[i].want, sizeof said); clean(said);
+        shot("update-plugins", "Update Plugins", "Update Plugins  %s", said);
+        host_motor = 0; host_mode = 0;
+    }
+    reset_device(); open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+    ui_toast_blocking("%s", "Updating 1/2\nPost-Orgasm Torture"); ui_toast_set_progress(5000, 8000);
+    shot("update-plugins", "Update Plugins", "Update Plugins  under way");
+    ui_toast_clear();
+    /* What it found, each row's message, then the update with every end it can have. */
+    for (int end = 0; end < 3; end++) {
+        reset_device(); apply_state("host:plugins=6 host:wifi=1"); host_free_heap = 1 << 20;
+        host_list_error = 0; host_list_updates = 1; host_run_ends = end == 1; host_loads_fail = end == 2;
+        update_plugins_row();
+        const ui_menu_item_t* it = ui_menu_get_nth_item(&UPDATE_MENU, 0);
+        if (!it || strcmp(it->label, "Update now (2)") || !ui_menu_get_nth_item(&UPDATE_MENU, 5) || ui_menu_get_nth_item(&UPDATE_MENU, 6)) PROBLEM("Update Plugins: not two updates and three that are not made here");
+        for (int phase = 0; phase < 2; phase++) {
+            const char* when = !phase ? "found" : end == 0 ? "done" : end == 1 ? "done, the connection broke" : "done, one waits for a restart";
+            if (phase) {
+                cursor_to(0); click(EOM_HAL_BUTTON_OK);
+                const char* want = end == 0 ? "Updated: 2\nNot updated: 3" : end == 1 ? "Updated: 1\nNot updated: 4" : "Updated: 2\nAfter a restart: 1\nNot updated: 3";
+                if (strcmp(ui_toast_get_str(), want)) PROBLEM("Update Plugins ended with \"%s\", not \"%s\"", ui_toast_get_str(), want);
+                if (strncmp(host_wait_text, "Updating 2/2\nDG-Lab", 19)) PROBLEM("Update Plugins says \"%s\" at the second plugin", host_wait_text);
+                shot("update-plugins", "Update Plugins", "Update Plugins  %s", when);
+                dismiss_toast();
+            }
+            if (end && !phase) continue;
+            for (int r = 0; (it = ui_menu_get_nth_item(&UPDATE_MENU, r)); r++) {
+                cursor_to(r); run_ms(50);
+                if (r % 3 == 0) shot("update-plugins", "Update Plugins", "Update Plugins  %s, row %d", when, r + 1);
+                if (it->arg == NULL) continue;
+                click(EOM_HAL_BUTTON_OK);
+                if (!ui_toast_is_active()) PROBLEM("Update Plugins: row \"%s\" says nothing", it->label);
+                shot("update-plugins", "Update Plugins", "%s: %s", when, it->label);
+                dismiss_toast();
+            }
+        }
+        /* BACK leaves it, and the menu is as before when it is opened again. */
+        click(EOM_HAL_BUTTON_BACK);
+        if (uitest_current_menu()) PROBLEM("BACK does not leave Update Plugins");
+        ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        it = ui_menu_get_nth_item(&UPDATE_MENU, 0);
+        if (!it || strcmp(it->label, "Check for Updates")) PROBLEM("the Update menu does not start afresh");
+    }
+    host_list_updates = host_run_ends = host_loads_fail = 0;
+    reset_device();
+}
 static void check_port_scan(void) {
     reset_device(); open_main_screen(); ui_open_menu(&ACCESSORY_PORT_MENU, NULL); run_ms(50);
     host_mode = 1; host_motor = 150; host_toy = 150; host_waits = 0; host_wait_toy = 0;
@@ -1073,6 +1150,7 @@ int main(int argc, char** argv) {
         check_phone_question();
         check_port_scan();
         check_update_messages();
+        check_update_plugins();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");

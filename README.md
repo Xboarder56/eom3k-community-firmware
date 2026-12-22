@@ -41,21 +41,26 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
   chart, Manual / Automatic, motor speed, an Orgasm button), every setting in the device's menu
   order, recordings, plugins, and a STOP button on every page. Like the WebSocket API, it has no
   password: anyone on your network can use it (on an open Wi-Fi network: anyone nearby).
-* **Safety stops:** *2.1.1* the stop button on the main screen always stops the motor, even while
+* **Safety stops:** *2.1.1* the STOP button on the main screen stops the motor even while
   a message is showing. *2.1.2* A crash no longer leaves the motor running (tried on a bench unit).
-  *2.1.3* If the pressure sensor stops giving readings, the motor stops as with STOP (not yet
-  tried on a device).
+  *2.1.3* STOP works as soon as the button goes down, and the motor stops by itself if the pressure
+  sensor gives no readings, something holds the device up for 5 seconds, or the plugin that runs it is
+  gone or keeps failing.
 * *2.1.0* **Safe online updates:** a bad update rolls back on its own, the motor and accessories
-  stay stopped during an update, and there is a stable and a test channel.
+  stay stopped during an update, and there is a stable and a test channel. *2.1.3* Updates can also be
+  started from the control page.
 * **Recordings and replay:** *2.1.0* correct CSV columns and an events column (edges, denials,
   orgasms). *2.1.1* Optional automatic recording of every automatic session, marks, download and
   charts on the control page, and a [replay tool](#trying-settings-on-a-recording) that shows
   what other settings would have done.
 * *2.1.3* **Phone Link, experimental:** control from an Android phone over Bluetooth, without Wi-Fi. Off
-  by default, and not yet tried with a real phone ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
+  by default ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
 * **Plugins:** *2.1.1* install over the network and load without a restart (tried on a device
-  with one plugin), using much less memory while loading. *2.1.3* A settings form for each plugin
-  on the control page.
+  with one plugin), using much less memory while loading. *2.1.3* This project's plugins can be
+  browsed, installed and updated on the control page, which also has their settings; the device can
+  update them by itself too.
+* *2.1.3* **Four more vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge
+  ([doc/UserGuide.md](doc/UserGuide.md#vibration-mode)).
 
 <details>
 <summary>More: calibration, memory and stability fixes, ESP-IDF 6.1.1</summary>
@@ -73,8 +78,10 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
   when the device is busy.
 * *2.1.0* **Bluetooth:** two accessories can stay connected, and a failed connection no longer
   freezes the device.
-* *2.1.3* **ESP-IDF 6.1.1** instead of the unmaintained 4.4. No setting, menu or command changes,
-  with a few limits listed in [doc/IDF61.md](doc/IDF61.md).
+* *2.1.3* **ESP-IDF 6.1.1** instead of the unmaintained 4.4, with a few limits listed in
+  [doc/IDF61.md](doc/IDF61.md).
+* *2.1.3* **Wi-Fi** comes back by itself after an outage, joins the strongest access point, and also
+  works with networks without a password.
 
 ![Plugin settings form on the control page](doc/images/webui-plugin-settings.png)
 
@@ -84,17 +91,20 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
 
 ## Compatibility with stock
 
-* **Apps and tools (WebSocket API):** clients written for stock keep working; this fork only adds
-  commands, fields and events. Two exceptions: `configLoad`, which never did anything, is removed,
+* **Apps and tools (WebSocket API):** clients written for stock keep working; this fork adds
+  commands, fields and events. Exceptions: `configLoad`, which never did anything, is removed,
   and `restart` is refused while automatic or plugin mode runs or the motor is on
-  ([doc/WebSocket.md](doc/WebSocket.md#compatibility-errors-and-limits)).
+  ([doc/WebSocket.md](doc/WebSocket.md#compatibility-errors-and-limits)). *2.1.3* limits the size of a
+  message, and `setMode` to plugin control turns the motor off if no plugin has it.
 * **Settings:** a stock `config.json` loads. The firmware upgrades older files itself, missing
   settings keep their default, out-of-range values are corrected, and a value the setting cannot
   hold (the wrong type, or 256 for a motor speed) is ignored
-  ([doc/Configuration.md](doc/Configuration.md)). One change in behaviour: Pattern vibration mode
-  (`vibration_mode` 4) did nothing in stock and now runs the motor in automatic mode.
-* **Plugins:** existing plugins load and behave as before; the added functions are only for
-  plugins that ask for them ([doc/PluginHostAPI.md](doc/PluginHostAPI.md)).
+  ([doc/Configuration.md](doc/Configuration.md)). Two settings act differently: Pattern vibration mode
+  (`vibration_mode` 4) did nothing in stock and now runs the motor in automatic mode, and since *2.1.3*
+  Motor Ramp Time 0 is full speed at once (in stock 2.0 the motor stayed at Motor Min Speed).
+* **Plugins:** existing plugins load and work; the added functions are only for plugins that ask for
+  them. Since *2.1.3* only the plugin that has the motor can drive it, and `delay` waits at most
+  100 ms ([doc/PluginHostAPI.md](doc/PluginHostAPI.md)).
 * **Going back** to an older version or to stock: from 2.1.3 (the ESP-IDF 6.1 build), going back
   to 2.1.1 or later is safe; to go back to 2.0.x or stock, install 2.1.1 first and let it start
   once. Bluetooth pairings made by plugins (`ble_secure`) do not carry over between the two builds:
@@ -118,6 +128,8 @@ the browser). It replays the recorded pressure, so it cannot know how your body 
 answered a different stop: see [doc/Replay.md](doc/Replay.md).
 
 ## Pages online
+
+These pages open once 2.1.3 is released; the replay is there already.
 
 Start here: **[xboarder56.github.io/eom3k-community-firmware/start/](https://xboarder56.github.io/eom3k-community-firmware/start/)**
 

@@ -42,11 +42,15 @@ size_t json_scan_values(const char* text, size_t len);
  * without escapes that fits `out_size` with its terminator; otherwise it stays empty. Names are
  * compared as cJSON_GetObjectItem() compares them (escapes decoded, ASCII letter case ignored),
  * so this is the member a later cJSON_GetObjectItem(root, key) returns.
+ *
+ * With `array` set, the value is copied if it is an array instead: its text as it stands, from "["
+ * to "]", such as a plugin's "permissions".
  */
 typedef struct {
     const char* key; // ASCII, at most JSON_CHECK_KEY_MAX characters
     char* out;
     size_t out_size;
+    bool array;
     bool seen;  // a member of this name has been read
     bool found; // and its value was copied to `out`
 } json_capture_t;
@@ -82,9 +86,12 @@ typedef struct {
     uint8_t number;      // which part of a number is being read
     bool string_is_key;
     bool capturing;      // the string being read is a value to copy out
+    bool copying;        // so is the array being read
+    uint16_t copied;     // bytes of it copied
     bool need_low;       // a \u escape for the first half of a surrogate pair was just read
     bool require_object; // the top-level value must be an object
     bool started;        // a first byte has been seen
+    bool repeated;       // a captured name was the name of a second member
 } json_check_t;
 
 /** max_depth above JSON_CHECK_MAX_DEPTH is taken as JSON_CHECK_MAX_DEPTH. */

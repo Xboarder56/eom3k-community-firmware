@@ -281,7 +281,7 @@ const tabs = {
 // if this page is open in another tab), unless a download or an upload is running.
 function pauseIfIdle() {
   if (!document.hidden) return;
-  if (pageRecordings.job || pagePlugins.uploading) {
+  if (pageRecordings.job || pagePlugins.uploading || store.updating) {
     hiddenTimer = setTimeout(pauseIfIdle, 30000);
     return;
   }
@@ -323,7 +323,7 @@ function tick() {
   if (t - last > 2500) {
     pageLive.stale(true);
     // Asked for, and none come: again every 5 s.
-    if (t - last > 5000 && t - askedAt > 5000 && !reading && !pageRecordings.job && !pagePlugins.uploading) {
+    if (t - last > 5000 && t - askedAt > 5000 && !reading && !pageRecordings.job && !pagePlugins.uploading && !store.updating) {
       askedAt = t;
       askReadings().catch(() => undefined);
     }
@@ -339,7 +339,7 @@ function tick() {
   // Faster on the Live page with an inflation target set: the reading is watched while pumping.
   const infl = onPage('live') && store.state && store.state.inflation && store.state.inflation.target;
   const every = onPage('device') || onPage('recordings') || infl ? 2000 : 5000;
-  if (now - lastPoll >= every) {
+  if (now - lastPoll >= every && !store.updating) {
     lastPoll = now;
     refreshState();
   }

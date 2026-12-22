@@ -22,6 +22,7 @@
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/knob_light.h"
+#include "update_mode.h"
 #include "util/inflation.h"
 #include "util/name_cut.h"
 #include "util/plugin_title.h"
@@ -314,6 +315,12 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
     cJSON* locked = cJSON_GetObjectItem(command, "locked");
     if (!cJSON_IsBool(locked)) return CMD_ARG_ERR;
 
+    // During an update a lock can only be taken off: with it, nobody could leave the Update menu.
+    if (cJSON_IsTrue(locked) && update_mode_active()) {
+        websocket_add_error(response, "Firmware update in progress", "updating");
+        return CMD_FAIL;
+    }
+
     if (cJSON_IsTrue(locked)) {
         cJSON* reason = cJSON_GetObjectItem(command, "reason");
         const char* reason_str =
@@ -339,13 +346,22 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
 static const websocket_command_t cmd_set_lock_s = {
     .command = "setLock",
     .func = &cmd_set_lock,
+    .during_update = true,
 };
 
 /**
- * {"pluginList": {}}: loaded plugins.
+ * {"pluginList": {}}: loaded plugins. With {"details": true} also what an updater compares: each
+ * plugin's permissions and the number of its warning (util/plugin_about.h). Only on request: over
+ * Bluetooth a reply has 4 KB at most.
  */
 static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_client_t* client) {
+    bool details = cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "details"));
     cJSON* plugins = cJSON_AddArrayToObject(response, "plugins");
+    if (plugins == NULL) {
+        // Nowhere to put them: each entry would stay in memory for good.
+        websocket_add_error(response, "Out of memory", "no_memory");
+        return CMD_FAIL;
+    }
     // The strings are copied into the reply before the read section ends.
     action_manager_read_begin();
     size_t count = action_manager_get_plugin_count();
@@ -366,11 +382,20 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         }
         cJSON_AddStringToObject(entry, "name", name ? name : "");
         cJSON_AddStringToObject(entry, "displayName", display);
+        const plugin_about_t* about = action_manager_get_plugin_about(plugin);
+        cJSON_AddStringToObject(entry, "version", about->version);
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
         // From the plugin's config block, which does not change while it is loaded (its values
         // do, on the main task: pluginConfig reads them there).
         cJSON_AddBoolToObject(entry, "hasSettings", mta_plugin_has_config_schema(plugin));
+        if (details) {
+            cJSON* permissions = cJSON_Duplicate(mta_plugin_get_permissions(plugin), true);
+            if (permissions == NULL) permissions = cJSON_CreateArray();
+            if (!cJSON_AddItemToObject(entry, "permissions", permissions)) cJSON_Delete(permissions);
+            cJSON_AddStringToObject(entry, "warningId", about->warning_id);
+            if (action_manager_plugin_removed(plugin)) cJSON_AddTrueToObject(entry, "removed");
+        }
         cJSON_AddItemToArray(plugins, entry);
     }
     action_manager_read_end();

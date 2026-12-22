@@ -13,11 +13,11 @@
 #include "api/index.h"
 #include "eom-hal.h"
 #include "esp_log.h"
-#include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
 #include "system/motor_output.h"
 #include "system/plugin_config_remote.h"
+#include "system/plugin_install.h"
 #include "system/websocket_handler.h"
 #include "ui/toast.h"
 #include "update_mode.h"
@@ -26,7 +26,6 @@
 #include "util/plugin_files.h"
 #include "util/plugin_live.h"
 #include "util/transfer.h"
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,58 +35,15 @@
 
 static const char* TAG = "api/plugins";
 
-#define PLUGIN_DIR "plugins"
-#define PLUGIN_FILE "plugin.json"
 #define JSON_EXT ".json"
-#define EXT_LEN 5
-// Next to the plugin file. Neither name ends in ".json", so the loader passes them over.
-#define TEMP_EXT ".part"
-#define BACKUP_EXT ".prev"
-
-#define INSTALL_PATH_MAX 128
-#define VERIFY_BUFFER_BYTES 1024
-
-static struct {
-    bool active;
-    bool replaces; // the target existed when the upload began
-    char name[TRANSFER_PLUGIN_NAME_MAX + 1];
-    char target[INSTALL_PATH_MAX]; // where the plugin file goes, ending in ".json"
-    char temp[INSTALL_PATH_MAX];   // where it is put together
-    transfer_upload_t upload;
-    // Time of the begin or the latest chunk in ms (api_plugin_install_active). 32 bits: the main
-    // task reads it while this task writes it, and a 64-bit value is not stored in one step here.
-    volatile uint32_t last_ms;
-} install;
-
-// An upload with no chunk for this long counts as abandoned for api_plugin_install_active().
-#define INSTALL_STALE_MS 30000u
-
-static uint32_t _now_ms(void) {
-    return (uint32_t)(esp_timer_get_time() / 1000);
-}
 
 bool api_plugin_install_active(void) {
-    // The stored time is read first, so it is never later than the time it is compared with.
-    // Unsigned difference: right across the 49.7-day wrap of the 32-bit time.
-    uint32_t last = install.last_ms;
-    return install.active && _now_ms() - last < INSTALL_STALE_MS;
+    return plugin_install_active();
 }
 
 static command_err_t _fail(cJSON* response, const char* message, const char* code) {
     websocket_add_error(response, message, code);
     return CMD_FAIL;
-}
-
-/** `path` with its ".json" replaced by `ext` (which is as long). */
-static void _sibling(char* out, const char* path, const char* ext) {
-    size_t len = strlen(path);
-    memcpy(out, path, len - EXT_LEN);
-    strcpy(out + len - EXT_LEN, ext);
-}
-
-static void _abandon(void) {
-    if (install.active) unlink(install.temp);
-    install.active = false;
 }
 
 static bool _exists(const char* path) {
@@ -135,33 +91,37 @@ static bool _whole(const cJSON* item, double max, uint32_t* out) {
     return true;
 }
 
-/**
- * Where plugin `name` lives: the file it was loaded from if it is loaded, so that the new file
- * takes the old one's place wherever that is, otherwise /plugins/<name>/plugin.json.
- */
-static bool _find_target(const char* name, char* target, bool* make_folder) {
-    const char* loaded = action_manager_get_plugin_path(name);
-    size_t len = loaded != NULL ? strlen(loaded) : 0;
-    *make_folder = false;
-
-    if (loaded != NULL) {
-        if (len <= EXT_LEN || len >= INSTALL_PATH_MAX || strcmp(loaded + len - EXT_LEN, JSON_EXT)) {
-            return false;
-        }
-        strcpy(target, loaded);
-        return true;
+/** The error of the shared install code (system/plugin_install.h), in the words of this command. */
+static command_err_t _install_failed(cJSON* response, plugin_install_err_t err) {
+    switch (err) {
+    case PLUGIN_INSTALL_OK: return CMD_OK;
+    case PLUGIN_INSTALL_NO_MEMORY: return _fail(response, "Out of memory", "no_memory");
+    case PLUGIN_INSTALL_TOO_LARGE:
+        cJSON_AddNumberToObject(response, "maxSize", TRANSFER_PLUGIN_MAX_BYTES);
+        return _fail(response, "Plugin file too large", "too_large");
+    case PLUGIN_INSTALL_NO_TARGET:
+        return _fail(response, "The loaded plugin's file cannot be replaced from here", "failed");
+    case PLUGIN_INSTALL_NO_FOLDER:
+        return _fail(response, "Cannot create the plugin folder on the SD card", "write_failed");
+    case PLUGIN_INSTALL_CARD:
+        return _fail(response, "Writing to the SD card failed", "write_failed");
+    case PLUGIN_INSTALL_OFFSET:
+        return _fail(response, "Not the offset expected next", "bad_offset");
+    case PLUGIN_INSTALL_OVERFLOW:
+        return _fail(response, "More data than the size announced", "invalid_argument");
+    case PLUGIN_INSTALL_CRC: return _fail(response, "Checksum mismatch", "crc_mismatch");
+    case PLUGIN_INSTALL_NAME:
+        cJSON_AddStringToObject(response, "pluginName", plugin_install_last()->upload.name);
+        return _fail(
+            response, "The plugin's \"name\" is not the name it is installed under", "name_mismatch"
+        );
+    default:
+        return _fail(
+            response,
+            "Not a complete JSON object, or a member that counts (such as permissions) is in it twice",
+            "invalid_json"
+        );
     }
-
-    *make_folder = true;
-    int n = snprintf(
-        target, INSTALL_PATH_MAX, "%s/%s/%s/%s", eom_hal_get_sd_mount_point(), PLUGIN_DIR, name,
-        PLUGIN_FILE
-    );
-    return n > 0 && n < INSTALL_PATH_MAX;
-}
-
-static bool _make_dir(const char* path) {
-    return mkdir(path, 0775) == 0 || errno == EEXIST || _exists(path);
 }
 
 /** {"pluginInstall": {"name": "foo", "size": 1234, "crc32": 305419896}} */
@@ -173,105 +133,23 @@ static command_err_t _begin(cJSON* command, cJSON* response, const char* name) {
         (crc_item != NULL && !_whole(crc_item, 4294967295.0, &crc))) {
         return CMD_ARG_ERR;
     }
-    if (size > TRANSFER_PLUGIN_MAX_BYTES) {
-        cJSON_AddNumberToObject(response, "maxSize", TRANSFER_PLUGIN_MAX_BYTES);
-        return _fail(response, "Plugin file too large", "too_large");
-    }
-
-    // An upload left unfinished, by this client or another, ends here.
-    _abandon();
-
-    bool make_folder = false;
-    if (!_find_target(name, install.target, &make_folder)) {
-        return _fail(response, "The loaded plugin's file cannot be replaced from here", "failed");
-    }
-    _sibling(install.temp, install.target, TEMP_EXT);
-
-    if (make_folder) {
-        char folder[INSTALL_PATH_MAX];
-        snprintf(folder, sizeof(folder), "%s/%s", eom_hal_get_sd_mount_point(), PLUGIN_DIR);
-        bool made = _make_dir(folder);
-        // The target is <folder>/<name>/plugin.json: cut it back to <folder>/<name>.
-        strcpy(folder, install.target);
-        *strrchr(folder, '/') = '\0';
-        if (!made || !_make_dir(folder)) {
-            return _fail(response, "Cannot create the plugin folder on the SD card", "write_failed");
-        }
-    }
-
-    unlink(install.temp);
-    FILE* f = fopen(install.temp, "wb");
-    if (f == NULL || fclose(f) != 0) {
+    plugin_install_err_t err = plugin_install_begin(
+        eom_hal_get_sd_mount_point(), name, action_manager_get_plugin_path(name), size,
+        crc_item != NULL, crc
+    );
+    if (err == PLUGIN_INSTALL_CARD) {
         return _fail(response, "Cannot write to the SD card", "write_failed");
     }
-
-    transfer_upload_begin(&install.upload, size, TRANSFER_PLUGIN_MAX_BYTES, crc_item != NULL, crc);
-    strcpy(install.name, name);
-    install.replaces = _exists(install.target);
-    install.last_ms = _now_ms();
-    install.active = true;
+    if (err != PLUGIN_INSTALL_OK) return _install_failed(response, err);
 
     if (cJSON_AddNumberToObject(response, "size", size) == NULL ||
         cJSON_AddNumberToObject(response, "chunk", TRANSFER_CHUNK_MAX) == NULL ||
         cJSON_AddNumberToObject(response, "next", 0) == NULL ||
-        cJSON_AddBoolToObject(response, "replaces", install.replaces) == NULL) {
-        _abandon();
+        cJSON_AddBoolToObject(response, "replaces", plugin_install_last()->replaces) == NULL) {
+        plugin_install_abandon();
         return _fail(response, "Out of memory", "no_memory");
     }
     return CMD_OK;
-}
-
-static long _file_size(const char* path) {
-    struct stat st;
-    return stat(path, &st) == 0 ? (long)st.st_size : -1;
-}
-
-/** The file on the card is what was sent: same length, same checksum. */
-static bool _verify_file(void) {
-    uint8_t* buffer = malloc(VERIFY_BUFFER_BYTES);
-    FILE* f = fopen(install.temp, "rb");
-    uint32_t crc = 0, total = 0;
-    size_t n;
-
-    if (buffer != NULL && f != NULL) {
-        while ((n = fread(buffer, 1, VERIFY_BUFFER_BYTES, f)) > 0) {
-            crc = transfer_crc32(crc, buffer, n);
-            total += (uint32_t)n;
-            if (total > install.upload.size) break;
-        }
-    }
-    bool ok = buffer != NULL && f != NULL && !ferror(f) && total == install.upload.size &&
-              crc == install.upload.crc;
-    if (f != NULL) fclose(f);
-    free(buffer);
-    return ok;
-}
-
-/**
- * Put the finished file in place. FAT cannot rename onto an existing file, so the old one steps
- * aside first and comes back if the new one cannot take its place. A power cut between the two
- * renames leaves the old file as plugin.prev and no plugin.json: the next start puts it back
- * (action_manager_load_all_plugins). A plugin loaded from a flat /plugins/<name>.json file is not
- * restored that way. A plugin.off from an earlier pluginRemove goes first: next to it, the boot
- * would take plugin.prev for a removed plugin's and leave it.
- */
-static bool _put_in_place(void) {
-    char backup[INSTALL_PATH_MAX], off[INSTALL_PATH_MAX];
-    _sibling(backup, install.target, BACKUP_EXT);
-    bool existed = _exists(install.target);
-
-    if (existed && plugin_file_swap_ext(off, sizeof(off), install.target, JSON_EXT, PLUGIN_FILE_OFF)) {
-        unlink(off);
-        if (_exists(off)) return false;
-    }
-    unlink(backup);
-    if (existed && rename(install.target, backup) != 0) return false;
-    if (rename(install.temp, install.target) != 0) {
-        if (existed) rename(backup, install.target);
-        return false;
-    }
-    if (existed) unlink(backup);
-    return true;
 }
 
 /** The message on the device and the plugin_installed event, once the load has ended. */
@@ -312,65 +190,48 @@ static void _add_load_result(
 }
 
 static command_err_t _finish(cJSON* response) {
-    transfer_err_t err = transfer_upload_finish(&install.upload, install.name);
-
-    if (err != TRANSFER_OK) {
-        _abandon();
-        if (err == TRANSFER_ERR_CRC) return _fail(response, "Checksum mismatch", "crc_mismatch");
-        if (err == TRANSFER_ERR_NAME) {
-            cJSON_AddStringToObject(response, "pluginName", install.upload.name);
-            return _fail(
-                response, "The plugin's \"name\" is not the name it is installed under",
-                "name_mismatch"
-            );
-        }
-        return _fail(response, "Not a complete JSON object", "invalid_json");
-    }
+    plugin_install_err_t err = plugin_install_check();
+    if (err != PLUGIN_INSTALL_OK) return _install_failed(response, err);
+    const plugin_install_file_t* file = plugin_install_last();
 
     // The reply is written before the file is put in place: once it is there, nothing that can
     // fail for lack of memory stands between it and a reply that says so. It says "not loaded,
     // restart needed" until the load below says otherwise.
     static const char* const said[] = { "version", "path", "replaced", "restartNeeded", "installed",
                                         "loaded" };
-    const char* shown = install.target + strlen(eom_hal_get_sd_mount_point());
+    const char* shown = file->target + strlen(eom_hal_get_sd_mount_point());
     cJSON* restart_needed = NULL;
     cJSON* loaded = NULL;
-    bool ready = cJSON_AddStringToObject(response, said[0], install.upload.version) != NULL &&
+    bool ready = cJSON_AddStringToObject(response, said[0], file->upload.version) != NULL &&
                  cJSON_AddStringToObject(response, said[1], shown) != NULL &&
-                 cJSON_AddBoolToObject(response, said[2], install.replaces) != NULL &&
+                 cJSON_AddBoolToObject(response, said[2], file->replaces) != NULL &&
                  (restart_needed = cJSON_AddBoolToObject(response, said[3], true)) != NULL &&
                  cJSON_AddBoolToObject(response, said[4], true) != NULL &&
                  (loaded = cJSON_AddBoolToObject(response, said[5], false)) != NULL;
     // The request for the main task, also built before: a path that does not fit is a file that
     // loads at the next restart, not one written to a shortened path.
-    static plugin_live_job_t job;
-    bool job_ok = strlcpy(job.path, install.target, sizeof(job.path)) < sizeof(job.path);
-    strlcpy(job.name, install.name, sizeof(job.name));
-    strlcpy(job.version, install.upload.version, sizeof(job.version));
-    job.size = install.upload.size;
-    job.announce = _announce;
-    bool placed = ready && _verify_file() && _put_in_place();
+    plugin_live_job_t* job = plugin_install_job();
+    bool placed = ready && plugin_install_place();
 
     if (!placed) {
         for (size_t i = 0; i < sizeof(said) / sizeof(said[0]); i++) {
             cJSON_DeleteItemFromObject(response, said[i]);
         }
-        _abandon();
+        plugin_install_abandon();
         return ready ? _fail(response, "Writing to the SD card failed", "write_failed")
                      : _fail(response, "Out of memory", "no_memory");
     }
-    install.active = false;
-
-    ESP_LOGI(
-        TAG, "Plugin %s %s installed (%u bytes) as %s", install.name, install.upload.version,
-        (unsigned)install.upload.size, shown
-    );
+    // If it was removed and still runs, its file is back now, whether the load below works or not.
+    action_manager_read_begin();
+    action_manager_note_removed(file->name, false);
+    action_manager_read_end();
 
     plugin_live_report_t report = { .result = PLUGIN_LIVE_LOAD_FAILED };
-    if (job_ok) {
-        action_manager_live_load(&job, &report);
+    if (job != NULL) {
+        job->announce = _announce;
+        action_manager_live_load(job, &report);
     } else {
-        _announce(&job, &report);
+        _announce(&file->job, &report);
     }
     _add_load_result(response, &report, restart_needed, loaded);
     return CMD_OK;
@@ -385,7 +246,8 @@ static command_err_t _chunk(cJSON* command, cJSON* response, const char* name) {
         !_whole(cJSON_GetObjectItem(command, "offset"), 4294967295.0, &offset)) {
         return CMD_ARG_ERR;
     }
-    if (!install.active || strcmp(install.name, name) != 0) {
+    const plugin_install_file_t* file = plugin_install_current();
+    if (file == NULL || strcmp(file->name, name) != 0) {
         return _fail(response, "No upload of this plugin is in progress: begin again", "no_upload");
     }
 
@@ -407,38 +269,21 @@ static command_err_t _chunk(cJSON* command, cJSON* response, const char* name) {
         return _fail(response, "Chunk too large", "invalid_argument");
     }
 
-    install.last_ms = _now_ms();
-    transfer_err_t err =
-        transfer_upload_chunk(&install.upload, offset, (const uint8_t*)data->valuestring, len);
+    plugin_install_err_t err =
+        plugin_install_add(offset, (const uint8_t*)data->valuestring, (size_t)len);
     // Without "next" the sender cannot go on, so an upload that cannot say it ends here.
-    if (cJSON_AddNumberToObject(response, "next", install.upload.received) == NULL) {
-        _abandon();
+    if (cJSON_AddNumberToObject(response, "next", file->upload.received) == NULL) {
+        plugin_install_abandon();
         return _fail(response, "Out of memory", "no_memory");
     }
-
-    if (err == TRANSFER_ERR_OFFSET) {
-        return _fail(response, "Not the offset expected next", "bad_offset");
-    }
-    if (err == TRANSFER_ERR_OVERFLOW) {
-        return _fail(response, "More data than the size announced", "invalid_argument");
-    }
-    if (err != TRANSFER_OK) {
-        _abandon();
+    if (err == PLUGIN_INSTALL_CONTENT) {
         return _fail(
             response, "Not a JSON object, or nested too deep for the plugin loader", "invalid_json"
         );
     }
+    if (err != PLUGIN_INSTALL_OK) return _install_failed(response, err);
 
-    // The part file must hold exactly what was accepted before this chunk.
-    FILE* f = _file_size(install.temp) == (long)offset ? fopen(install.temp, "ab") : NULL;
-    bool written = f != NULL && fwrite(data->valuestring, 1, len, f) == (size_t)len;
-    if (f != NULL && fclose(f) != 0) written = false;
-    if (!written) {
-        _abandon();
-        return _fail(response, "Writing to the SD card failed", "write_failed");
-    }
-
-    if (install.upload.received < install.upload.size) return CMD_OK;
+    if (file->upload.received < file->upload.size) return CMD_OK;
     return _finish(response);
 }
 
@@ -458,16 +303,20 @@ cmd_plugin_install(cJSON* command, cJSON* response, websocket_client_t* client) 
     }
 
     if (cJSON_IsTrue(cJSON_GetObjectItem(command, "abort"))) {
-        bool mine = install.active && !strcasecmp(install.name, name);
-        if (mine) _abandon();
+        const plugin_install_file_t* file = plugin_install_current();
+        bool mine = file != NULL && !strcasecmp(file->name, name);
+        if (mine) plugin_install_abandon();
+        plugin_install_release();
         cJSON_AddBoolToObject(response, "aborted", mine);
         return CMD_OK;
     }
 
     if (_refused(response)) return CMD_FAIL;
 
-    return cJSON_HasObjectItem(command, "data") ? _chunk(command, response, name)
-                                                : _begin(command, response, name);
+    command_err_t err = cJSON_HasObjectItem(command, "data") ? _chunk(command, response, name)
+                                                             : _begin(command, response, name);
+    plugin_install_release();
+    return err;
 }
 
 static const websocket_command_t cmd_plugin_install_s = {
@@ -540,7 +389,9 @@ static command_err_t _plugin_remove(cJSON* response, const char* name, remove_pa
 
     // An upload of this plugin would bring the file back when it finishes. Ignoring case, as FAT
     // does: an upload of "foo" writes the file that removing "Foo" turns off.
-    if (install.active && !strcasecmp(install.name, name)) _abandon();
+    const plugin_install_file_t* upload = plugin_install_current();
+    if (upload != NULL && !strcasecmp(upload->name, name)) plugin_install_abandon();
+    plugin_install_release();
 
     size_t renamed = 0;
     for (size_t i = 0; i < count; i++) {
@@ -581,6 +432,9 @@ static command_err_t _plugin_remove(cJSON* response, const char* name, remove_pa
     }
 
     if (renamed > 0) {
+        action_manager_read_begin();
+        action_manager_note_removed(name, true);
+        action_manager_read_end();
         if (loaded != NULL) {
             ui_toast("%s\n%s\n%s", _("Plugin removed:"), name, _("Restart to unload it."));
         } else {

@@ -231,12 +231,13 @@ const pageSettings = {
     const took = d.filter((f) => !ignored.includes(f.key));
     for (const f of took) if (f.get() === out[f.key]) for (const g of this.copies(f.key)) g.set(store.config[f.key]);
     this.updateBar();
-    this.report(took, ignored, out, await (r.notSaved === 'no_sd' || tried));
+    this.report(took, ignored, out, await (r.notSaved === 'no_sd' || tried), r.address);
     // Some limits depend on other settings (Motor Min Speed and Motor Max Speed): read them again.
     refreshSchemaLimits();
   },
-  // What came of a save. told: the device has tried to save (store.notSaved then says how it went).
-  report(took, ignored, out, told) {
+  // What came of a save. told: the device has tried to save (store.notSaved then says how it went). address:
+  // of the device's own page, when only that may change the update address.
+  report(took, ignored, out, told, address) {
     const names = (keys) => keys.map(labelOf).join(', ');
     const c = store.config;
     // No Bluetooth beside Wi-Fi without force_bt_coex: not a limit of the value.
@@ -245,7 +246,7 @@ const pageSettings = {
     const say = [];
     if (took.length) say.push(!told ? 'In use. The device has not said yet whether it is saved.' : store.notSaved ? 'In use, but not saved: ' + notSavedText() : 'Saved.');
     if (ignored.length) {
-      say.push('Not taken: ' + names(ignored) + '. ' + (ignored.some((k) => /ssl/.test(k)) ? 'Use SSL needs its certificate and key files on the SD card.' : 'The device cannot use what was entered.'));
+      say.push('Not taken: ' + names(ignored) + '. ' + (ignored.some((k) => /ssl/.test(k)) ? 'Use SSL needs its certificate and key files on the SD card.' : address != null ? 'To change the update address here, the proxy between this page and the device must pass on the Host header' + (address && '; or open ' + address) + '.' : 'The device cannot use what was entered.'));
     }
     if (fixed.length) say.push('The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, c[f.key])).join(', ') + '.');
     if (bt) say.push('Bluetooth stays off because Wi-Fi is on. To have both, turn on Bluetooth With WiFi as well (Advanced, Networking).');

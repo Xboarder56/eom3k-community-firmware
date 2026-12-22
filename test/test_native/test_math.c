@@ -14,6 +14,11 @@ void test_add(void) {
 }
 
 // test_phone_link.c
+void test_input_gate_turn_before_a_stop_does_not_count(void);
+void test_input_gate_turn_read_with_the_stop_button_does_not_count(void);
+void test_input_gate_a_whole_push_is_ignored(void);
+void test_input_gate_a_lost_release_does_not_reach_the_next_push(void);
+void test_input_gate_stop_always_counts(void);
 void test_phone_frame_size(void);
 void test_phone_frame_encode_vectors(void);
 void test_phone_frame_decode_vectors(void);
@@ -108,12 +113,49 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
+// test_plugin_list.c
+void test_plugin_list_reads(void);
+void test_plugin_list_cut_short(void);
+void test_plugin_list_broken(void);
+void test_plugin_list_limits(void);
+void test_plugin_list_random_damage(void);
+void test_plugin_version_order(void);
+void test_plugin_firmware_fits(void);
+void test_plugin_permissions_new(void);
+
+// test_plugin_install.c
+void test_plugin_install_places(void);
+void test_plugin_install_failures_keep_the_old_file(void);
+void test_plugin_install_power_cut_in_a_folder(void);
+void test_plugin_install_power_cut_flat_file(void);
+void test_plugin_install_power_cut_new_plugin(void);
+void test_plugin_install_power_cut_beside_an_old_removal(void);
+void test_plugin_install_restore_leaves_the_rest(void);
+
+// test_plugin_update.c
+void test_plugin_update_offers(void);
+void test_plugin_update_list_failures(void);
+void test_plugin_update_runs_on_one_connection(void);
+void test_plugin_update_wrong_files_are_passed_over(void);
+void test_plugin_update_the_files_own_permissions_decide(void);
+void test_plugin_update_the_files_own_warning_decides(void);
+void test_plugin_update_stops_when_the_connection_goes(void);
+void test_plugin_update_without_the_card(void);
+
+// test_plugin_about.c
+void test_plugin_about_found(void);
+void test_plugin_about_none(void);
+void test_plugin_about_reads_no_further(void);
+void test_plugin_about_warning_id(void);
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
 void test_menu_history_back_then_forward_is_the_same_slot(void);
 // end of test_menu_history.c
 
+// test_file_search.c
+void test_file_contains(void);
 // test_json_scan.c
 void test_json_depth_of_ordinary_commands(void);
 void test_json_depth_ignores_brackets_inside_strings(void);
@@ -138,6 +180,24 @@ void test_json_values_ignore_commas_and_brackets_inside_strings(void);
 void test_json_values_are_an_upper_bound_for_a_full_config_set(void);
 void test_json_values_of_a_frame_full_of_values(void);
 // end of test_json_scan.c
+// test_json_print.c
+void test_json_print_is_what_cjson_prints(void);
+void test_json_print_counts_exactly(void);
+void test_json_print_longer_than_counted(void);
+// end of test_json_print.c
+// test_json_text.c
+void test_json_text_is_what_cjson_prints(void);
+void test_json_text_the_largest_numbers(void);
+void test_json_text_a_value_without_its_name(void);
+void test_json_text_leaves_room_in_front(void);
+void test_json_text_never_writes_past_its_room(void);
+void test_json_text_a_value_that_grows_meanwhile(void);
+// end of test_json_text.c
+// test_json_const.c
+void test_json_const_refers_to_texts_in_flash(void);
+void test_json_const_copies_everything_else(void);
+void test_json_const_adds_what_cjson_adds(void);
+// end of test_json_const.c
 
 // test_redact.c
 void test_redact_config_get_prints_stars(void);
@@ -196,6 +256,7 @@ void test_schema_json_names_enum_values_only_when_they_fit_the_range(void);
 void test_schema_json_help_is_included_and_escaped(void);
 void test_schema_json_reports_a_buffer_that_is_too_small(void);
 void test_schema_every_setting_fits_one_page_with_its_help(void);
+void test_schema_writes_the_values_of_the_settings(void);
 void test_schema_restart_flag_only_on_settings_read_at_start_up(void);
 void test_restart_changes_list_only_changed_restart_settings(void);
 void test_restart_fingerprint_reads_the_value_not_the_storage(void);
@@ -237,6 +298,43 @@ void test_report_cooldown_left_across_the_clock_wrap(void);
 void test_report_cooldown_left_of_a_very_long_cooldown(void);
 // end of test_control_report.c
 
+// test_firmware_image.c
+void test_firmware_image_takes_our_builds(void);
+void test_firmware_image_refuses_other_files(void);
+void test_firmware_image_refuses_other_projects(void);
+void test_firmware_image_size_must_be_exact(void);
+void test_firmware_image_partition_limit(void);
+void test_firmware_image_follows_the_file(void);
+void test_firmware_check_codes(void);
+
+// test_firmware_update.c
+void test_firmware_update_upload(void);
+void test_firmware_update_connection_lost_at_every_piece(void);
+void test_firmware_update_power_cut_at_every_step(void);
+void test_firmware_update_flash_errors(void);
+void test_firmware_update_damaged_on_the_way(void);
+void test_firmware_update_order_and_repeats(void);
+void test_firmware_update_two_clients(void);
+void test_firmware_update_refusals(void);
+void test_firmware_update_things_that_happen_while_it_prepares(void);
+void test_firmware_update_online(void);
+void test_firmware_update_from_another_page(void);
+
+// test_update_address.c
+void test_update_address_config_set_from_another_page(void);
+void test_update_address_config_set_from_the_own_page(void);
+void test_update_address_has_no_old_name(void);
+void test_update_address_plugins_never(void);
+
+// test_web_origin.c
+void test_web_origin_host_of_the_request(void);
+void test_web_origin_ports(void);
+void test_web_origin_behind_a_proxy(void);
+void test_web_origin_ipv6(void);
+void test_web_origin_own_address_whatever_host_says(void);
+void test_web_origin_malformed(void);
+void test_web_origin_no_header(void);
+
 // test_transfer.c
 void test_transfer_plugin_names(void);
 void test_transfer_log_names(void);
@@ -247,6 +345,8 @@ void test_base64_refuses_what_is_not_base64(void);
 void test_transfer_upload_in_any_piece_size(void);
 void test_transfer_upload_checks_at_the_end(void);
 void test_transfer_upload_refuses_bad_content_at_once(void);
+void test_transfer_upload_refuses_members_twice(void);
+void test_transfer_upload_permissions(void);
 void test_transfer_upload_order_and_sizes(void);
 void test_transfer_limits_fit_the_frame(void);
 // end of test_transfer.c
@@ -571,6 +671,7 @@ void test_relax_gate_counts_only_after_relaxing(void);
 void test_ws_peer_ipv4_mapped_is_shown_as_ipv4(void);
 void test_ws_peer_other_ipv6_is_left_to_inet_ntop(void);
 void test_ws_peer_too_small_a_buffer_is_refused(void);
+void test_ws_peer_self(void);
 void test_stop_grab_button_after_stop_is_ignored(void);
 void test_stop_grab_button_before_stop_is_ignored(void);
 void test_stop_grab_next_push_counts(void);
@@ -725,6 +826,42 @@ int main(void) {
     RUN_TEST(test_console_sanitize_keeps_good_utf8);
     RUN_TEST(test_console_sanitize_replaces_what_is_not_utf8);
     // end of test_console_policy.c
+    // test_firmware_image.c
+    RUN_TEST(test_firmware_image_takes_our_builds);
+    RUN_TEST(test_firmware_image_refuses_other_files);
+    RUN_TEST(test_firmware_image_refuses_other_projects);
+    RUN_TEST(test_firmware_image_size_must_be_exact);
+    RUN_TEST(test_firmware_image_partition_limit);
+    RUN_TEST(test_firmware_image_follows_the_file);
+    RUN_TEST(test_firmware_check_codes);
+    // end of test_firmware_image.c
+    // test_firmware_update.c
+    RUN_TEST(test_firmware_update_upload);
+    RUN_TEST(test_firmware_update_connection_lost_at_every_piece);
+    RUN_TEST(test_firmware_update_power_cut_at_every_step);
+    RUN_TEST(test_firmware_update_flash_errors);
+    RUN_TEST(test_firmware_update_damaged_on_the_way);
+    RUN_TEST(test_firmware_update_order_and_repeats);
+    RUN_TEST(test_firmware_update_two_clients);
+    RUN_TEST(test_firmware_update_refusals);
+    RUN_TEST(test_firmware_update_things_that_happen_while_it_prepares);
+    RUN_TEST(test_firmware_update_online);
+    RUN_TEST(test_firmware_update_from_another_page);
+    // end of test_firmware_update.c
+    // test_update_address.c
+    RUN_TEST(test_update_address_config_set_from_another_page);
+    RUN_TEST(test_update_address_config_set_from_the_own_page);
+    RUN_TEST(test_update_address_has_no_old_name);
+    RUN_TEST(test_update_address_plugins_never);
+    // test_web_origin.c
+    RUN_TEST(test_web_origin_host_of_the_request);
+    RUN_TEST(test_web_origin_ports);
+    RUN_TEST(test_web_origin_behind_a_proxy);
+    RUN_TEST(test_web_origin_ipv6);
+    RUN_TEST(test_web_origin_own_address_whatever_host_says);
+    RUN_TEST(test_web_origin_malformed);
+    RUN_TEST(test_web_origin_no_header);
+    // end of test_web_origin.c
     // test_transfer.c
     RUN_TEST(test_transfer_plugin_names);
     RUN_TEST(test_transfer_log_names);
@@ -735,6 +872,8 @@ int main(void) {
     RUN_TEST(test_transfer_upload_in_any_piece_size);
     RUN_TEST(test_transfer_upload_checks_at_the_end);
     RUN_TEST(test_transfer_upload_refuses_bad_content_at_once);
+    RUN_TEST(test_transfer_upload_refuses_members_twice);
+    RUN_TEST(test_transfer_upload_permissions);
     RUN_TEST(test_transfer_upload_order_and_sizes);
     RUN_TEST(test_transfer_limits_fit_the_frame);
     // end of test_transfer.c
@@ -816,6 +955,7 @@ int main(void) {
     RUN_TEST(test_schema_json_help_is_included_and_escaped);
     RUN_TEST(test_schema_json_reports_a_buffer_that_is_too_small);
     RUN_TEST(test_schema_every_setting_fits_one_page_with_its_help);
+    RUN_TEST(test_schema_writes_the_values_of_the_settings);
     RUN_TEST(test_schema_restart_flag_only_on_settings_read_at_start_up);
     RUN_TEST(test_restart_changes_list_only_changed_restart_settings);
     RUN_TEST(test_restart_fingerprint_reads_the_value_not_the_storage);
@@ -845,6 +985,8 @@ int main(void) {
     RUN_TEST(test_redact_password_cut_off_by_the_size_limit);
     RUN_TEST(test_redact_mentions_secret_in_any_form);
     // end of test_redact.c
+    // test_file_search.c
+    RUN_TEST(test_file_contains);
     // test_json_scan.c
     RUN_TEST(test_json_depth_of_ordinary_commands);
     RUN_TEST(test_json_depth_ignores_brackets_inside_strings);
@@ -869,6 +1011,24 @@ int main(void) {
     RUN_TEST(test_json_values_are_an_upper_bound_for_a_full_config_set);
     RUN_TEST(test_json_values_of_a_frame_full_of_values);
     // end of test_json_scan.c
+    // test_json_print.c
+    RUN_TEST(test_json_print_is_what_cjson_prints);
+    RUN_TEST(test_json_print_counts_exactly);
+    RUN_TEST(test_json_print_longer_than_counted);
+    // end of test_json_print.c
+    // test_json_text.c
+    RUN_TEST(test_json_text_is_what_cjson_prints);
+    RUN_TEST(test_json_text_the_largest_numbers);
+    RUN_TEST(test_json_text_a_value_without_its_name);
+    RUN_TEST(test_json_text_leaves_room_in_front);
+    RUN_TEST(test_json_text_never_writes_past_its_room);
+    RUN_TEST(test_json_text_a_value_that_grows_meanwhile);
+    // end of test_json_text.c
+    // test_json_const.c
+    RUN_TEST(test_json_const_refers_to_texts_in_flash);
+    RUN_TEST(test_json_const_copies_everything_else);
+    RUN_TEST(test_json_const_adds_what_cjson_adds);
+    // end of test_json_const.c
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);
@@ -1109,6 +1269,7 @@ int main(void) {
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);
     RUN_TEST(test_ws_peer_other_ipv6_is_left_to_inet_ntop);
     RUN_TEST(test_ws_peer_too_small_a_buffer_is_refused);
+    RUN_TEST(test_ws_peer_self);
     RUN_TEST(test_stop_grab_button_after_stop_is_ignored);
     RUN_TEST(test_stop_grab_button_before_stop_is_ignored);
     RUN_TEST(test_stop_grab_next_push_counts);
@@ -1273,6 +1434,38 @@ int main(void) {
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);
+    RUN_TEST(test_plugin_about_found);
+    RUN_TEST(test_plugin_about_none);
+    RUN_TEST(test_plugin_about_reads_no_further);
+    RUN_TEST(test_plugin_about_warning_id);
+    RUN_TEST(test_plugin_update_offers);
+    RUN_TEST(test_plugin_update_list_failures);
+    RUN_TEST(test_plugin_update_runs_on_one_connection);
+    RUN_TEST(test_plugin_update_wrong_files_are_passed_over);
+    RUN_TEST(test_plugin_update_the_files_own_permissions_decide);
+    RUN_TEST(test_plugin_update_the_files_own_warning_decides);
+    RUN_TEST(test_plugin_update_stops_when_the_connection_goes);
+    RUN_TEST(test_plugin_update_without_the_card);
+    RUN_TEST(test_plugin_install_places);
+    RUN_TEST(test_plugin_install_failures_keep_the_old_file);
+    RUN_TEST(test_plugin_install_power_cut_in_a_folder);
+    RUN_TEST(test_plugin_install_power_cut_flat_file);
+    RUN_TEST(test_plugin_install_power_cut_new_plugin);
+    RUN_TEST(test_plugin_install_power_cut_beside_an_old_removal);
+    RUN_TEST(test_plugin_install_restore_leaves_the_rest);
+    RUN_TEST(test_plugin_list_reads);
+    RUN_TEST(test_plugin_list_cut_short);
+    RUN_TEST(test_plugin_list_broken);
+    RUN_TEST(test_plugin_list_limits);
+    RUN_TEST(test_plugin_list_random_damage);
+    RUN_TEST(test_plugin_version_order);
+    RUN_TEST(test_plugin_firmware_fits);
+    RUN_TEST(test_plugin_permissions_new);
+    RUN_TEST(test_input_gate_turn_before_a_stop_does_not_count);
+    RUN_TEST(test_input_gate_turn_read_with_the_stop_button_does_not_count);
+    RUN_TEST(test_input_gate_a_whole_push_is_ignored);
+    RUN_TEST(test_input_gate_a_lost_release_does_not_reach_the_next_push);
+    RUN_TEST(test_input_gate_stop_always_counts);
 
     // test_motor_output.c
     RUN_TEST(test_motor_output_passes_speeds);

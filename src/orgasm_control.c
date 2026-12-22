@@ -1595,6 +1595,7 @@ static void _apply_stop(void) {
     orgasm_control_getVibrationMode()->stop();
     // A session ends when control returns to manual (as set_output_mode does).
     threshold_offset = 0;
+    // In one step: a client's setMode in between would leave the motor running in manual mode.
     motor_output_lock();
     output_state.control_motor = OC_MANUAL_CONTROL;
     output_state.prev_control_motor = OC_MANUAL_CONTROL;

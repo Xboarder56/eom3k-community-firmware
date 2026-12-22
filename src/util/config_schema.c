@@ -163,6 +163,10 @@ bool config_schema_is_local_only(const char* key) {
     return key != NULL && equal_nocase(key, "remote_console_enabled");
 }
 
+bool config_schema_is_update_address(const char* key) {
+    return key != NULL && equal_nocase(key, "remote_update_url");
+}
+
 bool config_schema_is_hidden(const char* key) {
     return key != NULL
         && (equal_nocase(key, "store_command_history") || equal_nocase(key, "console_basic_mode"));
@@ -347,6 +351,31 @@ uint32_t config_schema_fingerprint(const void* cfg, const config_schema_item_t* 
         return fnv1a(hash, text, strlen(text));
     }
     return fnv1a(hash, field, strnlen(field, item->size));
+}
+
+void config_schema_write_value(json_text_t* text, const void* cfg, const config_schema_item_t* item) {
+    const char* field = (const char*)cfg + item->offset;
+
+    switch (item->type) {
+    case CONFIG_SCHEMA_STRING: {
+        const char* value = field;
+        if (item->max_len == 0) value = *(char* const*)field; // CFG_STRING_PTR
+        if (value != NULL) json_text_string(text, item->key, value);
+        break;
+    }
+    case CONFIG_SCHEMA_BOOL: json_text_bool(text, item->key, *(const bool*)field); break;
+    case CONFIG_SCHEMA_INT:
+    case CONFIG_SCHEMA_ENUM: {
+        // Below 0 is allowed for the signed types only (CFG_FIELD_MIN).
+        bool is_signed = item->min < 0;
+        int value = 0;
+        if (item->size == 1) value = is_signed ? *(const int8_t*)field : *(const uint8_t*)field;
+        if (item->size == 2) value = is_signed ? *(const int16_t*)field : *(const uint16_t*)field;
+        if (item->size == 4) value = *(const int32_t*)field;
+        json_text_int(text, item->key, value);
+        break;
+    }
+    }
 }
 
 void config_restart_pass_item(config_restart_pass_t* pass, const config_schema_item_t* item) {

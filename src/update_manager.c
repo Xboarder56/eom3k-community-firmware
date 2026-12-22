@@ -20,9 +20,23 @@
 #include "util/update_feed.h"
 
 #define MAX_HTTP_OUTPUT_BUFFER 4096
+// An image download in which nothing arrives for this long is given up.
+#define DOWNLOAD_SILENCE_MS 20000
 
 static const char* TAG = "update_manager";
 static um_update_status_t _update_status = UM_UPDATE_NOT_CHECKED;
+
+static const esp_app_desc_t* _running_app_desc(void) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+    return esp_app_get_description();
+#else
+    return esp_ota_get_app_description();
+#endif
+}
+
+const char* update_manager_project_name(void) {
+    return _running_app_desc()->project_name;
+}
 
 struct um_progress_cb_data {
     um_progress_callback_t* cb;
@@ -248,7 +262,67 @@ cleanup:
     return esp_ota_set_boot_partition(partition);
 }
 
-esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, void* cb_arg) {
+/** Its description is that of this firmware. In a frame of its own: not on the stack below TLS. */
+static __attribute__((noinline)) esp_err_t _check_project(esp_https_ota_handle_t handle) {
+    esp_app_desc_t desc;
+    esp_err_t err = esp_https_ota_get_img_desc(handle, &desc);
+    if (err != ESP_OK) return err;
+    if (strncmp(desc.project_name, update_manager_project_name(), sizeof(desc.project_name)) != 0) {
+        ESP_LOGE(TAG, "Not firmware for this device: \"%.32s\"", desc.project_name);
+        return ESP_ERR_OTA_VALIDATE_FAILED;
+    }
+    return ESP_OK;
+}
+
+/**
+ * The download, as esp_https_ota() does it, with what that leaves out: the image must be this
+ * firmware's (known from its first bytes, before anything is erased), a server that goes silent
+ * ends it, and so does stop_cb. The boot partition changes in esp_https_ota_finish(), once the
+ * whole image has been verified.
+ */
+static esp_err_t _download_image(
+    const esp_http_client_config_t* http_config, um_progress_callback_t* progress_cb,
+    um_stop_callback_t* stop_cb, void* cb_arg
+) {
+    esp_https_ota_config_t ota_config = { .http_config = http_config };
+    esp_https_ota_handle_t handle = NULL;
+    esp_err_t err = esp_https_ota_begin(&ota_config, &handle);
+    if (err != ESP_OK) return err;
+
+    err = _check_project(handle);
+    int received = 0;
+    TickType_t received_at = xTaskGetTickCount();
+    while (err == ESP_OK) {
+        err = esp_https_ota_perform(handle);
+        if (err != ESP_ERR_HTTPS_OTA_IN_PROGRESS) break;
+        err = ESP_OK;
+        int now = esp_https_ota_get_image_len_read(handle);
+        if (now != received) {
+            received = now;
+            received_at = xTaskGetTickCount();
+        } else if (xTaskGetTickCount() - received_at >= pdMS_TO_TICKS(DOWNLOAD_SILENCE_MS)) {
+            ESP_LOGE(TAG, "The server sends nothing any more");
+            err = ESP_ERR_TIMEOUT;
+        }
+        if (stop_cb != NULL && stop_cb(cb_arg)) err = ESP_ERR_INVALID_STATE;
+    }
+    if (err == ESP_OK && !esp_https_ota_is_complete_data_received(handle)) err = ESP_FAIL;
+    if (err != ESP_OK) {
+        esp_https_ota_abort(handle);
+        return err;
+    }
+    if (progress_cb) progress_cb(UM_PROG_PAYLOAD_DONE, 0, 0, cb_arg);
+    // The last moment to stop it: from here on it is installed.
+    if (stop_cb != NULL && stop_cb(cb_arg)) {
+        esp_https_ota_abort(handle);
+        return ESP_ERR_INVALID_STATE;
+    }
+    return esp_https_ota_finish(handle);
+}
+
+esp_err_t update_manager_update_from_web(
+    um_progress_callback_t* progress_cb, um_stop_callback_t* stop_cb, void* cb_arg
+) {
     char* buffer = NULL;
     int size = 0;
     esp_err_t err = ESP_OK;
@@ -324,19 +398,12 @@ esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, vo
             .user_data = &callback_data,
             .event_handler = _http_update_event_handler,
             .keep_alive_enable = true,
-            .skip_cert_common_name_check = true,
             .buffer_size_tx = 4096,
             .crt_bundle_attach = esp_crt_bundle_attach,
         };
 
         ESP_LOGI(TAG, "Downloading update from: %s", config.url);
-#if ESP_IDF_VERSION_MAJOR >= 5
-        // ESP-IDF 5+: esp_https_ota() takes the OTA config, which holds the HTTP client config.
-        const esp_https_ota_config_t ota_config = { .http_config = &config };
-        err = esp_https_ota(&ota_config);
-#else
-        err = esp_https_ota(&config);
-#endif
+        err = _download_image(&config, progress_cb, stop_cb, cb_arg);
     }
 
     cJSON_Delete(data);
@@ -457,14 +524,6 @@ um_update_status_t update_manager_check_for_updates(void) {
 
     status = update_manager_check_local_updates();
     return status;
-}
-
-static const esp_app_desc_t* _running_app_desc(void) {
-#if ESP_IDF_VERSION_MAJOR >= 5
-    return esp_app_get_description();
-#else
-    return esp_ota_get_app_description();
-#endif
 }
 
 um_update_status_t

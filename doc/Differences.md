@@ -31,8 +31,12 @@ released, and its items have not been tried on a device yet. Details are in [CHA
 * *2.1.1* Device menus reorganised by what you change during a session and what you set up once;
   every setting is documented in [doc/Configuration.md](Configuration.md).
 * *2.1.0* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
-* *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4. No setting, menu or command
-  changes, but: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
+* *2.1.3* Four experimental vibration modes: Tide, Staircase, Heartbeat and Surge. They stop at the limit
+  like Ramp/Stop.
+* *2.1.3* Phone Link, experimental and off by default: control from a phone over Bluetooth, without Wi-Fi
+  ([doc/UserGuide.md](UserGuide.md#phone-link-experimental)).
+* *2.1.3* Firmware updates can be started from the web page, and the device can update its plugins.
+* *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
   custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
   refused while a recording runs ([doc/IDF61.md](IDF61.md)).
 
@@ -53,8 +57,15 @@ released, and its items have not been tried on a device yet. Details are in [CHA
 * *2.1.2* A crash no longer leaves the motor running: the device stops it before halting (tried on
   a bench unit with the ESP-IDF 6.1 build).
 * *2.1.3* Pressure sensor fault: if the sensor gives no reading for about 0.3 s, the motor stops
-  as with STOP, in every mode, with a message; nothing restarts by itself. Not yet tried on a
-  device.
+  as with STOP, in every mode, with a message; nothing restarts by itself. The same if something holds
+  the device up for 5 seconds while the motor is on, and if the plugin that runs the motor is gone or keeps
+  failing.
+* *2.1.3* STOP acts as the button goes down, however long it is held; in stock a push of more than half a
+  second did nothing. Every stop is sent to toys and wired accessories again.
+* *2.1.3* The pause after a stop goes on through manual mode, so MANUAL and AUTO no longer start the motor
+  at once.
+* *2.1.3* Motor Ramp Time 0 is full speed at once, as in 0.x; in stock 2.0 the motor stayed at Motor Min
+  Speed.
 * *2.1.0* The Wi-Fi password no longer appears in the serial log.
 
 **Fixes**
@@ -78,11 +89,14 @@ released, and its items have not been tried on a device yet. Details are in [CHA
 * *2.1.2* Motor Min Speed can no longer end up above Motor Max Speed from the menus, and the
   record symbol keeps blinking (both not yet tried on a device).
 * *2.1.3* Wi-Fi keeps reconnecting after an outage instead of giving up after five tries, and the
-  control page starts whenever the device gets an address.
+  control page starts whenever the device gets an address. It joins the strongest access point, and
+  networks without a password work.
 * *2.1.3* The Bluetooth icon and "Enable Bluetooth" show whether Bluetooth is actually running,
   and a failed start says why ("low memory" or "start failed").
 * *2.1.3* A Bluetooth toy no longer misses its last speed (such as stop) when the Bluetooth stack
-  is briefly busy, and changing a plugin's settings while it runs can no longer crash the device.
+  is briefly busy, a toy with two motors (Lovense Edge, Nora, Max) no longer keeps one running after STOP,
+  and changing a plugin's settings while it runs can no longer crash the device.
+* *2.1.3* The screen says when the SD card cannot be used or a setting could not be saved.
 * *2.1.3* A broken update feed or an oversized WebSocket message can no longer halt the device or
   use up its memory.
 
@@ -94,7 +108,8 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   download, charts by round), plugins, diagnostics, and a STOP button on every page.
 * *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
 * *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
-  menu cannot edit (such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock)).
+  menu cannot edit (such as a lock plugin's Timer Address). Browse plugins installs and updates this
+  project's plugins.
 * Like the WebSocket API, it has no password: anyone on your network can use it.
   See [doc/WebUI.md](WebUI.md).
 

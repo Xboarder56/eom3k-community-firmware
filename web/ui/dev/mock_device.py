@@ -65,6 +65,14 @@ each answering JSON:
                                      bare no_memory, without its name), endreadings=1 (the readings
                                      of every client stop, unasked),
                                      fw=<version> (the firmware it reports)
+                                     nofirmware=1 (firmware before firmwareUpload),
+                                     fwpiece=ms (each piece of a firmware file takes that long),
+                                     fwprep=ms (preparing), fwtrial=ms (until a new firmware keeps
+                                     itself: default 30000), fwend=<code> (the next update ends with
+                                     that result once it is prepared), fwonline=<version> (what the
+                                     device's own update finds; empty: nothing newer), fwbad=1 (the
+                                     next new firmware does not start: the old one runs), fwback=1
+                                     (it starts, but the old one is back before it kept itself)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -102,7 +110,7 @@ FEATURES = [
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
-    "configResult", "motorPulse",
+    "configResult", "firmwareUpdate", "motorPulse",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -269,10 +277,12 @@ class Device:
             "log-20261204-093000.csv": synthetic_csv(7000, 3),
         }
         self.plugins = [
-            {"name": "smart-lock", "displayName": "Smart Lock", "type": "feature",
-             "description": "Locks the device buttons during a session", "hasSettings": True},
-            {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "type": "feature",
-             "description": "Lowers the limit a little after each denial", "hasSettings": True},
+            {"name": "smart-lock", "displayName": "Smart Lock", "version": "0.2.0", "type": "feature",
+             "description": "Locks the device buttons during a session", "hasSettings": True,
+             "permissions": ["net:http", "arousal:read", "motor:write", "ui:*"], "warningId": ""},
+            {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "version": "0.1.0", "type": "feature",
+             "description": "Lowers the limit a little after each denial", "hasSettings": True,
+             "permissions": ["arousal:read", "arousal:write", "ui:notify"], "warningId": ""},
         ]
         # pluginConfig: the settings as the firmware describes them (from the eom-plugins files).
         self.plugin_settings = {
@@ -303,7 +313,12 @@ class Device:
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
-                      "failreads": 0, "toperror": ""}
+                      "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
+                      "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
+        self.fwjob = None  # the firmware update under way (firmwareUpload, firmwareOnline)
+        self.fwresult = None
+        self.partition = "app0"
+        self.trial_until = 0.0
         self.fw = "2.1.3+mock"
         self.not_saved = None  # the last save: None, "no_sd" or "save_failed"
         self.busy_until = 0.0
@@ -357,8 +372,10 @@ class Device:
         for name, data in self.plugin_files.items():
             doc = json.loads(data)
             self.plugins = [p for p in self.plugins if p["name"] != name]
-            self.plugins.append({"name": name, "displayName": doc.get("displayName", name), "type": "feature",
-                                 "description": doc.get("description", "")})
+            self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
+                                 "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
+                                 "description": doc.get("description", ""),
+                                 "permissions": doc.get("permissions", []), "warningId": doc.get("warning_id", "")})
         self.plugin_files = {}
         self.plugins = [p for p in self.plugins if p["name"].lower() not in self.removed]
         self.removed = set()
@@ -762,8 +779,10 @@ class Device:
                         self.hooks["fail_next"] = None
                         # What every command can be refused with as busy: a firmware update.
                         raise Refused(code, "Firmware update in progress" if code == "busy" else None)
-                    if fn is None:
+                    if fn is None or (self.hooks["nofirmware"] and cmd.startswith("firmware")):
                         raise Refused("unknown_command", "NOT IMPLEMENTED")
+                    if self.fwjob and cmd != "stop" and not cmd.startswith("firmware"):
+                        raise Refused("busy", "Firmware update in progress")
                     reply = await fn(arg, client) if asyncio.iscoroutinefunction(fn) else fn(arg, client)
                 except Refused as e:
                     reply = dict(e.reply)
@@ -782,7 +801,8 @@ class Device:
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
                              and not (f == "statePlugins" and self.hooks["nostateplugins"])
                              and not (f == "configResult" and self.hooks["noconfigresult"])
-                             and not (f == "pluginConfig" and self.hooks["nopluginconfig"])], "readingsMaxHz": 50,
+                             and not (f == "pluginConfig" and self.hooks["nopluginconfig"])
+                             and not (f == "firmwareUpdate" and self.hooks["nofirmware"])], "readingsMaxHz": 50,
                 "maxFrame": 4096, "maxDepth": 8}
 
     def cmd_getState(self, arg, c):
@@ -912,7 +932,10 @@ class Device:
         ignored = []
         for k, v in vals.items():
             # The mock's card has no certificate: use_ssl cannot be turned on.
-            if self.takes(k, v) and not (k == "use_ssl" and v):
+            foreign = k.lower() == "remote_update_url" and self.fw_foreign(c)
+            if foreign and v == self.config["remote_update_url"]:
+                continue
+            if self.takes(k, v) and not (k == "use_ssl" and v) and not foreign:
                 new[k] = self.coerce(k, v)
             elif not k.startswith(("_", "$")) and k != "notSaved":
                 ignored.append(k)
@@ -929,6 +952,8 @@ class Device:
         if not self.hooks["noconfigresult"]:
             if ignored:
                 out["ignored"] = ignored
+                if "remote_update_url" in ignored and self.fw_foreign(c):
+                    out.update(ignoredReasons={"remote_update_url": "not_own_page"}, address=self.fw_address() + "/")
             if not self.hooks["sd"] or self.not_saved:
                 out["notSaved"] = self.not_saved if self.hooks["sd"] else "no_sd"
         return out
@@ -1169,6 +1194,10 @@ class Device:
         plugins = self.plugins
         if self.hooks["nopluginconfig"]:
             plugins = [{k: v for k, v in p.items() if k != "hasSettings"} for p in plugins]
+        if not (isinstance(arg, dict) and arg.get("details") is True):
+            plugins = [{k: v for k, v in p.items() if k not in ("permissions", "warningId")} for p in plugins]
+        else:
+            plugins = [dict(p, removed=True) if p["name"].lower() in self.removed else p for p in plugins]
         return {"plugins": plugins, "skipped": self.skipped}
 
     def plugin_settings_of(self, arg):
@@ -1299,8 +1328,10 @@ class Device:
         else:
             unloaded = any(p["name"] == name for p in self.plugins)
             self.plugins = [p for p in self.plugins if p["name"] != name]
-            self.plugins.append({"name": name, "displayName": doc.get("displayName", name), "type": "feature",
-                                 "description": doc.get("description", "")})
+            self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
+                                 "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
+                                 "description": doc.get("description", ""),
+                                 "permissions": doc.get("permissions", []), "warningId": doc.get("warning_id", "")})
             self.plugin_files.pop(name, None)
             out["unloaded"] = unloaded
         self.emit_event("plugin_installed", len(data), plugin=name, version=str(doc.get("version", "")), loaded=not why)
@@ -1379,6 +1410,179 @@ class Device:
         await asyncio.sleep(4)
         self.boot()
 
+    # ---- firmware updates (src/api/firmware.c, src/util/firmware_job.c) ----
+    # As web_origin_check(), roughly: the Origin is the Host, the first X-Forwarded-Host or the device's address.
+    def fw_address(self):
+        return "http://127.0.0.1:%d" % ARGS.port
+
+    def fw_foreign(self, c):
+        head = c.ws.request.headers
+        origin = head.get("Origin")
+        return origin is not None and origin.split("://")[-1].lower() not in (
+            head.get("Host", "").lower(), head.get("X-Forwarded-Host", "").split(",")[0].strip().lower(),
+            self.fw_address().split("://")[1])
+
+    def fw_own_page(self, c):
+        if self.fw_foreign(c):
+            raise Refused("not_own_page", "Firmware updates are taken from the device's own page only", address=self.fw_address() + "/")
+
+    def fw_refused(self):
+        if self.fwjob:
+            raise Refused("updating", "Another firmware update is running")
+        if self.lock_state["locked"]:
+            raise Refused("locked", "The controls are locked")
+        if self.session_active():
+            raise Refused("session_active")
+        if self.recording:
+            raise Refused("recording_active")
+        if self.upload:
+            raise Refused("busy", "A plugin is being installed")
+        if time.monotonic() < self.trial_until:
+            raise Refused("not_confirmed")
+
+    def fw_check(self, arg):
+        """As firmware_image_check, on the first bytes and the segments' lengths."""
+        try:
+            size, segments = arg["size"], arg["segments"]
+            head = base64.b64decode(arg["head"], validate=True)
+            assert isinstance(size, int) and all(isinstance(n, int) for n in segments)
+        except Exception:
+            raise Refused("invalid_argument", "Give size, head and segments")
+        if len(head) < 288 or head[0] != 0xE9 or not 0 < head[1] <= 16:
+            raise Refused("not_firmware")
+        if head[12] | head[13] << 8:
+            raise Refused("wrong_chip")
+        if head[32:36] != b"\x32\x54\xcd\xab" or head[80:112].split(b"\0")[0] != b"edge-o-matic-3000":
+            raise Refused("wrong_firmware")
+        if size > 0x1E0000:
+            raise Refused("too_large", maxSize=0x1E0000)
+        end = 24 + sum(8 + n for n in segments)
+        if len(segments) != head[1] or (end + 16 & ~15) + 32 != size:
+            raise Refused("wrong_size")
+        return head[48:80].split(b"\0")[0].decode()
+
+    def fw_abort(self, client):
+        job = self.fwjob
+        if not job or (job["upload"] and job["client"] is not client) or job["state"] not in ("preparing", "receiving", "downloading"):
+            return {"aborted": False}
+        self.fw_end("cancelled")
+        return {"aborted": True}
+
+    def fw_end(self, why):
+        self.fwjob = None
+        self.fwresult = why
+
+    def fw_start(self, job):
+        self.fwjob, self.fwresult = job, None
+        job.update(state="preparing", done=0)
+        asyncio.ensure_future(self.fw_run(job))
+
+    async def fw_run(self, job):
+        """The main task's part: prepares, downloads, checks, restarts."""
+        await asyncio.sleep(self.hooks["fwprep"] / 1000)
+        if self.fwjob is not job:
+            return
+        if self.hooks["fwend"]:
+            why, self.hooks["fwend"] = self.hooks["fwend"], ""
+            return self.fw_end(why)
+        if job["upload"]:
+            job["state"] = "receiving"
+            while job["done"] < job["size"]:
+                await asyncio.sleep(0.05)
+                if self.fwjob is not job:
+                    return
+                if job["client"] not in self.clients:
+                    return self.fw_end("disconnected")
+        else:
+            if not self.hooks["fwonline"]:
+                return self.fw_end("no_update")
+            job.update(state="downloading", version=self.hooks["fwonline"], size=1622208)
+            while job["done"] < job["size"]:
+                await asyncio.sleep(0.1)
+                if self.fwjob is not job:
+                    return
+                job["done"] = min(job["size"], job["done"] + 60000)
+        job["state"] = "verifying"
+        await asyncio.sleep(0.8)
+        if job["upload"] and bytes(job["data"][-1:]) == b"!":  # a test's damaged file
+            return self.fw_end("verify_failed")
+        job["state"] = "restarting"
+        await asyncio.sleep(1.5)
+        self.down_until = time.monotonic() + 2
+        self.drop_all()
+        await asyncio.sleep(2)
+        self.fwjob = None
+        self.boot()
+        if self.hooks["fwbad"]:
+            self.hooks["fwbad"] = False
+            return
+        old = self.fw, self.partition
+        self.fw = job["version"]
+        self.partition = "app1" if self.partition == "app0" else "app0"
+        self.trial_until = time.monotonic() + self.hooks["fwtrial"] / 1000
+        if self.hooks["fwback"]:
+            self.hooks["fwback"] = False
+            await asyncio.sleep(3)
+            self.down_until = time.monotonic() + 1
+            self.drop_all()
+            await asyncio.sleep(1)
+            self.boot()
+            self.fw, self.partition = old
+            self.trial_until = 0
+
+    def cmd_firmwareInfo(self, arg, c):
+        job = self.fwjob
+        out = {"version": self.fw, "partition": self.partition, "confirmed": time.monotonic() >= self.trial_until,
+               "allowed": not self.fw_foreign(c), "address": self.fw_address() + "/",
+               "state": job["state"] if job else "idle"}
+        if job:
+            out.update(upload=job["upload"], done=job["done"], size=job["size"])
+        if self.fwresult:
+            out["result"] = self.fwresult
+        return out
+
+    def cmd_firmwareOnline(self, arg, c):
+        self.fw_own_page(c)
+        if arg.get("abort") is True:
+            return self.fw_abort(c)
+        if not self.config["remote_update_url"]:
+            raise Refused("no_feed")
+        self.fw_refused()
+        self.fw_start({"upload": False, "client": c, "size": 0})
+        return {"state": "preparing"}
+
+    def cmd_firmwareUpload(self, arg, c):
+        self.fw_own_page(c)
+        if arg.get("abort") is True:
+            return self.fw_abort(c)
+        version = self.fw_check(arg)
+        self.fw_refused()
+        key = [int(x) for x in re.findall(r"\d+", version)[:3]]
+        mine = [int(x) for x in re.findall(r"\d+", self.fw)[:3]]
+        out = {"version": version, "compare": "older" if key < mine else "newer" if key > mine else "same"}
+        if arg.get("check") is not True:
+            self.fw_start({"upload": True, "client": c, "size": arg["size"], "version": version, "data": bytearray()})
+            out.update(state="preparing", chunk=4092)
+        return out
+
+    async def fw_piece(self, client, frame):
+        async with self.lock:
+            await asyncio.sleep(self.hooks["fwpiece"] / 1000)
+            job = self.fwjob
+            if not job or job["state"] != "receiving" or job["client"] is not client:
+                r = {"next": job["done"] if job else 0, "error": "Piece not written", "code": "no_upload"}
+            elif int.from_bytes(frame[:4], "little") != job["done"]:
+                r = {"next": job["done"], "error": "Piece not written", "code": "bad_offset"}
+            elif not 4 < len(frame) <= 4096 or job["done"] + len(frame) - 4 > job["size"]:
+                r = {"next": job["done"], "error": "Piece not written", "code": "invalid_argument"}
+            else:
+                job["data"] += frame[4:]
+                job["done"] = len(job["data"])
+                self.last_file = zlib.crc32(job["data"])
+                self.pieces = getattr(self, "pieces", 0) + 1
+                r = {"next": job["done"]}
+        client.queue.put_nowait({"firmwareUpload": r})
+
     def cmd_getDevices(self, arg, c):
         return {"devices": []}
 
@@ -1428,7 +1632,8 @@ def mock_hook(path, q):
         return {"now": int(time.monotonic() * 1000), "mode": MODES[d.mode], "motor": d.motor, "denials": d.denials, "stopLatched": d.stop_latched, "arousal": d.arousal, "clients": len(d.clients),
                 "hooks": d.hooks, "lock": d.lock_state, "recording": d.recording and d.recording["name"],
                 "plugins": [p["name"] for p in d.plugins], "pluginFiles": list(d.plugin_files),
-                "removed": sorted(d.removed), "logs": {k: {"size": len(v), "crc32": "%08x" % zlib.crc32(v)} for k, v in d.logs.items()},
+                "removed": sorted(d.removed), "fw": d.fw, "partition": d.partition, "fwresult": d.fwresult, "fwstate": d.fwjob and d.fwjob["state"],
+                "fwfile": getattr(d, "last_file", None), "fwpieces": getattr(d, "pieces", 0), "logs": {k: {"size": len(v), "crc32": "%08x" % zlib.crc32(v)} for k, v in d.logs.items()},
                 "config": {k: v for k, v in d.config.items() if k != "wifi_key"}}
     if path == "/_mock/set":
         for k, v in one.items():
@@ -1445,7 +1650,8 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem",
+                       "nofirmware", "fwbad", "fwback"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):
@@ -1467,12 +1673,12 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k in ("calreject", "toperror"):
+            elif k in ("calreject", "toperror", "fwend", "fwonline"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:
                     c.readings_ms = 0
-            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest", "failreads"):
+            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest", "failreads", "fwpiece", "fwprep", "fwtrial"):
                 d.hooks[k] = int(v)
             elif k == "manylogs":
                 # So many small recordings, one a day, in no particular order on the card.
@@ -1571,6 +1777,7 @@ async def handler(ws):
     try:
         async for text in ws:
             if isinstance(text, bytes):
+                await d.fw_piece(c, text)
                 continue
             await d.handle(c, text)
     except Exception:

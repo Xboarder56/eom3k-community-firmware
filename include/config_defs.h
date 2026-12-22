@@ -6,6 +6,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "util/config_schema.h"
+#include "util/json_text.h"
 #include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -15,7 +16,7 @@ extern "C" {
 #endif
 
 enum _config_def_operation {
-    // Get a config entry into the target JSON object or String (single key)
+    // Get a config entry as a String (single key)
     CFG_GET,
 
     // Set a config entry from target JSON object (with defaults) or String (single key)
@@ -148,8 +149,6 @@ static const bool cfg_restart_ __attribute__((unused)) = false;
                 if (item != NULL && !cfg_json_string(item, #name, cfg->name, sizeof(cfg->name)))   \
                     use_default = operation == CFG_SET;                                            \
                 if (use_default) strlcpy(cfg->name, default, sizeof(cfg->name));                   \
-            } else {                                                                               \
-                cJSON_AddStringToObject(root, #name, cfg->name);                                   \
             }                                                                                      \
         } else if (key != NULL && !strcasecmp(key, #name)) {                                       \
             if (operation == CFG_GET) {                                                            \
@@ -177,8 +176,6 @@ static const bool cfg_restart_ __attribute__((unused)) = false;
                 if (item != NULL && !cfg_json_string_ptr(item, #name, &cfg->name, default))        \
                     use_default = operation == CFG_SET;                                            \
                 if (use_default) cfg_reset_string_ptr(&cfg->name, default);                        \
-            } else {                                                                               \
-                cJSON_AddStringToObject(root, #name, cfg->name);                                   \
             }                                                                                      \
         } else if (key != NULL && !strcasecmp(key, #name)) {                                       \
             if (operation == CFG_GET) {                                                            \
@@ -213,8 +210,6 @@ static const bool cfg_restart_ __attribute__((unused)) = false;
                     !(cfg_json_int(item, #name, &value) && CFG_ASSIGN_INT(name, value)))           \
                     use_default = operation == CFG_SET;                                            \
                 if (use_default) cfg->name = default;                                              \
-            } else {                                                                               \
-                cJSON_AddNumberToObject(root, #name, (int)cfg->name);                              \
             }                                                                                      \
         } else if (key != NULL && !strcasecmp(key, #name)) {                                       \
             if (operation == CFG_GET) {                                                            \
@@ -249,8 +244,6 @@ static const bool cfg_restart_ __attribute__((unused)) = false;
                 if (item != NULL && !cfg_json_bool(item, #name, &cfg->name))                       \
                     use_default = operation == CFG_SET;                                            \
                 if (use_default) cfg->name = default;                                              \
-            } else {                                                                               \
-                cJSON_AddBoolToObject(root, #name, cfg->name);                                     \
             }                                                                                      \
         } else if (key != NULL && !strcasecmp(key, #name)) {                                       \
             if (operation == CFG_GET) {                                                            \
@@ -270,12 +263,17 @@ static const bool cfg_restart_ __attribute__((unused)) = false;
 
 bool atob(const char* a);
 esp_err_t config_init(void);
-void config_serialize(config_t* cfg, char* buf, size_t buflen);
 esp_err_t config_deserialize(config_t* cfg, const char* buf);
 esp_err_t config_load_from_sd(const char* filename, config_t* cfg);
 esp_err_t config_save_to_sd(const char* filename, config_t* cfg);
 void config_load_default(config_t* cfg);
-void config_to_json(cJSON* root, config_t* cfg);
+/**
+ * The settings, in the order of the CFG_* list (config.c), then "$version", as members of the JSON
+ * object being written.
+ */
+void config_text_write(json_text_t* text, const config_t* cfg);
+/** The settings as the text of a JSON object, laid out for the file; free(). NULL without memory. */
+char* config_to_text(const config_t* cfg);
 void json_to_config(cJSON* root, config_t* cfg);
 /**
  * Set the keys in `root`, leave the others alone, then range-check. Returns how many settings

@@ -3,6 +3,7 @@
 #include "drivers/plugin_driver.h"
 #include "orgasm_control.h"
 #include "ui/toast.h"
+#include "update_session.h"
 #include "util/i18n.h"
 
 // The last menu_stop_before_wait() ended a session, and no message has said so yet. Main task.
@@ -45,5 +46,27 @@ void menu_toast_bluetooth_start_failed(void) {
     default:
         ui_toast("%s", _("Bluetooth off."));
         break;
+    }
+}
+
+bool menu_prepare_update(bool (*refuse)(void)) {
+    switch (update_session_prepare(UPDATE_BY_MENU, refuse)) {
+    case UPDATE_PREPARED: return true;
+    case UPDATE_ACCESSORY_NO_ANSWER:
+        ui_toast("%s", _("No accessory answer.\nUnplugged? Retry,\nor BACK to resume."));
+        return false;
+    case UPDATE_ACCESSORY_FAILED:
+        ui_toast("%s", _("Accessory stop failed. Retry or BACK to resume."));
+        return false;
+    case UPDATE_RECORDING_SAVING:
+        // "Recording stopped." replaces this message when it is; selecting the item again then
+        // goes on (update mode is entered again, and leaving the menu leaves it, as after the
+        // accessory refusals above).
+        ui_toast("%s", _("Saving recording.\nRetry when stopped,\nor BACK to resume."));
+        return false;
+    case UPDATE_REFUSED:       // the caller's own reason
+    case UPDATE_TOY_CONNECTED: // it has said so
+        return false;
+    default: ui_toast("%s", _("Device busy. Try again.")); return false;
     }
 }

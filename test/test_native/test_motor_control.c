@@ -7,9 +7,11 @@
 #define __ui__ui_h
 #define __websocket_handler_h
 static void ui_redraw_all(void) {}
-// The clock and the events are this file's. The others are names that test_detection.c has too.
+// The clock, the events and "no update runs" are this file's. The others are names that
+// test_detection.c has too.
 #define esp_timer_get_time control_test_time
 #define event_manager_dispatch control_test_event
+#define update_mode_active control_test_updating
 #define orgasm_control_get_tick_seconds control_test_tick_seconds
 #define orgasm_control_get_detector_gate_base control_test_gate_base
 #define orgasm_control_get_cal_scale_permille control_test_cal_scale
@@ -50,8 +52,8 @@ const vibration_mode_controller_t DepletionController = { 0 }, EnhancementContro
 uint16_t eom_hal_get_pressure_reading(void) {
     return 1000;
 }
-uint32_t esp_random(void) {
-    return 0;
+bool control_test_updating(void) {
+    return false;
 }
 bool control_lock_is_locked(void) {
     return false;

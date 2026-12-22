@@ -5,6 +5,7 @@
 #include "console.h"
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "util/json_text.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -35,6 +36,11 @@ struct websocket_client {
     // WS_TRANSPORT_WS, or WS_TRANSPORT_BLE for the one Phone Link client (system/phone_link.c),
     // which is never in the WebSocket client list and has no server or socket.
     uint8_t transport;
+    // Opened by the device's own page, or by a program and not a browser (websocket_note_origin). Only
+    // firmware updates ask (api/firmware.c), and configSet for their address, remote_update_url. False until the handshake has said so.
+    bool own_page;
+    // The connection comes from the device itself (websocket_open_fd): then own_page stays false.
+    bool from_self;
 };
 
 #define WS_TRANSPORT_WS 0
@@ -52,7 +58,7 @@ struct websocket_command {
     const char* command;
     websocket_command_func_t func;
     // Runs during a firmware update too (every other command then answers "busy"). Only for a
-    // command that never touches what the update uses: "stop".
+    // command that never touches what the update uses ("stop"), and those of the update itself.
     bool during_update;
 };
 
@@ -72,7 +78,14 @@ enum {
     // With WS_BROADCAST_EVENTS, for the knob_light event: only one waits for the server at a time
     // (websocket_knob_light_wanted), so that it cannot take the places of the other events.
     WS_BROADCAST_KNOB_LIGHT = (1 << 3),
+
+    // Never for the phone (Phone Link): too large for its queue (doc/BLE.md 11.2).
+    WS_BROADCAST_NOT_PHONE = (1 << 4),
 };
+
+// Free bytes in front of a message's text for the header of its WebSocket frame, so that both go
+// out in one piece and the text is never copied to get one.
+#define WS_TEXT_ROOM 4
 
 // Default readings rate for {"streamReadings": true} (unchanged since 1.x: ~15 Hz).
 #define WS_READINGS_DEFAULT_HZ 15
@@ -80,7 +93,7 @@ enum {
 // which produces one new sample per tick (~33 Hz on current firmware).
 #define WS_READINGS_MAX_HZ 50
 
-// Largest inbound text frame accepted. Larger frames get an error and the session is closed
+// Largest inbound frame accepted. Larger frames get an error and the session is closed
 // (the unread payload would otherwise desynchronize the stream).
 #define WS_MAX_INBOUND_FRAME 4096
 
@@ -102,6 +115,9 @@ enum {
 #define WS_MAX_COMMANDS 16
 
 esp_err_t websocket_handler(httpd_req_t* req);
+
+/** At a WebSocket's handshake: keeps in its client whose page opened it. Refuses nothing. */
+esp_err_t websocket_note_origin(httpd_req_t* req);
 
 /**
  * Subscribe a client to readings at interval_ms spacing, or unsubscribe (enable false).
@@ -163,11 +179,19 @@ bool websocket_has_stop(const char* payload, size_t len);
 
 /**
  * Handle one inbound text message as a WebSocket text frame is handled (nesting, value and command
- * limits, parse errors, every command run under the API lock, which both transports take). Returns
- * the reply to send (free with cJSON_free), or NULL: *no_memory true if there should have been a
- * reply but no memory to make it, false if there is nothing to send.
+ * limits, parse errors, every command run under the API lock, which both transports take).
+ *
+ * payload is zero-terminated after len bytes. With take_payload it is a block from malloc(), freed
+ * here as soon as it is parsed: never use it after the call.
+ *
+ * Returns the reply to send as a block of `room` free bytes and then the text (free() the block), or
+ * NULL: *no_memory true if there should have been a reply but no memory to make it, false if there is
+ * nothing to send.
  */
-char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory);
+char* websocket_process_text(
+    char* payload, size_t len, bool take_payload, websocket_client_t* client, size_t room,
+    bool* no_memory
+);
 
 typedef enum {
     WS_JOB_QUEUED = 0,
@@ -187,9 +211,19 @@ void websocket_run_command(const char* command, cJSON* data, cJSON* response,
                            websocket_client_t* client);
 void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t* client);
 
-// Broadcast update triggers:
+/**
+ * Queue a message for every client subscribed to one of broadcast_flags. Any task; never waits for
+ * the network, the web server's task sends it.
+ */
 esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags);
 
+/**
+ * The same for a message that `write` puts down as text (json_text_build), without a cJSON tree.
+ * Nothing is written while nobody is connected.
+ */
+esp_err_t websocket_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+);
 #ifdef __cplusplus
 }
 #endif

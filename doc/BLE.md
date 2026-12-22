@@ -33,8 +33,8 @@ Contents: 1 Overview · 2 Settings · 3 Advertising · 4 GATT service · 5 Info 
   Pages). Web Bluetooth needs a secure context, so the copy the device serves itself over plain
   `http://` cannot use Bluetooth; the HTTPS copy uses Bluetooth only (a browser blocks `ws://` from
   an `https://` page).
-- Plugin install and removal (`pluginInstall`, `pluginRemove`) and recording download (`logGet`)
-  are not offered over Bluetooth; use Wi-Fi.
+- Plugin install and removal (`pluginInstall`, `pluginRemove`), recording download (`logGet`) and
+  firmware updates (`firmwareUpload`, `firmwareOnline`) are not offered over Bluetooth; use Wi-Fi.
 
 ## 2. Settings
 
@@ -411,7 +411,7 @@ message, `busy` during an update.
 - `info` over this link: `"transport": "ble"`, `"maxFrame": 2048`, `"readingsMaxHz": 2`, the
   feature `"phoneLink"`, and `"ble": {"proto": "1.0", "mtu": 256, "maxReply": 4096,
   "liveMaxHz": 20, "leaseMs": 3000}` (this link's values). `features` leaves out
-  `pluginInstall`, `logGet` and `pluginRemove`, whose commands are not offered here (11.3).
+  `pluginInstall`, `logGet`, `pluginRemove` and `firmwareUpdate`, whose commands are not offered here (11.3).
 - Additions on both transports, on builds with the feature: `info.features` has `"phoneLink"`;
   `info.transport` is `"ws"` over a WebSocket; `getState` has
   `"phoneLink": {"on": bool, "running": bool, "connected": bool, "drives": bool, "paired": n}`
@@ -450,7 +450,7 @@ an allow-list: a command added later is `not_over_ble` until it is added there.
 | `setLock` | yes | Released when this link is lost |
 | `restart` | yes | The link drops; the phone reconnects |
 | `serialCmd` | yes | Only while Remote Console is on, as on the WebSocket. Output is up to 3072 bytes before JSON escaping; a reply that ends up over 4096 bytes is answered `reply_too_large` |
-| `logGet`, `pluginInstall`, `pluginRemove` | no: `not_over_ble` | Use Wi-Fi |
+| `logGet`, `pluginInstall`, `pluginRemove`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` | no: `not_over_ble` | Use Wi-Fi |
 | `panicTest` (test builds only) | no: `not_over_ble` | |
 
 `configList` sends the Wi-Fi password, as on the WebSocket; here the link is encrypted and only

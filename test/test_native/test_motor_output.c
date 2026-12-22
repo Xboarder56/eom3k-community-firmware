@@ -6,6 +6,8 @@
 #include "esp_timer.h"
 #define esp_timer_get_time motor_test_time
 static int64_t motor_test_time(void);
+// The real one is in test_firmware_update.c.
+#define update_mode_active motor_test_updating
 
 #include "../../src/system/motor_output.c"
 
@@ -57,7 +59,7 @@ void eom_hal_set_motor_speed(uint8_t speed) {
     if (motor_lock != 1) writes_unlocked++;
 }
 
-bool update_mode_active(void) {
+bool motor_test_updating(void) {
     return updating;
 }
 

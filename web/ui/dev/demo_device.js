@@ -9,7 +9,7 @@
 //     then one orgasm and the return to manual; the session is recorded to a new recording;
 //   - two older recordings for the Recordings page;
 //   - a working pressure calibration (Limit Scaling): the pretend user rests and then clenches;
-//   - plugin install (loaded at once), remove, settings, plugin settings (pluginConfig), lock,
+//   - a pretend list for Browse plugins; plugin install (loaded at once), remove, settings, plugin settings (pluginConfig), lock,
 //     restart.
 // The Bluetooth tests (web/ui/tests/ble_page_test.js) also use it as the device behind their
 // fake Bluetooth device (fake_bluetooth.js): window.DemoSocket, window.DEMO_NO_AUTOSTART (no
@@ -138,8 +138,8 @@
     autostarted: false,
     logs: {},
     plugins: [
-      { name: 'smart-lock', displayName: 'Smart Lock', type: 'feature', description: 'Locks the device buttons during a session', hasSettings: true },
-      { name: 'sensitivity-per-denial', displayName: 'Sensitivity Per Denial', type: 'feature', description: 'Lowers the limit a little after each denial', hasSettings: true },
+      { name: 'smart-lock', displayName: 'Smart Lock', version: '0.2.0', type: 'feature', description: 'Locks the device buttons during a session', hasSettings: true, permissions: ['ui:lock'], warningId: '' },
+      { name: 'sensitivity-per-denial', displayName: 'Sensitivity Per Denial', version: '0.1.0', type: 'feature', description: 'Lowers the limit a little after each denial', hasSettings: true, permissions: ['arousal:read', 'arousal:write', 'ui:notify'], warningId: '' },
     ],
     // pluginConfig: the settings as the firmware describes them (as mock_device.py).
     pluginSettings: {
@@ -584,6 +584,8 @@
 
   const CMD = {
     info: () => ({ device: 'Edge-o-Matic 3000', serial: 'DEMO0001', hwVersion: '2.4.1', fwVersion: FW, apiLevel: 1, features: FEATURES, readingsMaxHz: 50, maxFrame: 4096, maxDepth: 8 }),
+    // The page says that the demo cannot update anything.
+    firmwareInfo: () => ({ allowed: false, address: '', state: 'idle' }),
     getState: (arg, c) => ({
       runMode: MODES[D.mode], mode: D.mode, motor: D.motor, motorMax: D.config.motor_max_speed, arousal: Math.floor(D.arousal),
       threshold: inForce(), pressure: Math.round(D.pressure), denials: D.denials, pluginControl: D.mode === 2,
@@ -796,7 +798,7 @@
       const unloaded = D.plugins.some((p) => p.name === name);
       D.removed.delete(name.toLowerCase());
       D.plugins = D.plugins.filter((p) => p.name !== name);
-      D.plugins.push({ name, displayName: doc.displayName || name, type: 'feature', description: doc.description || '' });
+      D.plugins.push({ name, displayName: doc.display_name || name, version: String(doc.version || ''), type: doc.type || 'feature', description: doc.description || '', permissions: doc.permissions || [], warningId: doc.warning_id || '' });
       const version = String(doc.version || '');
       emitEvent('plugin_installed', up.data.length, { plugin: name, version, loaded: true });
       return { next: up.data.length, version, path: '/plugins/' + name + '/plugin.json', replaced: unloaded, restartNeeded: false, installed: true, loaded: true, unloaded };
@@ -994,6 +996,25 @@
       this.drop();
     }
   }
+  // ---- the plugin list on GitHub (plugin_store.js), pretended too: nothing is asked of the network ----
+  const DEMO_PLUGINS = [
+    ['Bluetooth toys', 'drivers/demo-toy', { name: 'demo-toy', display_name: 'Demo Toy', version: '1.0.0', type: 'ble_driver', description: 'A made-up toy with one motor', author: 'Demo', permissions: ['ble:write'] }, '2.0.2', ''],
+    ['Other hardware', 'drivers/demo-lock', { name: 'demo-lock', display_name: 'Demo Lock', version: '0.3.0', type: 'feature', description: 'A made-up lock timer on your Wi-Fi', author: 'Demo', permissions: ['net:http', 'arousal:read', 'motor:write', 'ui:notify'] }, '2.1.0', 'Untested on real hardware.'],
+    ['Features', 'features/sensitivity-per-denial', { name: 'sensitivity-per-denial', display_name: 'Sensitivity Per Denial', version: '0.2.0', type: 'feature', description: 'Lowers the limit a little after each denial', author: 'Demo', permissions: ['arousal:read', 'arousal:write', 'ui:notify'] }, '2.1.0', ''],
+    ['Features', 'features/demo-new', { name: 'demo-new', display_name: 'Demo of Tomorrow', version: '0.1.0', type: 'feature', description: 'Uses what only newer firmware has', author: 'Demo', permissions: [] }, '9.0.0', ''],
+    ['Features', 'features/smart-lock', { name: 'smart-lock', display_name: 'Smart Lock', version: '0.3.0', type: 'feature', description: 'Locks the device buttons during a session', author: 'Demo', permissions: ['ui:lock', 'net:http'] }, '2.1.0', ''],
+  ].map(([group, path, doc, firmware, warning]) => {
+    doc.warning_id = warning ? crc32(warning).toString(16).padStart(8, '0') : '';
+    const text = JSON.stringify(doc);
+    return { text, entry: { name: doc.name, title: doc.display_name, version: doc.version, group, description: doc.description, author: doc.author, warning, warning_id: doc.warning_id, firmware, permissions: doc.permissions, size: text.length, crc32: crc32(text), path } };
+  });
+  window.fetch = async (url) => {
+    const file = String(url).split('/').pop();
+    if (file === 'index.json') return new Response(JSON.stringify({ format: 1, plugins: DEMO_PLUGINS.map((p) => p.entry) }));
+    const p = DEMO_PLUGINS.find((x) => x.entry.name + '.json' === file);
+    return new Response(p ? p.text : '', { status: p ? 200 : 404 });
+  };
+
   DemoSocket.CONNECTING = 0;
   DemoSocket.OPEN = 1;
   DemoSocket.CLOSING = 2;

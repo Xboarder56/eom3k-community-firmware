@@ -11,6 +11,7 @@
 #include "util/plugin_live.h"
 #include "util/plugin_toast.h"
 #include "util/plugin_parts.h"
+#include "util/plugin_about.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
 #include "cJSON.h"
@@ -28,6 +29,7 @@
 #include "util/file_replace.h"
 #include "util/list.h"
 #include "util/name_cut.h"
+#include "system/plugin_install.h"
 #include "util/plugin_files.h"
 #include "util/i18n.h"
 #include "util/strcase.h"
@@ -50,51 +52,14 @@ typedef struct {
     mta_plugin_t* plugin;
     mta_scope_t* scope; // NULL for ble_driver plugins (scope is per-instance)
     char* path;         // the file it was loaded from
+    plugin_about_t about; // its version and its warning's number
+    bool removed;         // pluginRemove has turned its file off: it only runs until the restart
 } plugin_entry_t;
 
 static list_t _plugins = LIST_DEFAULT();
 
 #define PLUGIN_DIR "plugins"
 #define PLUGINCFG_DIR "plugincfg"
-
-/**
- * An install sets the old plugin.json aside as plugin.prev while the new one takes its place
- * (src/api/plugins.c). A power cut between the two renames leaves only plugin.prev: put it back,
- * so the plugin that was installed before still loads. Not if there is a plugin.off: the plugin
- * was removed (pluginRemove), and a plugin.prev left beside it must not bring it back.
- */
-static void restore_previous(const char* file) {
-    // On the heap, as long as the path needs: a long folder name (up to 255 characters on FAT)
-    // must not skip the restore.
-    size_t size = strlen(file) + 1;
-    char* prev = malloc(size);
-    char* off = malloc(size);
-    struct stat st;
-
-    if (prev == NULL || off == NULL ||
-        !plugin_file_swap_ext(prev, size, file, PLUGIN_FILE_JSON, PLUGIN_FILE_PREV) ||
-        !plugin_file_swap_ext(off, size, file, PLUGIN_FILE_JSON, PLUGIN_FILE_OFF)) {
-        if (prev == NULL || off == NULL) ESP_LOGE(TAG, "Out of memory checking %s", file);
-        free(prev);
-        free(off);
-        return;
-    }
-    bool json_exists = stat(file, &st) == 0;
-    bool prev_exists = !json_exists && stat(prev, &st) == 0;
-    bool off_exists = prev_exists && stat(off, &st) == 0;
-
-    if (off_exists) {
-        ESP_LOGW(TAG, "Not restoring %s: the plugin was removed (%s)", prev, off);
-    } else if (plugin_file_restore_prev(json_exists, prev_exists, off_exists)) {
-        if (rename(prev, file) == 0) {
-            ESP_LOGW(TAG, "Restored %s from an install that did not finish", file);
-        } else {
-            ESP_LOGE(TAG, "Could not restore %s from %s", file, prev);
-        }
-    }
-    free(prev);
-    free(off);
-}
 
 /**
  * Start-up guard (util/plugin_files.h): an NVS entry names the plugin file being loaded, so that
@@ -244,6 +209,8 @@ void action_manager_load_all_plugins(void) {
     asiprintf(&path, "%s/%s", eom_hal_get_sd_mount_point(), PLUGIN_DIR);
     if (path == NULL) return;
 
+    // An install cut short by a power cut: the old file comes back (system/plugin_install.h).
+    plugin_install_restore(path);
     guard_check();
     d = opendir(path);
 
@@ -265,7 +232,6 @@ void action_manager_load_all_plugins(void) {
                 char* file = NULL;
                 asiprintf(&file, "%s/%s/plugin.json", path, dir->d_name);
                 if (file != NULL) {
-                    restore_previous(file);
                     FILE* probe = fopen(file, "r");
                     if (probe != NULL) {
                         fclose(probe);
@@ -343,9 +309,9 @@ static size_t plugin_file_read(void* user, size_t offset, void* buffer, size_t s
  * Loads the plugin from its file a part at a time (mta_load_plugin_stream): the file is never
  * in memory whole, as text or as a cJSON tree. Gives the plugin mta_load_plugin() gives for the
  * same file. NULL if it is not loaded this way; *whole says whether reading it whole
- * (load_whole) may still load it.
+ * (load_whole) may still load it. `about` gets what else the file says, if it is loaded.
  */
-static mta_plugin_t* load_in_parts(const char* path, bool* whole) {
+static mta_plugin_t* load_in_parts(const char* path, bool* whole, plugin_about_t* about) {
     *whole = true;
     int fd = open(path, O_RDONLY);
 
@@ -387,6 +353,8 @@ static mta_plugin_t* load_in_parts(const char* path, bool* whole) {
             *whole = false;
         } else if (result != MTA_LOAD_OK) {
             ESP_LOGW(TAG, "Not loaded in parts, reading it whole: %s", path);
+        } else {
+            plugin_about_read(plugin_file_read, &file, (size_t)size, about);
         }
     }
 
@@ -506,9 +474,10 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
     ESP_LOGI(TAG, "Loading plugin: %s", path);
     mta_plugin_t* plugin = NULL;
     bool whole = true;
+    plugin_about_t about = { "", "" };
 
 #if PLUGIN_LOAD_IN_PARTS
-    plugin = load_in_parts(path, &whole);
+    plugin = load_in_parts(path, &whole, &about);
 #endif
     // whole_ok false: the caller counted on the part-by-part loader's memory (a live load).
     if (plugin == NULL && whole && !whole_ok) {
@@ -582,6 +551,8 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
 
     entry->plugin = plugin;
     entry->scope = NULL;
+    entry->about = about;
+    entry->removed = false;
     entry->path = strdup(path);
 
     if (entry->path == NULL) {
@@ -923,6 +894,32 @@ mta_plugin_t* action_manager_get_plugin(size_t index) {
     return NULL;
 }
 
+const plugin_about_t* action_manager_get_plugin_about(const mta_plugin_t* plugin) {
+    static const plugin_about_t nothing = { "", "" };
+    plugin_entry_t* entry = NULL;
+
+    list_foreach(_plugins, entry) {
+        if (entry->plugin == plugin) return &entry->about;
+    }
+
+    return &nothing;
+}
+
+void action_manager_note_removed(const char* name, bool removed) {
+    list_node_t* node = find_node(name);
+    if (node != NULL) ((plugin_entry_t*)node->data)->removed = removed;
+}
+
+bool action_manager_plugin_removed(const mta_plugin_t* plugin) {
+    plugin_entry_t* entry = NULL;
+
+    list_foreach(_plugins, entry) {
+        if (entry->plugin == plugin) return entry->removed;
+    }
+
+    return false;
+}
+
 mta_plugin_t* action_manager_find_plugin(const char* name) {
     if (!name) return NULL;
     plugin_entry_t* entry = NULL;
@@ -1093,8 +1090,9 @@ static void live_forget(mta_plugin_t* plugin) {
 
 static portMUX_TYPE _live_lock = portMUX_INITIALIZER_UNLOCKED;
 static plugin_live_box_t _live_box = PLUGIN_LIVE_BOX_INIT;
-// The request. Written by the web server before it is posted; not changed until it is idle again.
-static plugin_live_job_t _live_job;
+// The request while there is one: a copy, as the web server may stop waiting for it. Whoever ends
+// it frees it, the main task that took it or the web server that withdrew it.
+static plugin_live_job_t* _live_job = NULL;
 static plugin_live_report_t _live_report; // under _live_lock
 
 bool action_manager_live_busy(void) {
@@ -1104,16 +1102,7 @@ bool action_manager_live_busy(void) {
     return busy;
 }
 
-static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report) {
-    if (update_mode_active()) {
-        report->result = PLUGIN_LIVE_UPDATING;
-        return;
-    }
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || motor_output_speed() > 0) {
-        report->result = PLUGIN_LIVE_SESSION_ACTIVE;
-        return;
-    }
-
+void action_manager_load_here(const plugin_live_job_t* job, plugin_live_report_t* report) {
     // The start-up guard, as for a load at start-up: if this crashes the device, the next start
     // turns the plugin off instead of crashing again.
     bool guarded = nvs_open(GUARD_NVS_NAMESPACE, NVS_READWRITE, &_guard_nvs) == ESP_OK;
@@ -1130,6 +1119,18 @@ static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report)
     if (report->result == PLUGIN_LIVE_LOADED) ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
 }
 
+static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report) {
+    if (update_mode_active()) {
+        report->result = PLUGIN_LIVE_UPDATING;
+        return;
+    }
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || motor_output_speed() > 0) {
+        report->result = PLUGIN_LIVE_SESSION_ACTIVE;
+        return;
+    }
+    action_manager_load_here(job, report);
+}
+
 void action_manager_poll(void) {
     free_retired();
     // pluginConfig and pluginConfigSet (system/plugin_config_remote.h).
@@ -1140,15 +1141,18 @@ void action_manager_poll(void) {
     portEXIT_CRITICAL(&_live_lock);
     if (!taken) return;
 
+    plugin_live_job_t* job = _live_job;
+    _live_job = NULL;
     plugin_live_report_t report = { .result = PLUGIN_LIVE_LOADED };
-    live_run(&_live_job, &report);
+    live_run(job, &report);
     ESP_LOGI(
-        TAG, "Live load of '%s': %s", _live_job.name,
+        TAG, "Live load of '%s': %s", job->name,
         report.result == PLUGIN_LIVE_LOADED ? "loaded" : plugin_live_code(report.result)
     );
 
     // The message and the event go out before the web server is told, so they come first.
-    if (_live_job.announce != NULL) _live_job.announce(&_live_job, &report);
+    if (job->announce != NULL) job->announce(job, &report);
+    free(job);
 
     portENTER_CRITICAL(&_live_lock);
     _live_report = report;
@@ -1159,15 +1163,19 @@ void action_manager_poll(void) {
 void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report) {
     *report = (plugin_live_report_t){ .result = PLUGIN_LIVE_BUSY };
 
+    plugin_live_job_t* copy = malloc(sizeof(*copy));
+    if (copy != NULL) *copy = *job;
+
     portENTER_CRITICAL(&_live_lock);
-    bool posted = !plugin_live_busy(&_live_box);
+    bool posted = copy != NULL && !plugin_live_busy(&_live_box);
     if (posted) {
-        _live_job = *job;
+        _live_job = copy;
         plugin_live_post(&_live_box);
     }
     portEXIT_CRITICAL(&_live_lock);
 
     if (!posted) {
+        free(copy);
         if (job->announce != NULL) job->announce(job, report);
         return;
     }
@@ -1185,6 +1193,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) {
             *report = _live_report;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS) && plugin_live_withdraw(&_live_box)) {
+            _live_job = NULL; // the copy is this task's again
             withdrawn = true;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS + LIVE_RUN_MS)) {
             plugin_live_abandon(&_live_box);
@@ -1195,6 +1204,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) return;
         if (withdrawn) {
             // The main task never saw it: the message and the event are this task's to send.
+            free(copy);
             ESP_LOGW(TAG, "Live load of '%s': the main task did not take it", job->name);
             report->result = PLUGIN_LIVE_BUSY;
             if (job->announce != NULL) job->announce(job, report);

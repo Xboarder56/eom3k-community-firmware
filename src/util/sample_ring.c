@@ -1,8 +1,25 @@
 #include "util/sample_ring.h"
+#include <string.h>
 
-bool sample_ring_init(sample_ring_t* ring, recording_sample_t* rows, uint32_t capacity) {
+#define ROW_WORDS (sizeof(recording_sample_t) / sizeof(uint32_t))
+_Static_assert(sizeof(recording_sample_t) % sizeof(uint32_t) == 0, "a row is not whole words");
+
+// volatile: the compiler must neither split these accesses nor make a memcpy() of them.
+static void store_row(volatile uint32_t* to, const recording_sample_t* row) {
+    uint32_t words[ROW_WORDS];
+    memcpy(words, row, sizeof(words));
+    for (size_t i = 0; i < ROW_WORDS; i++) to[i] = words[i];
+}
+
+static void load_row(recording_sample_t* row, const volatile uint32_t* from) {
+    uint32_t words[ROW_WORDS];
+    for (size_t i = 0; i < ROW_WORDS; i++) words[i] = from[i];
+    memcpy(row, words, sizeof(words));
+}
+
+bool sample_ring_init(sample_ring_t* ring, void* rows, uint32_t capacity) {
     if (capacity == 0 || (capacity & (capacity - 1)) != 0) return false;
-    ring->rows = rows;
+    ring->words = (volatile uint32_t*)rows;
     ring->mask = capacity - 1;
     ring->head = ring->tail = ring->dropped = 0;
     ring->pulses = (recording_pulse_t){ 0 };
@@ -16,7 +33,7 @@ bool sample_ring_push(sample_ring_t* ring, const recording_sample_t* row) {
         __atomic_store_n(&ring->dropped, ring->dropped + 1, __ATOMIC_RELAXED);
         return false;
     }
-    ring->rows[head & ring->mask] = *row;
+    store_row(ring->words + (head & ring->mask) * ROW_WORDS, row);
     // The row is written before the consumer can see the new head.
     __atomic_store_n(&ring->head, head + 1, __ATOMIC_RELEASE);
     return true;
@@ -26,7 +43,7 @@ bool sample_ring_pop(sample_ring_t* ring, recording_sample_t* row) {
     uint32_t tail = ring->tail; // only this side writes it
     uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_ACQUIRE);
     if (head == tail) return false;
-    *row = ring->rows[tail & ring->mask];
+    load_row(row, ring->words + (tail & ring->mask) * ROW_WORDS);
     // The row is read before the producer may write over it.
     __atomic_store_n(&ring->tail, tail + 1, __ATOMIC_RELEASE);
     return true;

@@ -40,7 +40,10 @@ void test_console_policy_refuses_every_other_command(void) {
         "cd", "cd plugins", "mkdir x", "mkdir -p a/b", "rm config.json", "rm -r plugins",
         "fget config.json", "fput config.json", "load app.mpk", "run", "run script.txt",
         "config", "config set wifi_ssid x", "config save", "config save other.json",
-        "config load other.json", "config s wifi_on false", "system", "system restart",
+        "config load other.json", "config s wifi_on false",
+        // Where firmware comes from (configSet refuses it from other web pages).
+        "config set remote_update_url https://evil.example", "CONFIG SET REMOTE_UPDATE_URL x",
+        "config  set Remote_Update_Url x", "c s remote_update_url x", "config s remote_update_url x", "system", "system restart",
         "system color 255 0 0", "system color #ff0000", "system screenshot",
         // The I2C bus, in every form.
         "bus", "bus scan", "bus read 80 1", "bus write 80 1 2 3", "bus writestr 80 text",

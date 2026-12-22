@@ -116,7 +116,6 @@ h2, h3 { font-size: var(--fs-small); font-weight: 600; color: var(--muted); marg
 h3 { margin-top: 16px; }
 p { margin: 4px 0; }
 a { color: inherit; text-underline-offset: 3px; }
-code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .warn-text { color: var(--warn); }
@@ -358,7 +357,6 @@ ul.files li > .grow { flex: 1; min-width: 0; }
 .row > h2 { margin: 0; }
 /* The small action beside a section's name (Refresh, Close, Forget): words, underlined. */
 .row > h2 ~ button.small { min-width: var(--tap); padding: 4px 0 4px 12px; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.spacer { flex: 1; }
 
 /* banners: a tinted strip, its button at the right */
 #banners { max-width: 980px; margin: 0 auto; padding-top: 0; padding-bottom: 0; }
@@ -677,7 +675,6 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
 tr:last-child > td { border-bottom: 0; }
 th { color: var(--muted); font-weight: 400; font-size: var(--fs-small); }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.actions { text-align: right; white-space: nowrap; padding-right: 0; }
 /* The labels' column: as wide as the longest label, but 55% of the list at most (a long label
    wraps before the values lose their room). */
@@ -714,7 +711,7 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
 }
 .modal { width: 100%; max-width: 420px; max-height: 80vh; max-height: 80dvh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 .modal h2 { font-size: var(--fs); color: var(--text); }
-.modal p { color: var(--muted); }
+.modal p:not(.warn-text) { color: var(--muted); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .toasts {
   position: fixed;

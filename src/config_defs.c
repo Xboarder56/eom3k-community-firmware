@@ -299,14 +299,6 @@ defaults:
     return err;
 }
 
-// get_config_to_string
-void config_serialize(config_t* cfg, char* buf, size_t buflen) {
-    cJSON* root = cJSON_CreateObject();
-    config_to_json(root, cfg);
-    cJSON_PrintPreallocated(root, buf, buflen, true);
-    cJSON_Delete(root);
-}
-
 // set_config_from_string
 esp_err_t config_deserialize(config_t* cfg, const char* buf) {
     cJSON* root = cJSON_Parse(buf);
@@ -318,14 +310,6 @@ esp_err_t config_deserialize(config_t* cfg, const char* buf) {
     json_to_config(root, cfg);
     cJSON_Delete(root);
     return ESP_OK;
-}
-
-// get_config_to_json
-void config_to_json(cJSON* root, config_t* cfg) {
-    _config_defs(CFG_GET, root, cfg, NULL, NULL, NULL, 0, NULL);
-
-    // Add version information:
-    cJSON_AddNumberToObject(root, "$version", cfg->_version);
 }
 
 // Keep a numeric setting inside the range the firmware can use, logging any correction.
@@ -482,6 +466,34 @@ size_t config_restart_changes(
     };
     _config_defs(CFG_SCHEMA, NULL, NULL, NULL, NULL, (char*)&visitor, 0, NULL);
     return visitor.pass.changed;
+}
+
+// The settings as text.
+typedef struct {
+    cfg_visitor_t base;
+    json_text_t* text;
+    const config_t* cfg;
+} text_visitor_t;
+
+static void text_visit(cfg_visitor_t* self, const config_schema_item_t* item) {
+    text_visitor_t* v = (text_visitor_t*)self;
+    config_schema_write_value(v->text, v->cfg, item);
+}
+
+void config_text_write(json_text_t* text, const config_t* cfg) {
+    text_visitor_t visitor = { .base = { text_visit }, .text = text, .cfg = cfg };
+    _config_defs(CFG_SCHEMA, NULL, NULL, NULL, NULL, (char*)&visitor, 0, NULL);
+    json_text_int(text, "$version", cfg->_version);
+}
+
+static void _whole_text(json_text_t* text, void* cfg) {
+    json_text_open(text);
+    config_text_write(text, cfg);
+    json_text_close(text);
+}
+
+char* config_to_text(const config_t* cfg) {
+    return json_text_build(0, true, _whole_text, (void*)cfg, NULL);
 }
 
 // configSet: is there a setting of this name, and would it take this value?
@@ -993,13 +1005,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     }
 
     // The text first: it needs no card, so the card is held no longer than the write.
-    cJSON* root = cJSON_CreateObject();
-    char* json = NULL;
-    if (root != NULL) {
-        config_to_json(root, cfg);
-        json = cJSON_Print(root);
-    }
-    cJSON_Delete(root);
+    char* json = config_to_text(cfg);
     if (json == NULL) {
         ESP_LOGE(TAG, "Out of memory building the settings file");
         return ESP_ERR_NO_MEM;
@@ -1007,7 +1013,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
 
     if (!xSemaphoreTake(sFileMutex, portMAX_DELAY)) {
         ESP_LOGW(TAG, "Failed to take file lock for config save.");
-        cJSON_free(json);
+        free(json);
         return ESP_ERR_TIMEOUT;
     }
 
@@ -1017,7 +1023,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     sd_display_bus_lock_for_card();
     esp_err_t err = _write_settings_file(path, json);
     sd_display_bus_unlock_card();
-    cJSON_free(json);
+    free(json);
     sd_card_watch_used(err == ESP_OK);
 
     // Update config path:

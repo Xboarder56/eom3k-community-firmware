@@ -24,6 +24,19 @@ static size_t _string_size(const char* text) {
     return size;
 }
 
+// As cJSON writes it: a whole number as such, anything else with up to 17 digits, a sign, a point and
+// an exponent.
+static size_t _number_size(const cJSON* item) {
+    if (item->valuedouble != (double)item->valueint) return 25;
+    unsigned value = item->valueint < 0 ? 0u - (unsigned)item->valueint : (unsigned)item->valueint;
+    size_t size = item->valueint < 0 ? 2 : 1;
+    while (value >= 10) {
+        value /= 10;
+        size++;
+    }
+    return size;
+}
+
 // `item` and the items after it in the same array or object. Recurses once per nesting level;
 // replies are built by the firmware and are a few levels deep.
 static size_t _list_size(const cJSON* item) {
@@ -36,7 +49,7 @@ static size_t _list_size(const cJSON* item) {
         switch (item->type & 0xFF) {
         case cJSON_String: size += _string_size(item->valuestring); break;
         case cJSON_Raw: size += item->valuestring != NULL ? strlen(item->valuestring) : 0; break;
-        case cJSON_Number: size += 16; break;
+        case cJSON_Number: size += _number_size(item); break;
         case cJSON_Array:
         case cJSON_Object: size += 2 + _list_size(item->child); break;
         default: size += 5; break; // true, false, null
@@ -59,8 +72,26 @@ size_t json_print_size_hint(const cJSON* item) {
 }
 
 char* json_print_compact(const cJSON* item) {
+    return json_print_with_room(item, 0);
+}
+
+char* json_print_with_room(const cJSON* item, size_t room) {
     if (item == NULL) return NULL;
-    return cJSON_PrintBuffered(item, (int)json_print_size_hint(item), false);
+
+    size_t size = json_print_size_hint(item);
+    char* block = malloc(room + size);
+    if (block == NULL) return NULL;
+    if (cJSON_PrintPreallocated((cJSON*)item, block + room, (int)size, false)) return block;
+    free(block);
+
+    // Longer than counted, which should not happen: let cJSON find the size.
+    char* text = cJSON_PrintUnformatted(item);
+    if (text == NULL || room == 0) return text;
+    size = strlen(text) + 1;
+    block = malloc(room + size);
+    if (block != NULL) memcpy(block + room, text, size);
+    cJSON_free(text);
+    return block;
 }
 
 bool json_add_owned(cJSON* object, const char* name, char* text, bool raw) {

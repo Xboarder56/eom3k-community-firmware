@@ -139,6 +139,10 @@ jobs:
           # updater finds it through the feed's "image" role and URL, not by file name.
           image="$B/eom3k-firmware-${GITHUB_REF_NAME#v}.bin"
           cp "$B/firmware.bin" "$image"
+          # Turns the addresses of a crash report or a failed assertion into file and line (doc/IDF61.md).
+          # For developers only; not an image to install.
+          elf="$B/eom3k-firmware-${GITHUB_REF_NAME#v}-debug.elf"
+          cp "$B/firmware.elf" "$elf"
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           # The release's text: the summary block at the top of the version's CHANGELOG.md section
@@ -152,7 +156,7 @@ jobs:
           # bootloader.bin and partitions.bin: the ESP-IDF 4.4 ones (job bootloader-idf44).
           gh release create "$GITHUB_REF_NAME" $prerelease "${notes[@]}" --repo "$GITHUB_REPOSITORY" \
             "$image" boot44/bootloader.bin boot44/partitions.bin \
-            "$B/plugin-api.json" "$B/plugin-api.sha256"
+            "$B/plugin-api.json" "$B/plugin-api.sha256" "$elf"
 
   update-feed:
     # Publish the device update feeds on GitHub Pages (tools/publish_release_feeds.sh, make_feed.py):

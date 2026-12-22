@@ -511,7 +511,8 @@ void test_phone_command_allow_list(void) {
     for (size_t i = 0; i < sizeof(YES) / sizeof(YES[0]); i++) {
         TEST_ASSERT_TRUE_MESSAGE(phone_policy_command_allowed(YES[i]), YES[i]);
     }
-    static const char* const NO[] = { "logGet", "pluginInstall", "pluginRemove", "panicTest", "fooBar", "", "Stop" };
+    static const char* const NO[] = { "logGet", "pluginInstall", "pluginRemove", "panicTest", "fooBar", "", "Stop",
+        "firmwareInfo", "firmwareOnline", "firmwareUpload" };
     for (size_t i = 0; i < sizeof(NO) / sizeof(NO[0]); i++) {
         TEST_ASSERT_FALSE_MESSAGE(phone_policy_command_allowed(NO[i]), NO[i]);
     }

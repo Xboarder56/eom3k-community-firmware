@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-// Only the main task enters/leaves update mode. Entry rejects new work while
+// Only the main task enters/leaves update mode (update_session.h). Entry rejects new work while
 // draining existing operations. On timeout, normal work is admitted again.
 bool update_mode_enter(void);
 void update_mode_leave(void);

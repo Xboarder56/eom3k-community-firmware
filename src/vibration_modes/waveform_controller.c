@@ -1,4 +1,5 @@
 #include "config.h"
+#include "esp_random.h"
 #include "orgasm_control.h"
 #include "util/waveform_modes.h"
 #include "vibration_mode_controller.h"
@@ -17,9 +18,10 @@
 
 static waveform_state_t state;
 
-// Surge's times: random(), the source of the control loop's random cooldown part.
+// Surge's times. esp_random(), as the cooldown's random part: random() gives the same numbers after every
+// power-on.
 static uint32_t draw(void) {
-    return (uint32_t)random();
+    return esp_random();
 }
 
 static float speed(waveform_kind_t kind, float tick_s) {

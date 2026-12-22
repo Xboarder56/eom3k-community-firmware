@@ -9,6 +9,7 @@ const store = {
   schema: null, // configSchema items, by key
   schemaOrder: [],
   notSaved: null, // why the settings in use are not on the card: 'no_sd', 'save_failed'
+  updating: false, // a firmware update runs, and this page follows it (page_update.js)
   restartKeys: [], // settings (and plugins) waiting for a restart
   events: [], // last device events, newest first
 

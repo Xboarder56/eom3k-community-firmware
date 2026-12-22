@@ -51,7 +51,12 @@ const pageDevice = {
     diag.addEventListener('toggle', () => store_put('deviceDiag', diag.open));
     add(fs,
       h('div.card', { id: 'device-lock' }, h('h2', { text: 'Device buttons' }), this.lockBox),
-      h('div.card', null, h('h2', { text: 'Firmware' }), this.infoBox),
+      h('div.card', null, h('h2', { text: 'Firmware' }), this.infoBox,
+        // Not in the Bluetooth build (page_update.js).
+        // @ws-begin
+        fwUpdate.build(),
+        // @ws-end
+        null),
       h('div.card', null, h('h2', { text: 'Network and SD card' }), this.net),
       h('div.card', null, h('h2', { text: 'Clock' }), this.clock),
       h('div.card.across', null,

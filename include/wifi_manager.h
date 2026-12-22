@@ -42,6 +42,12 @@ wifi_manager_status_t wifi_manager_get_status(void);
 wifi_join_failure_t wifi_manager_get_failure(void);
 esp_err_t wifi_manager_scan(wifi_ap_record_t* ap_info, uint16_t* count);
 const char* wifi_manager_get_local_ip(void);
+/**
+ * The name the device announces over mDNS now, as <name>.local; "" for none. Not the Host Name setting: that
+ * changes at a restart, and mDNS renames a second device of the same name (not seen on ESP-IDF 4.4, whose
+ * mDNS cannot be asked). Web server's task: it is stopped before mDNS is.
+ */
+void wifi_manager_get_mdns_name(char name[64]);
 int8_t wifi_manager_get_rssi(void);
 /** Whether SNTP has set the clock since the start (WebSocket setTime is refused from then on). */
 bool wifi_manager_time_synced(void);

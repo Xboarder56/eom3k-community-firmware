@@ -78,6 +78,45 @@ recording, and pauses Bluetooth. Bluetooth starts again when you leave the Updat
 If an install fails you see "Failed: ..." and can retry, or press BACK to carry on with the
 version you have.
 
+### From the control page
+
+Since 2.1.3. Open the control page (see [Getting a new device onto Wi-Fi](#getting-a-new-device-onto-wi-fi)) > Device > Firmware:
+
+- **Check for updates**, then **Update**: the device downloads and installs the new version itself.
+- **Install a file**: sends a firmware file (`eom3k-firmware-….bin`) from your computer or phone.
+  Keep the page open until the device restarts.
+
+It takes about a minute. Do not switch the device off. It does the same as the Update menu first: toys
+are disconnected (connect them again afterwards), and the motor stays off all the while. But it never ends
+a session or a recording for you: stop them first, and unlock the controls. The
+page then says whether the new version runs. If anything goes wrong on the way, the version you have goes on
+running. An older version can be installed too, with a warning.
+
+There is no password: anyone who can open your control page can do this. Behind a reverse proxy that does not pass on
+the address the page was opened at, the page says what to do.
+
+### Updating the plugins
+
+Main Menu > Update > **Update Plugins** (since 2.1.3; Wi-Fi must be connected)
+
+The device reads the project's list of plugins on GitHub and shows which of the installed ones have a newer
+version. Select a plugin to see its old and new version; **Update now** updates them all. A plugin
+with a "!" is not updated here; select it to see why:
+
+- **"asks for more"**: the new version wants a permission the installed one does not have, for example the
+  network. **"has a new warning"**: there is something to read first. Update it on the
+  [web page](WebUI.md#browse-plugins), which shows it. A plugin that was installed before 2.1.3 and comes with a
+  warning is always one of these the first time.
+- **"needs firmware"**: update the firmware first.
+
+It never ends a session or a recording: stop them first, it says so. As Check for Updates does, it disconnects
+Bluetooth accessories and pauses Bluetooth until you leave the menu, and nothing can start the motor
+meanwhile. A new version runs at once if it can, otherwise after a restart (**Restart now** is then in the
+list). Settings stay, and a plugin that is turned off stays off. If the power or the network goes in the middle, each
+plugin is either the old version or the new one; start it again to do the rest.
+
+"Low memory" means that there was no room for the secure connection: restart and try again, or use the web page.
+
 ### Automatic rollback
 
 After a new version starts for the first time, **leave the device on for 30 seconds**. Once it
@@ -85,17 +124,20 @@ has run normally for 30 seconds it keeps the new version. If it is switched off,
 restarts, before then, it goes back to the version it had before. You can then simply install the
 update again.
 
+A device that came with 2.0.0 or older, and was never flashed over USB since, does not go back by itself.
+Keep the firmware file of the version you have on the SD card before you update.
+
 ### Update channels: joining or leaving the test channel
 
 There are two channels:
 
 - **Stable** (the default): releases only.
-- **Test**: every test build, and each release. Test builds are for trying out new features
+- **Test**: every test build, release candidate and release. Test builds are for trying out new features
   before a release; they may have problems.
 
 The channel is the `remote_update_url` setting. There is no menu item for it. To change it, edit
-`config.json` on the SD card and restart the device (or send it with the WebSocket `configSet`
-command):
+`config.json` on the SD card and restart the device, or use the control page: Settings > Advanced > Update >
+Update Channel URL:
 
 - Join the test channel:
   `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`
@@ -129,6 +171,23 @@ The arousal level at which the motor stops (a denial). Lower stops sooner. The m
 2048; a value below 10 works as 10. In automatic mode you can also turn the knob on the main
 screen to change it, from 10 to 2048. A higher value set in `config.json` (up to 65535) is not
 raised further by the knob, and stays as it is until you turn the knob down.
+
+### Vibration Mode
+
+Main Menu > Edging Settings > **Vibration Mode**
+
+How the motor runs in automatic mode, between Motor Min Speed and Motor Max Speed:
+
+- **Ramp/Stop** (the default): speeds up slowly and stops at the Arousal Limit.
+- **Depletion**: speeds up too, but eases off as arousal rises.
+- **Enhancement**: speeds up with arousal. **It does not stop at the limit.**
+- **Pattern**: a smooth wave, 10 seconds long.
+- **Tide, Staircase, Heartbeat, Surge** (since 2.1.3, experimental): slow swells; twelve steps, four up and
+  one back; a double pulse that gets faster; a low hum with bursts at random. They stop at the limit like
+  Ramp/Stop. Heartbeat and Surge change speed fast, which can make the device stop sooner.
+
+**Motor Ramp Time 0** (Motor & Cooldown) means full speed at once, at the start and after every pause (since
+2.1.3; before, the motor stayed at Motor Min Speed). Details: [Configuration.md](Configuration.md).
 
 ### Calibrate Limit
 
@@ -558,6 +617,8 @@ there too; unplug it to disconnect it.
 
 ### Turning Bluetooth off, and Check for Updates
 
+(Update Plugins does the same as Check for Updates here.)
+
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
 your accessories first** (and a phone connected over Phone Link). You see "Disconnecting
 accessories..." for a moment. Losing the
@@ -578,7 +639,7 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Phone Link lets a paired
 phone control the device over Bluetooth, without Wi-Fi, for control at close range. It needs Bluetooth
 on, and on the phone the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome
-or Edge on a computer. No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
+or Edge on a computer (a release candidate has its page at `/phone/test/` instead). No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
 
 **Know what stops when the phone is lost** (out of range, battery empty, page closed):
 
@@ -674,6 +735,15 @@ way STOP does. The message appears once the device runs again.
 running the motor and cannot any more: its toy disconnected, or the plugin gave errors for 5 seconds
 without setting a speed. The motor stops the same way STOP does. Another toy disconnecting, or
 another plugin's error, does not stop it.
+
+## Installing plugins from the control page
+
+Since 2.1.3 the control page's Plugins page can show the project's plugins and install one: **Browse
+plugins**, **Show**, then **Install** beside the plugin. It needs manual mode with the motor off, and the
+internet on the computer or phone you use (the device does not go online). Read what it shows before you
+confirm: what the plugin may do, and any warning. Feature plugins usually ship turned off: turn
+them on in their settings, on the same page. Later versions: **Update** or **Update all** there, or
+[Update Plugins](#updating-the-plugins) on the device. Details: [WebUI.md](WebUI.md#browse-plugins).
 
 ## Plugin settings from the control page
 

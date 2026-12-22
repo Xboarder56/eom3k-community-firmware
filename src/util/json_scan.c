@@ -169,6 +169,7 @@ static void start_string(json_check_t* check, bool is_key) {
     if (is_key) {
         check->key_len = 0;
     } else if (check->capture >= 0 && !check->captures[check->capture].found &&
+               !check->captures[check->capture].array &&
                check->captures[check->capture].out_size > 0) {
         check->capturing = true;
         check->out_len = 0;
@@ -230,12 +231,15 @@ static void end_string(json_check_t* check) {
         check->key[check->key_len] = '\0';
         for (uint8_t i = 0; i < check->capture_count; i++) {
             json_capture_t* capture = &check->captures[i];
+            if (!same_name(check->key, capture->key)) continue;
             // Only the first member of a name counts, whatever its value turns out to be.
-            if (!capture->seen && same_name(check->key, capture->key)) {
+            if (capture->seen) {
+                check->repeated = true;
+            } else {
                 capture->seen = true;
                 check->capture = (int8_t)i;
-                break;
             }
+            break;
         }
     } else if (check->capturing) {
         json_capture_t* capture = &check->captures[check->capture];
@@ -251,6 +255,11 @@ static void start_value(json_check_t* check, char c) {
     } else if (c == '{') {
         open_bracket(check, true);
     } else if (c == '[') {
+        if (check->depth == 1 && check->capture >= 0) {
+            const json_capture_t* capture = &check->captures[check->capture];
+            check->copying = capture->array && !capture->found && capture->out_size > 0;
+            check->copied = 0;
+        }
         open_bracket(check, false);
     } else if (c == '"') {
         start_string(check, false);
@@ -429,6 +438,22 @@ void json_check_capture(json_check_t* check, json_capture_t* captures, size_t co
     }
 }
 
+// A byte of the array being copied out, once it has been read.
+static void copy_array_byte(json_check_t* check, char c) {
+    json_capture_t* capture = &check->captures[check->capture];
+    if ((size_t)check->copied + 1 >= capture->out_size || check->copied == UINT16_MAX) {
+        capture->out[0] = '\0';
+        check->copying = false;
+        return;
+    }
+    capture->out[check->copied++] = c;
+    if (check->depth > 1) return;
+    // That was its closing bracket.
+    capture->out[check->copied] = '\0';
+    capture->found = true;
+    check->copying = false;
+}
+
 bool json_check_feed(json_check_t* check, const char* data, size_t len) {
     for (size_t i = 0; i < len && check->state != JS_FAIL; i++) {
         if (!check->started) {
@@ -439,7 +464,9 @@ bool json_check_feed(json_check_t* check, const char* data, size_t len) {
                 continue;
             }
         }
+        bool copying = check->copying;
         feed_char(check, data[i]);
+        if ((copying || check->copying) && check->state != JS_FAIL) copy_array_byte(check, data[i]);
     }
     return check->state != JS_FAIL;
 }

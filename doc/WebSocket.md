@@ -81,7 +81,7 @@ build supports (since 2.1.1):
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
-                 "phoneLink", "motorPulse"],
+                 "phoneLink", "firmwareUpdate", "motorPulse"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -94,7 +94,7 @@ build supports (since 2.1.1):
 **Errors.** A failed command keeps the existing `error` text and/or `errno` number and, since
 2.1.1, adds a stable `code` string meant for programs: `unknown_command` (`"error": "NOT
 IMPLEMENTED"`), `parse_error` (invalid JSON, top level), `busy` (firmware update in progress;
-never for `stop`),
+never for `stop` and the `firmware...` commands),
 `invalid_argument` (`errno` 1), `failed` (`errno` -1), `not_found` (`errno` 255),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
@@ -102,7 +102,8 @@ ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature 
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
-During a firmware update every command but `stop` is answered `busy`; `updating`, which some commands
+During a firmware update, or while the device updates its plugins (Update > Update Plugins), every command
+but `stop`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` and unlocking (`setLock` false) is answered `busy`; `updating`, which some commands
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
@@ -128,7 +129,8 @@ up the device's memory. Send one command per message where you can, as the web p
 
 **One frame per message.** A message split into WebSocket fragments is not put together: the first
 fragment is taken as the whole message (normally answered `parse_error`), the others are ignored. A
-`stop` sent that way does not run. A binary message, and valid JSON that is not an object
+`stop` sent that way does not run. A binary message is a piece of a firmware file
+(`firmwareUpload`; before 2.1.3 it got no answer). Valid JSON that is not an object
 (`"stop"`, `["stop"]`), get no answer, and nothing runs. Browsers and the usual libraries send short messages in one frame.
 
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
@@ -182,6 +184,12 @@ of its other values are applied. Sending the value it already has (as `true` or 
 accepted, so a client that sends back everything `configList` gave it keeps working.
 `configSchema` marks such a setting with `"localOnly": true`.
 
+`remote_update_url`, the address firmware updates come from, is taken only from the device's own page or from a
+program that is no browser (since 2.1.3; see `firmwareInfo`, "Only from the device's own page"), and from a phone over
+Phone Link. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
+`{"remote_update_url": "not_own_page"}`, and `address` names the page to use. The other values of the same `configSet` are
+in use. Sending the value it already has is no change and not listed.
+
 A `time_zone` that is not a POSIX TZ string is refused the same way, with `"code":
 "invalid_argument"` (since 2.1.1; see `setTime`). A value that is not an object is refused with
 `invalid_argument`. Out-of-range numbers are corrected, not refused (see `configSchema`). A
@@ -199,6 +207,7 @@ says so with two more members, each absent when there is nothing to report. They
 |Member|Type|Description|
 |---|---|---|
 |ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `use_ssl` is listed when turning it on would leave no web page: the certificate or key is missing from the SD card or unusable; with it on already, so are `ssl_cacert_path` and `ssl_prvtkey_path` for files that cannot be used ([Configuration.md](Configuration.md#https-use_ssl)). `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
+|ignoredReasons, address|Object, String|Only when `remote_update_url` was left out: see above|
 |notSaved|String|The values are in use, but are gone after a restart: `no_sd` (there is no SD card) or `save_failed` (the last save could not write the card; this one is still tried)|
 
 ```json
@@ -527,6 +536,166 @@ is not a whole number in the range or `timeZone` is not a TZ string; nothing is 
 ```
 
 
+### `firmwareInfo`
+Since 2.1.3 (`info.features` has `firmwareUpdate`; not over Phone Link, nor are the two commands
+below). How a firmware update goes, asked for by this client or another; also answered during the
+update. Takes `{}`.
+
+|Key|Type|Description|
+|---|---|---|
+|version|String|The firmware that runs, as `info` `fwVersion`|
+|partition|String|Where it runs from, `"app0"` or `"app1"`. Every update changes it: the sure sign, after the restart, of whether the new firmware runs, also when both have the same version|
+|confirmed|Boolean|`false` while a new firmware is on trial: it keeps itself after 30 seconds, and a restart before that goes back to the old one|
+|allowed|Boolean|Whether this connection may update the device (see "Only from the device's own page")|
+|address|String|The device's own address, `http://192.168.1.20/`: the page to open where `allowed` is `false`. Empty without one|
+|state|String|`idle`, `preparing`, `receiving` (an upload: send the pieces), `downloading` (online), `verifying`, `restarting`, or `ending` (over; back to normal in a moment)|
+|upload|Boolean|During an update: a file that a client sends (`true`) or the online update|
+|done, size|Numeric|During an update: bytes written so far, and in all (0 until it is known)|
+|result|String|Why the last update asked for over the WebSocket ended without a new firmware, until the next one starts or the device restarts: see the table below. Left out if there was none|
+
+```json
+"firmwareInfo": {}
+```
+**Reply:**
+```json
+"firmwareInfo": {"version": "2.1.3", "partition": "app0", "confirmed": true,
+                 "allowed": true, "address": "http://192.168.1.20/", "state": "receiving",
+                 "upload": true, "done": 409200, "size": 1622208}
+```
+
+**What an update does,** for both commands below. The reply only says that it was accepted
+(`state` `preparing`); then the device prepares, which takes up to about 15 seconds while toys
+disconnect: it disconnects every Bluetooth accessory and a Phone Link phone, stops wired accessories,
+and pauses Bluetooth. From then until the restart nothing can start the motor, plugins stand still and
+every other command but `stop` and unlocking (`setLock` false) is answered `busy`. Ask `firmwareInfo` about once a second. When the
+new firmware is in place `state` is `restarting` for about 3 seconds, then the device closes the
+connections (1012) and restarts. If it ends in any other way, the firmware that ran goes on running,
+everything works again, Bluetooth is started again (the toys must be connected again), `state` is
+`idle` and `result` says why.
+
+**Only from the device's own page.** `firmwareOnline` and `firmwareUpload` (`check`, `abort` and the pieces
+too) are taken from the device's own page, not from another web page; other commands do not ask. Otherwise a web page
+from anywhere, open in a browser on the same network, could replace the firmware. The page's site is in the
+`Origin` header of the WebSocket's handshake. It is the device's own if its host and port are those of
+
+- the request's `Host` header: whatever name the device is reached by, `http://eom3k/`, a router's name, a
+  forwarded port, or a domain behind a reverse proxy that passes `Host` on, or
+- the first entry of `X-Forwarded-Host`, for a proxy that puts its own in `Host`, or
+- the device's IP address, or `<name>.local` as it announces itself over mDNS now, with `http` or `https` and the
+  port as its server runs.
+
+Letter case, a dot at the end and the default port of the Origin's scheme do not matter (`https` in front of the
+device's `http` is fine). A page cannot set any of the three headers. More to it:
+
+- Everything else, `null` too (a page opened from a file), is refused with `code` `not_own_page` before anything of the
+  command is looked at. For the own page that happens only behind a proxy that replaces `Host` and does not say so:
+  let it pass `Host` on ([WebUI.md](WebUI.md#firmware-updates)), or open `address` for the update.
+- This does not keep out DNS rebinding, where somebody points a name of theirs at the device's address, so that `Origin` and
+  `Host` agree.
+- Without an `Origin` the client is allowed: it is a script or a tool, not a browser, and could write any
+  header it likes. This keeps out web pages, not programs on your network: those need no password, as for
+  every command.
+- A connection from the device to itself, as a plugin could make one, may not update it.
+- `remote_update_url`, where updates come from, belongs to it: `configSet` takes it from another web page no more than an update,
+  and a plugin's `set_system_config` never.
+
+An update asked for this way never ends a session or a recording. Refused with `code`, before
+anything is stopped:
+
+|Code|When|
+|---|---|
+|`updating`|Another update is under way, from a client or in the device's Update menu|
+|`locked`|The controls are locked|
+|`session_active`|Automatic or plugin mode is running, or the motor is on|
+|`recording_active`|A recording is running or still being saved|
+|`busy`|A plugin is being installed|
+|`not_confirmed`|The firmware that runs is itself new and has not kept itself yet (30 seconds after its first start)|
+
+`result` can be any of these (it came up while the device prepared), or:
+
+|`result`|Why|
+|---|---|
+|`cancelled`|`abort`|
+|`disconnected`|The connection that sent the file closed|
+|`timeout`|No piece came for 20 seconds|
+|`toy_connected`|A Bluetooth accessory would not disconnect|
+|`accessory_no_answer`|A wired accessory did not answer its stop. If it was unplugged, start the update again: it then goes on|
+|`accessory_failed`|A wired accessory did not take its stop|
+|`flash_failed`|Writing to the device's flash failed|
+|`verify_failed`|What arrived is not whole and undamaged (SHA-256), not the file that was announced, or, online, not firmware for this device|
+|`no_update`|Online: the device's update feed has nothing newer|
+|`feed_failed`|Online: the feed did not answer, or not with a version|
+|`download_failed`|Online: the download broke off|
+
+**What is safe.** Only the app partition that is not running is written. The device starts from it only after
+all of it was written and its SHA-256 found right, so a lost connection, a closed page or a power cut
+leaves the running firmware in place. The version that was in the other partition is gone once writing
+has begun. A new firmware that does not run for 30 seconds is taken back by the next restart, on a
+device whose bootloader can (doc/UserGuide.md, "Automatic rollback").
+
+### `firmwareOnline`
+Since 2.1.3. The device's own online update, as Update via Internet in its Update menu: it asks the
+feed in `remote_update_url`, downloads the image and installs it, if it is newer than what runs. It
+goes on when the client that asked for it disconnects. Takes `{}`. `{"abort": true}` gives it up
+(from any client), until the image has arrived; the reply's `aborted` says whether it did.
+
+Refused as above, and with `no_feed` when `remote_update_url` is empty.
+```json
+"firmwareOnline": {}
+```
+**Reply:**
+```json
+"firmwareOnline": {"state": "preparing"}
+```
+
+### `firmwareUpload`
+Since 2.1.3. Installs a firmware file that the client sends.
+
+1. **Begin:** `{"size", "head", "segments"}`: the file's size in bytes, its first 288 bytes in base64, and
+   the length of each segment. (An ESP32 image is a 24-byte header, whose second byte is the number of
+   segments, then for each an 8-byte header, load address and length, little endian, and its data.) From these the device
+   knows, before it erases anything, whether the file is its firmware and whole: the lengths must
+   add up to `size`. The reply has the file's `version`, `compare` (`"older"`, `"same"` or
+   `"newer"` than what runs; left out if one of them is not a version number), `state` and `chunk`, the
+   most bytes a piece may carry (4092). With `"check": true` it stops there: the reply is what a begin
+   would get, without `state` and `chunk`, and nothing starts.
+2. Ask `firmwareInfo` until `state` is `receiving`.
+3. **Pieces:** binary messages, in order: 4 bytes with the offset (little endian), then up to `chunk`
+   bytes of the file. Each is answered `{"firmwareUpload": {"next": <offset of the next>}}` once it is
+   written, or with `error` and `code`. A second piece may be on its way before the first is
+   answered: more gain nothing.
+4. After the last piece `state` is `verifying` for a second or two, then `restarting`.
+
+`{"abort": true}` gives it up, from the client that began it; `aborted` says whether it did (not once
+all pieces are there). It also ends when that client's connection closes. To start again wait for
+`idle`.
+
+The file must be named as this firmware, which proves nothing about who built it.
+
+About 30 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 60 ms
+in the flash). An older version is taken too: it is the way back.
+
+|Code|When|
+|---|---|
+|`not_firmware`|Not an ESP32 application image: a partition table, an ELF, a merged image, anything else|
+|`wrong_chip`|For another chip|
+|`wrong_firmware`|A bootloader, or another project's firmware|
+|`wrong_size`|The file is cut short or has something behind the image, or `segments` are not its own|
+|`too_large`|Does not fit; the reply's `maxSize` is the most|
+|`invalid_argument`|A missing or malformed argument; a piece that is empty, longer than `chunk` or goes past `size`. The upload goes on|
+|`no_memory`|The device ran short of memory. Nothing was started|
+|`bad_offset`|A piece is not the one expected; `next` is. The upload goes on|
+|`no_upload`|A piece while no upload of this client is `receiving`|
+|`flash_failed`, `verify_failed`|As above. The upload has ended|
+
+```json
+"firmwareUpload": {"size": 1622208, "head": "6QYCICHICEDu…", "segments": [371260, 21940, 1124852, 2620, 101376, 40]}
+```
+**Reply:**
+```json
+"firmwareUpload": {"version": "2.1.4", "compare": "newer", "state": "preparing", "chunk": 4092}
+```
+
 ### `info`
 Since 1.0.2; `apiLevel`, `features`, `readingsMaxHz`, `maxFrame` and `maxDepth` since 2.1.1. Takes
 any value (`{}`; an object may carry a `nonce`). The reply:
@@ -819,7 +988,7 @@ by one client also resets it for every other.
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
 |detection|Object|`{"armed": bool, "state": string, "mode": string, "source": string}`: orgasm detection. `mode` (2.1.1-dev.17+): `od_mode` by name, `"auto"`, `"rhythmic"`, `"sustained"` or `"series"`. `source` (2.1.1-dev.17+): the rule of the last detection since power-on, armed or not: `"rhythm"`, `"sustained"`, `"series"`, or `""` before any|
 |wifiOn, btOn|Boolean|Configured radio state|
-|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates has paused it. Always present|
+|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates or Update Plugins has paused it. Always present|
 |freeHeap|Numeric|Free internal heap, bytes|
 |minFreeHeap|Numeric|Since 2.1.1-dev.15: the least free internal heap there has been since power-on, bytes|
 |largestFreeBlock|Numeric|Since 2.1.1-dev.15: the largest block of internal (8-bit capable) heap one allocation can get now, bytes. Much less than `freeHeap` means the heap is fragmented|
@@ -1040,10 +1209,18 @@ A lock taken over Phone Link is released when that phone's link is lost.
 ```
 
 ### `pluginList`
-Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "type",
-"description", "hasSettings"}]}`. `type` is `feature` or `ble_driver`. `hasSettings` (since 2.1.3,
+Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "version", "type",
+"description", "hasSettings"}]}`. `type` is `feature` or `ble_driver`. `version` (since 2.1.3): the
+version in the plugin's file, `""` if it has none, it is longer than 23 characters, or the file had
+to be read whole (over 48 KB). `hasSettings` (since 2.1.3,
 feature `pluginConfig`): the plugin declares settings (a non-empty `config` block); `pluginConfig`
 has them.
+
+With `{"details": true}` (since 2.1.3) each entry also has `permissions` (what the plugin asks for, as
+in its file) and `warningId` (the number of the warning it was published with, from its file's
+`warning_id`; `""` for none), and `removed: true` if `pluginRemove` has turned its file off and it only
+runs until the restart, so that a program that updates plugins can tell when an update asks for more
+or comes with a new warning. Not over Bluetooth, where a reply has 4096 bytes at most.
 
 Their names alone, and which of them has the motor, are in `getState` (`plugins`,
 `pluginControlBy`; feature `statePlugins`), so a client that polls the state needs no
@@ -1141,7 +1318,8 @@ or is switched off while loading the plugin, it counts as at start-up.
 The file is put together under another name and takes the plugin's place only when it is
 complete: all bytes arrived, the checksum matches, and what was written to the card reads back
 the same. Before that it must be one JSON object, well-formed, nested at most 24 levels deep,
-and its `"name"` must be the `name` given. A plugin that is loaded is replaced where it was loaded
+and its `"name"` must be the `name` given. Since 2.1.3 its `name`, `version`, `permissions` and `warning_id` may be
+there only once, letter case ignored: the device reads the first of two, most other programs the last. A plugin that is loaded is replaced where it was loaded
 from; any other goes to `/plugins/<name>/plugin.json`. `name` cannot name a path, so nothing
 outside `/plugins` can be written.
 
@@ -1155,7 +1333,7 @@ Refused with `code`:
 |`too_large`|`size` is above the limit, which the reply gives as `maxSize`.|
 |`no_upload`|A piece for a name no upload was begun for (or one that has ended).|
 |`bad_offset`|Not the offset expected; the reply's `next` is. The upload goes on.|
-|`invalid_json`|Not a JSON object, not well-formed, or nested too deep. The upload has ended.|
+|`invalid_json`|Not a JSON object, not well-formed, nested too deep, or with its `name`, `version`, `permissions` or `warning_id` twice. The upload has ended.|
 |`crc_mismatch`, `name_mismatch`|At the end: the checksum differs; the file's `"name"` (in the reply as `pluginName`) is not `name`. The upload has ended.|
 |`write_failed`|The card could not be written, or did not hold what was sent. The upload has ended.|
 |`failed`|At the begin: the plugin is loaded from a file whose name does not end in `.json`, which cannot be replaced this way.|
@@ -1509,13 +1687,14 @@ are read when the frame is built, before the next sample is taken.
 
 **Memory and dropped readings.** Since 2.1.1 (feature `readingsDropped`), the device drops
 `readings` frames instead of running short of memory. Every frame sent stays in the device's
-network stack, at about 1.5 KB whatever its length, until your client acknowledges it, so a fast
-stream over a slow or busy Wi-Fi link holds memory for as long as the link lags. Now:
+network stack until your client acknowledges it (since 2.1.3 at its own length plus about 0.1 KB;
+before, at about 1.5 KB whatever its length), so a fast stream over a slow or busy Wi-Fi link
+holds memory for as long as the link lags. Now:
 
 - A frame due to a connection is not sent while that connection's earlier frames are mostly
   unacknowledged (more than about 2.9 KB of its 5.7 KB TCP send buffer, or 8 segments). That
-  holds each connection to about 5 unacknowledged readings, roughly 8 KB, where it was about 10
-  (14 KB) before.
+  holds each connection to about 5 unacknowledged readings, roughly 3.5 KB (8 KB before 2.1.3;
+  before this change about 10, 14 KB).
 - No frame is built or sent while free heap is below 20480 bytes.
 - If a connection takes no readings for 5 seconds because its earlier frames are still not
   acknowledged, it is treated as gone and closed, as before when its send buffer was full.

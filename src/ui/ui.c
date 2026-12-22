@@ -15,6 +15,7 @@
 #include "ui/toast.h"
 #include "util/button_combo.h"
 #include "util/i18n.h"
+#include "util/input_gate.h"
 #include "util/oled_level.h"
 #include "util/press_screen.h"
 #include "util/stop_grab.h"
@@ -102,7 +103,15 @@ static bool is_stop_button(eom_hal_button_t button) {
     return UI.current_page == &PAGE_EDGING_STATS;
 }
 
+// Input from before a stop does not count (util/input_gate.h).
+static input_gate_t input_gate;
+
+void ui_inputs_polled(void) {
+    input_gate_polled(&input_gate, orgasm_control_stop_count());
+}
+
 bool ui_stop_button(eom_hal_button_event_t event) {
+    input_gate_stop_button(&input_gate);
     // The HAL sends DOWN first, then PRESS (released within half a second), HOLD (still down after
     // half a second) or, for a very short tap, nothing. Only DOWN comes every time.
     bool running = orgasm_control_session_running();
@@ -153,6 +162,13 @@ static press_screen_id_t screen_now(void) {
 
 static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     ui_render_flag_t rf = PASS;
+    if (input_gate_button_is_old(
+            &input_gate, orgasm_control_stop_count(), (uint8_t)button, event == EOM_HAL_BUTTON_DOWN,
+            is_stop_button(button)
+        )) {
+        ui_reset_idle_timer();
+        return;
+    }
     press_screen_id_t screen = screen_now();
     if (event == EOM_HAL_BUTTON_DOWN) {
         press_screen_down(&press_screen, (uint8_t)button, &screen);
@@ -266,9 +282,10 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
 
 static void handle_encoder(int delta) {
     ui_render_flag_t rf = PASS;
+    bool old = input_gate_turn_is_old(&input_gate, orgasm_control_stop_count());
     ui_reset_idle_timer();
 
-    if (control_lock_is_locked()) return;
+    if (old || control_lock_is_locked()) return;
 
     orgasm_control_user_input(STOP_INPUT_KNOB, delta);
 

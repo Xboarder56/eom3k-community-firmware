@@ -55,7 +55,7 @@ static const ui_input_select_t DETECT_MODE_INPUT = {
 static char rezero_keep_label[24];
 static int rezero_choice;
 
-static ui_input_select_option_t rezero_options[REZERO_PRESETS + 1] = {
+static const ui_input_select_option_t rezero_options[REZERO_PRESETS + 1] = {
     { .label = "Off", .ival = 0, .value = NULL },
     { .label = "1 min", .ival = 60000, .value = NULL },
     { .label = "2 min", .ival = 120000, .value = NULL },

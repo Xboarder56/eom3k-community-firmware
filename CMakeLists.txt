@@ -24,3 +24,25 @@ if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
 endif()
 
 project(edge-o-matic-3000)
+
+# ESP-IDF's FAT driver keeps two path buffers of FILENAME_MAX + 3 bytes for as long as the card is
+# mounted; the C library's FILENAME_MAX is 1024. 300 holds the longest name FAT has (255) in the root
+# folder or a plugin's, and the firmware's own paths are at most 128: 1.4 KB more free memory. (The
+# header takes a value set from outside; ESP-IDF 4.4's does not.)
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    idf_component_get_property(fatfs_lib fatfs COMPONENT_LIB)
+    target_compile_definitions(${fatfs_lib} PRIVATE FILENAME_MAX=300)
+endif()
+
+# PSA Crypto (mbedTLS 4) keeps 44 bytes for each of 32 stored keys from boot on: 1.4 KB. Stored keys are
+# ones that outlive a restart; nothing here has any (Wi-Fi, Bluetooth, TLS and plugins import theirs
+# as temporary keys, which have a table of their own that grows as needed). 2 instead of 32.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    target_compile_definitions(tfpsacrypto PRIVATE MBEDTLS_PSA_KEY_SLOT_COUNT=2)
+endif()
+
+# Our lwIP options (port/lwip/lwipopts.h) before ESP-IDF's, for lwIP and everything that uses it.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    idf_component_get_property(lwip_lib lwip COMPONENT_LIB)
+    target_include_directories(${lwip_lib} BEFORE PUBLIC "${CMAKE_CURRENT_LIST_DIR}/port/lwip")
+endif()

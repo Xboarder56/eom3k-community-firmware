@@ -161,6 +161,7 @@ static void orgasm_task(void* args) {
 static void hal_task(void* args) {
     // for (;;) {
     eom_hal_tick();
+    ui_inputs_polled();
 
     // vTaskDelay(1);
     // }
@@ -361,6 +362,8 @@ static void main_task(void* args) {
         // (pluginInstall); a replaced plugin is freed once no other task is using it. It refuses
         // during an update itself.
         action_manager_poll();
+        // An update asked for from the web page: what the main task does of it.
+        api_firmware_tick();
         // A menu callback can enter update mode during ui_task.
         if (update_mode_active()) {
             // The control step does not run, but a recording stopped by the Update menu is still

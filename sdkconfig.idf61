@@ -37,6 +37,11 @@ CONFIG_ESP_IPC_TASK_STACK_SIZE=1536
 #  - esp_http_server / esp_https_server events (esp_event posts per request; nothing subscribes).
 CONFIG_HTTPD_ENABLE_EVENTS=n
 CONFIG_ESP_HTTPS_SERVER_EVENTS=n
+
+# A callback before a WebSocket's handshake is answered: the only place where ESP-IDF 6 lets the firmware
+# read the page's Origin (4.4 calls the handler), for firmware updates (util/web_origin.h).
+CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
+
 #  - NimBLE's sample GATT services (src uses only GAP, services/gap/ble_svc_gap.h).
 CONFIG_BT_NIMBLE_ANS_SERVICE=n
 CONFIG_BT_NIMBLE_BAS_SERVICE=n
@@ -63,3 +68,81 @@ CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
 CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP=n
 CONFIG_ESP_WIFI_ENABLE_SAE_PK=n
 CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT=n
+
+# Locks for the crypto library's key store. mbedTLS 4 (ESP-IDF 6) does its cryptography through PSA
+# Crypto, which keeps one table of keys for the whole firmware, and the Wi-Fi task, the Bluetooth
+# host, plugins (hmac_sha256), HTTPS and the update all use it, on both cores. Without this option
+# "the PSA cryptography subsystem is not thread-safe" (psa/crypto_config.h). ESP-IDF 6 turns it on by
+# default; sdkconfig.defaults, from ESP-IDF 4.4 where contexts were never shared, turns it off.
+CONFIG_MBEDTLS_THREADING_C=y
+CONFIG_MBEDTLS_THREADING_PTHREAD=y
+
+# No FreeRTOS software timers, and so no timer task: 2048 bytes of stack plus its own data, 2.4 KB,
+# held from boot on. Nothing in the firmware or in ESP-IDF's parts of it uses one (they use
+# esp_timer); a use would show as a link error (xTimerCreate).
+CONFIG_FREERTOS_USE_TIMERS=n
+
+# Idle task stacks (one per core): ESP-IDF's default again. 2304 came with sdkconfig.defaults, from
+# 2020, without a reason given. The idle tasks had used 656 bytes at most (60 s after boot, with the
+# start-up task's clean-up behind them; four runs, 2026-12-07). Saves 2 x 768 bytes of heap.
+CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1536
+
+# Off: powering the flash down in light sleep, which this firmware never enters. On (from
+# sdkconfig.defaults) it makes ESP-IDF 6 keep its light-sleep code's pin table in RAM: 1008 bytes.
+CONFIG_ESP_SLEEP_POWER_DOWN_FLASH=n
+
+# IPv6 off. The firmware never gave its Wi-Fi interface an IPv6 address (it would have to call
+# esp_netif_create_ip6_linklocal()), so IPv6 never worked; what it left was tables for neighbours and
+# routes, longer addresses in every connection and code: 1.6 KB of static RAM, about 0.5 KB of heap
+# and 27 KB of flash. The web server then listens on an IPv4 socket (websocket_open_fd() reads
+# either kind).
+CONFIG_LWIP_IPV6=n
+
+# Assertions without their texts. Every assertion is still checked and still stops the device, with the
+# motor off first (panic_motor_stop.c); the serial output then says "assert failed: 0x<address>" and
+# gives the backtrace, not the file, line and condition. Those come from the ELF of the same build
+# (addr2line), so keep it with every release. The texts of code that also runs with the flash off
+# were in RAM: 2.7 KB. All of them together are 59 KB of flash.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=n
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+
+# Flash only (70 KB; and 0.3 KB of RAM): no colour codes in the serial log, and no Wi-Fi access point
+# with its DHCP server. The device only ever joins a network (wifi_manager.c, WIFI_MODE_STA); WPA3
+# as a station is separate and stays on.
+CONFIG_LOG_COLORS=n
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+CONFIG_LWIP_DHCPS=n
+
+# TLS as ESP-IDF 6 has it by default (sdkconfig.defaults kept the 4.4 values): the server's certificates
+# are freed once they are checked, 2.4 to 3.4 KB each and usually two or three, instead of being held for
+# as long as the connection lasts (an update, a plugin's request); and no resumable elliptic-curve
+# operations, which nothing uses (4 KB of flash).
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
+CONFIG_MBEDTLS_ECP_RESTARTABLE=n
+
+# Received Wi-Fi packets are copied to a buffer of their own size, and the driver's buffer, 1696 bytes
+# whatever the packet's length, is free again at once. Without this the driver's buffer stays with
+# the packet until the program has read it. An mDNS packet waits for the mdns task, which shares the
+# lowest working priority with the main loop: about 10 ms, and a burst from the LAN held all of them
+# (up to 16 on a device, 2026-12-07; 10 since the limit above). Those 10 are also all there is for
+# commands to arrive in; now they are free for them during such a burst. A packet of 300 bytes holds
+# about 0.4 KB instead of 1.8.
+CONFIG_LWIP_L2_TO_L3_COPY=y
+# mDNS packets waiting for the mdns task: at most 10 (default 16), so that a burst of the largest ones
+# there can be (1.5 KB) does not hold more than the 10 driver buffers did.
+CONFIG_MDNS_ACTION_QUEUE_LEN=10
+
+# The Bluetooth controller remembers this many devices while it scans, to report each one once, 12
+# bytes each, held for as long as Bluetooth is on. sdkconfig.defaults has 200, ESP-IDF 6's default is
+# 100. With more devices around than this the oldest is reported again, which the scan menu ignores
+# (bluetooth_scan_menu.c). Saves 1.8 KB of heap.
+CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE=50
+
+# One log level for everything. The table and list for a level per component (esp_log_level_set() with
+# a component's name) have no user; 0.3 KB of RAM, and every log line is looked up in them.
+CONFIG_LOG_TAG_LEVEL_IMPL_CACHE_AND_LINKED_LIST=n
+CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
+
+# Room for 32 pieces of long Bluetooth writes instead of 64, 12 bytes each. The longest a phone can send
+# is 512 bytes (doc/BLE.md, section 4): 29 pieces of 18 bytes on the shortest link (MTU 23).
+CONFIG_BT_NIMBLE_ATT_MAX_PREP_ENTRIES=32

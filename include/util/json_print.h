@@ -10,8 +10,8 @@ extern "C" {
 #include <stddef.h>
 
 /**
- * About how many bytes `item` takes printed without whitespace, terminator included. Strings are
- * counted exactly, numbers as 16 bytes each.
+ * About how many bytes `item` takes printed without whitespace, terminator included. Strings and
+ * whole numbers are counted exactly, other numbers as the 25 bytes they take at most.
  */
 size_t json_print_size_hint(const cJSON* item);
 
@@ -27,6 +27,12 @@ size_t json_print_size_hint(const cJSON* item);
  * Returns NULL without memory. Free the result with cJSON_free().
  */
 char* json_print_compact(const cJSON* item);
+
+/**
+ * The same with `room` free bytes in front of the text, for a header that goes out with it. Returns
+ * the block, whose text starts at block + room; free the block with cJSON_free().
+ */
+char* json_print_with_room(const cJSON* item, size_t room);
 
 /**
  * Add `text`, a block from malloc(), to `object` under `name` without copying it: as a string

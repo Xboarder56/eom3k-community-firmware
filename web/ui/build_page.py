@@ -11,10 +11,14 @@ firmware embeds, must not read the URL's query at all: a link could otherwise po
 another server, which could then show a stopped motor while it runs and swallow STOP. The build
 fails if it does (PROD_FORBIDDEN).
 
-The minifier is deliberately simple and line-based, so it cannot change what the code means:
-  - JS: lines are trimmed; blank lines, whole-line // comments and block comments that start a
-    line are dropped, and a // comment after code when it is plainly one (_TAIL_COMMENT). Lines stay separate (no reliance on semicolons). A template literal may not
-    span lines (checked: the build fails rather than corrupt one).
+The minifier is deliberately simple, so it cannot change what the code means (tests/build_test.js
+compares the syntax tree of the page's script before and after):
+  - JS: lines are trimmed; blank lines and comments are dropped, and the spaces that separate
+    nothing (squeeze_js), a ";" or "," before a closing bracket, and the brackets around an arrow
+    function's only parameter. A line break goes only after ";", "{", "(", "[" or "," and before "}",
+    where it never means anything; all others stay (no reliance on semicolons). Names stay as they are. A string, a regular
+    expression or a template literal may not span lines (checked: the build fails rather than corrupt
+    one).
   - CSS: comments removed, whitespace collapsed.
   - HTML: lines trimmed, comments removed.
 
@@ -32,7 +36,10 @@ Web Bluetooth only: the files in PAGES_JS go in before app.js, lines between "//
 are dropped, style_ble.css is added, and a Content-Security-Policy allows no network access at all
 (Web Bluetooth is not network access). The firmware's page is the other way round: the marker
 lines are comments, so it is byte for byte what it was without them, and the build fails if
-anything of the Bluetooth build reaches it (PROD_FORBIDDEN). With --pages, --version X names the
+anything of the Bluetooth build reaches it (DEVICE_FORBIDDEN). The plugin list ("Browse plugins",
+DEVICE_JS) and the check for a newer firmware are what in the firmware's page asks the internet, and only that
+page has them: the build fails if it names any other address or asks in another place (DEVICE_ADDRESSES,
+DEVICE_FETCHES), or if any of them reaches the Bluetooth page (PAGES_FORBIDDEN). With --pages, --version X names the
 firmware the page belongs to, on its start screen, and --test marks a test version (for /phone/test/).
 
 usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages [--version X] [--test]]
@@ -71,10 +78,14 @@ JS_FILES = [
     "page_settings.js",
     "page_recordings.js",
     "page_plugins.js",
+    "plugin_store.js",
+    "page_update.js",
     "page_device.js",
     "app.js",
 ]
 
+# Not in the Bluetooth build, which reaches no network: the plugin list on GitHub, firmware updates.
+DEVICE_JS = ["plugin_store.js", "page_update.js"]
 # Only in the Bluetooth build (--pages), in this order, before app.js.
 PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
 PAGES_CSS = "style_ble.css"
@@ -84,7 +95,7 @@ PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
 PAGES_CSP = DEMO_CSP
 
 # Budget for the gzipped page (doc/WebUI.md, "Limits").
-BUDGET_GZ = 60 * 1024
+BUDGET_GZ = 64 * 1024
 
 DEV_BEGIN = "// @dev-begin"
 DEV_END = "// @dev-end"
@@ -108,8 +119,24 @@ DEVICE_FORBIDDEN = [
     r"@(pages|ws)-(begin|end)",
 ]
 
-# The Bluetooth build must not hold the WebSocket connection, nor the markers.
+# The addresses the firmware's page may name: the plugin list and its source (plugin_store.js), and
+# the name of SVG. Two fetch() are in it: one takes the first of them, the other the device's own update
+# address (its setting remote_update_url), for the version there (page_update.js).
+DEVICE_ADDRESSES = {
+    "https://xboarder56.github.io/eom3k-community-plugins/",
+    "https://github.com/Xboarder56/eom3k-community-plugins/tree/main/",
+    "http://www.w3.org/2000/svg",
+}
+DEVICE_FETCHES = [r"\bfetch\s*\(\s*STORE_URL\b", r"\bfetch\s*\(\s*url\s*\+\s*'/version\.txt'"]
+# Every other way out of the page.
+ASKS_NETWORK = r"\bfetch\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|\bimportScripts\b|\bimport\s*\("
+
+# The Bluetooth build must not hold the WebSocket connection, the plugin list, nor the markers.
 PAGES_FORBIDDEN = [
+    ASKS_NETWORK,
+    r"\bpluginStore\b",
+    r"\bfwUpdate\b",
+    r"eom3k-community-plugins",
     r"new\s+Conn\s*\(",
     r"wsUrl\s*\(\s*\)\s*\)",
     r"@(pages|ws|dev)-(begin|end)",
@@ -163,9 +190,99 @@ def check_production(html, pages=False):
         raise BuildError("the production page contains development-only code: " + ", ".join(found))
 
 
-# A comment after code: " // " after the end of a statement or of a list's line, with no quote, slash
-# or backslash in it. Anything else stays: a few bytes, never a changed string.
-_TAIL_COMMENT = re.compile(r"(?<=[;{},()]) +// [^'\"`/\\]*$")
+def check_network(html):
+    """The firmware's page asks the network for the plugin list and the newest firmware's version only
+    (DEVICE_ADDRESSES, DEVICE_FETCHES)."""
+    other = set(re.findall(r"https?://[^\s'\"`<>)]+", html)) - DEVICE_ADDRESSES
+    if other:
+        raise BuildError("the page names an address it should not: " + ", ".join(sorted(other)))
+    if len(re.findall(ASKS_NETWORK, html)) != len(DEVICE_FETCHES) or \
+            any(len(re.findall(f, html)) != 1 for f in DEVICE_FETCHES):
+        raise BuildError("the page may ask the network in two places only (plugin_store.js, page_update.js)")
+
+
+# A "/" after one of these, or after one of these words, starts a regular expression; after anything
+# else it divides.
+_REGEX_AFTER = set("(,=:[!&|?{};+-*%~^<>")
+_REGEX_AFTER_WORD = re.compile(r"(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|await)$")
+_WORD_CHAR = re.compile(r"[\w$]")
+# "(x)" before "=>", and not after a word ("async (x) =>").
+_ONE_PARAMETER = re.compile(r"(?<![\w$])\(([\w$]+)\)$")
+
+
+def _drop_semicolon(code):
+    """code without the ";" at its end, which a "}" follows, unless the ";" is a statement of its own:
+    "for (...);", "while (...);", "if (...);", "else;"."""
+    if not code.endswith(";"):
+        return code
+    if code.endswith(");"):
+        depth = 0
+        for at in range(len(code) - 2, -1, -1):
+            depth += {")": 1, "(": -1}.get(code[at], 0)
+            if depth == 0:
+                break
+        if depth or re.search(r"\b(?:for|while|if|await)$", code[:at]):
+            return code
+    elif not re.search(r"[\w$\]}'\"`/+-];$", code) or re.search(r"\b(?:else|do);$", code):
+        return code
+    return code[:-1]
+
+
+def squeeze_js(line, where="js"):
+    """One line of code without its comments and without the spaces that separate nothing. Strings,
+    template literals and regular expressions stay as they are; so does a space beside a "/", between
+    two "+" or two "-", and between a number and a dot."""
+    out = ""
+    i = 0
+    n = len(line)
+    while i < n:
+        c = line[i]
+        end = None
+        if c in "'\"`":
+            end = i + 1
+            while end < n and line[end] != c:
+                end += 2 if line[end] == "\\" else 1
+            if c == "`" and "${" in line[i:end] and re.search(r"\$\{[^}]*$", line[i:end]):
+                raise BuildError(f"{where}: a template literal inside another is too much for this minifier")
+        elif c == "/" and line[i + 1:i + 2] == "/":
+            break
+        elif c == "/" and line[i + 1:i + 2] == "*":
+            end = line.find("*/", i + 2)
+            if end < 0:
+                raise BuildError(f"{where}: a block comment that starts after code may not span lines")
+            # As a space: a comment separates words.
+            line = line[:i] + " " + line[end + 2:]
+            n = len(line)
+            continue
+        elif c == "/" and (not out.strip() or out.rstrip()[-1] in _REGEX_AFTER or _REGEX_AFTER_WORD.search(out.rstrip())):
+            end = i + 1
+            in_class = False
+            while end < n and (line[end] != "/" or in_class):
+                if line[end] == "\\":
+                    end += 1
+                elif line[end] in "[]":
+                    in_class = line[end] == "["
+                end += 1
+        if end is not None:
+            if end >= n:
+                raise BuildError(f"{where}: a string, template literal or regular expression may not span lines")
+            out += line[i:end + 1]
+            i = end + 1
+        elif c == " ":
+            while i < n and line[i] == " ":
+                i += 1
+            before, after = out[-1:], line[i:i + 1]
+            if (_WORD_CHAR.match(before) and _WORD_CHAR.match(after)) or "/" in (before, after) or \
+                    (before == after and before in ("+", "-")) or (before.isdigit() and after == "."):
+                out += " "
+        else:
+            if c == "}":
+                out = _drop_semicolon(out)
+            elif line[i:i + 2] == "=>":
+                out = _ONE_PARAMETER.sub(r"\1", out)
+            out += c
+            i += 1
+    return out.rstrip()
 
 
 def minify_js(text, name="js"):
@@ -192,11 +309,20 @@ def minify_js(text, name="js"):
             if not rest:
                 continue
             line = rest
-        cut = _TAIL_COMMENT.sub("", line)
-        out.append(cut if all(cut.count(q) % 2 == 0 for q in "'\"`") else line)
+        line = squeeze_js(line, f"{name}:{n}")
+        if line:
+            out.append(line)
     if in_block:
         raise BuildError(f"{name}: unterminated block comment")
-    return "\n".join(out)
+    # No comments are left, and no string spans lines: what a line ends or begins with is code.
+    joined = ""
+    for line in out:
+        if line[0] == "}":
+            joined = _drop_semicolon(joined.rstrip("\n"))
+        if line[0] in ")]}" and joined.endswith(",") and joined[-2] not in "[,":
+            joined = joined[:-1]
+        joined += line if line[-1] in ";{([," else line + "\n"
+    return joined.rstrip("\n")
 
 
 def minify_css(text):
@@ -227,8 +353,9 @@ def build(minify=True, dev=False, pages=False):
         css += "\n" + _read(os.path.join(SRC, PAGES_CSS))
     names = JS_FILES
     if pages:
-        i = JS_FILES.index("app.js")
-        names = JS_FILES[:i] + PAGES_JS + JS_FILES[i:]
+        names = [n for n in JS_FILES if n not in DEVICE_JS]
+        i = names.index("app.js")
+        names = names[:i] + PAGES_JS + names[i:]
     js_parts = []
     for name in names:
         text = strip_dev(_read(os.path.join(SRC, "js", name)), name, dev, pages)
@@ -253,6 +380,8 @@ def build(minify=True, dev=False, pages=False):
         html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="%s">' % PAGES_CSP)
         html = html.replace("<title>Edge-o-Matic 3000</title>", "<title>%s</title>" % PAGES_TITLE)
         check_pages(html)
+    elif minify:
+        check_network(html)
     if not dev:
         check_production(html, pages)
     data = html.encode("utf-8")

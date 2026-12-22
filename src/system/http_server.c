@@ -18,6 +18,9 @@
 
 static const char* TAG = "http_server";
 static httpd_handle_t _server = NULL;
+// What it was started with. Set before it takes a connection.
+static bool _https = false;
+static uint16_t _port = 80;
 
 static const httpd_uri_t routes[] = { {
     .uri = "/",
@@ -29,6 +32,10 @@ static const httpd_uri_t routes[] = { {
     // used to receive these frames and only log them, so clients that send keepalive pings
     // timed out and every close stalled until the client gave up.
     .handle_ws_control_frames = false,
+#if CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT
+    // ESP-IDF 6 does not call the handler for an upgrade (4.4 does): the Origin is read here.
+    .ws_pre_handshake_cb = &websocket_note_origin,
+#endif
 } };
 
 static void init_routes(httpd_handle_t server) {
@@ -154,6 +161,9 @@ static httpd_handle_t start_webserver(void) {
     config.open_fn = websocket_open_fd;
     config.close_fn = websocket_close_fd;
 
+    _https = Config.use_ssl;
+    _port = _https ? https_setup_port(Config.websocket_port) : config.server_port;
+
     if (Config.use_ssl) {
         err = start_ssl(&server, &config);
         if (err != ESP_OK) {
@@ -202,6 +212,11 @@ static void stop_webserver(httpd_handle_t server) {
 esp_err_t http_server_init(void) {
     api_register_all();
     return ESP_OK;
+}
+
+void http_server_get_address(bool* https, uint16_t* port) {
+    *https = _https;
+    *port = _port;
 }
 
 esp_err_t http_server_connect(void) {

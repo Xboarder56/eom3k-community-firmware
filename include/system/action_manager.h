@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "mt_actions.h"
+#include "util/plugin_about.h"
 #include "util/plugin_live.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -17,6 +18,20 @@ void action_manager_dispatch_event(const char* event, int val);
 
 size_t action_manager_get_plugin_count(void);
 mta_plugin_t* action_manager_get_plugin(size_t index);
+/**
+ * @brief The version of a loaded plugin and the number of its warning, from its file; both "" for a
+ * file the loader had to read whole. Never NULL. Valid as long as the plugin is (see
+ * action_manager_read_begin).
+ */
+const plugin_about_t* action_manager_get_plugin_about(const mta_plugin_t* plugin);
+
+/**
+ * @brief Notes that the file of loaded plugin `name` (ignoring case) was turned off (pluginRemove),
+ * or is back (installed again). It runs on either way; an updater must leave a removed one alone.
+ * Does nothing if no such plugin is loaded. Within a read section, or on the main task.
+ */
+void action_manager_note_removed(const char* name, bool removed);
+bool action_manager_plugin_removed(const mta_plugin_t* plugin);
 mta_plugin_t* action_manager_find_plugin(const char* name);
 /**
  * @brief The file a loaded plugin came from, e.g. "/sdcard/plugins/foo/plugin.json".
@@ -77,6 +92,13 @@ void action_manager_read_end(void);
  * @param report what happened
  */
 void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report);
+
+/**
+ * @brief The load itself, for the main task when it has put the file there: with the motor off and
+ * nothing running, that is in update mode (menus/plugin_update_menu.c). Refused as above if memory is
+ * short or the running plugin is in use; job->announce is not called.
+ */
+void action_manager_load_here(const plugin_live_job_t* job, plugin_live_report_t* report);
 
 /** @brief A live load is under way: the plugin files must not be changed. */
 bool action_manager_live_busy(void);
