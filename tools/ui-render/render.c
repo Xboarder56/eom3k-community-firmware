@@ -411,6 +411,49 @@ static void check_stop_button(void) {
     reset_device();
 }
 
+/* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
+ * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
+ * after SAVE. */
+static bool open_row(const char* label) {
+    for (int i = 0; i < all_menus_n; i++) {
+        open_main_screen(); ui_open_menu(all_menus[i], NULL); run_ms(50);
+        if (uitest_current_menu() != all_menus[i]) continue;
+        const ui_menu_item_t* it;
+        for (int r = 0; (it = ui_menu_get_nth_item(all_menus[i], r)); r++) {
+            if (strcmp(it->label, label)) continue;
+            cursor_to(r); click(EOM_HAL_BUTTON_OK); dismiss_toast();
+            return uitest_current_input() != NULL;
+        }
+    }
+    return false;
+}
+static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
+static void check_input_preview(const char* label, uint8_t* saved, const int* applied) {
+    static const char* ways[] = { "BACK", "holding BACK", "holding MID (default)", "a client closing the menus", "another input opening", "SAVE" };
+    enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
+    static int other_value; static ui_input_numeric_t other = IntegerInput("Other", &other_value, "", NULL);
+    for (int w = 0; w < WAYS; w++) {
+        reset_device();
+        int before = *saved;
+        if (!open_row(label)) { PROBLEM("%s: no such input", label); return; }
+        turn(-9);
+        int preview = *applied;
+        if (preview == before || *saved != before) PROBLEM("%s: turning the knob applied %d (saved %d, before %d)", label, preview, *saved, before);
+        switch (w) {
+        case BACK: click(EOM_HAL_BUTTON_BACK); break;
+        case HOLD_BACK: hold(EOM_HAL_BUTTON_BACK); break;
+        case HOLD_MID: hold(EOM_HAL_BUTTON_MID); break;
+        case CLOSE_ALL: ui_close_all(); break;
+        case OTHER_INPUT: ui_open_input((ui_input_t*)&other, NULL); break;
+        default: click(EOM_HAL_BUTTON_OK); break;
+        }
+        int want = w == SAVE ? preview : before;
+        if (*applied != want || *saved != want)
+            PROBLEM("%s: after %s the device uses %d and %d is saved (expected %d)", label, ways[w], *applied, *saved, want);
+    }
+    reset_device();
+}
+
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 
 int main(int argc, char** argv) {
@@ -452,6 +495,8 @@ int main(int argc, char** argv) {
         shot("main-screen", "Main screen", "Main screen  after MID");
         host_pressure = 2870;
         check_stop_button();
+        check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
+        check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
 
     printf("ui-render: default state\n");

@@ -162,6 +162,12 @@ Bluetooth stack is short of buffers, and a real session.
   speed 0 first, and the wait starts once that has gone out to a Bluetooth toy (up to 1 s). Only
   these actions, started in the menu, do this; a Wi-Fi drop or reconnect stops nothing. Checked on
   the host; not yet tried on a device.
+- **Sensor Sensitivity kept the value you were trying out.** Leaving it with BACK did not put the
+  saved sensitivity back: the sensor went on with the tried one until a restart, while the screen
+  and the web page showed the saved one. With a lower one, squeezes read smaller and arousal might
+  never have reached the limit. The saved value is now back in use however the setting is
+  closed without SAVE; LED Brightness the same. Checked on the host with the firmware's own menu code
+  (`tools/ui-render --check`); not yet tried on a device.
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release

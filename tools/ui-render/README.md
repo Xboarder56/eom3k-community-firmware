@@ -62,13 +62,15 @@ python3 tools/ui-render/sheet.py --compare <before-out> <after-out> <file.png> \
 
 It also checks the main screen's STOP button (`check_stop_button()` in `render.c`): a very short tap,
 a press and a hold must each stop the motor as the button goes down, with and without a message up.
+And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
+(`check_input_preview()`): however they close, the saved value is back in use, unless SAVE was pressed.
 
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | A screen was blank, the walk lost its way in a menu, or STOP did not stop the motor |
+| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, or an input left without SAVE kept its trial value |
 | 2 | A file under `src/ui` or `src/menus` did not compile, or the link failed |
 | 3 | The render timed out (120 s) |
 

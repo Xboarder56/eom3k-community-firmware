@@ -440,6 +440,15 @@ void ui_input_handle_close(const ui_input_t* i, UI_INPUT_ARG_TYPE arg) {
         break;
     }
 
+    case INPUT_TYPE_BYTE: {
+        // Sensor Sensitivity and LED Brightness apply each turn of the knob at once: closed
+        // without SAVE, the saved value goes back in.
+        ui_input_byte_t* input = (ui_input_byte_t*)i;
+        _numeric_value = (int)*input->value;
+        _set_value(i, 0, arg);
+        break;
+    }
+
     case INPUT_TYPE_TOGGLE: {
         ui_input_toggle_t* input = (ui_input_toggle_t*)i;
         _numeric_value = *input->value;

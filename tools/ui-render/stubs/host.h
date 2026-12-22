@@ -10,6 +10,8 @@ extern eom_hal_button_callback_t host_button_cb;
 extern eom_hal_encoder_callback_t host_encoder_cb;
 extern uint8_t host_motor;
 extern uint16_t host_pressure;
+extern int host_sensitivity;      /* the gain last written to the sensor, -1: none */
+extern int host_led_brightness;   /* the knob light's, -1: none */
 extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */
 extern bool host_recording;
