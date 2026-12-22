@@ -15,7 +15,9 @@ endif()
 idf_component_register(SRCS ${app_sources}
                        EMBED_FILES ${CMAKE_SOURCE_DIR}/web/ui/build/index.html.gz)
 
-# A crash stops the motor before the CPU halts (src/system/panic_motor_stop.c).
+# A crash stops the motor before the CPU halts (src/system/panic_motor_stop.c). The display's SPI
+# queues, which nothing uses, are made short (src/system/spi_queue.c).
 if(NOT CMAKE_SCRIPT_MODE_FILE)
-    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler"
+                          "-Wl,--wrap=spi_bus_add_device")
 endif()
