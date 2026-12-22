@@ -379,6 +379,10 @@ static command_err_t _finish(cJSON* response) {
                      : _fail(response, "Out of memory", "no_memory");
     }
     install.active = false;
+    // If it was removed and still runs, its file is back now, whether the load below works or not.
+    action_manager_read_begin();
+    action_manager_note_removed(install.file->name, false);
+    action_manager_read_end();
 
     ESP_LOGI(
         TAG, "Plugin %s %s installed (%u bytes) as %s", install.file->name, install.file->upload.version,
@@ -604,6 +608,9 @@ static command_err_t _plugin_remove(cJSON* response, const char* name, remove_pa
     }
 
     if (renamed > 0) {
+        action_manager_read_begin();
+        action_manager_note_removed(name, true);
+        action_manager_read_end();
         if (loaded != NULL) {
             ui_toast("%s\n%s\n%s", _("Plugin removed:"), name, _("Restart to unload it."));
         } else {

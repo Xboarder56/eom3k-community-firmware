@@ -123,7 +123,8 @@ once; then it updates one after the other, each checked as above, with a line fo
 permissions than the installed version, comes with a warning the installed version did not have, or is
 for newer firmware is not made this way: it is named, and waits for its own Update button, which shows what is new. A
 damaged file is passed over; a lost connection, a session that starts, the lock or Cancel ends the
-run, and the summary says what was done and what was not tried.
+run, and the summary says what was done and what was not tried. A plugin that was removed and only
+runs until the restart is not updated: the list offers it as not installed.
 
 **Who asks GitHub.** Your browser, only when you tap Show, Refresh or a plugin's button; the device does not
 go online. GitHub sees your internet address, as with any website, but not the device's address

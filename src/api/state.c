@@ -367,6 +367,7 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
             if (permissions == NULL) permissions = cJSON_CreateArray();
             if (!cJSON_AddItemToObject(entry, "permissions", permissions)) cJSON_Delete(permissions);
             cJSON_AddStringToObject(entry, "warningId", about->warning_id);
+            if (action_manager_plugin_removed(plugin)) cJSON_AddTrueToObject(entry, "removed");
         }
         cJSON_AddItemToArray(plugins, entry);
     }

@@ -24,6 +24,14 @@ mta_plugin_t* action_manager_get_plugin(size_t index);
  * action_manager_read_begin).
  */
 const plugin_about_t* action_manager_get_plugin_about(const mta_plugin_t* plugin);
+
+/**
+ * @brief Notes that the file of loaded plugin `name` (ignoring case) was turned off (pluginRemove),
+ * or is back (installed again). It runs on either way; an updater must leave a removed one alone.
+ * Does nothing if no such plugin is loaded. Within a read section, or on the main task.
+ */
+void action_manager_note_removed(const char* name, bool removed);
+bool action_manager_plugin_removed(const mta_plugin_t* plugin);
 mta_plugin_t* action_manager_find_plugin(const char* name);
 /**
  * @brief The file a loaded plugin came from, e.g. "/sdcard/plugins/foo/plugin.json".

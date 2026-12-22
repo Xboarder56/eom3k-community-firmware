@@ -51,6 +51,7 @@ typedef struct {
     mta_scope_t* scope; // NULL for ble_driver plugins (scope is per-instance)
     char* path;         // the file it was loaded from
     plugin_about_t about; // its version and its warning's number
+    bool removed;         // pluginRemove has turned its file off: it only runs until the restart
 } plugin_entry_t;
 
 static list_t _plugins = LIST_DEFAULT();
@@ -587,6 +588,7 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
     entry->plugin = plugin;
     entry->scope = NULL;
     entry->about = about;
+    entry->removed = false;
     entry->path = strdup(path);
 
     if (entry->path == NULL) {
@@ -937,6 +939,21 @@ const plugin_about_t* action_manager_get_plugin_about(const mta_plugin_t* plugin
     }
 
     return &nothing;
+}
+
+void action_manager_note_removed(const char* name, bool removed) {
+    list_node_t* node = find_node(name);
+    if (node != NULL) ((plugin_entry_t*)node->data)->removed = removed;
+}
+
+bool action_manager_plugin_removed(const mta_plugin_t* plugin) {
+    plugin_entry_t* entry = NULL;
+
+    list_foreach(_plugins, entry) {
+        if (entry->plugin == plugin) return entry->removed;
+    }
+
+    return false;
 }
 
 mta_plugin_t* action_manager_find_plugin(const char* name) {

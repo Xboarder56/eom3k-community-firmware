@@ -216,6 +216,8 @@ test('install: over one that is there, from anywhere', async () => {
   await page.locator('.plist tbody tr', { hasText: 'smart-lock' }).locator('button:has-text("Remove")').click();
   await page.click('.modal button.danger');
   await said(page, /Removed smart-lock/);
+  await until(async () => (await button(page, 'smart-lock').textContent()) === 'Install');
+  check('over: one removed before is offered as not installed, although it still runs', (await button(page, 'smart-lock').textContent()) === 'Install' && !/Installed/.test(await row(page, 'smart-lock').innerText()), await row(page, 'smart-lock').innerText());
   await button(page, 'smart-lock').click();
   await page.click('.modal button.primary');
   await until(async () => /Installed smart-lock/.test(await up(page).innerText()));
@@ -297,6 +299,14 @@ test('update all: what asks nothing new, one after the other', async () => {
   await page.click('.modal button:has-text("Update")');
   await until(async () => /Installed dd/.test(await up(page).innerText()));
   check('update all: one update left: no such button', !(await all(page).isVisible()));
+  // Two updates again, one of them for a plugin that is removed and still runs: not offered.
+  page.site['index.json'] = listOf(...next.map((p) => (p.entry.name === 'aa' ? plugin('aa', { version: '3.0.0' }) : p)));
+  await page.locator(STORE + ' .row button').click();
+  await until(() => all(page).isVisible());
+  await page.locator('.plist tbody tr', { hasText: 'aa title' }).locator('button:has-text("Remove")').click();
+  await page.click('.modal button.danger');
+  await until(async () => (await button(page, 'aa').textContent()) === 'Install');
+  check('update all: a removed plugin is no update', (await button(page, 'aa').textContent()) === 'Install' && !(await all(page).isVisible()));
   check('update all: no page errors', page.errors.length === 0, page.errors);
 });
 

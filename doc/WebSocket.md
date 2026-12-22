@@ -1045,7 +1045,8 @@ has them.
 
 With `{"details": true}` (since 2.1.3) each entry also has `permissions` (what the plugin asks for, as
 in its file) and `warningId` (the number of the warning it was published with, from its file's
-`warning_id`; `""` for none), so that a program that updates plugins can tell when an update asks for more
+`warning_id`; `""` for none), and `removed: true` if `pluginRemove` has turned its file off and it only
+runs until the restart, so that a program that updates plugins can tell when an update asks for more
 or comes with a new warning. Not over Bluetooth, where a reply has 4096 bytes at most.
 
 Their names alone, and which of them has the motor, are in `getState` (`plugins`,
