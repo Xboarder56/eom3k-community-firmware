@@ -11,10 +11,13 @@ firmware embeds, must not read the URL's query at all: a link could otherwise po
 another server, which could then show a stopped motor while it runs and swallow STOP. The build
 fails if it does (PROD_FORBIDDEN).
 
-The minifier is deliberately simple and line-based, so it cannot change what the code means:
-  - JS: lines are trimmed; blank lines, whole-line // comments and block comments that start a
-    line are dropped, and a // comment after code when it is plainly one (_TAIL_COMMENT). Lines stay separate (no reliance on semicolons). A template literal may not
-    span lines (checked: the build fails rather than corrupt one).
+The minifier is deliberately simple, so it cannot change what the code means (tests/build_test.js
+compares the syntax tree of the page's script before and after):
+  - JS: lines are trimmed; blank lines and comments are dropped, and the spaces that separate
+    nothing (squeeze_js). A line break goes only after ";", "{", "(", "[" or ",", where it never means
+    anything; all others stay (no reliance on semicolons). Names stay as they are. A string, a regular
+    expression or a template literal may not span lines (checked: the build fails rather than corrupt
+    one).
   - CSS: comments removed, whitespace collapsed.
   - HTML: lines trimmed, comments removed.
 
@@ -163,9 +166,64 @@ def check_production(html, pages=False):
         raise BuildError("the production page contains development-only code: " + ", ".join(found))
 
 
-# A comment after code: " // " after the end of a statement or of a list's line, with no quote, slash
-# or backslash in it. Anything else stays: a few bytes, never a changed string.
-_TAIL_COMMENT = re.compile(r"(?<=[;{},()]) +// [^'\"`/\\]*$")
+# A "/" after one of these, or after one of these words, starts a regular expression; after anything
+# else it divides.
+_REGEX_AFTER = set("(,=:[!&|?{};+-*%~^<>")
+_REGEX_AFTER_WORD = re.compile(r"(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|await)$")
+_WORD_CHAR = re.compile(r"[\w$]")
+
+
+def squeeze_js(line, where="js"):
+    """One line of code without its comments and without the spaces that separate nothing. Strings,
+    template literals and regular expressions stay as they are; so does a space beside a "/", between
+    two "+" or two "-", and between a number and a dot."""
+    out = ""
+    i = 0
+    n = len(line)
+    while i < n:
+        c = line[i]
+        end = None
+        if c in "'\"`":
+            end = i + 1
+            while end < n and line[end] != c:
+                end += 2 if line[end] == "\\" else 1
+            if c == "`" and "${" in line[i:end] and re.search(r"\$\{[^}]*$", line[i:end]):
+                raise BuildError(f"{where}: a template literal inside another is too much for this minifier")
+        elif c == "/" and line[i + 1:i + 2] == "/":
+            break
+        elif c == "/" and line[i + 1:i + 2] == "*":
+            end = line.find("*/", i + 2)
+            if end < 0:
+                raise BuildError(f"{where}: a block comment that starts after code may not span lines")
+            # As a space: a comment separates words.
+            line = line[:i] + " " + line[end + 2:]
+            n = len(line)
+            continue
+        elif c == "/" and (not out.strip() or out.rstrip()[-1] in _REGEX_AFTER or _REGEX_AFTER_WORD.search(out.rstrip())):
+            end = i + 1
+            in_class = False
+            while end < n and (line[end] != "/" or in_class):
+                if line[end] == "\\":
+                    end += 1
+                elif line[end] in "[]":
+                    in_class = line[end] == "["
+                end += 1
+        if end is not None:
+            if end >= n:
+                raise BuildError(f"{where}: a string, template literal or regular expression may not span lines")
+            out += line[i:end + 1]
+            i = end + 1
+        elif c == " ":
+            while i < n and line[i] == " ":
+                i += 1
+            before, after = out[-1:], line[i:i + 1]
+            if (_WORD_CHAR.match(before) and _WORD_CHAR.match(after)) or "/" in (before, after) or \
+                    (before == after and before in ("+", "-")) or (before.isdigit() and after == "."):
+                out += " "
+        else:
+            out += c
+            i += 1
+    return out.rstrip()
 
 
 def minify_js(text, name="js"):
@@ -192,11 +250,13 @@ def minify_js(text, name="js"):
             if not rest:
                 continue
             line = rest
-        cut = _TAIL_COMMENT.sub("", line)
-        out.append(cut if all(cut.count(q) % 2 == 0 for q in "'\"`") else line)
+        line = squeeze_js(line, f"{name}:{n}")
+        if line:
+            out.append(line)
     if in_block:
         raise BuildError(f"{name}: unterminated block comment")
-    return "\n".join(out)
+    # No comments are left, and no string spans lines: these characters are code.
+    return re.sub(r"(?<=[;{(\[,])\n", "", "\n".join(out))
 
 
 def minify_css(text):

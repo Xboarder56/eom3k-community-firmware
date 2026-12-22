@@ -230,6 +230,10 @@ jobs:
           python3 web/ui/build_page.py --out "$RUNNER_TEMP/page"
           python3 web/ui/build_page.py --demo --out "$RUNNER_TEMP/demo.html"
 
+      # The syntax tree of the page's script, before and after the minifier (the parser inside Node).
+      - name: Making the page small changed nothing in its script
+        run: node web/ui/tests/build_test.js
+
       # The Phone Link page is built from the same files: a change to them must not break it. A release
       # publishes it (release.yml, job site-pages).
       - name: Phone Link, wire format and publishing script
