@@ -151,6 +151,11 @@ void test_json_text_leaves_room_in_front(void);
 void test_json_text_never_writes_past_its_room(void);
 void test_json_text_a_value_that_grows_meanwhile(void);
 // end of test_json_text.c
+// test_json_const.c
+void test_json_const_refers_to_texts_in_flash(void);
+void test_json_const_copies_everything_else(void);
+void test_json_const_adds_what_cjson_adds(void);
+// end of test_json_const.c
 
 // test_redact.c
 void test_redact_config_get_prints_stars(void);
@@ -862,6 +867,11 @@ int main(void) {
     RUN_TEST(test_json_text_never_writes_past_its_room);
     RUN_TEST(test_json_text_a_value_that_grows_meanwhile);
     // end of test_json_text.c
+    // test_json_const.c
+    RUN_TEST(test_json_const_refers_to_texts_in_flash);
+    RUN_TEST(test_json_const_copies_everything_else);
+    RUN_TEST(test_json_const_adds_what_cjson_adds);
+    // end of test_json_const.c
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);
