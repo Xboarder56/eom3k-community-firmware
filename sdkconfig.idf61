@@ -114,3 +114,15 @@ CONFIG_LWIP_DHCPS=n
 # operations, which nothing uses (4 KB of flash).
 CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
 CONFIG_MBEDTLS_ECP_RESTARTABLE=n
+
+# Received Wi-Fi packets are copied to a buffer of their own size, and the driver's buffer, 1696 bytes
+# whatever the packet's length, is free again at once. Without this the driver's buffer stays with
+# the packet until the program has read it. An mDNS packet waits for the mdns task, which shares the
+# lowest working priority with the main loop: about 10 ms, and a burst from the LAN held all of them
+# (up to 16 on a device, 2026-12-07; 10 since the limit above). Those 10 are also all there is for
+# commands to arrive in; now they are free for them during such a burst. A packet of 300 bytes holds
+# about 0.4 KB instead of 1.8.
+CONFIG_LWIP_L2_TO_L3_COPY=y
+# mDNS packets waiting for the mdns task: at most 10 (default 16), so that a burst of the largest ones
+# there can be (1.5 KB) does not hold more than the 10 driver buffers did.
+CONFIG_MDNS_ACTION_QUEUE_LEN=10
