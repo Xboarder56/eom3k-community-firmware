@@ -342,7 +342,8 @@ What it cannot do:
   the device is busy runs right after: opening or closing a recording on a slow card (about a
   second, at most 3 seconds), a settings save (`configSave`, at most 4 seconds), a browser
   loading this page (about 2 seconds at most once its request has arrived; several loads in a row
-  add up), a console command (`serialCmd`, at most 10 seconds), plugin settings read or saved
+  add up), the list of recordings (`logList`, longer the more there are: estimated 1 to 5 seconds a page
+  with 300 to 1000 of them), a console command (`serialCmd`, at most 10 seconds), plugin settings read or saved
   (at most 1 second), a plugin installed and loaded at once (at most 3 + 20 seconds), or a reply
   to a page or app that has stopped reading (at most 3 seconds). Commands from other pages or apps are not run in arrival order after such a wait, so a
   speed another client set just before your STOP can run after it and end the hold

@@ -14,7 +14,8 @@ extern "C" {
  * The knob and the buttons are read once a pass of the main loop. While something holds the loop up (a
  * card, a connection), a turn waits, and it may be handled after a stop that came later, from a client,
  * the watchdog or the STOP button itself. So input that is read in the same pass as a stop, or in the
- * first pass after it, does not count, and neither does the rest of a push that began then. STOP itself
+ * first pass after it, does not count, and neither does the rest of a push that began then or was under
+ * way when the stop came: MANUAL let go after a client's stop would start automatic mode. STOP itself
  * always counts. Main task; header only, so the native tests use it as it is (ui.c).
  */
 typedef struct {
@@ -23,8 +24,9 @@ typedef struct {
     uint8_t buttons;  // went down before a stop
 } input_gate_t;
 
-/** All inputs of this pass have been handled. */
-static inline void input_gate_polled(input_gate_t* gate, uint32_t stops) {
+/** All inputs of this pass have been handled. `down`: the buttons down now. */
+static inline void input_gate_polled(input_gate_t* gate, uint32_t stops, uint8_t down) {
+    if (stops != gate->stops) gate->buttons |= down;
     gate->stops = stops;
     gate->stop_button = false;
 }

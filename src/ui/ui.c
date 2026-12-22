@@ -107,7 +107,7 @@ static bool is_stop_button(eom_hal_button_t button) {
 static input_gate_t input_gate;
 
 void ui_inputs_polled(void) {
-    input_gate_polled(&input_gate, orgasm_control_stop_count());
+    input_gate_polled(&input_gate, orgasm_control_stop_count(), eom_hal_get_button_state());
 }
 
 bool ui_stop_button(eom_hal_button_event_t event) {

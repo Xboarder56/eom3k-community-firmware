@@ -848,7 +848,7 @@ The value is not read: send `"stop": true`, or `"stop": {}` to give it a `nonce`
 at once, with the state the stop left: `mode` (the run mode, always `MANUAL_CONTROL`), `motor`
 (always 0), `stopLatched` (always `true`) and `millis` (the device time, as in `readings`): a
 reading with a later `millis` and `stopLatched` `false` shows that the hold was ended after this
-stop. It never waits for the SD card, a recording, a settings save or a plugin, and it also works
+stop. Once it runs, it waits for nothing (when it runs: see below), and it also works
 during a firmware update (it is never answered `busy`). Sending it again is harmless while the hold
 lasts; sent after the hold was ended, it stops again.
 
@@ -862,6 +862,8 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
   request has arrived, as the page is cut off then; several loads queued one after another add up;
 - any connection whose request or frame arrives only in part: the server waits up to 5 s for each
   further piece (its receive timeout) before it gives up on it.
+- `logList`: it looks at every recording on its page of the list, which takes longer the more there are
+  (estimated 1 to 5 s for a page with 300 to 1000 recordings on the card);
 - `serialCmd`: up to 10 s, waiting for the console command's result (`src/api/serial.c`);
 - `pluginConfig` or `pluginConfigSet`: up to 1 s in all (0.5 s for the device's main task to take
   it, 0.5 s for the answer), normally one pass of the main loop;

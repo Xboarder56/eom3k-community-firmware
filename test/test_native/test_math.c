@@ -19,6 +19,8 @@ void test_input_gate_turn_read_with_the_stop_button_does_not_count(void);
 void test_input_gate_a_whole_push_is_ignored(void);
 void test_input_gate_a_lost_release_does_not_reach_the_next_push(void);
 void test_input_gate_stop_always_counts(void);
+void test_input_gate_a_push_under_way_at_a_stop_is_ignored(void);
+void test_input_gate_stop_held_across_a_stop_counts(void);
 void test_phone_frame_size(void);
 void test_phone_frame_encode_vectors(void);
 void test_phone_frame_decode_vectors(void);
@@ -1466,6 +1468,8 @@ int main(void) {
     RUN_TEST(test_input_gate_a_whole_push_is_ignored);
     RUN_TEST(test_input_gate_a_lost_release_does_not_reach_the_next_push);
     RUN_TEST(test_input_gate_stop_always_counts);
+    RUN_TEST(test_input_gate_a_push_under_way_at_a_stop_is_ignored);
+    RUN_TEST(test_input_gate_stop_held_across_a_stop_counts);
 
     // test_motor_output.c
     RUN_TEST(test_motor_output_passes_speeds);

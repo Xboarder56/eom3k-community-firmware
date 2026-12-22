@@ -100,8 +100,8 @@ of it with the firmware's own code, and not yet tried on a device.
   half a second (or a tap under about 25 ms) did not stop the motor. While the controls are locked it is
   ignored, as before.
 - **Nothing pressed together with STOP, or before it, starts the motor again.** Letting go of AUTO after a
-  STOP pressed with it switched automatic mode on, and a turn of the knob made just before a stop could be
-  handled after it. Both are ignored now.
+  STOP pressed with it switched automatic mode on, so did letting go of MANUAL after a stop from the web page
+  or a phone, and a turn of the knob made just before a stop could be handled after it. All are ignored now.
 - **Two buttons together no longer start the motor by accident.** Left and right pressed together in a menu,
   or two buttons on a dark screen, could start automatic mode. A button now acts only on the screen it was
   pressed on.
@@ -146,7 +146,8 @@ of it with the firmware's own code, and not yet tried on a device.
   Brightness.
 - **No usable SD card:** the device starts with default settings, so with an Arousal Limit of 600, and now
   says so.
-- **WebSocket `stop`** also works when memory has run out, and never waits for another command.
+- **WebSocket `stop`** also works when memory has run out. It can still wait for a command that is running
+  (doc/WebSocket.md, "stop"); the STOP button on the device never does.
 - **`setMode` to plugin control** from an app sets the motor to 0 if no plugin has it. It kept running with
   nobody in charge.
 

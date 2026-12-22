@@ -67,8 +67,10 @@ static void drive(bool also_unchanged) {
     uint8_t output = motor_pulse_update(&pulse, now_us, motor_speed > 0) ? motor_speed : 0;
     if (also_unchanged || output != motor_written) {
         motor_written = output;
-        // One byte in the HAL and the PWM's registers: no wait, so it may run under the lock. Two
-        // writes at once could leave the two different.
+        // One byte in the HAL and the PWM's registers, under the lock: two writes at once could leave
+        // the two different. Right after another write, ESP-IDF 6.1 first waits for that one to take
+        // effect (one PWM period, 57 us) with vTaskDelay(1). Under a spinlock that does not switch
+        // tasks; the caller sleeps to the next tick once the lock is given back.
         eom_hal_set_motor_speed(output);
     }
     set_timer(now_us);

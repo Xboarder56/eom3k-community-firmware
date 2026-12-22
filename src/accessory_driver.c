@@ -40,21 +40,15 @@ static void _device_speed_cb(
         if (device->features.tscode) {
             tscode_command_t cmd = TSCODE_COMMAND_DEFAULT;
             cmd.type = speed > 0 ? TSCODE_RECIPROCATING_MOVE : TSCODE_CONDITIONAL_STOP;
-            cmd.speed = (tscode_unit_t*)malloc(sizeof(tscode_unit_t));
-            if (cmd.speed == NULL) {
-                ESP_LOGE(TAG, "_device_speed_cb: out of memory");
-                return;
-            }
-            cmd.speed->unit = TSCODE_UNIT_BYTE;
-            cmd.speed->value = speed;
+            // Not from the heap: a stop must also go out when memory has run out.
+            tscode_unit_t unit = { .unit = TSCODE_UNIT_BYTE, .value = speed };
+            cmd.speed = &unit;
             ESP_LOGD(TAG, " -> TSCODE Device: %s", device->product_name);
 
             char buffer[120] = "";
             tscode_serialize_command(buffer, &cmd, 120);
 
             ESP_LOGD(TAG, "    -> Serialized: %s", buffer);
-            tscode_dispose_command(&cmd);
-
             driver->uart->transmit((uint8_t*)buffer, strlen(buffer));
         }
     }
