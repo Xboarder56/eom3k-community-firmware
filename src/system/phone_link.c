@@ -663,6 +663,46 @@ void phone_link_state_read(const struct websocket_client* client) {
 
 static void _kick(void);
 
+/**
+ * A stop from the phone, now, ahead of everything it sent before it (section 8): a message waiting
+ * is dropped (answered "stopped"), and one running does nothing to the motor or the mode
+ * (phone_link_command_stopped). Host task; no wait, no memory.
+ *
+ * The epoch first: a setMotor of that phone that starts from here on refuses to run, so none can
+ * come between the stop and the epoch and end the stop.
+ */
+static void _stop_now(void) {
+    char* queued = NULL;
+    portENTER_CRITICAL(&_mux);
+    _stop_epoch++;
+    if (_job_state == JOB_QUEUED) {
+        queued = _job_msg;
+        _job_msg = NULL;
+        _job_state = JOB_EMPTY;
+        _job_retry = false;
+    }
+    char* next = _next_msg;
+    _next_msg = NULL;
+    portEXIT_CRITICAL(&_mux);
+
+    orgasm_control_stop();
+
+    portENTER_CRITICAL(&_mux);
+    phone_lease_end(&_lease);
+    _live_urgent = true;
+    portEXIT_CRITICAL(&_mux);
+    if (queued != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
+    if (next != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
+    free(queued);
+    free(next);
+}
+
+// Host task: a message that cannot run (no memory for it, or no place to wait). A "stop" in it is
+// made all the same, as over a WebSocket.
+static void _stop_in(const char* msg, size_t len) {
+    if (websocket_has_stop(msg, len)) _stop_now();
+}
+
 // Runs a waiting message, on the web server's task or Phone Link's own. dispatch: the number the
 // message was dispatched with; a stale dispatch (the watchdog or a stopping server sent it again
 // elsewhere) finds nothing to do.
@@ -777,22 +817,32 @@ static void _kick(void) {
     }
     TaskHandle_t created = NULL;
     if (xTaskCreate(_phone_task, "PHONE", PHONE_TASK_STACK, NULL, 5, &created) != pdPASS) {
-        // No task: the message is lost; say so (the watchdog does not retry this).
+        // No task: the message is lost, and one behind it; say so (the watchdog does not retry
+        // this). Not a stop in them.
         ESP_LOGE(TAG, "No memory for the command task");
         char* msg = NULL;
+        char* next = NULL;
+        size_t len = 0, next_len = 0;
         uint32_t gen = 0;
         portENTER_CRITICAL(&_mux);
         if (_job_state == JOB_QUEUED) {
             msg = _job_msg;
+            len = _job_len;
             gen = _job_gen;
-            _job_msg = NULL;
+            next = _next_msg;
+            next_len = _next_len;
+            _job_msg = _next_msg = NULL;
             _job_state = JOB_EMPTY;
         }
         portEXIT_CRITICAL(&_mux);
-        if (msg != NULL) {
-            free(msg);
-            _reply(NULL, PHONE_ERR_NO_MEMORY, gen);
+        if (msg != NULL && (websocket_has_stop(msg, len) ||
+                            (next != NULL && websocket_has_stop(next, next_len)))) {
+            orgasm_control_stop();
         }
+        if (msg != NULL) _reply(NULL, PHONE_ERR_NO_MEMORY, gen);
+        if (next != NULL) _reply(NULL, PHONE_ERR_NO_MEMORY, gen);
+        free(msg);
+        free(next);
         return;
     }
     portENTER_CRITICAL(&_mux);
@@ -810,6 +860,7 @@ void phone_link_server_stopping(void) {
 // Host task: a complete message from the phone.
 static void _message(uint8_t* msg, size_t len) {
     if (_free_heap() < PHONE_MIN_FREE_HEAP) {
+        _stop_in((const char*)msg, len);
         free(msg);
         _reply(NULL, PHONE_ERR_NO_MEMORY, _gen);
         return;
@@ -831,6 +882,7 @@ static void _message(uint8_t* msg, size_t len) {
     }
     portEXIT_CRITICAL(&_mux);
     if (busy) {
+        _stop_in((const char*)msg, len);
         free(msg);
         _reply(NULL, PHONE_ERR_BUSY, _gen);
     } else if (start) {
@@ -1292,7 +1344,13 @@ static void _rx_frame(const uint8_t* data, size_t n) {
         case PHONE_FRAME_OUT_KEEPALIVE: break;
         case PHONE_FRAME_OUT_FRAME_ERROR: _reply(NULL, PHONE_ERR_FRAME, _gen); break;
         case PHONE_FRAME_OUT_TOO_LARGE: _reply(NULL, PHONE_ERR_TOO_LARGE, _gen); break;
-        case PHONE_FRAME_OUT_NO_MEMORY: _reply(NULL, PHONE_ERR_NO_MEMORY, _gen); break;
+        case PHONE_FRAME_OUT_NO_MEMORY:
+            // A message of one frame is all here (section 6); a lone stop is one.
+            if (n > PHONE_FRAME_FIRST_HEADER && (data[0] & PHONE_FRAME_E)) {
+                _stop_in((const char*)data + PHONE_FRAME_FIRST_HEADER, n - PHONE_FRAME_FIRST_HEADER);
+            }
+            _reply(NULL, PHONE_ERR_NO_MEMORY, _gen);
+            break;
         }
     }
 }
@@ -1321,33 +1379,12 @@ static int _access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ct
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
     switch (chr) {
     case CHR_STOP: {
-        // Inline: no queue, no memory, not refused during an update or a lock (section 8).
-        orgasm_control_stop();
-        // It wins over everything this phone sent before it (section 8): a message waiting or
-        // half received is dropped (answered "stopped"), and one running does nothing to the
-        // motor or the mode (phone_link_command_stopped).
-        char* queued = NULL;
-        char* next = NULL;
-        portENTER_CRITICAL(&_mux);
-        phone_lease_end(&_lease);
-        _live_urgent = true;
-        _stop_epoch++;
-        if (_job_state == JOB_QUEUED) {
-            queued = _job_msg;
-            _job_msg = NULL;
-            _job_state = JOB_EMPTY;
-            _job_retry = false;
-        }
-        next = _next_msg;
-        _next_msg = NULL;
-        portEXIT_CRITICAL(&_mux);
+        // Inline: no queue, no memory, not refused during an update or a lock (section 8). What
+        // the phone sent before it is dropped, a message half received too.
+        _stop_now();
         bool partial = phone_frame_rx_busy(&_rx);
         phone_frame_rx_reset(&_rx);
-        if (queued != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
-        if (next != NULL) _reply(NULL, PHONE_ERR_STOPPED, _gen);
         if (partial) _reply(NULL, PHONE_ERR_STOPPED, _gen);
-        free(queued);
-        free(next);
         return 0;
     }
 

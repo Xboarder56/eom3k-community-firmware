@@ -23,6 +23,8 @@ extern "C" {
 #define PHONE_FRAME_S 0x80
 #define PHONE_FRAME_E 0x40
 #define PHONE_FRAME_COUNTER_MASK 0x3F
+// Bytes before the message in a first frame.
+#define PHONE_FRAME_FIRST_HEADER 3
 
 // Largest message each way (Info bytes 4-7).
 #define PHONE_FRAME_MAX_MESSAGE_IN 2048

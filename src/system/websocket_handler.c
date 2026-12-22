@@ -718,11 +718,10 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
     }
 }
 
-bool websocket_stop_unparsed(const char* payload, size_t len) {
+bool websocket_has_stop(const char* payload, size_t len) {
     bool has_stop;
-    bool valid = json_scan_member(payload, len, WS_MAX_JSON_DEPTH, "stop", &has_stop);
-    if (has_stop) orgasm_control_stop();
-    return valid;
+    json_scan_member(payload, len, WS_MAX_JSON_DEPTH, "stop", &has_stop);
+    return has_stop;
 }
 
 char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory) {
@@ -742,7 +741,9 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
     // with both, websocket_run_commands() runs it.
     bool out_of_memory = false;
     if (!too_deep && !too_many_values && (command == NULL || response == NULL)) {
-        out_of_memory = websocket_stop_unparsed(payload, len);
+        bool has_stop;
+        out_of_memory = json_scan_member(payload, len, WS_MAX_JSON_DEPTH, "stop", &has_stop);
+        if (has_stop) orgasm_control_stop();
     }
 
     if (response == NULL) {

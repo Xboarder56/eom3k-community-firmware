@@ -147,11 +147,10 @@ esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd);
 void websocket_close_fd(httpd_handle_t hd, int sockfd);
 
 /**
- * For a message whose commands will not run (no memory for them, or no place to wait): a "stop" at
- * its top level is made all the same, found in the text. No memory, no lock, any task. Returns
- * whether the text is valid JSON.
+ * For a message that will not be parsed (no memory for it, or no place to wait): whether it is valid
+ * and has a "stop" at its top level, which the caller then makes. No memory, no lock, any task.
  */
-bool websocket_stop_unparsed(const char* payload, size_t len);
+bool websocket_has_stop(const char* payload, size_t len);
 
 /**
  * Handle one inbound text message as a WebSocket text frame is handled (nesting, value and command
