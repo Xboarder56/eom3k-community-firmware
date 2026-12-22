@@ -413,7 +413,8 @@ If the screen is dimmed, off or showing the screensaver, the first press of any 
 it: no mark is written, no menu opens and no message closes. Click again for the mark; a second
 click counts however soon it comes (a quick double click wakes the screen and writes one mark).
 The exception is the motor stop: the middle button on the main screen stops the motor whether
-the screen is lit or not.
+the screen is lit or not. The knob keeps working too: see [Screen dim and
+timeout](#screen-dim-and-timeout).
 
 ### The record icon, files and columns
 
@@ -638,8 +639,9 @@ without a button press or knob turn, and **Screen Timeout** (`screen_timeout_sec
 off, or shows the screensaver if that is on. 0 turns either off; both are 0 (off) unless you set
 them. If the timeout is shorter than the
 dim delay, the screen goes straight to off or the screensaver. The screensaver runs at the dim
-level. The first press of any button brings full brightness back (and does nothing else; see Knob
-Marks).
+level. The first press of any button brings full brightness back (and does nothing else, except STOP; see Knob
+Marks). **The knob keeps working while the screen is dimmed or off:** a turn wakes the screen and, on
+the main screen, also changes the motor speed in manual mode or the Arousal Limit in automatic mode.
 
 Also in UI Settings, **Denial Display** (`denial_count_mode`) sets how the denial count on the main
 screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 000 again) or Hex
