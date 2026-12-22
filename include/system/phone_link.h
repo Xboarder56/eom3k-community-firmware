@@ -69,11 +69,17 @@ phone_pair_start_t phone_link_pair_begin(void);
 /** Closes the window (page closed); a phone still waiting is refused. Main task. */
 void phone_link_pair_end(void);
 
-/** The window's state, and the seconds left of the window or of the prompt. */
-phone_pair_state_t phone_link_pair_state(int* seconds_left);
+/**
+ * The window's state, the seconds left of the window or of the prompt, and with PHONE_PAIR_ASK the
+ * number of the question: another phone that asks has another number.
+ */
+phone_pair_state_t phone_link_pair_state(int* seconds_left, uint32_t* question);
 
-/** The knob (true) or BACK (false) on "Allow this phone?". Main task. */
-void phone_link_pair_answer(bool allow);
+/**
+ * The knob (true) or BACK (false) on "Allow this phone?", for the question of that number: an answer
+ * to one that is gone does nothing. Main task.
+ */
+void phone_link_pair_answer(bool allow, uint32_t question);
 
 /* ---- Main loop and inputs ---- */
 
@@ -103,6 +109,13 @@ const struct websocket_client* phone_link_client(void);
 
 /** A copy of a broadcast for the phone (events, readings at most 2 Hz, wifiStatus). Any task. */
 void phone_link_broadcast(cJSON* root, int broadcast_flags);
+
+/**
+ * Whether a knob_light event may go out now: not while other broadcasts wait for the phone. In
+ * automatic mode the colour changes at every step, and would take the few places of events such as a
+ * denial. Asked again at the next pass, so the latest colour follows. Main loop.
+ */
+bool phone_link_knob_light_wanted(void);
 
 /** The phone is subscribed to JSON readings and one is due. Main loop. */
 bool phone_link_readings_wanted(void);

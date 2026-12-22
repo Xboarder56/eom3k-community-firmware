@@ -733,6 +733,54 @@ static void check_hold(void) {
     if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
     reset_device();
 }
+/* "Allow this phone?" lets a phone control the motor: only a click that began on the question allows it,
+ * never a long push, a push from before it, one for another phone's question or one on a message. */
+static void phone_asks(uint32_t question) { host_phone_question = question; host_phone_answer = -1; run_ms(50); }
+static void down(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(50); }
+static void up(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_PRESS); run_ms(50); }
+static void check_phone_question(void) {
+    static const eom_hal_button_t allow[] = { EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int i = 0; i < 2; i++) {
+        const char* b = i ? "the knob" : "ALLOW";
+        reset_device(); phone_asks(0); open_main_screen();
+        down(allow[i]); ui_open_page(&PAGE_PAIR_PHONE, NULL); phone_asks(1); up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, pushed on the main screen, answers it", b);
+        phone_asks(0); down(allow[i]); phone_asks(2); run_ms(600); up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, pushed before the question, answers it", b);
+        phone_asks(0); phone_asks(3); click(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s answers it before it could be read", b);
+        run_ms(600); hold(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: holding %s answers it", b);
+        up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: the release after holding %s answers it", b);
+        down(allow[i]); phone_asks(4); up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: a push of %s on one phone's question answers another's", b);
+        run_ms(600); down(allow[i]); ui_toast("%s", "Message"); run_ms(50); up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, let go under a message, answers it", b);
+        click(allow[i]);
+        if (host_phone_answer != -1 || ui_toast_is_active()) PROBLEM("Allow this phone?: %s on a message: answer %d", b, host_phone_answer);
+        down(allow[1 - i]); up(allow[i]);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: another button's push with %s's release answers it", b);
+        run_ms(30000);
+        if (host_phone_answer != -1) PROBLEM("Allow this phone?: answers itself");
+        if (!i) shot("phone-link", "Phone Link", "Pair a Phone  a phone asks");
+        click(allow[i]);
+        if (host_phone_answer != 1) PROBLEM("Allow this phone?: a click of %s does not allow it", b);
+    }
+    for (int i = 0; i < 2; i++) {
+        reset_device(); phone_asks(5); ui_open_page(&PAGE_PAIR_PHONE, NULL); run_ms(50);
+        if (i) hold(EOM_HAL_BUTTON_BACK); else click(EOM_HAL_BUTTON_BACK);
+        if (host_phone_answer != 0 || uitest_current_page() == &PAGE_PAIR_PHONE) PROBLEM("Allow this phone?: %s BACK does not refuse", i ? "holding" : "pressing");
+        dismiss_toast();
+    }
+    reset_device(); phone_asks(6); ui_open_page(&PAGE_PAIR_PHONE, NULL); run_ms(600);
+    control_lock_engage("Test"); run_ms(600);
+    click(EOM_HAL_BUTTON_OK); click(EOM_HAL_BUTTON_MENU);
+    if (host_phone_answer != -1) PROBLEM("Allow this phone?: answered while the controls are locked");
+    dismiss_toast(); shot("phone-link", "Phone Link", "Pair a Phone  a phone asks, controls locked");
+    control_lock_release(); phone_asks(0);
+    reset_device();
+}
 /* Networking: the Wi-Fi row says what it does although the link comes and goes by itself, and a press
  * never does the opposite; a switch leaves the cursor on its row and says "Connecting..." */
 static bool row_reads(int r, const char* text) {
@@ -992,6 +1040,7 @@ int main(int argc, char** argv) {
         check_languages();
         check_save_message();
         check_wifi_row();
+        check_phone_question();
         check_port_scan();
         check_update_messages();
         check_menu_wait("Check for Updates", "");

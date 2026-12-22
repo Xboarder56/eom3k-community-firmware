@@ -525,6 +525,12 @@ Pair a Phone (a page; the control loop keeps running):
 ```
 
 - The waiting screen closes after 60 s, or with BACK. The "Allow" screen has its own 30 s.
+- Only a click of the knob or of ALLOW allows the phone: pushed and let go on this question, once it
+  has been on the screen for 0.5 s. A long push, a push that began on another screen or before the
+  question, one for another phone's question and one that closes a message do nothing. A long push of
+  BACK refuses, as a short one does.
+- While the controls are locked no button answers. The screen says "Unlock first.", and the question
+  runs out, which refuses.
 - Messages (shown for 3 s, or until a click):
 
 | When | Text |

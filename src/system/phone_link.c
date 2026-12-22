@@ -40,6 +40,7 @@
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
+#include "util/console_policy.h"
 #include "util/phone_frame.h"
 #include "util/phone_lease.h"
 #include "util/phone_policy.h"
@@ -609,6 +610,7 @@ void phone_link_broadcast(cJSON* root, int broadcast_flags) {
 
     char* text = NULL;
     if (_free_heap() >= PHONE_MIN_FREE_HEAP) text = cJSON_PrintUnformatted(root);
+    if (text != NULL) console_sanitize_utf8(text); // as websocket_process_text()
     size_t len = text ? strlen(text) : 0;
     bool queued = false;
     portENTER_CRITICAL(&_mux);
@@ -629,6 +631,14 @@ void phone_link_broadcast(cJSON* root, int broadcast_flags) {
         return;
     }
     _post(&_ev_pump);
+}
+
+bool phone_link_knob_light_wanted(void) {
+    portENTER_CRITICAL(&_mux);
+    bool events = _allowed_locked() && (_client.broadcast_flags & WS_BROADCAST_EVENTS) != 0;
+    bool wanted = !events || _bcast_count == 0;
+    portEXIT_CRITICAL(&_mux);
+    return wanted;
 }
 
 bool phone_link_readings_wanted(void) {
@@ -1739,11 +1749,12 @@ void phone_link_pair_end(void) {
     _post(&_ev_apply);
 }
 
-phone_pair_state_t phone_link_pair_state(int* seconds_left) {
+phone_pair_state_t phone_link_pair_state(int* seconds_left, uint32_t* question) {
     uint32_t now = _now();
     portENTER_CRITICAL(&_mux);
     phone_pair_state_t st = _pair_state;
     uint32_t until = st == PHONE_PAIR_ASK ? _prompt_until : _window_until;
+    if (question != NULL) *question = _gen; // a connection asks once at most
     portEXIT_CRITICAL(&_mux);
     if (seconds_left != NULL) {
         int32_t left = (int32_t)(until - now);
@@ -1752,10 +1763,10 @@ phone_pair_state_t phone_link_pair_state(int* seconds_left) {
     return st;
 }
 
-void phone_link_pair_answer(bool allow) {
+void phone_link_pair_answer(bool allow, uint32_t question) {
     bool save = false;
     portENTER_CRITICAL(&_mux);
-    if (_asking && _answer < 0) {
+    if (_asking && _answer < 0 && question == _gen) {
         if (allow) {
             // On the list first (in memory, under the lock the DISCONNECT handler takes too), so
             // a phone leaving now keeps or loses its bond consistently with the list.

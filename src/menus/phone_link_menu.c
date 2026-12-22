@@ -10,6 +10,7 @@
 #include "menus/common.h"
 #include "menus/index.h"
 #include "system/phone_link.h"
+#include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "ui/input.h"
 #include "ui/menu.h"
@@ -27,12 +28,30 @@
 #define LINE_PITCH 9
 #define LINE_CHARS 26
 
+// A push that began before the question could be read is not an answer to it.
+#define ASK_READ_MS 500
+
 static struct {
     phone_pair_state_t shown;
     int seconds;
-    // The ALLOW button went down while "Allow this phone?" showed: only its release answers.
-    bool allow_down;
+    bool locked;
+    // The question on the screen, and since when.
+    uint32_t question;
+    int64_t asked_ms;
+    // The button (the knob or ALLOW) that went down while this question could be read: only its
+    // release within half a second, a click, allows the phone. 0: none.
+    uint8_t allow_down;
 } pair_page;
+
+static int64_t now_ms(void) {
+    return esp_timer_get_time() / 1000;
+}
+
+static void pair_ask_shown(uint32_t question) {
+    pair_page.question = question;
+    pair_page.asked_ms = now_ms();
+    pair_page.allow_down = 0;
+}
 
 // Back to Networking > Phone Link (opening a page closed the menus).
 static void phone_link_menu_return(void) {
@@ -44,7 +63,10 @@ static void phone_link_menu_return(void) {
 
 static void pair_on_open(void* arg) {
     memset(&pair_page, 0, sizeof(pair_page));
-    pair_page.shown = phone_link_pair_state(&pair_page.seconds);
+    uint32_t question = 0;
+    pair_page.shown = phone_link_pair_state(&pair_page.seconds, &question);
+    pair_page.locked = control_lock_is_locked();
+    pair_ask_shown(question);
 }
 
 static void pair_on_close(void* arg) {
@@ -54,7 +76,8 @@ static void pair_on_close(void* arg) {
 
 static ui_render_flag_t pair_on_loop(void* arg) {
     int seconds = 0;
-    phone_pair_state_t st = phone_link_pair_state(&seconds);
+    uint32_t question = 0;
+    phone_pair_state_t st = phone_link_pair_state(&seconds, &question);
     const char* done = NULL;
     switch (st) {
     case PHONE_PAIR_DONE: done = _("Phone paired."); break;
@@ -69,13 +92,16 @@ static ui_render_flag_t pair_on_loop(void* arg) {
         if (done[0] != '\0') ui_toast("%s", done);
         return RENDER;
     }
-    if (st != pair_page.shown || seconds != pair_page.seconds) {
-        if (st != pair_page.shown) pair_page.allow_down = false;
-        pair_page.shown = st;
-        pair_page.seconds = seconds;
-        return RENDER;
+    bool locked = control_lock_is_locked();
+    if (st != pair_page.shown || question != pair_page.question) {
+        pair_ask_shown(question);
+    } else if (seconds == pair_page.seconds && locked == pair_page.locked) {
+        return NORENDER;
     }
-    return NORENDER;
+    pair_page.shown = st;
+    pair_page.seconds = seconds;
+    pair_page.locked = locked;
+    return RENDER;
 }
 
 static void draw_line(u8g2_t* d, int row, const char* text) {
@@ -99,8 +125,12 @@ static void pair_on_render(u8g2_t* d, void* arg) {
     u8g2_SetFontPosTop(d);
     if (ask) {
         draw_line(d, 0, _("Allow this phone?"));
-        draw_line(d, 2, _("Click knob: allow"));
-        snprintf(text, sizeof(text), _("BACK: refuse   %2d s"), pair_page.seconds);
+        // While the controls are locked no button answers: the question runs out, and refuses.
+        draw_line(d, 2, pair_page.locked ? _("Unlock first.") : _("Click knob: allow"));
+        snprintf(
+            text, sizeof(text), pair_page.locked ? _("Refused in %2d s") : _("BACK: refuse   %2d s"),
+            pair_page.seconds
+        );
         draw_line(d, 3, text);
     } else {
         draw_line(d, 0, _("On the phone, open"));
@@ -114,9 +144,12 @@ static void pair_on_render(u8g2_t* d, void* arg) {
 static ui_render_flag_t
 pair_on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
     if (button == EOM_HAL_BUTTON_BACK) {
-        if (event == EOM_HAL_BUTTON_PRESS) {
+        // A long push does the same: it can only refuse.
+        if (event == EOM_HAL_BUTTON_PRESS || event == EOM_HAL_BUTTON_HOLD) {
             // Refuses a phone that waits (pair_on_close), or cancels the window.
-            if (pair_page.shown == PHONE_PAIR_ASK) phone_link_pair_answer(false);
+            if (pair_page.shown == PHONE_PAIR_ASK) {
+                phone_link_pair_answer(false, pair_page.question);
+            }
             phone_link_menu_return();
             if (pair_page.shown == PHONE_PAIR_ASK) {
                 ui_toast("%s", _("Not allowed. On the\nphone, forget the\ndevice."));
@@ -125,14 +158,19 @@ pair_on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg)
         }
         return NORENDER;
     }
-    // The knob's click (MENU) or the ALLOW button (OK), pressed down on this screen.
+    // The knob's click (MENU) or the ALLOW button (OK). It must be meant: a click, not a long push,
+    // that began on this question, once it could be read. (A release from another screen or under
+    // a message never gets here: ui.c.)
     if (button != EOM_HAL_BUTTON_MENU && button != EOM_HAL_BUTTON_OK) return NORENDER;
-    if (pair_page.shown != PHONE_PAIR_ASK) return NORENDER;
     if (event == EOM_HAL_BUTTON_DOWN) {
-        pair_page.allow_down = true;
-    } else if (event == EOM_HAL_BUTTON_PRESS && pair_page.allow_down) {
-        pair_page.allow_down = false;
-        phone_link_pair_answer(true);
+        bool read = pair_page.shown == PHONE_PAIR_ASK && now_ms() - pair_page.asked_ms >= ASK_READ_MS;
+        pair_page.allow_down = read ? (uint8_t)button : 0;
+        return NORENDER;
+    }
+    bool click = event == EOM_HAL_BUTTON_PRESS && pair_page.allow_down == (uint8_t)button;
+    pair_page.allow_down = 0;
+    if (click && pair_page.shown == PHONE_PAIR_ASK) {
+        phone_link_pair_answer(true, pair_page.question);
     }
     return NORENDER;
 }

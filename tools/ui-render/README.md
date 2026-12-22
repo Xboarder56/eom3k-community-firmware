@@ -76,6 +76,7 @@ And that the pause after a stop is shown (`check_pause()`).
 And that the right button's label is what it does in plugin control (`check_right_label()`).
 And that the bars stay full above full scale (`check_bars()`).
 And that Networking's Wi-Fi row says and does what fits the link (`check_wifi_row()`).
+And that only a click that began on "Allow this phone?" allows a phone (`check_phone_question()`).
 And that Language offers only files the fonts can show and survives odd ones (`check_languages()`), and
 that a failed settings save takes "Saved!" back (`check_save_message()`).
 And that long texts are shown whole and messages say what is so (`check_texts()`).
