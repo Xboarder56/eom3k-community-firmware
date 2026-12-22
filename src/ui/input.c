@@ -67,24 +67,13 @@ ui_render_flag_t ui_input_handle_button(
     eom_hal_button_event_t event,
     UI_INPUT_ARG_TYPE arg
 ) {
-    if (event == EOM_HAL_BUTTON_HOLD) {
-        switch (button) {
-        case EOM_HAL_BUTTON_BACK: {
-            ui_close_all();
-            return RENDER;
-        }
-
-        case EOM_HAL_BUTTON_MID: {
-            // resture default
-            ui_input_handle_close(i, arg);
-            return RENDER;
-        }
-
-        default: return NORENDER;
-        }
+    // A hold does what a press does, except that BACK closes the menus as well.
+    if (event == EOM_HAL_BUTTON_HOLD && button == EOM_HAL_BUTTON_BACK) {
+        ui_close_all();
+        return RENDER;
     }
 
-    else if (event == EOM_HAL_BUTTON_PRESS) {
+    if (event == EOM_HAL_BUTTON_PRESS || event == EOM_HAL_BUTTON_HOLD) {
         switch (button) {
         case EOM_HAL_BUTTON_BACK: {
             ui_close_input();

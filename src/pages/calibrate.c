@@ -445,8 +445,15 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
         return RENDER;
     }
 
-    if (event != EOM_HAL_BUTTON_PRESS) return NORENDER;
     bool began_here = page.down_phase[idx] == phase;
+    // OK on the failure screen only closes it, so holding it works too. START, RUN and APPLY need a
+    // press.
+    if (event == EOM_HAL_BUTTON_HOLD && phase == CALIBRATE_FAILED && button == EOM_HAL_BUTTON_OK &&
+        began_here) {
+        leave(false);
+        return RENDER;
+    }
+    if (event != EOM_HAL_BUTTON_PRESS) return NORENDER;
 
     switch (phase) {
     case CALIBRATE_READY:

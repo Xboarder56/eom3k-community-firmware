@@ -19,7 +19,9 @@ On the main screen (the one with the arousal bar):
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
-In a menu, BACK goes up one level. A row that ends in ">" opens a submenu.
+In a menu, BACK goes up one level; hold it to go straight back to the main screen. The other buttons
+in menus and settings work the same with a short or a long push; AUTO / MANUAL and MENU on the main
+screen need a short one (under half a second). A row that ends in ">" opens a submenu.
 
 Arousal Limit, Motor Max Speed and Cooldown Delay are in both the Edging Menu and Edging Settings:
 the same settings, so a change in one shows in the other.

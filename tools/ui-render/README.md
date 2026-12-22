@@ -68,6 +68,8 @@ And that the idle main screen draws what changes (`check_idle_screen()`): the pr
 check and messages, also with arousal and motor standing still.
 And that it shows no pressure during a pressure sensor fault, and says why AUTO is refused then
 (`check_sensor_fault()`).
+And that holding a button does what pressing it does, except where that could start the motor
+(`check_hold()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.

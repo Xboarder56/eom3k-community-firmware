@@ -440,7 +440,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
-extern const ui_menu_t UPDATE_MENU;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -569,8 +569,52 @@ static void check_update_messages(void) {
     reset_device();
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
+/* Holding a button does what pressing it does where nothing can start the motor (a row's ENTER, EDIT
+ * and HELP, an input's SAVE and HELP, closing a message, BACK on a page), and nothing elsewhere. */
+static void check_hold(void) {
+    static const eom_hal_button_t right[] = { EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    reset_device(); open_main_screen();
+    hold(EOM_HAL_BUTTON_OK);
+    if (host_mode != 0) PROBLEM("holding AUTO starts automatic mode");
+    hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_menu()) PROBLEM("holding MENU opens a menu");
+    ui_toast("%s", "Message"); run_ms(50); hold(EOM_HAL_BUTTON_OK);
+    if (ui_toast_is_active() || host_mode != 0) PROBLEM("holding OK over a message: message %s, mode %d", ui_toast_is_active() ? "stays" : "closed", host_mode);
+    ui_toast_blocking("%s", "Busy"); run_ms(50); hold(EOM_HAL_BUTTON_OK);
+    if (!ui_toast_is_active()) PROBLEM("holding OK closes a blocking message");
+    ui_toast_clear();
+    ui_open_page(&EDGING_CHART_PAGE, NULL); run_ms(50); hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_page() != &PAGE_EDGING_STATS) PROBLEM("holding BACK does not leave the chart page");
+    for (int i = 0; i < 2; i++) {
+        reset_device(); open_main_screen(); click(EOM_HAL_BUTTON_MENU);
+        const ui_menu_t* m = uitest_current_menu();
+        hold(right[i]);
+        if (!uitest_current_menu() || uitest_current_menu() == m) PROBLEM("holding button %d on a menu row does not open it", right[i]);
+        reset_device();
+        if (!open_row("Cooldown Delay")) { PROBLEM("no Cooldown Delay row"); return; }
+        int before = Config.cooldown_delay_ms;
+        turn(1); hold(EOM_HAL_BUTTON_MID);
+        if (!ui_toast_is_active()) PROBLEM("holding HELP shows nothing");
+        dismiss_toast(); hold(right[i]);
+        if (uitest_current_input() || Config.cooldown_delay_ms == before) PROBLEM("holding button %d does not save the input", right[i]);
+        dismiss_toast();
+        /* BACK and OK together (as to unlock), BACK let go early: OK alone is no SAVE. */
+        reset_device(); open_row("Cooldown Delay"); before = Config.cooldown_delay_ms; turn(1);
+        host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_BACK; run_ms(50);
+        host_button_cb(right[i], EOM_HAL_BUTTON_DOWN); host_buttons |= right[i]; run_ms(450);
+        host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_HOLD); run_ms(10); host_buttons = right[i]; run_ms(40);
+        host_button_cb(right[i], EOM_HAL_BUTTON_HOLD); run_ms(50); host_buttons = 0; run_ms(50);
+        if (!uitest_current_input() || Config.cooldown_delay_ms != before) PROBLEM("BACK with button %d, BACK let go first: the input was left or saved", right[i]);
+    }
+    /* A row with a button of its own (START) needs a press. */
+    reset_device(); ui_open_menu(&BLUETOOTH_SCAN_MENU, NULL); run_ms(50);
+    const ui_menu_item_t* it = ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0);
+    hold(EOM_HAL_BUTTON_OK);
+    if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
+    reset_device();
+}
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
-    static const char* ways[] = { "BACK", "holding BACK", "holding MID (default)", "a client closing the menus", "another input opening", "SAVE" };
+    static const char* ways[] = { "BACK", "holding BACK", "holding MID (HELP), then BACK", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
     static int other_value; static ui_input_numeric_t other = IntegerInput("Other", &other_value, "", NULL);
     for (int others_write = 0; others_write < 2; others_write++) for (int w = 0; w < WAYS; w++) {
@@ -584,7 +628,7 @@ static void check_input_preview(const char* label, uint8_t* saved, int* applied)
         switch (w) {
         case BACK: click(EOM_HAL_BUTTON_BACK); break;
         case HOLD_BACK: hold(EOM_HAL_BUTTON_BACK); break;
-        case HOLD_MID: hold(EOM_HAL_BUTTON_MID); break;
+        case HOLD_MID: hold(EOM_HAL_BUTTON_MID); dismiss_toast(); click(EOM_HAL_BUTTON_BACK); break;
         case CLOSE_ALL: ui_close_all(); break;
         case OTHER_INPUT: ui_open_input((ui_input_t*)&other, NULL); break;
         default: click(EOM_HAL_BUTTON_OK); break;
@@ -640,6 +684,7 @@ int main(int argc, char** argv) {
         check_press_screen();
         check_idle_screen();
         check_sensor_fault();
+        check_hold();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_update_messages();

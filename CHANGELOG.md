@@ -218,6 +218,12 @@ Bluetooth stack is short of buffers, and a real session.
 - **Without a usable SD card the device started with default settings and did not say so,** so the
   Arousal Limit was 600 instead of your own. It now shows "No usable SD card: default settings." at the
   start. Checked on the host; not yet tried on a device.
+- **A push longer than half a second did nothing on most buttons.** ENTER, EDIT, SAVE, HELP, OK, BACK and
+  "Press any key..." now take a long push as they take a short one. AUTO/MANUAL and MENU on the main
+  screen, a row's START, STOP or DISC, and START, RUN and APPLY in Calibrate still need a short one.
+  Holding BACK in a menu still goes straight to the main screen, and the left and right button
+  held together still only unlock the controls. Holding HELP in a number or on/off input no longer puts
+  the saved value back without a word; BACK does that. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

@@ -254,15 +254,20 @@ ui_render_flag_t ui_menu_handle_button(
     const ui_menu_item_t* item = ui_menu_get_nth_item(m, _index);
     if (item == NULL) return PASS;
 
+    // A hold does what a press does on the rows that say HELP, ENTER or EDIT: none of them can start
+    // the motor. A row with a button of its own (START, DISC, ...) needs a press.
+    bool hold = event == EOM_HAL_BUTTON_HOLD;
+
     if (button == EOM_HAL_BUTTON_MID) {
-        if (event == EOM_HAL_BUTTON_PRESS) {
+        if (event == EOM_HAL_BUTTON_PRESS || (hold && item->on_option == ui_menu_cb_input_help)) {
             if (item->on_option != NULL) {
                 item->on_option(m, item, arg);
                 return RENDER;
             }
         }
     } else if (button == EOM_HAL_BUTTON_OK || button == EOM_HAL_BUTTON_MENU) {
-        if (event == EOM_HAL_BUTTON_PRESS) {
+        bool plain = item->select_str[0] == '\0' || strcmp(item->select_str, _("EDIT")) == 0;
+        if (event == EOM_HAL_BUTTON_PRESS || (hold && plain)) {
             if (item->on_select != NULL) {
                 item->on_select(m, item, arg);
                 return RENDER;

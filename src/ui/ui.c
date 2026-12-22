@@ -13,6 +13,7 @@
 #include "ui/graphics.h"
 #include "ui/screenshot.h"
 #include "ui/toast.h"
+#include "util/button_combo.h"
 #include "util/i18n.h"
 #include "util/oled_level.h"
 #include "util/press_screen.h"
@@ -133,6 +134,8 @@ static wake_press_t wake_press = WAKE_PRESS_INIT;
 // 3. Releases that come on another screen than the one the button went down on
 //    (util/press_screen.h).
 static press_screen_t press_screen;
+// Buttons that have been down together with another: their HOLD is no hold (util/button_combo.h).
+static button_combo_t button_combo;
 _Static_assert(
     (int)EOM_HAL_BUTTON_PRESS == WAKE_EVENT_PRESS && (int)EOM_HAL_BUTTON_HOLD == WAKE_EVENT_HOLD &&
         (int)EOM_HAL_BUTTON_DOWN == WAKE_EVENT_DOWN,
@@ -151,7 +154,10 @@ static press_screen_id_t screen_now(void) {
 static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     ui_render_flag_t rf = PASS;
     press_screen_id_t screen = screen_now();
-    if (event == EOM_HAL_BUTTON_DOWN) press_screen_down(&press_screen, (uint8_t)button, &screen);
+    if (event == EOM_HAL_BUTTON_DOWN) {
+        press_screen_down(&press_screen, (uint8_t)button, &screen);
+        button_combo_down(&button_combo, (uint8_t)button, eom_hal_get_button_state());
+    }
     // Read before the wake below: dimmed, off or the screensaver.
     bool screen_off = UI.idle_state != UI_ACTIVE;
     ui_reset_idle_timer();
@@ -209,12 +215,15 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
 
             return;
         }
+
+        // The other button of a combination was let go early: what is left is no hold.
+        if (button_combo_has(&button_combo, (uint8_t)button) && !is_stop_button(button)) return;
     }
 
     // Handle Toast Clearing. Other buttons only dismiss the toast; forwarding them could
     // trigger menu items unexpectedly. The motor stops are the exception: they act first, and
-    // the toast is then handled as for any other press (a click still dismisses a dismissable
-    // toast; a blocking toast stays).
+    // the toast is then handled as for any other press (a click or a
+    // hold still dismisses a dismissable toast; a blocking toast stays).
     if (ui_toast_is_active()) {
         if (handle_toast_stop_button(button, event)) UI.force_rerender = 1;
 
@@ -223,7 +232,7 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
             UI.force_rerender = 1;
         }
 
-        if (ui_toast_is_dismissable() && event == EOM_HAL_BUTTON_PRESS) {
+        if (ui_toast_is_dismissable() && event != EOM_HAL_BUTTON_DOWN) {
             ui_toast_dismiss();
             UI.force_rerender = 1;
         }
@@ -612,6 +621,7 @@ void ui_tick(void) {
     // A waking press whose PRESS or HOLD never came must not swallow the next press.
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);
     stop_grab_tick(&stop_grab, eom_hal_get_button_state());
+    button_combo_tick(&button_combo, eom_hal_get_button_state());
 
     // Check idle. In 32 bits like millis: in 64 bits (last_input_ms) the difference became huge
     // once millis wrapped (after 49.7 days on), and the screen dimmed again at once after every wake.
