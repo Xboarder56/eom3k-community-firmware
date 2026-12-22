@@ -473,6 +473,40 @@ static void check_press_screen(void) {
     reset_device();
 }
 
+/* Two buttons caught together on a dark screen only wake it, whichever is let go first; STOP still
+ * stops the motor, also as the second one; and BACK with OK for 5 s still unlocks. */
+static void go_dark(void) { Config.screen_timeout_seconds = 1; run_ms(3000); Config.screen_timeout_seconds = 0; }
+static void check_dark_grab(void) {
+    static const eom_hal_button_t b[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) for (int m = 0; m < 2; m++) {
+        if (i == j) continue;
+        reset_device(); open_main_screen(); host_mode = m; host_motor = m ? 120 : 0;
+        go_dark();
+        both(b[i], b[j], EOM_HAL_BUTTON_PRESS);
+        if (host_mode != m || uitest_current_menu()) PROBLEM("dark screen, buttons %d and %d together: mode %d became %d%s", b[i], b[j], m, host_mode, uitest_current_menu() ? ", a menu opened" : "");
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode == m) PROBLEM("dark screen, after buttons %d and %d together: OK does nothing", b[i], b[j]);
+    }
+    for (int i = 0; i < 3; i++) {
+        reset_device(); open_main_screen(); host_mode = 1; host_motor = 120;
+        go_dark();
+        host_button_cb(b[i], EOM_HAL_BUTTON_DOWN); host_buttons = b[i]; run_ms(30);
+        host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons |= EOM_HAL_BUTTON_MID;
+        if (host_mode || host_motor) PROBLEM("dark screen, button %d then STOP: the motor runs on", b[i]);
+        run_ms(100);
+        host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_PRESS); host_buttons = b[i];
+        host_button_cb(b[i], EOM_HAL_BUTTON_PRESS); host_buttons = 0; run_ms(60);
+        if (host_mode || host_motor) PROBLEM("dark screen, button %d with STOP: the motor starts again", b[i]);
+    }
+    reset_device(); open_main_screen(); control_lock_engage("test"); go_dark();
+    host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN);
+    host_buttons = EOM_HAL_BUTTON_BACK | EOM_HAL_BUTTON_OK; run_ms(5200); host_buttons = 0; run_ms(60);
+    if (control_lock_is_locked()) PROBLEM("dark screen: BACK and OK held for 5 s do not unlock");
+    if (host_mode || uitest_current_menu()) PROBLEM("dark screen: unlocking does something else too");
+    control_lock_release();
+    reset_device();
+}
+
 /* The main screen in manual mode with the motor off: the control loop has nothing new to report, but
  * what changes must still be drawn at once: the pressure, the inflation check, and a message, also
  * one posted by another task just then. */
@@ -895,6 +929,7 @@ int main(int argc, char** argv) {
         host_pressure = 2870;
         check_stop_button();
         check_press_screen();
+        check_dark_grab();
         check_idle_screen();
         check_sensor_fault();
         check_right_label();

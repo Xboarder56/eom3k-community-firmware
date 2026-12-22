@@ -261,6 +261,10 @@ Bluetooth stack is short of buffers, and a real session.
   - The screensaver's plug follows the pressure again.
 
   Checked on the host; not yet tried on a device.
+- **Two buttons pressed together on a dark screen could start the motor.** The first only woke the screen,
+  but the second still acted, so MENU with AUTO started automatic mode. A button that goes down while the one
+  that woke the screen is held is now ignored too. STOP always stops the motor, also then. Checked on the
+  host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

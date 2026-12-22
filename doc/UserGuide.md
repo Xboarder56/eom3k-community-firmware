@@ -418,7 +418,8 @@ suggestion:
 If a message is on screen, the first click only closes the message and no mark is written.
 
 If the screen is dimmed, off or showing the screensaver, the first press of any button only wakes
-it: no mark is written, no menu opens and no message closes. Click again for the mark; a second
+it: no mark is written, no menu opens and no message closes. A button pressed together with it does nothing
+either. Click again for the mark; a second
 click counts however soon it comes (a quick double click wakes the screen and writes one mark).
 The exception is the motor stop: the middle button on the main screen stops the motor whether
 the screen is lit or not. The knob keeps working too: see [Screen dim and

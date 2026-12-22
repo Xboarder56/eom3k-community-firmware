@@ -64,6 +64,7 @@ It also checks the main screen's STOP button (`check_stop_button()` in `render.c
 a press and a hold must each stop the motor as the button goes down, with and without a message up.
 And that a button let go on another screen than the one it was pushed on does nothing
 (`check_press_screen()`): BACK and OK together in a menu, or a message that comes up meanwhile.
+And that two buttons caught together on a dark screen only wake it (`check_dark_grab()`).
 And that the idle main screen draws what changes (`check_idle_screen()`): the pressure, the inflation
 check and messages, also with arousal and motor standing still.
 And that it shows no pressure during a pressure sensor fault, and says why AUTO is refused then
