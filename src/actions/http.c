@@ -18,11 +18,12 @@
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "freertos/timers.h"
 #include "mt_actions_internal.h"
 #include "system/action_manager.h"
 #include "util/json_scan.h"
@@ -173,8 +174,31 @@ static void append_response(http_req_t* req, const char* data, int len) {
 // Used by the HTTPS path (esp_http_client_perform).
 // Samples free heap every tick while a request runs, so the log reports each request's real
 // low point (the TLS handshake peak happens inside esp-tls, between client events).
-static void heap_sampler_cb(TimerHandle_t timer) {
-    sample_heap((http_req_t*)pvTimerGetTimerID(timer));
+// An esp_timer, not a FreeRTOS one: this was the only FreeRTOS timer in the firmware, and the first
+// one brings a task of its own with it (2.4 KB, held from boot on; sdkconfig.idf61).
+static void heap_sampler_cb(void* arg) {
+    sample_heap((http_req_t*)arg);
+}
+
+static esp_timer_handle_t heap_sampler_start(http_req_t* req) {
+    const esp_timer_create_args_t args = {
+        .callback = heap_sampler_cb, .arg = req, .name = "http_heap"
+    };
+    esp_timer_handle_t sampler = NULL;
+    if (esp_timer_create(&args, &sampler) != ESP_OK) return NULL;
+    esp_timer_start_periodic(sampler, portTICK_PERIOD_MS * 1000);
+    return sampler;
+}
+
+// Returns once no sample is running any more: the request is freed later on.
+static void heap_sampler_stop(esp_timer_handle_t sampler) {
+    if (sampler == NULL) return;
+#if ESP_IDF_VERSION_MAJOR >= 6
+    esp_timer_stop_blocking(sampler, portMAX_DELAY);
+#else
+    esp_timer_stop(sampler);
+#endif
+    esp_timer_delete(sampler);
 }
 
 static esp_err_t _on_http_event(esp_http_client_event_t* evt) {
@@ -259,8 +283,7 @@ static void http_worker(void* arg) {
     }
 
     int status = HTTP_ERR_CONNECTION;
-    TimerHandle_t sampler = xTimerCreate("http_heap", 1, pdTRUE, req, heap_sampler_cb);
-    if (sampler != NULL) xTimerStart(sampler, 0);
+    esp_timer_handle_t sampler = heap_sampler_start(req);
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
 
@@ -308,7 +331,7 @@ static void http_worker(void* arg) {
         esp_http_client_cleanup(client);
     }
 
-    if (sampler != NULL) xTimerDelete(sampler, portMAX_DELAY);
+    heap_sampler_stop(sampler);
 
     ESP_LOGI(
         TAG,

@@ -71,3 +71,8 @@ CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT=n
 # default; sdkconfig.defaults, from ESP-IDF 4.4 where contexts were never shared, turns it off.
 CONFIG_MBEDTLS_THREADING_C=y
 CONFIG_MBEDTLS_THREADING_PTHREAD=y
+
+# No FreeRTOS software timers, and so no timer task: 2048 bytes of stack plus its own data, 2.4 KB,
+# held from boot on. Nothing in the firmware or in ESP-IDF's parts of it uses one (they use
+# esp_timer); a use would show as a link error (xTimerCreate).
+CONFIG_FREERTOS_USE_TIMERS=n
