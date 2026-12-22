@@ -7,6 +7,7 @@ extern "C" {
 
 #include "esp_err.h"
 #include "semver.h"
+#include <stdbool.h>
 
 enum um_update_status {
     UM_UPDATE_NOT_CHECKED,
@@ -36,12 +37,23 @@ typedef enum um_progress_event {
 
 typedef void um_progress_callback_t(um_progress_event_t evt, int current, int total, void* arg);
 
+/** Asked while the firmware downloads: true ends the update (ESP_ERR_INVALID_STATE). */
+typedef bool um_stop_callback_t(void* arg);
+
 /**
- * @brief Install the latest version from online update service.
+ * @brief Install the latest version from online update service. Refuses an image of another project
+ *        before anything is erased, and gives up (ESP_ERR_TIMEOUT) when the server sends nothing
+ *        for 20 s in the middle of the download.
  *
+ * @param stop_cb  may be NULL
  * @return esp_err_t
  */
-esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, void* cb_arg);
+esp_err_t update_manager_update_from_web(
+    um_progress_callback_t* progress_cb, um_stop_callback_t* stop_cb, void* cb_arg
+);
+
+/** The name every image of this firmware carries (CMakeLists.txt, project()). */
+const char* update_manager_project_name(void);
 
 /**
  * @brief Install the update.bin file off local storage.
