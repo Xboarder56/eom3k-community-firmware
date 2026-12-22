@@ -13,6 +13,7 @@
 #include "system/phone_link.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
+#include "util/console_policy.h"
 #include "util/json_print.h"
 #include "util/json_scan.h"
 #include "util/list.h"
@@ -770,7 +771,10 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
         *no_memory = true;
     } else if (cJSON_GetArraySize(response) > 0) {
         text = json_print_compact(response);
-        if (text == NULL) {
+        if (text != NULL) {
+            // Either client takes valid UTF-8 only; a setting or a plugin's text can hold anything.
+            console_sanitize_utf8(text);
+        } else {
             ESP_LOGE(TAG, "Out of memory printing a reply");
             *no_memory = true;
         }

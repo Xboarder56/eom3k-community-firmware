@@ -195,6 +195,7 @@ void api_broadcast_knob_light(void) {
         report.sent = colour;
         return;
     }
+    if (!phone_link_knob_light_wanted()) return;
     if (!knob_light_report_due(&report, colour, (uint32_t)(esp_timer_get_time() / 1000))) return;
 
     char text[8];
