@@ -4,6 +4,7 @@
 #include "data_logger.h"
 #include "eom-hal.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "orgasm_detection.h"
@@ -97,7 +98,7 @@ typedef enum {
 
 static struct {
     orgasm_output_mode_t output_mode;
-    vibration_mode_t vibration_mode;
+    const vibration_mode_controller_t* controller; // the vibration mode started last
     uint8_t control_motor;
     uint8_t prev_control_motor;
     float motor_speed;
@@ -209,7 +210,6 @@ static void _set_speed(uint8_t speed) {
 
 void orgasm_control_init(void) {
     output_state.output_mode = OC_MANUAL_CONTROL;
-    output_state.vibration_mode = Config.vibration_mode;
     output_state.control_state = OC_STATE_RESUMING;
     output_state.resume_start_ms = esp_timer_get_time() / 1000UL;
     output_state.cooldown_start_ms = 0;
@@ -489,6 +489,13 @@ static void orgasm_control_updateMotorSpeed() {
     }
 
     const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
+    if (controller != output_state.controller) {
+        // Vibration Mode changed in a session: the new mode starts at its start speed, not at the
+        // speed it was left with the last time it ran.
+        output_state.controller = controller;
+        float first = controller->start();
+        if (output_state.control_state != OC_STATE_COOLDOWN) output_state.motor_speed = first;
+    }
     controller->tick(output_state.motor_speed, arousal_state.arousal);
 
     unsigned long now_ms = esp_timer_get_time() / 1000UL;
@@ -507,7 +514,7 @@ static void orgasm_control_updateMotorSpeed() {
         // kept for the denial event; the test is _over_limit().
         control_over_t over = _over_limit_reason();
         if (over != CONTROL_OVER_NONE &&
-            output_state.motor_speed > 0 &&
+            Config.motor_max_speed > 0 && // not the speed: Depletion eases to 0 at the limit
             (now_ms - output_state.resume_start_ms) >= (unsigned long)Config.arousal_holdoff_ms) {
             float edge_response = controller->on_edge();
 
@@ -515,10 +522,11 @@ static void orgasm_control_updateMotorSpeed() {
                 // Denial: transition RUNNING -> COOLDOWN
                 output_state.control_state = OC_STATE_COOLDOWN;
                 output_state.cooldown_start_ms = now_ms;
+                // Read once: a client can set it to 0 in between. esp_random(), not random(): that
+                // one is never seeded, so the pauses were the same after every power-on.
+                int jitter_max = Config.cooldown_random_ms;
                 output_state.cooldown_jitter_ms =
-                    (Config.cooldown_random_ms > 0)
-                        ? (unsigned long)(random() % Config.cooldown_random_ms)
-                        : 0;
+                    jitter_max > 0 ? esp_random() % (unsigned long)jitter_max : 0;
                 controller->stop();
                 output_state.motor_speed = 0;
                 arousal_state.update_flag = ocTRUE;
@@ -976,6 +984,7 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
         (old == OC_PLUGIN_CONTROL && mode == OC_AUTOMAITC_CONTROL)) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
+        output_state.controller = controller;
         output_state.motor_speed =
             (mode == OC_PLUGIN_CONTROL) ? eom_hal_get_motor_speed() : controller->start();
         output_state.control_state = OC_STATE_RESUMING;
@@ -990,7 +999,15 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
         uint8_t speed = orgasm_control_get_motor_speed();
         if (stop_latched || update_mode_active()) speed = 0;
         output_state.motor_speed = speed;
-        _set_speed(speed);
+        // Written straight to the motor, without the speed event: from inside a plugin's handler
+        // that event is kept for later, and one too many is dropped (mta_defer_dispatch), so a toy
+        // could miss a 0. The next control step sees the new speed and tells the toys.
+        eom_hal_set_motor_speed(speed);
+        // As in _set_speed: a stop that landed meanwhile must win.
+        if (speed != 0 && stop_latched) {
+            output_state.motor_speed = 0;
+            eom_hal_set_motor_speed(0);
+        }
     }
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;

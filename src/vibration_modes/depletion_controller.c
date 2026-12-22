@@ -24,6 +24,9 @@ static float increment(void) {
         );
     }
 
+    // Motor Max Speed lowered in a session: ease off from the new maximum.
+    if (state.base_speed > Config.motor_max_speed) state.base_speed = Config.motor_max_speed;
+
     float alter_perc = ((float)state.arousal / orgasm_control_get_effective_threshold());
     float final_speed = state.base_speed * (1 - alter_perc);
 

@@ -140,6 +140,15 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
+  but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
+  as arousal fell. It is now a stop like any other (lost in 1.3.0).
+- **Vibration Mode changed during a session** starts from the new mode's start speed. Depletion went on
+  from the speed it had when it last ran, which could be a jump to full speed.
+- **Motor Min Speed raised, or Motor Max Speed lowered, during a session** counts at once: Ramp/Stop
+  stayed below the new minimum until the next start, and Depletion stopped easing off.
+- **Cooldown Jitter is random again.** Since 1.0 it gave the same pauses in the same order after every
+  start.
 - **Cooldown Delay 0 with Cooldown Jitter 0 let the motor run on over the limit.** It stopped for one
   control step, about 0.03 s, and started again although arousal was still over the Arousal Limit,
   about once a second. The motor now stays off until arousal is back under the limit, as with any
