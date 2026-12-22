@@ -1,6 +1,7 @@
 /* The control loop and the recording, as far as the screens read them. The state is set by
  * render.c (host_*); the rest of orgasm_control.h, orgasm_detection.h, data_logger.h,
  * update_mode.h is auto-stubbed (returns 0) if something calls it. */
+#include "accessory_driver.h"
 #include "config.h"
 #include "host.h"
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
@@ -24,7 +25,8 @@ WEAK bool data_logger_is_recording(void) { return host_recording; }
 WEAK void data_logger_start_recording(void) { host_recording = true; }
 WEAK void data_logger_stop_recording(void) { host_recording = false; }
 WEAK bool update_mode_enter(void) { host_wait(); return true; }
-WEAK bool accessory_driver_halt(void) { return true; }
+WEAK accessory_halt_t accessory_driver_halt(void) { return ACCESSORY_HALT_OK; }
+WEAK void accessory_driver_list(void (*each)(const char*, void*), void* arg) {}
 WEAK bool config_flush_for_restart(uint32_t timeout_ms) { return true; }
 /* The limit the screens show: the setting itself, as with Limit Scaling off. */
 WEAK int orgasm_control_get_arousal_threshold(void) { return Config.sensitivity_threshold; }

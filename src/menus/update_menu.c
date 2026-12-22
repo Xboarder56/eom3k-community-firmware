@@ -109,7 +109,13 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     // Again now that update mode is on: it refuses any new motor start from here on.
     orgasm_control_set_motor_speed(0);
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-    if (!accessory_driver_halt()) {
+    accessory_halt_t halted = accessory_driver_halt();
+    if (halted == ACCESSORY_HALT_NO_ANSWER) {
+        // It could be running still; if it does not answer the retry either, it is unplugged.
+        ui_toast("%s", _("No accessory answer.\nUnplugged? Retry,\nor BACK to resume."));
+        return;
+    }
+    if (halted != ACCESSORY_HALT_OK) {
         ui_toast("%s", _("Accessory stop failed. Retry or BACK to resume."));
         return;
     }

@@ -484,6 +484,10 @@ If an accessory will not disconnect, you see **"Couldn't disconnect accessories.
 Bluetooth stays on (or the update does not start). Try again; if it keeps happening, switch the
 accessory off and retry.
 
+**"No accessory answer. Unplugged? Retry, or BACK to resume."** (since 2.1.3) A wired accessory you connected
+from Networking > Accessory Port does not answer the stop that is sent before the update. If you have
+unplugged it, choose Check for Updates again: it goes on. If it is still plugged in, switch it off first.
+
 ## The stop button and the controls lock
 
 **The middle button (STOP) on the main screen always stops the motor**, as soon as it goes down and

@@ -264,6 +264,12 @@ Bluetooth stack is short of buffers, and a real session.
   50 times a second, and each message takes the next button press, so the plugin could not be turned
   off on the device (STOP worked). A plugin's errors are now shown at most once every 10 seconds;
   the log has them all. Checked on the host; not yet tried on a device.
+- **Wired accessories (accessory port).** An accessory that had been unplugged made Check for Updates
+  refuse with "Accessory stop failed" until a restart. The check now says "No accessory answer.
+  Unplugged? Retry, or BACK to resume.", and the retry goes on. Networking > Accessories lists only
+  those that answer; one that is plugged in again works again, as before. Choosing the same
+  accessory twice sent it every command twice, and an unknown chip was reported as connected: it now
+  says "Unsupported device." Checked on the host; not yet tried on a device.
 - **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
   but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
   as arousal fell. It is now a stop like any other (lost in 1.3.0).

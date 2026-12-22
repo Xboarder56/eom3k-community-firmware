@@ -9,6 +9,7 @@
 
 static const char* TAG = "accessory_driver";
 static uint8_t last_speed;
+static accessory_halt_state_t halt_state;
 
 static maus_bus_err_t
 _accessory_read(uint8_t address, uint8_t subaddress, uint8_t* data, size_t len) {
@@ -67,10 +68,42 @@ static void _evt_speed_change(
 ) {
     // Sent also if it is the last one again: STOP repeats a 0 that may have been missed.
     last_speed = speed;
+    if (speed > 0) accessory_halt_forget(&halt_state);
 
     ESP_LOGD(TAG, "_evt_speed_change(%d);", speed);
 
     maus_bus_enumerate_devices(_device_speed_cb, &last_speed);
+}
+
+// The address a registered device is spoken to at.
+static uint8_t _device_address(const maus_bus_device_t* device, const uint8_t* address) {
+    if (device->features.serial) return SC16_ADDRESS;
+    return device->features.tscode || address == NULL ? 0x69 : address[0];
+}
+
+static bool _answers(uint8_t address) {
+    // One lost probe on the bus is not an unplugged accessory.
+    for (int i = 0; i < 3; i++) {
+        if (eom_hal_accessory_master_probe(address) == EOM_HAL_OK) return true;
+    }
+    return false;
+}
+
+typedef struct {
+    void (*each)(const char* name, void* arg);
+    void* arg;
+} _list_t;
+
+static void _list_device(
+    maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* arg
+) {
+    const _list_t* list = arg;
+    if (_answers(_device_address(device, address))) list->each(device->product_name, list->arg);
+}
+
+void accessory_driver_list(void (*each)(const char* name, void* arg), void* arg) {
+    _list_t list = { each, arg };
+    maus_bus_enumerate_devices(_list_device, &list);
 }
 
 static void _halt_device(
@@ -81,19 +114,22 @@ static void _halt_device(
     uint8_t halt[] = "S00\n";
     // The public HAL writes return void. Probe the actual UART transport after submission
     // to catch an unreachable adapter; there is no protocol-level stop acknowledgement.
-    uint8_t transport_addr = device->features.serial ? SC16_ADDRESS : 0x69;
-    if (!driver || !driver->uart || !driver->uart->transmit ||
-        driver->uart->transmit(halt, sizeof(halt) - 1) != MAUS_BUS_OK ||
-        eom_hal_accessory_master_probe(transport_addr) != EOM_HAL_OK) {
+    uint8_t transport_addr = _device_address(device, address);
+    bool sent = driver && driver->uart && driver->uart->transmit &&
+                driver->uart->transmit(halt, sizeof(halt) - 1) == MAUS_BUS_OK;
+    accessory_halt_t result =
+        accessory_halt_note(&halt_state, transport_addr, sent, _answers(transport_addr));
+    if (result != ACCESSORY_HALT_OK) {
         ESP_LOGE(TAG, "Could not send halt to %s", device->product_name);
-        *(bool*)arg = false;
     }
+    if (result > *(accessory_halt_t*)arg) *(accessory_halt_t*)arg = result;
 }
 
-bool accessory_driver_halt(void) {
-    bool ok = true;
+accessory_halt_t accessory_driver_halt(void) {
+    accessory_halt_t worst = ACCESSORY_HALT_OK;
     last_speed = 0;
-    return maus_bus_enumerate_devices(_halt_device, &ok) == MAUS_BUS_OK && ok;
+    if (maus_bus_enumerate_devices(_halt_device, &worst) != MAUS_BUS_OK) return ACCESSORY_HALT_FAILED;
+    return worst;
 }
 
 static void _evt_arousal_change(
