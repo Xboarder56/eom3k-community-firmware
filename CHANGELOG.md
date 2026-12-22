@@ -178,6 +178,13 @@ Bluetooth stack is short of buffers, and a real session.
   happens to the reply; a message of up to 63 bytes needs no memory at all. Valid JSON that could not
   be read for lack of memory is answered `no_memory`, not `parse_error`. Checked on the host with every
   allocation failing in turn; not yet tried on a device.
+- **The motor kept running when the plugin that ran it was gone.** If a plugin had taken the motor
+  and its toy disconnected, it was replaced by a new version, or it failed on every
+  step before setting a speed, the device stayed in plugin mode at the last speed. The motor now
+  stops as with the WebSocket `stop`, in manual mode, with the message "Motor stopped: its plugin
+  is gone." (or "failed"; that takes 5 s of errors in a row without a new speed). Another plugin or
+  another toy disconnecting changes nothing. Checked on the host with real plugin
+  code; not yet tried on a device.
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release

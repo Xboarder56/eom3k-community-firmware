@@ -24,6 +24,21 @@ To wait longer, keep the time and go on in a later `tick`, whose argument is the
 Do not call `delay` in a loop. If handlers hold up the device for 5 seconds with the motor on, the
 motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
 
+## Losing the motor (since 2.1.3)
+
+A plugin that took the motor (`request_motor_control`) loses it, and the motor stops, when:
+
+- it is a `ble_driver` and the toy whose handler took the motor disconnects. The `disconnect` handler
+  runs first: call `release_motor_control` there to hand the motor back to manual mode, which
+  keeps the speed set last;
+- it is replaced while the device runs;
+- its errors keep coming, no more than 1 s apart, for 5 s, and it has not called `set_motor_speed`
+  in that time. A handler ends at its first error, so one that fails on every `tick` before it
+  sets a speed would otherwise leave the motor running for good.
+
+It is the WebSocket `stop` (manual mode, motor 0): no plugin can take the motor again until the user
+does something ([WebSocket.md](WebSocket.md), `stop`).
+
 ## HTTP and HTTPS (`net:http`)
 
 Requests never block. `http_request` returns at once, and the result arrives later as the

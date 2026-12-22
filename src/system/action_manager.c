@@ -659,6 +659,9 @@ static void free_retired(void) {
     // A request the old plugin started on another task after it was replaced: its response
     // goes nowhere, not to whatever is allocated at this address next.
     live_forget(_retired->plugin);
+    // No handler of it runs any more. A replace is refused while a plugin has the motor, but it may
+    // have taken it since.
+    orgasm_control_plugin_gone(_retired->plugin);
     ESP_LOGI(TAG, "Freed the replaced plugin from: %s", _retired->path);
     entry_free(_retired);
     _retired = NULL;
@@ -863,6 +866,8 @@ static void action_manager_error_reporter(
 
     ESP_LOGE(TAG, "[%s] %s: %s", plugin_name ? plugin_name : "?", kind_str, msg);
     ui_toast("Plugin error (%s)\n%s", plugin_name ? plugin_name : "?", msg);
+    // A plugin that has the motor and only fails: stopped.
+    orgasm_control_plugin_error(plugin_name);
 }
 
 void action_manager_init(void) {

@@ -527,6 +527,11 @@ way STOP does. The message appears once the device runs again.
 - A Wi-Fi drop or reconnect does not cause this.
 - If it keeps happening, remove the plugin you added last, or try another SD card, and report it.
 
+**"Motor stopped: its plugin is gone."** or **"... its plugin failed."** (since 2.1.3) A plugin was
+running the motor and cannot any more: its toy disconnected, or the plugin gave errors for 5 seconds
+without setting a speed. The motor stops the same way STOP does. Another toy disconnecting, or
+another plugin's error, does not stop it.
+
 ## Plugin settings from the control page
 
 Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, can also be read and

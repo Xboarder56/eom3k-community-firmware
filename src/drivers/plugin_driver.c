@@ -3,6 +3,7 @@
 #include "api/broadcast.h"
 #include "freertos/semphr.h"
 #include "mt_actions_internal.h"
+#include "orgasm_control.h"
 #include "system/action_manager.h"
 #include "system/event_manager.h"
 #include "util/ble_tx_retry.h"
@@ -612,7 +613,11 @@ static void release_disconnected(void) {
             ESP_LOGI(TAG, "Releasing connection for '%s'", peer->name);
             // Unlinks it, waits until no other task is using it, fires "disconnect", closes the
             // BLE context (ble_io_close), frees the scope and the instance.
+            const void* ctx = mta_driver_instance_get_device(instance);
             mta_driver_instance_destroy(instance);
+            // If this toy's plugin had the motor (its "disconnect" handler may have given it back),
+            // nothing runs it any more: stopped. ctx is freed, only its address is compared.
+            orgasm_control_plugin_gone(ctx);
             _device_released(peer);
         }
 

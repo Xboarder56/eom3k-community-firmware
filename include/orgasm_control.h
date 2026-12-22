@@ -160,8 +160,21 @@ const char* orgasm_control_get_output_mode_str(void);
 orgasm_output_mode_t orgasm_control_str_to_output_mode(const char* str);
 
 // Plugin motor control (backs the mt-actions motor:* host functions)
-/** False, and nothing changes, while the user stop is latched. */
-bool orgasm_control_request_plugin_control(const char* owner);
+/**
+ * False, and nothing changes, while the user stop is latched. `holder` stands for what must stay
+ * there for the plugin to run the motor (orgasm_control_plugin_gone): only compared, never followed.
+ */
+bool orgasm_control_request_plugin_control(const char* owner, const void* holder);
+/**
+ * `holder` is gone (a driver plugin's toy has disconnected, a plugin was unloaded): if it was the
+ * last to take the motor and still has it, the motor stops (OC_STOP_PLUGIN_GONE). Any task.
+ */
+void orgasm_control_plugin_gone(const void* holder);
+/**
+ * Plugin `name` raised an error. If it has the motor and no longer runs it
+ * (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). Any task.
+ */
+void orgasm_control_plugin_error(const char* name);
 /**
  * The name of the plugin that took the motor (owner, above), cut to NAME_CUT_PLUGIN_MAX bytes;
  * "" when no plugin has the motor, or when plugin control was set another way (setMode). Any
@@ -186,6 +199,8 @@ typedef enum {
     OC_STOP_USER,         // orgasm_control_stop()
     OC_STOP_SENSOR_FAULT, // no pressure readings (util/pressure_fault.h)
     OC_STOP_WATCHDOG,     // no control step for 5 s with the motor on (system/motor_watchdog.h)
+    OC_STOP_PLUGIN_GONE,  // the plugin that had the motor is gone (orgasm_control_plugin_gone)
+    OC_STOP_PLUGIN_ERRORS, // it keeps failing (orgasm_control_plugin_error)
 } orgasm_stop_cause_t;
 /**
  * The same stop for a reason of the device's own: it is not reported as a user's (EVT_USER_STOP),

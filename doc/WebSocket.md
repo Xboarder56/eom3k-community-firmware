@@ -663,7 +663,9 @@ starts as always, in manual mode with the motor off and nothing latched.
 (`stopLatched` `true`), when:
 - the pressure sensor gives no readings (event `sensor_fault`);
 - since 2.1.3, the control loop has not run for 5 s while the device's motor is on. A `mode_set` 0
-  follows when the loop runs again, and accessories get speed 0 then, not before.
+  follows when the loop runs again, and accessories get speed 0 then, not before;
+- since 2.1.3, the plugin that has the motor (`pluginControlBy`) is gone: its toy disconnected or it
+  was replaced, or it gave errors for 5 s without setting a speed.
 
 None of these is reported as `user_stop`.
 

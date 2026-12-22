@@ -92,8 +92,12 @@ static int host_request_motor_control(
 
     // Refused quietly while the user stop holds: no error, so that a plugin that asks on every
     // tick puts no message on the screen. The first refusal is logged.
-    // The name is copied (getState pluginControlBy).
-    (void)orgasm_control_request_plugin_control(mta_plugin_get_name(plugin));
+    // The name is copied (getState pluginControlBy). A driver plugin runs the motor for as long as
+    // its toy's connection lasts (the scope's user data: ble_conn_ctx_t, plugin_driver.c), any other
+    // for as long as it is loaded.
+    const void* holder = mta_scope_get_user_data(scope);
+    if (holder == NULL) holder = plugin;
+    (void)orgasm_control_request_plugin_control(mta_plugin_get_name(plugin), holder);
     return mta_return_void(plugin, scope);
 }
 

@@ -418,6 +418,7 @@ void test_reset_reason_name(void);
 void test_control_gap(void);
 void test_motor_watchdog_trips(void);
 void test_plugin_delay(void);
+void test_plugin_errors(void);
 void test_motor_watchdog_leaves_alone(void);
 void test_motor_watchdog_clock_wrap(void);
 void test_wall_clock_epoch_valid(void);
@@ -863,6 +864,7 @@ int main(void) {
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
     RUN_TEST(test_plugin_delay);
+    RUN_TEST(test_plugin_errors);
     RUN_TEST(test_motor_watchdog_trips);
     RUN_TEST(test_motor_watchdog_leaves_alone);
     RUN_TEST(test_motor_watchdog_clock_wrap);

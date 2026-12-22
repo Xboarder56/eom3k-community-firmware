@@ -126,6 +126,14 @@ static void show_stop_cause(void) {
         ESP_LOGE(TAG, "The control loop was held up for over 5 s with the motor on: motor stopped");
         ui_toast("%s", _("Motor stopped:\nthe device was busy."));
         break;
+    case OC_STOP_PLUGIN_GONE:
+        ESP_LOGW(TAG, "The plugin that ran the motor is gone: motor stopped");
+        ui_toast("%s", _("Motor stopped:\nits plugin is gone."));
+        break;
+    case OC_STOP_PLUGIN_ERRORS:
+        ESP_LOGE(TAG, "The plugin that ran the motor keeps failing: motor stopped");
+        ui_toast("%s", _("Motor stopped:\nits plugin failed."));
+        break;
     default: break;
     }
 }
