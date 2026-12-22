@@ -32,12 +32,24 @@ static inline void actions_register_all(void) {
     // System events (dispatched via action_manager_dispatch_event / EVT_*)
 
     /**
-     * Fires when the active operating mode changes.
+     * Fires when the active operating mode is set: also when it was the same already, as by STOP in
+     * manual mode. BLE drivers get it since 2.1.3, at their next tick.
      * @event mode_set
      * @module system
      * @payload mode:int Active operating mode (0=manual, 1=automatic, 2=plugin)
      */
     mta_register_event("mode_set", NULL);
+
+    /**
+     * Fires when a user has stopped a running session (automatic or plugin control, or the motor
+     * on): the device's STOP button, a client's stop, or setMotor 0 in automatic or plugin control.
+     * Comes after mode_set. A stop that found nothing running sends mode_set 0 only. BLE drivers
+     * get it since 2.1.3, at their next tick.
+     * @event user_stop
+     * @module system
+     * @payload value:int Always 0
+     */
+    mta_register_event("user_stop", NULL);
 
     /**
      * Fires when the motor speed changes, and with 0 on every stop, also if it was 0 already

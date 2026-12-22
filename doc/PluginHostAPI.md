@@ -31,6 +31,27 @@ can be stopped. A `ble_driver` plugin also gets the present speed (0 included) o
 when the writes of its `connect` handler are out. A driver should send the toy its command every
 time, not only when the value differs from the last.
 
+## `mode_set` and `user_stop` for toys (since 2.1.3)
+
+A `ble_driver` plugin gets these two events as other plugins do. A driver that runs something of its
+own (a pattern, a pulse) should end it on `mode_set` 0.
+
+| Event | Argument | When |
+| --- | --- | --- |
+| `mode_set` | `mode`: `0` manual, `1` automatic, `2` plugin | Whenever the mode is set, also to the same one again. Every STOP (the device's button, a client's `stop`) and every stop of the device's own sends `0`, also if nothing was running |
+| `user_stop` | always `0` | After `mode_set`, if a user's stop ended a running session (automatic or plugin control, or the motor on) |
+
+Neither needs a permission. A driver gets them at its next `tick` (about 10 ms), not in the middle of
+another plugin's handler. If the mode was set several times in between, it gets the last one, and a
+`0` before it if manual mode was among them. The order towards `speed_change` 0 is not fixed.
+
+```json
+"events": {
+  "mode_set": {"args": ["mode"], "actions": [{"log": "$mode"}]},
+  "user_stop": {"actions": [{"log": "stopped"}]}
+}
+```
+
 ## Only the plugin that has the motor drives it (since 2.1.3)
 
 `request_motor_control` takes the motor, also from another plugin that has it. From then on, and

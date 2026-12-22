@@ -148,6 +148,11 @@ Bluetooth stack is short of buffers, and a real session.
   side. Dialogs and notices say the same in fewer words. The device's page is about 1.8 KB
   smaller.
 
+- **Toy plugins get `mode_set` and `user_stop`.** A `ble_driver` plugin was told only the speed,
+  arousal, denials, permits and orgasm events, so one that runs a pattern of its own (the Coyote's
+  denial zap, up to 10 s) could not end it on STOP. The arguments are those other plugins get:
+  the mode (0 manual, 1 automatic, 2 plugin), and 0 (doc/PluginHostAPI.md). A plugin has to use
+  them; those in the plugin repository do not yet.
 - **A plugin's `delay` waits at most 100 ms per call.** It took any length and held up the whole
   device meanwhile, with the motor at its speed. A longer delay is cut to 100 ms with a warning in
   the log; a negative one, which waited more or less for ever, does not wait. None of the plugins

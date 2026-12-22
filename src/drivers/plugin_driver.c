@@ -374,6 +374,11 @@ static void dispatch_all_cb(mta_driver_instance_t* instance, void* arg) {
     dispatch_to(instance, d->event, d->arg);
 }
 
+static void dispatch_to_all(const char* event, int arg) {
+    dispatch_all_t d = { .event = event, .arg = arg };
+    mta_driver_instance_foreach(dispatch_all_cb, &d);
+}
+
 static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
     // Map firmware event names to plugin event names
     const char* plugin_event = NULL;
@@ -402,8 +407,50 @@ static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
     // leave a toy running.
     if (mta_defer_dispatch(plugin_driver_dispatch_event, event, event_arg_int)) return;
 
-    dispatch_all_t d = { .event = plugin_event, .arg = event_arg_int };
-    mta_driver_instance_foreach(dispatch_all_cb, &d);
+    dispatch_to_all(plugin_event, event_arg_int);
+}
+
+/**
+ * mode_set and user_stop for the drivers. The mode is often set from inside a plugin's handler,
+ * where an event is kept for later and one too many is dropped (mta_defer_dispatch), and a driver
+ * that misses mode_set 0 does not end a pattern of its own. So they are only noted here, on any task,
+ * and the next plugin_driver_tick() delivers them: the mode as it is then, with a 0 before it if
+ * manual mode was set in between, and then the stop.
+ */
+static portMUX_TYPE _notes_lock = portMUX_INITIALIZER_UNLOCKED;
+static struct {
+    bool mode, manual, stop;
+    int latest;
+} _notes;
+
+static void note_event_handler(
+    const char* event, void* event_arg_ptr, int event_arg_int, void* handler_arg
+) {
+    (void)event_arg_ptr;
+    (void)handler_arg;
+    bool stop = strcmp(event, "EVT_USER_STOP") == 0;
+    portENTER_CRITICAL(&_notes_lock);
+    if (stop) {
+        _notes.stop = true;
+    } else {
+        _notes.mode = true;
+        _notes.latest = event_arg_int;
+        if (event_arg_int == OC_MANUAL_CONTROL) _notes.manual = true;
+    }
+    portEXIT_CRITICAL(&_notes_lock);
+}
+
+// Plugin task.
+static void deliver_notes(void) {
+    portENTER_CRITICAL(&_notes_lock);
+    bool mode = _notes.mode, manual = _notes.manual, stop = _notes.stop;
+    int latest = _notes.latest;
+    _notes.mode = _notes.manual = _notes.stop = false;
+    portEXIT_CRITICAL(&_notes_lock);
+
+    if (manual) dispatch_to_all("mode_set", OC_MANUAL_CONTROL);
+    if (mode && !(manual && latest == OC_MANUAL_CONTROL)) dispatch_to_all("mode_set", latest);
+    if (stop) dispatch_to_all("user_stop", 0);
 }
 
 static void plugin_driver_event_handler(
@@ -417,6 +464,8 @@ static void plugin_driver_event_handler(
 void plugin_driver_init(void) {
     ESP_LOGI(TAG, "Plugin driver subsystem initialized");
     if (_devices_lock == NULL) _devices_lock = xSemaphoreCreateMutex();
+    event_manager_register_handler(EVT_MODE_SET, note_event_handler, NULL);
+    event_manager_register_handler(EVT_USER_STOP, note_event_handler, NULL);
     event_manager_register_handler(EVT_SPEED_CHANGE, plugin_driver_event_handler, NULL);
     event_manager_register_handler(EVT_AROUSAL_CHANGE, plugin_driver_event_handler, NULL);
     event_manager_register_handler(EVT_ORGASM_DENIAL, plugin_driver_event_handler, NULL);
@@ -713,6 +762,9 @@ static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
 void plugin_driver_tick(void) {
     // Connections that ended since the last tick: disconnect handlers, then free.
     release_disconnected();
+
+    // A stop or a new mode, before anything the plugins send for the old one.
+    deliver_notes();
 
     // Deliver a finished plugin HTTP request made by a driver instance.
     action_http_poll(true);
