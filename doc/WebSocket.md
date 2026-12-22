@@ -1482,8 +1482,14 @@ stream over a slow or busy Wi-Fi link holds memory for as long as the link lags.
 
 Dropped frames show as a gap in `seq` and are counted in `getState` (`readingsDropped` for your
 connection, `readingsSkipped` for samples no one got). `event` messages and command replies are
-never dropped this way; an `event` is lost only if the connection's send buffer is completely full
-at that moment, which keeping readings back makes rare. If you see `readingsDropped` climb, ask for
+never dropped this way. An `event` can be lost in two cases: the connection's send buffer is
+completely full at that moment, which keeping readings back makes rare; or the server is busy (with
+one of the commands listed under [`stop`](#stop), or loading the page) and four messages for clients
+already wait for it, counting all clients together. Of these at most one is a `readings` frame and, since 2.1.3, one a
+`knob_light` event, so at least two places are for the others; before, `knob_light` could take all
+of them in automatic mode, and denials were lost. The device's log says when an event was not sent. A
+client that must not miss a denial compares `denials` in `readings` or `getState`, which counts
+them all. If you see `readingsDropped` climb, ask for
 a lower `hz`.
 
 

@@ -75,6 +75,7 @@ static SemaphoreHandle_t _server_lock = NULL;
 #define WS_BROADCAST_MAX_PENDING 4
 static uint8_t _pending_jobs = 0;
 static bool _readings_pending = false;
+static bool _knob_light_pending = false;
 
 // Next connection's clientList id. Only the httpd task opens connections.
 static uint32_t _next_client_id = 1;
@@ -127,6 +128,7 @@ void websocket_server_started(httpd_handle_t server) {
     _server = server;
     _pending_jobs = 0;
     _readings_pending = false;
+    _knob_light_pending = false;
     _unlock();
 }
 
@@ -309,6 +311,10 @@ bool websocket_readings_wanted(void) {
     return true;
 }
 
+bool websocket_knob_light_wanted(void) {
+    return !_knob_light_pending && _pending_jobs < WS_BROADCAST_MAX_PENDING - 1;
+}
+
 uint32_t websocket_readings_skipped(void) {
     return _readings_skipped;
 }
@@ -375,6 +381,7 @@ static void _broadcast_work(void* arg) {
     _lock();
     if (_pending_jobs > 0) _pending_jobs--;
     if (job->broadcast_flags & WS_BROADCAST_READINGS) _readings_pending = false;
+    if (job->broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = false;
     _unlock();
 
     cJSON_free(job->payload);
@@ -394,7 +401,13 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
                 (readings && _readings_pending);
     _unlock();
     if (skip) {
-        if (readings && _server != NULL) _readings_skipped++;
+        if (_server == NULL) return ESP_OK;
+        if (readings) {
+            _readings_skipped++;
+        } else if (_sessions > 0) {
+            // Clients see no gap for it (readings have seq), so the log says it.
+            ESP_LOGW(TAG, "Web server busy: an event or status message was not sent");
+        }
         return ESP_OK;
     }
 
@@ -429,6 +442,7 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
         if (err == ESP_OK) {
             _pending_jobs++;
             if (readings) _readings_pending = true;
+            if (broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = true;
         }
     }
     _unlock();

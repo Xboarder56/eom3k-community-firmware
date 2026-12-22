@@ -432,6 +432,13 @@ Bluetooth stack is short of buffers, and a real session.
   connection, a dot below -80 dBm, one arc, and two from -60 dBm. It also follows a drop or a new connection
   at once (before, up to 10 seconds later). Not yet tried on a device.
 
+- **WebSocket clients missed events, denials included, while the server was busy** (starting a recording, a
+  settings save, a slow page load). Only four messages can wait for it, and in automatic mode the knob's
+  colour (`knob_light`, up to 5 a second) took the places. Only one `knob_light` waits now, and the
+  latest colour always follows. In a test with the server busy half of the time 18 to 19 of 19 denials
+  arrived (before, 11 to 13). One can still be lost when several events come at once; the log then says so
+  (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.

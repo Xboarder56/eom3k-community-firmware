@@ -200,6 +200,10 @@ void api_broadcast_knob_light(void) {
         report.sent = colour;
         return;
     }
+    // In automatic mode the colour changes at every step. Only one report waits for a busy server;
+    // more would take the places of events such as a denial. The colour is looked at again at the
+    // next pass, so the latest always follows.
+    if (!websocket_knob_light_wanted()) return;
     if (!knob_light_report_due(&report, colour, (uint32_t)(esp_timer_get_time() / 1000))) return;
 
     char text[8];
@@ -213,7 +217,7 @@ void api_broadcast_knob_light(void) {
     ok = ok && cJSON_AddNumberToObject(root, "millis", esp_timer_get_time() / 1000) != NULL;
     ok = ok && cJSON_AddStringToObject(root, "knobLight", text) != NULL;
     if (ok) {
-        websocket_broadcast(payload, WS_BROADCAST_EVENTS);
+        websocket_broadcast(payload, WS_BROADCAST_EVENTS | WS_BROADCAST_KNOB_LIGHT);
     } else {
         // Short of memory: not sent. A value no colour has (bit 24), so it counts as changed and
         // is tried again after KNOB_LIGHT_REPORT_MIN_MS, not at every pass of the loop.
