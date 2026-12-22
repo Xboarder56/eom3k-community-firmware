@@ -1125,7 +1125,8 @@ Since 2.1.1 (`info.features` has `pluginRemove`). Turns a plugin off from the ne
 renaming its file from `.json` to `.off` (`plugin.json` becomes `plugin.off`). Nothing is deleted:
 to have the plugin back, rename the file back on the card, or install it again with
 `pluginInstall`. Its settings in `/plugincfg` stay. A running plugin is not stopped; it runs
-until the device restarts.
+until the device restarts. While it has the motor the command is refused (`session_active`, below).
+Should it take the motor while its file is being renamed, the motor stops as by `stop` (2.1.3+).
 
 `{"name"}`: the plugin's `"name"`, as for `pluginInstall`. Every file the plugin could be loaded
 from is renamed: the one it was loaded from, `/plugins/<name>/plugin.json` and

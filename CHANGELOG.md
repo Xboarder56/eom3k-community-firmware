@@ -187,6 +187,10 @@ Bluetooth stack is short of buffers, and a real session.
   until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
   saved value is now always the one in use. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
+- **A plugin that took the motor while it was being removed kept it.** `pluginRemove` is refused while a
+  plugin has the motor, but one could take it in the moment the card was being written, and it runs
+  until the restart. The motor now stops then, as when a plugin is turned off. Checked on the host; not
+  yet tried on a device.
 - **The WebSocket `stop` could be skipped when memory ran out.** Reading the message, parsing it and
   setting up its reply each need memory; if any of it was missing the stop did not run. It now
   runs in all these cases, and is counted and reported once. A message of up to 63 bytes, as the web
