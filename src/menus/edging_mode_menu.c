@@ -23,24 +23,16 @@ static const ui_input_toggle_t RECORD_KNOB_MARKS_INPUT = {
     .input.help = RECORD_KNOB_MARKS_HELP,
 };
 
-// Re-open the menu so the row reads Stop/Start Recording, and keep the cursor on that row
-// (ui_reenter_menu() puts it on row 1).
-static void reenter_on_same_row(void) {
-    size_t row = ui_menu_get_idx();
-    ui_reenter_menu();
-    ui_menu_set_idx(row);
-}
-
 static void
 on_start_recording(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     orgasm_control_start_recording();
-    reenter_on_same_row();
+    ui_reenter_menu(); // the row reads Stop/Start Recording now
 }
 
 static void
 on_stop_recording(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     orgasm_control_stop_recording();
-    reenter_on_same_row();
+    ui_reenter_menu(); // the row reads Stop/Start Recording now
 }
 
 static void

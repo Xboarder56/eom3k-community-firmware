@@ -16,6 +16,7 @@
 
 static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
     if (!final) return;
+    bool connecting = false;
 
     if (!value) {
         wifi_manager_deinit();
@@ -26,7 +27,7 @@ static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         if (Config.wifi_ssid[0] != '\0') {
             esp_err_t err = wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key);
             if (err == ESP_OK) {
-                ui_toast("%s", _("Connecting..."));
+                connecting = true;
             } else {
                 // The toggle has already stored "on", but Wi-Fi could not start: say so and
                 // don't save, as for Bluetooth.
@@ -43,6 +44,7 @@ static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
     }
 
     on_config_save(value, final, arg);
+    if (connecting) ui_toast_append("%s", _("Connecting..."));
     ui_reenter_menu();
 }
 
@@ -102,10 +104,17 @@ on_connection_status(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
 }
 
 static void
-on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+on_wifi_disconnect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    // Also right if the link has dropped since the row was drawn: the device stops trying.
+    wifi_manager_disconnect();
+    ui_toast("%s", _("Disconnected."));
+}
+
+static void
+on_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     if (wifi_manager_get_status() == WIFI_MANAGER_CONNECTED) {
-        wifi_manager_disconnect();
-        ui_reenter_menu();
+        // The device got there by itself since the row was drawn.
+        ui_toast(_("Connected!"));
     } else {
         // Connecting blocks this task (wifi_manager_connect_to_ap waits up to 30 s, then up to
         // WIFI_TIMEOUT_TICKS for the link).
@@ -148,6 +157,19 @@ on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_
     }
 }
 
+// The link comes and goes by itself: each time the row is drawn (ten times a second) its label is
+// made to say what the row does now, and the row does what its label said last.
+static void
+on_render_wifi_row(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    ui_menu_item_t* row = (ui_menu_item_t*)item;
+    bool connected = wifi_manager_get_status() == WIFI_MANAGER_CONNECTED;
+    row->on_select = connected ? on_wifi_disconnect : on_wifi_connect;
+    sniprintf(
+        row->label, UI_MENU_TITLE_MAX, connected ? _("Disconnect from %s") : _("Connect to %s"),
+        Config.wifi_ssid
+    );
+}
+
 const ui_input_toggle_t BLUETOOTH_ON_INPUT = {
     ToggleInputValues("Enable Bluetooth", &Config.bt_on, on_bluetooth_state_save),
     .input.help = BT_ON_HELP,
@@ -177,15 +199,11 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         wifi_manager_status_t wifi_status = wifi_manager_get_status();
 
         if (Config.wifi_ssid[0] != '\0') {
-            char label[UI_MENU_TITLE_MAX];
-
-            if (wifi_status == WIFI_MANAGER_CONNECTED) {
-                sniprintf(label, UI_MENU_TITLE_MAX, _("Disconnect from %s"), Config.wifi_ssid);
-            } else {
-                sniprintf(label, UI_MENU_TITLE_MAX, _("Connect to %s"), Config.wifi_ssid);
+            ui_menu_item_t* row = ui_menu_add_item(m, "", on_wifi_connect, NULL);
+            if (row != NULL) {
+                row->on_render = on_render_wifi_row;
+                on_render_wifi_row(m, row, arg);
             }
-
-            ui_menu_add_item(m, label, on_default_wifi_connect, NULL);
         }
 
         if (wifi_status != WIFI_MANAGER_CONNECTED) {

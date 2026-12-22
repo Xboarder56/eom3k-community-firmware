@@ -441,7 +441,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
-extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -689,6 +689,35 @@ static void check_hold(void) {
     if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
     reset_device();
 }
+/* Networking: the Wi-Fi row says what it does although the link comes and goes by itself, and a press
+ * never does the opposite; a switch leaves the cursor on its row and says "Connecting..." */
+static bool row_reads(int r, const char* text) {
+    const ui_menu_item_t* it = ui_menu_get_nth_item(uitest_current_menu(), r);
+    return it && !strcmp(it->label, text);
+}
+static void check_wifi_row(void) {
+    enum { WIFI_ROW = 1, LINK_ROW = 2 };
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork");
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(200); cursor_to(LINK_ROW);
+    if (!row_reads(LINK_ROW, "Connect to HomeNetwork")) PROBLEM("Networking: row 3 is not \"Connect to ...\"");
+    host_wifi_connected = true; host_waits = 0; /* by itself, just before the press */
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+    if (!host_wifi_connected) PROBLEM("Networking: \"Connect to ...\" disconnects");
+    run_ms(200); dismiss_toast();
+    if (!row_reads(LINK_ROW, "Disconnect from HomeNetwork") || (int)ui_menu_get_idx() != LINK_ROW) PROBLEM("Networking: the row still says \"Connect to ...\" once connected");
+    host_wifi_connected = false;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+    if (host_waits || host_wifi_connected) PROBLEM("Networking: \"Disconnect from ...\" connects");
+    run_ms(200); dismiss_toast();
+    if (!row_reads(LINK_ROW, "Connect to HomeNetwork")) PROBLEM("Networking: the row still says \"Disconnect from ...\" once disconnected");
+    reset_device(); apply_state("wifi_ssid=HomeNetwork");
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100); cursor_to(WIFI_ROW);
+    click(EOM_HAL_BUTTON_OK); turn(1); click(EOM_HAL_BUTTON_OK);
+    if (!strstr(ui_toast_get_str(), "Saved!") || !strstr(ui_toast_get_str(), "Connecting...")) PROBLEM("Enable WiFi says \"%s\"", ui_toast_get_str());
+    dismiss_toast();
+    if (ui_menu_get_idx() != WIFI_ROW) PROBLEM("Enable WiFi: the cursor jumps to row %zu", ui_menu_get_idx() + 1);
+    reset_device();
+}
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
     static const char* ways[] = { "BACK", "holding BACK", "holding MID (HELP), then BACK", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
@@ -767,6 +796,7 @@ int main(int argc, char** argv) {
         check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_wifi_row();
         check_update_messages();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");

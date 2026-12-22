@@ -233,6 +233,10 @@ Bluetooth stack is short of buffers, and a real session.
 - **The arousal bar became short again at high arousal.** Above about twice its full scale it started from
   the left again, so with an Arousal Limit of 158 or less, arousal 822 looked like 45 %. It now stays full. The
   peak mark the same. Checked on the host; not yet tried on a device.
+- **Networking: "Connect to ..." could disconnect.** The row was not updated when the device got its link by
+  itself (new in 2.1.3) or lost it, and pressing it then did the opposite of what it said. It now
+  follows the link, and a press does what the row says. Turning Enable WiFi on says "Connecting...", and
+  the cursor stays on its row. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

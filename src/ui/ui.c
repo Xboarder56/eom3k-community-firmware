@@ -393,9 +393,13 @@ void ui_reenter_menu(void) {
     const ui_menu_t* current = UI.menu_history[UI.menu_history_depth];
 
     if (current != NULL) {
+        // The cursor stays on its row, or goes to the last one if there are fewer now.
+        size_t row = ui_menu_get_idx();
         UI.menu_idx_history[UI.menu_history_depth] = 0;
         ui_menu_handle_close(current, UI.menu_arg_history[UI.menu_history_depth]);
         ui_menu_handle_open(current, UI.menu_arg_history[UI.menu_history_depth]);
+        while (row > 0 && ui_menu_get_nth_item(current, row) == NULL) row--;
+        ui_menu_set_idx(row);
     }
 }
 
