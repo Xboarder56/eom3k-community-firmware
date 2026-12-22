@@ -155,8 +155,9 @@ if $can_pulse == 0 do
 end
 ```
 
-A 1 that stays says that the firmware cannot pulse. The plugin then ends automatic mode instead of
-pulsing (`request_motor_control`, `set_motor_speed(0)`, `release_motor_control`).
+A 1 that stays says that the firmware cannot pulse. When automatic mode starts, the plugin then takes the
+motor, sets 0 and keeps it (`request_motor_control`, `set_motor_speed(0)`). It must not give it back in
+the same handler: before 2.1.3 the motor then runs on at its old speed.
 
 ## Losing the motor (since 2.1.3)
 
