@@ -158,9 +158,16 @@ static const void* plugin_holder;
 // Its run of errors, and who had the motor before.
 static plugin_errors_t plugin_errors;
 static motor_holders_t motor_holders;
-// Speeds set by hand (orgasm_control_set_motor_speed), counted: a change to manual mode under way on
-// another task must not write its speed over a later one, STOP's 0 above all.
+// Speeds set by hand (orgasm_control_set_motor_speed), counted: orgasm_control_hand_speed_count().
 static volatile uint32_t hand_speeds;
+/*
+ * Counts how often the motor changed hands: another mode, another plugin, a stop. Under owner_lock. A
+ * speed that automatic mode has worked out counts only if the motor is still in the same hands
+ * (_set_automatic_speed). Otherwise a plugin on another task that takes the motor and sets 0 in the
+ * middle of a control step loses its 0: the motor goes on at automatic mode's speed with no limit on
+ * it, even in manual mode once the plugin has given it back.
+ */
+static uint32_t handovers;
 
 /*
  * A plugin's speed scale for automatic mode, percent (util/motor_scale.h). Only the speed written to
@@ -553,13 +560,28 @@ static void _take_pressure(uint16_t reading) {
     arousal_state.last_value = p_check;
 }
 
+// A speed that automatic mode has worked out, unless the motor has changed hands since `seen` was
+// read from handovers.
+static void _set_automatic_speed(uint32_t seen, float speed) {
+    portENTER_CRITICAL(&owner_lock);
+    if (handovers == seen) output_state.motor_speed = speed;
+    portEXIT_CRITICAL(&owner_lock);
+}
+
 static void orgasm_control_updateMotorSpeed() {
-    if (!output_state.control_motor) {
+    portENTER_CRITICAL(&owner_lock);
+    bool manual = !output_state.control_motor;
+    bool plugin = output_state.output_mode == OC_PLUGIN_CONTROL;
+    uint32_t seen = handovers;
+    float speed = output_state.motor_speed; // this step's, until _set_automatic_speed
+    portEXIT_CRITICAL(&owner_lock);
+
+    if (manual) {
         _drive_motor();
         return;
     }
 
-    if (output_state.output_mode == OC_PLUGIN_CONTROL) {
+    if (plugin) {
         // A plugin owns motor_speed directly via set_motor_speed(); the
         // automatic edging state machine stands down entirely.
         _drive_motor();
@@ -572,9 +594,9 @@ static void orgasm_control_updateMotorSpeed() {
         // speed it was left with the last time it ran.
         output_state.controller = controller;
         float first = controller->start();
-        if (output_state.control_state != OC_STATE_COOLDOWN) output_state.motor_speed = first;
+        if (output_state.control_state != OC_STATE_COOLDOWN) speed = first;
     }
-    controller->tick(output_state.motor_speed, arousal_state.arousal);
+    controller->tick(speed, arousal_state.arousal);
 
     unsigned long now_ms = esp_timer_get_time() / 1000UL;
 
@@ -582,10 +604,10 @@ static void orgasm_control_updateMotorSpeed() {
     case OC_STATE_RUNNING: {
         // Motor is on, arousal detection active.
         float next_speed = controller->increment();
-        update_check(output_state.motor_speed, next_speed);
+        update_check(speed, next_speed);
 
-        if (output_state.motor_speed > Config.motor_max_speed) {
-            output_state.motor_speed = Config.motor_max_speed;
+        if (speed > Config.motor_max_speed) {
+            speed = Config.motor_max_speed;
         }
 
         // Detect arousal threshold breach (guard: hold-off must have elapsed). The reason is
@@ -606,10 +628,13 @@ static void orgasm_control_updateMotorSpeed() {
                 output_state.cooldown_jitter_ms =
                     jitter_max > 0 ? esp_random() % (unsigned long)jitter_max : 0;
                 controller->stop();
-                output_state.motor_speed = 0;
                 // Before the event: its handlers (plugins) run first and can take their time. The
-                // toys are told by the _set_speed below.
+                // toys are told at the end of this step (_drive_motor).
+                speed = 0;
+                portENTER_CRITICAL(&owner_lock);
+                output_state.motor_speed = 0;
                 eom_hal_set_motor_speed(0);
+                portEXIT_CRITICAL(&owner_lock);
                 arousal_state.update_flag = ocTRUE;
                 // Handlers get the arguments they always got; one that wants the reason asks.
                 denial_reason = control_over_name(over);
@@ -620,7 +645,8 @@ static void orgasm_control_updateMotorSpeed() {
                 );
             } else {
                 // Permit: stay running at the returned speed
-                output_state.motor_speed = edge_response;
+                speed = edge_response;
+                _set_automatic_speed(seen, speed);
                 arousal_state.update_flag = ocTRUE;
                 event_manager_dispatch(EVT_ORGASM_PERMIT, NULL, arousal_state.arousal);
             }
@@ -630,7 +656,7 @@ static void orgasm_control_updateMotorSpeed() {
 
     case OC_STATE_COOLDOWN: {
         // Motor is off, waiting for cooldown to expire.
-        output_state.motor_speed = 0;
+        speed = 0;
 
         // Anti-twitch: reset cooldown timer on arousal spike. The motor stays off while over the
         // limit, also with no cooldown at all (delay and jitter 0), whose time is up at once.
@@ -646,7 +672,7 @@ static void orgasm_control_updateMotorSpeed() {
             // Transition COOLDOWN -> RESUMING
             output_state.control_state = OC_STATE_RESUMING;
             output_state.resume_start_ms = now_ms;
-            output_state.motor_speed = controller->start();
+            speed = controller->start();
             ESP_LOGD(TAG, "COOLDOWN -> RESUMING");
         }
         break;
@@ -655,10 +681,10 @@ static void orgasm_control_updateMotorSpeed() {
     case OC_STATE_RESUMING: {
         // Motor restarting, hold-off timer active.
         float next_speed = controller->increment();
-        update_check(output_state.motor_speed, next_speed);
+        update_check(speed, next_speed);
 
-        if (output_state.motor_speed > Config.motor_max_speed) {
-            output_state.motor_speed = Config.motor_max_speed;
+        if (speed > Config.motor_max_speed) {
+            speed = Config.motor_max_speed;
         }
 
         // Check if hold-off period has elapsed
@@ -676,6 +702,7 @@ static void orgasm_control_updateMotorSpeed() {
         break;
     }
 
+    _set_automatic_speed(seen, speed);
     _drive_motor();
 }
 
@@ -1183,7 +1210,8 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         return false;
     }
     orgasm_output_mode_t old = output_state.output_mode;
-    uint32_t hand = hand_speeds;
+    if (mode != old || (caller != NULL && plugin_holder != caller)) handovers++;
+    uint32_t seen = handovers;
     // Manual mode starts from the speed that was commanded last (see below).
     uint8_t commanded = orgasm_control_get_motor_speed();
     if (mode == OC_PLUGIN_CONTROL && caller != NULL) {
@@ -1204,6 +1232,16 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     } else if (mode == OC_PLUGIN_CONTROL && old == OC_MANUAL_CONTROL) {
         // A plugin starts from the speed the motor has.
         output_state.motor_speed = eom_hal_get_motor_speed();
+    } else if (mode == OC_MANUAL_CONTROL && old != OC_MANUAL_CONTROL) {
+        // Manual mode starts from the speed that was commanded last, written to the motor now.
+        // Not from the motor's last written value: a plugin's set_motor_speed() and the control
+        // step's own speed are only written at the next control step, so a plugin that sets 0
+        // and releases the motor in one handler would leave it running at its old speed.
+        uint8_t speed = stop_latched || update_mode_active() ? 0 : commanded;
+        output_state.motor_speed = speed;
+        eom_hal_set_motor_speed(speed);
+        // Without the speed event: this can run inside a plugin's handler (_report_speed). The next
+        // control step sees the new speed and tells the toys.
     }
     if (mode != OC_PLUGIN_CONTROL || old != OC_PLUGIN_CONTROL) {
         carried_scale = mode == OC_PLUGIN_CONTROL && old == OC_AUTOMAITC_CONTROL ? motor_scale
@@ -1211,7 +1249,7 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     }
     output_state.output_mode = mode;
     output_state.control_motor = mode != OC_MANUAL_CONTROL;
-    // A session ends when control returns to manual. The speed the motor had is in `commanded`.
+    // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) forget_scale();
     portEXIT_CRITICAL(&owner_lock);
 
@@ -1224,33 +1262,17 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     // when it is.
     if (old == OC_MANUAL_CONTROL && mode == OC_AUTOMAITC_CONTROL && _pause_left()) {
         output_state.controller = orgasm_control_getVibrationMode();
-        output_state.motor_speed = 0;
+        _set_automatic_speed(seen, 0);
     } else if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
         (old == OC_PLUGIN_CONTROL && mode == OC_AUTOMAITC_CONTROL)) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
         output_state.controller = controller;
-        if (mode != OC_PLUGIN_CONTROL) output_state.motor_speed = controller->start();
+        if (mode != OC_PLUGIN_CONTROL) _set_automatic_speed(seen, controller->start());
         output_state.control_state = OC_STATE_RESUMING;
         output_state.resume_start_ms = esp_timer_get_time() / 1000UL;
     } else if (old != OC_MANUAL_CONTROL && mode == OC_MANUAL_CONTROL) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
         controller->stop();
-        // Manual mode starts from the speed that was commanded last, written to the motor now.
-        // Not from the motor's last written value: a plugin's set_motor_speed() and the control
-        // step's own speed are only written at the next control step, so a plugin that sets 0
-        // and releases the motor in one handler would leave it running at its old speed.
-        bool updating = update_mode_active();
-        portENTER_CRITICAL(&owner_lock);
-        uint8_t speed = stop_latched || updating ? 0 : commanded;
-        // Not over a speed set by hand meanwhile on another task (the STOP button's 0): the control
-        // step tells the accessories of that one. Nor into a mode started meanwhile.
-        if (hand_speeds == hand && output_state.output_mode == OC_MANUAL_CONTROL) {
-            output_state.motor_speed = speed;
-            eom_hal_set_motor_speed(speed);
-        }
-        portEXIT_CRITICAL(&owner_lock);
-        // Without the speed event: this can run inside a plugin's handler (_report_speed). The next
-        // control step sees the new speed and tells the toys.
     }
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;
@@ -1326,6 +1348,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     output_state.control_motor = OC_MANUAL_CONTROL;
     output_state.prev_control_motor = OC_MANUAL_CONTROL;
     output_state.output_mode = OC_MANUAL_CONTROL;
+    handovers++;
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
     speed_report_due = true;
@@ -1490,17 +1513,18 @@ static void _apply_stop(void) {
     if (drifted) ESP_LOGW(TAG, "Stop latched: putting back manual mode and motor 0");
 
     orgasm_control_getVibrationMode()->stop();
+    // A session ends when control returns to manual (as set_output_mode does).
+    threshold_offset = 0;
+    // In one step: a client's setMode in between would leave the motor running in manual mode.
+    portENTER_CRITICAL(&owner_lock);
     output_state.control_motor = OC_MANUAL_CONTROL;
     output_state.prev_control_motor = OC_MANUAL_CONTROL;
     output_state.output_mode = OC_MANUAL_CONTROL;
     output_state.motor_speed = 0;
-    // A session ends when control returns to manual (as set_output_mode does).
-    threshold_offset = 0;
-    portENTER_CRITICAL(&owner_lock);
+    eom_hal_set_motor_speed(0);
     forget_scale();
     portEXIT_CRITICAL(&owner_lock);
 
-    eom_hal_set_motor_speed(0);
     // Tell the accessories even if the last speed they were sent was already 0.
     speed_report_due = false;
     _report_speed(0);
