@@ -6,6 +6,8 @@
   "bt_display_name": "",
   "bt_on": false,
   "force_bt_coex": false,
+  "phone_link_on": false,
+  "phone_link_lease_ms": 3000,
   "store_command_history": true,
   "console_basic_mode": false,
   "log_ws_commands": false,
