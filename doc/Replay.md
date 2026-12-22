@@ -271,7 +271,7 @@ What is on the page, from top to bottom:
   replays the whole recording.
   - A setting is shown only while it can change the replay: Boost Amount with Clench Boost on,
     the calibration values with Limit Scaling on, the rhythm settings outside sustained mode, the
-    sustained fallback in auto and sustained mode, the series settings in series mode, Relax Gate
+    sustained fallback in auto and sustained mode or with Clench Boost on, the series settings in series mode, Relax Gate
     Level with Relax Gate on (or in series mode), Pressure Smoothing with averaged pressure on,
     the Limit Floor while the limit is taken from the recording. A setting changed on the page
     stays shown.

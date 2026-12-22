@@ -83,6 +83,8 @@ static struct {
     // sustained_start_ms is the fallback's start only in one that began with it off, so a switch
     // part-way would read a stale time and could report an orgasm at once.
     bool episode;
+    // The clench has lasted od_sustained_fallback_ms: no more Clench Boost for it (_boost_track()).
+    bool boost_over;
 
     // Last time the detector was in a state that is not watched for a stale baseline, or the
     // pressure was back at the baseline.
@@ -274,6 +276,7 @@ static void _detected(const char* source, uint16_t arousal) {
 static void _reset_to_idle(void) {
     det.state = OD_STATE_IDLE;
     det.episode = false;
+    det.boost_over = false;
     det.idle_trough = 0xFFFF;
     det.rise_seen = false;
     det.peak_count = 0;
@@ -313,6 +316,26 @@ static bool _rise_started(uint16_t pressure) {
     if ((int)pressure - (int)det.peak_trough < od_counts.peak_min_amplitude) return false;
     det.rise_seen = true;
     return true;
+}
+
+/**
+ * @brief How long the clench has lasted, as the sustained fallback counts it.
+ */
+static unsigned long _held_ms(bool episode, unsigned long now) {
+    return now - (episode ? det.held_start_ms : det.sustained_start_ms);
+}
+
+/**
+ * @brief SUSTAINED and RHYTHMIC: Clench Boost ends once the clench has lasted
+ *        od_sustained_fallback_ms, until the next one. Where the sustained fallback may report
+ *        (AUTO, SUSTAINED) it ends the state, and the boost with it, at that time; the other modes
+ *        would stay in the state for as long as the pressure is up. After a lasting rise of the
+ *        resting pressure that is for good, and the boost kept the motor off all that time.
+ */
+static void _boost_track(bool episode, unsigned long now) {
+    if (_held_ms(episode, now) >= (unsigned long)Config.od_sustained_fallback_ms) {
+        det.boost_over = true;
+    }
 }
 
 // ---- Series mode (od_mode OD_MODE_SERIES, experimental)
@@ -648,6 +671,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             det.peak_write_idx = 0;
             det.peak_trough = pressure; // init trough to current value
             det.episode = episode;
+            det.boost_over = false;
             if (episode) {
                 // The trough before this rise, so that the peak that started SUSTAINED counts.
                 if (det.idle_trough < pressure) det.peak_trough = det.idle_trough;
@@ -691,6 +715,8 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             break;
         }
 
+        _boost_track(episode, now);
+
         // Detect peaks for rhythmic analysis
         relax_gate_track(&det.relax_lowest, pressure_above_baseline);
         uint16_t peak_amplitude = 0;
@@ -715,7 +741,7 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
 
         // Sustained-only fallback (AUTO or SUSTAINED mode; series mode reports only a series)
         if (mode != OD_MODE_RHYTHMIC && mode != OD_MODE_SERIES) {
-            unsigned long sustained_ms = now - (episode ? det.held_start_ms : det.sustained_start_ms);
+            unsigned long sustained_ms = _held_ms(episode, now);
             if (sustained_ms >= (unsigned long)Config.od_sustained_fallback_ms) {
                 // Check arousal gate is still met
                 if (arousal_gate_met) {
@@ -730,18 +756,14 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
             }
         }
 
-        // Clench arousal boost
-        if (Config.od_clench_arousal_boost) {
-            // The boost is applied by the caller (orgasm_control) reading our state.
-            // We just stay in SUSTAINED — the caller checks our state each tick.
-            // We should evaluate if it would make sense to pull this logic into here,
-            // but this entire file was a mess to rewrite.
-        }
-
+        // Clench arousal boost: applied by the caller (orgasm_control), which asks
+        // orgasm_detection_boost_active() each tick.
         break;
     }
 
     case OD_STATE_RHYTHMIC: {
+        _boost_track(episode, now);
+
         // Continue detecting peaks
         relax_gate_track(&det.relax_lowest, pressure_above_baseline);
         if (episode && _rise_started(pressure)) det.last_contraction_ms = now;
@@ -821,6 +843,13 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal) {
 
 orgasm_detect_state_t orgasm_detection_get_state(void) {
     return det.state;
+}
+
+bool orgasm_detection_boost_active(void) {
+    if (det.state != OD_STATE_SUSTAINED && det.state != OD_STATE_RHYTHMIC) return false;
+    // Only where the sustained fallback does not end the state by itself (_boost_track()).
+    if (Config.od_mode != OD_MODE_RHYTHMIC && Config.od_mode != OD_MODE_SERIES) return true;
+    return !det.boost_over;
 }
 
 const char* orgasm_detection_get_state_str(void) {

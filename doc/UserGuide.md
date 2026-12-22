@@ -361,6 +361,10 @@ Main Menu > Edging Settings > Arousal Tuning > **Clench Boost** (off by default)
 While the detector sees a clench, add to arousal, so a clench brings the stop sooner. Boost Amount
 is how much is added each control step (about 35 times a second).
 
+The boost ends once the clench has lasted Sustained Fallback (5 seconds unless you changed it), and
+is back for the next clench. Before 2.1.3 it did not end by itself with Detection Mode Rhythmic
+Only or Series: when the resting pressure rose and stayed up (air added), the motor stayed off.
+
 ## Recording
 
 Recordings are CSV files written to the SD card. They are useful for looking at a session

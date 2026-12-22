@@ -307,7 +307,7 @@ works". The keys:
 | `od_recovery_ms` | 3000 | Time back at the baseline after a detection before the detector is idle again. |
 | `od_auto_rezero_ms` | 0 | Auto Re-zero: un-stick the detector, see below. 0 off; otherwise 30000 or more. Orgasm Detection > Extras: "Auto Re-zero" (Off, 1 min, 2 min, 5 min). |
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
-| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. Edging Settings > Arousal Tuning: "Clench Boost". |
+| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. *2.1.3* It ends once the clench has lasted `od_sustained_fallback_ms`, in every `od_mode`, until the next clench. Edging Settings > Arousal Tuning: "Clench Boost". |
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
 | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Detection > Series (exp.): "Series Min Rise". |
 | `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Detection > Series (exp.): "Series Max Width". |
@@ -366,8 +366,8 @@ Costs, in simulation of a few real recordings (not tested on a device):
 - Deliberate trains of squeezes about a second apart are reported, as they are with it off.
 - A report can come about a second later than with it off, or not at all with `od_relax_gate`
   also on.
-- Denials did not change in these recordings. `od_clench_arousal_boost`, if on, applies for as long
-  as the longer clench lasts.
+- Denials did not change in these recordings. `od_clench_arousal_boost`, if on, can apply for longer,
+  as the clench lasts longer.
 
 ### Series mode (`od_mode` 3, experimental)
 
@@ -415,10 +415,16 @@ last longer than in Auto, which those reports would have ended, or end sooner, a
 event and plugins. It never stops or starts the motor itself; denials are arousal against the
 limit as in every mode. With Clench Boost off (the default) it does not affect the motor
 at all: the motor and every stop are the same as in Auto. With the boost on, arousal rises while
-the detector's state is "clench" or "rhythm", and series mode changes how long that state lasts:
-longer, because the long-clench fallback and the rhythm confirmation that end it in Auto are left
-out, and shorter, because a series report ends it. Arousal, and so when the motor stops, can then
-differ from Auto.
+the detector's state is "clench" or "rhythm", but for `od_sustained_fallback_ms` from the start of
+the clench at most. Series mode changes how long that state lasts: longer, because the long-clench
+fallback and the rhythm confirmation that end it in Auto are left out, and shorter, because a
+series report ends it. Arousal, and so when the motor stops, can then differ from Auto.
+
+*2.1.3* The time limit on the boost is new in series and rhythmic-only mode. Before, a resting
+pressure that rose and stayed up (air added) kept the boost on, arousal over the limit and the motor
+off for good. After such a rise the boost stays off until the pressure has been back near the old
+rest or Auto Re-zero has taken the new one (with `od_auto_rezero_before_orgasm`, if nothing was
+reported).
 
 **Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
 relaxation level are the existing rhythm settings; the width limit is from published measurements

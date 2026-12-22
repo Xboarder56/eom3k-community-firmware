@@ -185,6 +185,12 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
+  lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
+  that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
+  that. The boost now ends in every mode once a clench has lasted Sustained Fallback (5 s by default) and
+  is back for the next clench. Auto and Sustained Only work as before, and there are no other orgasm
+  reports than before. Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

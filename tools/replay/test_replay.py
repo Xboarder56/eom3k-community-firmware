@@ -139,6 +139,32 @@ class ReplayTest(unittest.TestCase):
         restarts = [i for i in range(1, len(rows)) if motor[i - 1] == 0 and motor[i] > 0 and over[i]]
         self.assertEqual(restarts, [])
 
+    def test_clench_boost_ends_when_the_resting_pressure_stays_up(self):
+        # Air is added at 106 s, between squeezes: the pressure stays 330 counts up. In every detection mode Clench Boost
+        # ends once that "clench" has lasted Sustained Fallback, and the motor runs again. The
+        # modes without the long-clench rule used to keep it off for good.
+        lines = self.lines()
+        first = int(lines[1].split(",")[0])
+        out = [lines[0]]
+        for line in lines[1:]:
+            fields = line.split(",")
+            if int(fields[0]) - first >= 106000:
+                fields[1], fields[2] = str(int(fields[1]) + 330), str(int(fields[2]) + 330)
+            out.append(",".join(fields))
+        path = self.write("air-added.csv", "\n".join(out) + "\n")
+        for mode in ("0", "1", "2", "3"):
+            rows_path = os.path.join(self.dir, "air-added-%s.csv" % mode)
+            code, text, err = run("run", path, self.files["session"][1], "--rows", rows_path,
+                                  "--set", "sensitivity_threshold=170", "--set", "od_mode=" + mode)
+            self.assertEqual(code, 0, text + err)
+            with open(rows_path, newline="") as f:
+                rows = list(csv.DictReader(f))
+            # 16 to 23 s later, before the next squeeze: no clench, no boost, the motor on.
+            late = [r for r in rows if 122000 <= int(r["millis"]) - first < 129000]
+            self.assertGreater(len(late), 200)
+            self.assertTrue(all(int(r["motor_speed"]) > 0 for r in late), "od_mode " + mode)
+            self.assertFalse(any("orgasm" in r["events"] for r in late), "od_mode " + mode)
+
     def test_check_fails_with_the_wrong_settings(self):
         csv, config = self.files["session"]
         code, out, _ = run("check", csv, config, "--set", "od_sustained_threshold=120")

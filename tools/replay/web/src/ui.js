@@ -68,7 +68,7 @@
                 { key: "od_detection_armed", label: "Report detections", note: "Off: the detector still runs, but reports nothing." },
                 { key: "od_arousal_gate_percent", label: "Arousal Gate", min: 0, max: 100, note: "Percent of the limit arousal must reach before a clench is watched for." },
                 { key: "od_sustained_threshold", label: "Sustained Threshold", min: 0, max: 1000, note: "How far above rest the pressure must rise to count as a clench." },
-                { key: "od_sustained_fallback_ms", label: "Sustained Fallback", min: 0, max: 15000, step: 100, note: "ms: a clench this long is reported as an orgasm.", when: function (get) { var m = get("od_mode"); return m !== MODE_RHYTHMIC && m !== MODE_SERIES; } },
+                { key: "od_sustained_fallback_ms", label: "Sustained Fallback", min: 0, max: 15000, step: 100, note: "ms: a clench this long is reported as an orgasm (Auto, Sustained Only), and Clench Boost ends.", when: function (get) { var m = get("od_mode"); return (m !== MODE_RHYTHMIC && m !== MODE_SERIES) || get("od_clench_arousal_boost"); } },
                 { key: "od_sustained_dropout_ms", label: "Sustained Dropout", min: 0, max: 3000, step: 50, note: "ms the pressure may dip during a clench without it starting again." },
                 { key: "od_peak_min_amplitude", label: "Peak Min Amplitude", min: 0, max: 400, note: "The smallest rise that counts as one contraction." },
                 { key: "od_rhythmic_min_peaks", label: "Rhythmic Min Peaks", min: 1, max: 8, note: "Contractions in a regular series before an orgasm is reported.", when: function (get) { return get("od_mode") !== MODE_SUSTAINED; } },

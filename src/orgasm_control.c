@@ -778,8 +778,7 @@ void orgasm_control_tick() {
         // Clench arousal boost: add to arousal while in sustained/rhythmic phase (from a reading,
         // so not for a sensor fault)
         if (Config.od_clench_arousal_boost && !arousal_state.sample_faulted) {
-            orgasm_detect_state_t od_state = orgasm_detection_get_state();
-            if (od_state == OD_STATE_SUSTAINED || od_state == OD_STATE_RHYTHMIC) {
+            if (orgasm_detection_boost_active()) {
                 // The setting is points per tick of the length the loop has always run at.
                 _set_arousal(
                     arousal_state.arousal_exact + (float)Config.od_clench_arousal_boost_amount *
