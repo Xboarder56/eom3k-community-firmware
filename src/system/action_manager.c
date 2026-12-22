@@ -28,6 +28,7 @@
 #include "util/file_replace.h"
 #include "util/list.h"
 #include "util/name_cut.h"
+#include "system/plugin_install.h"
 #include "util/plugin_files.h"
 #include "util/i18n.h"
 #include "util/strcase.h"
@@ -58,45 +59,6 @@ static list_t _plugins = LIST_DEFAULT();
 
 #define PLUGIN_DIR "plugins"
 #define PLUGINCFG_DIR "plugincfg"
-
-/**
- * An install sets the old plugin.json aside as plugin.prev while the new one takes its place
- * (src/api/plugins.c). A power cut between the two renames leaves only plugin.prev: put it back,
- * so the plugin that was installed before still loads. Not if there is a plugin.off: the plugin
- * was removed (pluginRemove), and a plugin.prev left beside it must not bring it back.
- */
-static void restore_previous(const char* file) {
-    // On the heap, as long as the path needs: a long folder name (up to 255 characters on FAT)
-    // must not skip the restore.
-    size_t size = strlen(file) + 1;
-    char* prev = malloc(size);
-    char* off = malloc(size);
-    struct stat st;
-
-    if (prev == NULL || off == NULL ||
-        !plugin_file_swap_ext(prev, size, file, PLUGIN_FILE_JSON, PLUGIN_FILE_PREV) ||
-        !plugin_file_swap_ext(off, size, file, PLUGIN_FILE_JSON, PLUGIN_FILE_OFF)) {
-        if (prev == NULL || off == NULL) ESP_LOGE(TAG, "Out of memory checking %s", file);
-        free(prev);
-        free(off);
-        return;
-    }
-    bool json_exists = stat(file, &st) == 0;
-    bool prev_exists = !json_exists && stat(prev, &st) == 0;
-    bool off_exists = prev_exists && stat(off, &st) == 0;
-
-    if (off_exists) {
-        ESP_LOGW(TAG, "Not restoring %s: the plugin was removed (%s)", prev, off);
-    } else if (plugin_file_restore_prev(json_exists, prev_exists, off_exists)) {
-        if (rename(prev, file) == 0) {
-            ESP_LOGW(TAG, "Restored %s from an install that did not finish", file);
-        } else {
-            ESP_LOGE(TAG, "Could not restore %s from %s", file, prev);
-        }
-    }
-    free(prev);
-    free(off);
-}
 
 /**
  * Start-up guard (util/plugin_files.h): an NVS entry names the plugin file being loaded, so that
@@ -246,6 +208,8 @@ void action_manager_load_all_plugins(void) {
     asiprintf(&path, "%s/%s", eom_hal_get_sd_mount_point(), PLUGIN_DIR);
     if (path == NULL) return;
 
+    // An install cut short by a power cut: the old file comes back (system/plugin_install.h).
+    plugin_install_restore(path);
     guard_check();
     d = opendir(path);
 
@@ -267,7 +231,6 @@ void action_manager_load_all_plugins(void) {
                 char* file = NULL;
                 asiprintf(&file, "%s/%s/plugin.json", path, dir->d_name);
                 if (file != NULL) {
-                    restore_previous(file);
                     FILE* probe = fopen(file, "r");
                     if (probe != NULL) {
                         fclose(probe);

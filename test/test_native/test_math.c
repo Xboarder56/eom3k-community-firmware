@@ -108,6 +108,15 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
+// test_plugin_install.c
+void test_plugin_install_places(void);
+void test_plugin_install_failures_keep_the_old_file(void);
+void test_plugin_install_power_cut_in_a_folder(void);
+void test_plugin_install_power_cut_flat_file(void);
+void test_plugin_install_power_cut_new_plugin(void);
+void test_plugin_install_power_cut_beside_an_old_removal(void);
+void test_plugin_install_restore_leaves_the_rest(void);
+
 // test_plugin_about.c
 void test_plugin_about_found(void);
 void test_plugin_about_none(void);
@@ -275,6 +284,7 @@ void test_transfer_upload_in_any_piece_size(void);
 void test_transfer_upload_checks_at_the_end(void);
 void test_transfer_upload_refuses_bad_content_at_once(void);
 void test_transfer_upload_refuses_members_twice(void);
+void test_transfer_upload_permissions(void);
 void test_transfer_upload_order_and_sizes(void);
 void test_transfer_limits_fit_the_frame(void);
 // end of test_transfer.c
@@ -729,6 +739,7 @@ int main(void) {
     RUN_TEST(test_transfer_upload_checks_at_the_end);
     RUN_TEST(test_transfer_upload_refuses_bad_content_at_once);
     RUN_TEST(test_transfer_upload_refuses_members_twice);
+    RUN_TEST(test_transfer_upload_permissions);
     RUN_TEST(test_transfer_upload_order_and_sizes);
     RUN_TEST(test_transfer_limits_fit_the_frame);
     // end of test_transfer.c
@@ -1290,5 +1301,12 @@ int main(void) {
     RUN_TEST(test_plugin_about_none);
     RUN_TEST(test_plugin_about_reads_no_further);
     RUN_TEST(test_plugin_about_warning_id);
+    RUN_TEST(test_plugin_install_places);
+    RUN_TEST(test_plugin_install_failures_keep_the_old_file);
+    RUN_TEST(test_plugin_install_power_cut_in_a_folder);
+    RUN_TEST(test_plugin_install_power_cut_flat_file);
+    RUN_TEST(test_plugin_install_power_cut_new_plugin);
+    RUN_TEST(test_plugin_install_power_cut_beside_an_old_removal);
+    RUN_TEST(test_plugin_install_restore_leaves_the_rest);
     return UNITY_END();
 }
