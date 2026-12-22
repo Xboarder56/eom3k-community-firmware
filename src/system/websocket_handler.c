@@ -18,6 +18,7 @@
 #include "util/console_policy.h"
 #include "util/json_print.h"
 #include "util/json_scan.h"
+#include "util/json_text.h"
 #include "util/list.h"
 #include "util/phone_policy.h"
 #include "util/redact.h"
@@ -58,7 +59,10 @@ static void _log_payload(const char* what, const char* payload, size_t len) {
     }
 }
 
-static list_t _cmd_list = LIST_DEFAULT();
+// The commands, in the order they were registered, all of them at start-up. A table that grows by 16:
+// a list took a block of 16 bytes for each.
+static const websocket_command_t** _commands = NULL;
+static size_t _command_count = 0;
 
 // Connected clients. Changed only on the httpd task (open/close callbacks), and read there
 // (request handlers, queued broadcast work) without a lock. Commands from the Phone Link client
@@ -134,8 +138,8 @@ static volatile uint32_t _readings_skipped = 0;
 #define WS_PARTIAL_SEND_TIMEOUT_MS 350
 
 typedef struct {
-    char* payload;
-    size_t len;
+    char* block; // WS_TEXT_ROOM free bytes, then the text
+    size_t len;  // of the text
     int broadcast_flags;
 } ws_broadcast_job_t;
 
@@ -208,7 +212,32 @@ static esp_err_t _note_stall(websocket_client_t* client) {
 }
 
 /**
- * Send one complete text frame without blocking the httpd task on a dead reader.
+ * The frame of a text message: writes its header into the room in front of the text (block is
+ * WS_TEXT_ROOM bytes, then len bytes of text), so that nothing is copied and header and text go
+ * out in one piece. Returns where the frame starts and its size, or NULL if the text is too long
+ * for the header (64 KB: no message of ours).
+ */
+static const char* _frame_text(char* block, size_t len, size_t* total) {
+    uint8_t* text = (uint8_t*)block + WS_TEXT_ROOM;
+    size_t header_len;
+    if (len <= 125) {
+        header_len = 2;
+        text[-1] = (uint8_t)len;
+    } else if (len <= 0xFFFF) {
+        header_len = 4;
+        text[-3] = 126;
+        text[-2] = (uint8_t)(len >> 8);
+        text[-1] = (uint8_t)(len & 0xFF);
+    } else {
+        return NULL;
+    }
+    text[-(int)header_len] = 0x80 | HTTPD_WS_TYPE_TEXT; // FIN + text
+    *total = header_len + len;
+    return (const char*)text - header_len;
+}
+
+/**
+ * Send one complete text frame (_frame_text) without blocking the httpd task on a dead reader.
  *
  * - If the whole frame fits at once, clear any stall timer and return.
  * - If the send buffer is temporarily full (0 bytes written / EAGAIN), drop this broadcast
@@ -219,40 +248,15 @@ static esp_err_t _note_stall(websocket_client_t* client) {
  *   bytes within WS_PARTIAL_SEND_TIMEOUT_MS so the WebSocket stream is never left half-framed;
  *   disconnect only if the peer still cannot take those remaining bytes.
  */
-static esp_err_t _send_frame_nonblocking(websocket_client_t* client, const char* payload, size_t len) {
-    uint8_t header[4];
-    size_t header_len;
-
-    header[0] = 0x80 | HTTPD_WS_TYPE_TEXT; // FIN + text
-    if (len <= 125) {
-        header[1] = len;
-        header_len = 2;
-    } else if (len <= 0xFFFF) {
-        header[1] = 126;
-        header[2] = (len >> 8) & 0xFF;
-        header[3] = len & 0xFF;
-        header_len = 4;
-    } else {
-        return ESP_ERR_INVALID_SIZE;
-    }
-
-    size_t total = header_len + len;
-    char* frame = malloc(total);
-    if (frame == NULL) return ESP_ERR_NO_MEM;
-
-    memcpy(frame, header, header_len);
-    memcpy(frame + header_len, payload, len);
-
+static esp_err_t _send_frame_nonblocking(websocket_client_t* client, const char* frame, size_t total) {
     int sent = httpd_socket_send(client->server, client->fd, frame, total, MSG_DONTWAIT);
 
     if (sent == (int)total) {
-        free(frame);
         client->stall_since_ms = 0;
         return ESP_OK;
     }
 
     if (sent == HTTPD_SOCK_ERR_TIMEOUT || sent == 0) {
-        free(frame);
         return _note_stall(client) == ESP_OK ? ESP_ERR_TIMEOUT : ESP_FAIL;
     }
 
@@ -286,7 +290,6 @@ static esp_err_t _send_frame_nonblocking(websocket_client_t* client, const char*
                 break;
             }
         }
-        free(frame);
         if (offset == total) {
             client->stall_since_ms = 0;
             return ESP_OK;
@@ -302,7 +305,6 @@ static esp_err_t _send_frame_nonblocking(websocket_client_t* client, const char*
         return ESP_FAIL;
     }
 
-    free(frame);
     ESP_LOGW(TAG, "Client fd %d send failed (%d), disconnecting", client->fd, sent);
     httpd_sess_trigger_close(client->server, client->fd);
     return ESP_FAIL;
@@ -384,6 +386,9 @@ static void _broadcast_work(void* arg) {
     ws_broadcast_job_t* job = (ws_broadcast_job_t*)arg;
     bool readings = (job->broadcast_flags & WS_BROADCAST_READINGS) != 0;
     int64_t now_ms = esp_timer_get_time() / 1000;
+    size_t total = 0;
+    // Never NULL: _broadcast_block() takes no longer text.
+    const char* frame = _frame_text(job->block, job->len, &total);
 
     websocket_client_t* client = NULL;
     list_foreach(_client_list, client) {
@@ -392,7 +397,7 @@ static void _broadcast_work(void* arg) {
         if (!readings) {
             // Events and status are never held back; they are lost only if the send buffer is
             // full, which the readings check below keeps rare.
-            if (_send_frame_nonblocking(client, job->payload, job->len) == ESP_ERR_TIMEOUT) {
+            if (_send_frame_nonblocking(client, frame, total) == ESP_ERR_TIMEOUT) {
                 ESP_LOGW(TAG, "Client fd %d send buffer full, broadcast dropped", client->fd);
             }
             continue;
@@ -405,7 +410,7 @@ static void _broadcast_work(void* arg) {
         // "Memory and dropped readings").
         switch (ws_readings_verdict(_free_heap(), _socket_writable(client->fd))) {
         case WS_READINGS_SEND:
-            if (_send_frame_nonblocking(client, job->payload, job->len) != ESP_OK) {
+            if (_send_frame_nonblocking(client, frame, total) != ESP_OK) {
                 client->readings_dropped++;
             }
             break;
@@ -425,57 +430,57 @@ static void _broadcast_work(void* arg) {
     if (job->broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = false;
     _unlock();
 
-    cJSON_free(job->payload);
+    free(job->block);
     free(job);
 }
 
 /**
- * Queue a broadcast. Safe to call from any task and never blocks on the network: the actual
- * sends happen on the httpd task. Readings are dropped while a previous readings broadcast is
- * still pending (they are superseded by the next one anyway).
+ * Whether a broadcast may be queued now. Readings are dropped while a previous readings broadcast
+ * is still pending (they are superseded by the next one anyway). Nobody connected: nothing to do.
  */
-esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
+static bool _broadcast_fits(int broadcast_flags) {
     bool readings = (broadcast_flags & WS_BROADCAST_READINGS) != 0;
-
-    // The phone gets its copy whether or not a WebSocket server runs (doc/BLE.md 11.2).
-    phone_link_broadcast(root, broadcast_flags);
-
+    if (_sessions <= 0) return false;
     _lock();
     bool skip = _server == NULL || _pending_jobs >= WS_BROADCAST_MAX_PENDING ||
                 (readings && _readings_pending);
     _unlock();
-    if (skip) {
-        if (_server == NULL) return ESP_OK;
-        if (readings) {
-            _readings_skipped++;
-        } else if (_sessions > 0) {
-            // Clients see no gap for it (readings have seq), so the log says it.
-            ESP_LOGW(TAG, "Web server busy: an event or status message was not sent");
-        }
-        return ESP_OK;
+    if (!skip) return true;
+    if (_server == NULL) return false;
+    if (readings) {
+        _readings_skipped++;
+    } else {
+        // Clients see no gap for it (readings have seq), so the log says it.
+        ESP_LOGW(TAG, "Web server busy: an event or status message was not sent");
     }
+    return false;
+}
 
-    char* str = cJSON_PrintUnformatted(root);
-    if (str == NULL) {
-        return ESP_ERR_NO_MEM;
+/**
+ * Queue a message's text (block: WS_TEXT_ROOM free bytes, then the text), which this takes over.
+ * Safe to call from any task and never blocks on the network: the actual sends happen on the
+ * httpd task.
+ */
+static esp_err_t _broadcast_block(char* block, int broadcast_flags) {
+    if (block == NULL) return ESP_ERR_NO_MEM;
+    size_t len = strlen(block + WS_TEXT_ROOM);
+    if (len > 0xFFFF) {
+        free(block);
+        return ESP_ERR_INVALID_SIZE;
     }
     // A text frame that is not valid UTF-8 makes every browser close the connection (RFC 6455,
     // 8.1), again at each reconnect. A setting from a file in another encoding, or a plugin's
     // text, can hold anything: its bad bytes go out as "?".
-    console_sanitize_utf8(str);
-
-    if (!cJSON_HasObjectItem(root, "readings")) {
-        ESP_LOGD(TAG, "Broadcasting: %s", str);
-    }
+    console_sanitize_utf8(block + WS_TEXT_ROOM);
 
     ws_broadcast_job_t* job = malloc(sizeof(ws_broadcast_job_t));
     if (job == NULL) {
-        cJSON_free(str);
+        free(block);
         return ESP_ERR_NO_MEM;
     }
 
-    job->payload = str;
-    job->len = strlen(str);
+    job->block = block;
+    job->len = len; // the UTF-8 repair above keeps the length
     job->broadcast_flags = broadcast_flags;
 
     esp_err_t err = ESP_FAIL;
@@ -485,18 +490,37 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
         err = httpd_queue_work(_server, _broadcast_work, job);
         if (err == ESP_OK) {
             _pending_jobs++;
-            if (readings) _readings_pending = true;
+            if (broadcast_flags & WS_BROADCAST_READINGS) _readings_pending = true;
             if (broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = true;
         }
     }
     _unlock();
 
     if (err != ESP_OK) {
-        cJSON_free(str);
+        free(block);
         free(job);
     }
 
     return ESP_OK;
+}
+
+esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
+    // The phone gets its copy whether or not a WebSocket server runs (doc/BLE.md 11.2).
+    phone_link_broadcast(root, broadcast_flags);
+    if (!_broadcast_fits(broadcast_flags)) return ESP_OK;
+    return _broadcast_block(json_print_with_room(root, WS_TEXT_ROOM), broadcast_flags);
+}
+
+esp_err_t websocket_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+) {
+    if (!(broadcast_flags & WS_BROADCAST_NOT_PHONE)) {
+        phone_link_broadcast_text(write, arg, broadcast_flags);
+    }
+    if (!_broadcast_fits(broadcast_flags)) return ESP_OK;
+    return _broadcast_block(
+        json_text_build(WS_TEXT_ROOM, false, write, arg, NULL), broadcast_flags
+    );
 }
 
 int websocket_client_count(void) {
@@ -623,12 +647,16 @@ void websocket_register_command(const websocket_command_t* command) {
     // Commands are registered at boot, on the main task, before any client can connect.
     if (_api_lock == NULL) _api_lock = xSemaphoreCreateMutex();
     if (_list_lock == NULL) _list_lock = xSemaphoreCreateMutex();
-    list_node_t* node = list_add(&_cmd_list, command);
-    if (node == NULL) {
-        ESP_LOGE(TAG, "Command registration failed, NO MEM!");
-    } else {
-        ESP_LOGD(TAG, "* Command: %s", command->command);
+    if (_command_count % 16 == 0) {
+        void* table = realloc(_commands, (_command_count + 16) * sizeof(*_commands));
+        if (table == NULL) {
+            ESP_LOGE(TAG, "Command registration failed, NO MEM!");
+            return;
+        }
+        _commands = table;
     }
+    _commands[_command_count++] = command;
+    ESP_LOGD(TAG, "* Command: %s", command->command);
 }
 
 void websocket_run_command(
@@ -636,9 +664,8 @@ void websocket_run_command(
 ) {
     ESP_LOGD(TAG, "Running command: %s", command);
 
-    websocket_command_t* cmd = NULL;
-    list_foreach(_cmd_list, cmd) {
-        ESP_LOGD(TAG, "Checking %s", cmd->command);
+    for (size_t i = 0; i < _command_count; i++) {
+        const websocket_command_t* cmd = _commands[i];
         if (!strcmp(command, cmd->command)) {
             command_err_t err;
             // Over Bluetooth only the commands of doc/BLE.md 11.3 run; a new command is refused
@@ -742,7 +769,10 @@ bool websocket_has_stop(const char* payload, size_t len) {
     return has_stop;
 }
 
-char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory) {
+char* websocket_process_text(
+    char* payload, size_t len, bool take_payload, websocket_client_t* client, size_t room,
+    bool* no_memory
+) {
     *no_memory = false;
 
     // The parser recurses once per level of nesting and would overflow the task's stack long
@@ -753,6 +783,13 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
     // payload is zero-terminated after len bytes (both callers allocate one byte more).
     cJSON* command = too_deep || too_many_values ? NULL : cJSON_Parse(payload);
     cJSON* response = cJSON_CreateObject();
+    if (command != NULL && response != NULL && take_payload) {
+        // The parser has copied every text out of it: up to 4 KB that the commands can use. Not
+        // before there is a reply: without one a stop is looked for in the text, below.
+        free(payload);
+        payload = NULL;
+        take_payload = false;
+    }
 
     // No command of this message will run: the parser or the reply got no memory, or the text is
     // not JSON. A stop runs all the same, found in the text. Only then, so it is never made twice:
@@ -783,23 +820,26 @@ char* websocket_process_text(const char* payload, size_t len, websocket_client_t
         websocket_run_commands(command, response, client);
     }
 
-    char* text = NULL;
+    // Done with both before the reply is printed next to its tree, the point of most memory.
+    if (take_payload) free(payload);
+    cJSON_Delete(command);
+
+    char* block = NULL;
     if (response == NULL) {
         *no_memory = true;
     } else if (cJSON_GetArraySize(response) > 0) {
-        text = json_print_compact(response);
-        if (text != NULL) {
+        block = json_print_with_room(response, room);
+        if (block != NULL) {
             // Either client takes valid UTF-8 only; a setting or a plugin's text can hold anything.
-            console_sanitize_utf8(text);
+            console_sanitize_utf8(block + room);
         } else {
             ESP_LOGE(TAG, "Out of memory printing a reply");
             *no_memory = true;
         }
     }
 
-    if (command != NULL) cJSON_Delete(command);
     cJSON_Delete(response);
-    return text;
+    return block;
 }
 
 ws_job_result_t websocket_queue_job(void (*fn)(void*), void* arg) {
@@ -969,6 +1009,28 @@ esp_err_t websocket_note_origin(httpd_req_t* req) {
     return ESP_OK;
 }
 
+/**
+ * A command's reply (block: WS_TEXT_ROOM free bytes, then the text). Not httpd_ws_send_frame(), which
+ * sends the 4 bytes of the header by themselves: with TCP_NODELAY they are a segment of their own,
+ * and every segment holds a buffer for a full one, 1.5 KB, until the client has acknowledged it.
+ *
+ * Two goes at most, each up to the server's send timeout, as that function has: a client that takes
+ * a reply slower than this must not keep the others' commands waiting. Whatever is then missing,
+ * the frame is not whole, so the session cannot go on (an error closes it).
+ */
+static esp_err_t _send_reply(httpd_req_t* req, char* block) {
+    size_t left = 0;
+    const char* at = _frame_text(block, strlen(block + WS_TEXT_ROOM), &left);
+    if (at == NULL) return ESP_ERR_INVALID_SIZE;
+    for (int goes = 0; goes < 2 && left > 0; goes++) {
+        int sent = httpd_send(req, at, left);
+        if (sent <= 0) return ESP_FAIL;
+        at += sent;
+        left -= (size_t)sent;
+    }
+    return left == 0 ? ESP_OK : ESP_FAIL;
+}
+
 esp_err_t websocket_handler(httpd_req_t* req) {
     if (req->method == HTTP_GET) {
         // A GET here is either the upgrade or a browser opening the device's address. Checked
@@ -1057,11 +1119,18 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             ESP_LOGE(TAG, "Request session context was NULL!");
         }
         bool no_memory = false;
-        char* text = websocket_process_text(
-            (const char*)ws_pkt.payload, ws_pkt.len, (websocket_client_t*)req->sess_ctx, &no_memory
+        // Frees buf, the sooner the better.
+        char* block = websocket_process_text(
+            (char*)ws_pkt.payload, ws_pkt.len, buf != NULL, (websocket_client_t*)req->sess_ctx,
+            WS_TEXT_ROOM, &no_memory
         );
+        buf = NULL;
 
-        if (text != NULL || no_memory) {
+        if (block != NULL) {
+            _log_payload("Transmitting response", block + WS_TEXT_ROOM, strlen(block + WS_TEXT_ROOM));
+            ret = _send_reply(req, block);
+            free(block);
+        } else if (no_memory) {
             // Without the memory to build or print the reply (the larger ones need a few KB), say
             // so instead of sending nothing. The commands have run by now; only their results are
             // lost (doc/WebSocket.md, Memory).
@@ -1071,12 +1140,10 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             memset(&resp_pkt, 0, sizeof(httpd_ws_frame_t));
             resp_pkt.type = HTTPD_WS_TYPE_TEXT;
             resp_pkt.final = true;
-            resp_pkt.payload = (uint8_t*)(text != NULL ? text : no_memory_text);
-            resp_pkt.len = strlen((const char*)resp_pkt.payload);
-
-            _log_payload("Transmitting response", (const char*)resp_pkt.payload, resp_pkt.len);
+            resp_pkt.payload = (uint8_t*)no_memory_text;
+            resp_pkt.len = sizeof(no_memory_text) - 1;
+            _log_payload("Transmitting response", no_memory_text, resp_pkt.len);
             ret = httpd_ws_send_frame(req, &resp_pkt);
-            cJSON_free(text);
         }
 
         if (ret != ESP_OK) {
@@ -1085,17 +1152,12 @@ esp_err_t websocket_handler(httpd_req_t* req) {
     } else if (ws_pkt.type == HTTPD_WS_TYPE_BINARY && req->sess_ctx != NULL) {
         // A piece of a firmware file (doc/WebSocket.md, firmwareUpload). Written to flash here, at
         // most one sector erased: the server is free for other clients after each.
-        char reply[160];
+        char block[WS_TEXT_ROOM + 160];
         api_firmware_piece(
-            (websocket_client_t*)req->sess_ctx, ws_pkt.payload, ws_pkt.len, reply, sizeof(reply)
+            (websocket_client_t*)req->sess_ctx, ws_pkt.payload, ws_pkt.len, block + WS_TEXT_ROOM,
+            sizeof(block) - WS_TEXT_ROOM
         );
-        httpd_ws_frame_t resp_pkt = {
-            .final = true,
-            .type = HTTPD_WS_TYPE_TEXT,
-            .payload = (uint8_t*)reply,
-            .len = strlen(reply),
-        };
-        ret = httpd_ws_send_frame(req, &resp_pkt);
+        ret = _send_reply(req, block);
     }
 
 cleanup:

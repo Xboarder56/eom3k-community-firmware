@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 
+#include "util/json_text.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -23,7 +24,8 @@ extern "C" {
  *  - names of enum values: a short table in config_schema.c, used only when it has exactly as
  *    many names as the range check allows values.
  *
- * This file has no dependencies beyond config_help.h, so the native tests build it as it is.
+ * This file has no dependencies beyond config_help.h and json_text.h, so the native tests build it
+ * as it is.
  */
 
 typedef enum {
@@ -63,6 +65,12 @@ const char* config_schema_help_key(size_t index);
  * the same fingerprint are taken as equal; a different value matches by chance once in 2^32.
  */
 uint32_t config_schema_fingerprint(const void* cfg, const config_schema_item_t* item);
+
+/**
+ * Write the value of `item` in the config `cfg` points to as the next member of the object being
+ * written, under its key. A string pointer that is NULL (not set) is left out.
+ */
+void config_schema_write_value(json_text_t* text, const void* cfg, const config_schema_item_t* item);
 
 // Most settings marked CFG_RESTART that a snapshot keeps (a native test checks the list stays
 // below it). See config_restart_snapshot() in config_defs.h.

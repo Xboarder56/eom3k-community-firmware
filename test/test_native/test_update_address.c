@@ -50,6 +50,7 @@ static void websocket_add_error(cJSON* r, const char* message, const char* code)
 #define config_ignored_keys(root, ignored) ((void)0)
 #define json_add_owned(o, k, t, raw) false
 #define config_schema_count() 0
+#define config_text_write(...) true
 #define config_schema_get(i, config, item) false
 #define http_server_ssl_files_ok(cert, key) true
 

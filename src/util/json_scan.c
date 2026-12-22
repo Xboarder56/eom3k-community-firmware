@@ -230,12 +230,15 @@ static void end_string(json_check_t* check) {
         check->key[check->key_len] = '\0';
         for (uint8_t i = 0; i < check->capture_count; i++) {
             json_capture_t* capture = &check->captures[i];
+            if (!same_name(check->key, capture->key)) continue;
             // Only the first member of a name counts, whatever its value turns out to be.
-            if (!capture->seen && same_name(check->key, capture->key)) {
+            if (capture->seen) {
+                check->repeated = true;
+            } else {
                 capture->seen = true;
                 check->capture = (int8_t)i;
-                break;
             }
+            break;
         }
     } else if (check->capturing) {
         json_capture_t* capture = &check->captures[check->capture];

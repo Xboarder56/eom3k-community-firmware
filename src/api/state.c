@@ -328,10 +328,18 @@ static const websocket_command_t cmd_set_lock_s = {
 };
 
 /**
- * {"pluginList": {}}: loaded plugins.
+ * {"pluginList": {}}: loaded plugins. With {"details": true} also what an updater compares: each
+ * plugin's permissions and the number of its warning (util/plugin_about.h). Only on request: over
+ * Bluetooth a reply has 4 KB at most.
  */
 static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_client_t* client) {
+    bool details = cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "details"));
     cJSON* plugins = cJSON_AddArrayToObject(response, "plugins");
+    if (plugins == NULL) {
+        // Nowhere to put them: each entry would stay in memory for good.
+        websocket_add_error(response, "Out of memory", "no_memory");
+        return CMD_FAIL;
+    }
     // The strings are copied into the reply before the read section ends.
     action_manager_read_begin();
     size_t count = action_manager_get_plugin_count();
@@ -352,12 +360,19 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         }
         cJSON_AddStringToObject(entry, "name", name ? name : "");
         cJSON_AddStringToObject(entry, "displayName", display);
-        cJSON_AddStringToObject(entry, "version", action_manager_get_plugin_version(plugin));
+        const plugin_about_t* about = action_manager_get_plugin_about(plugin);
+        cJSON_AddStringToObject(entry, "version", about->version);
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
         // From the plugin's config block, which does not change while it is loaded (its values
         // do, on the main task: pluginConfig reads them there).
         cJSON_AddBoolToObject(entry, "hasSettings", mta_plugin_has_config_schema(plugin));
+        if (details) {
+            cJSON* permissions = cJSON_Duplicate(mta_plugin_get_permissions(plugin), true);
+            if (permissions == NULL) permissions = cJSON_CreateArray();
+            if (!cJSON_AddItemToObject(entry, "permissions", permissions)) cJSON_Delete(permissions);
+            cJSON_AddStringToObject(entry, "warningId", about->warning_id);
+        }
         cJSON_AddItemToArray(plugins, entry);
     }
     action_manager_read_end();

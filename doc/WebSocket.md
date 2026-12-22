@@ -1212,6 +1212,11 @@ to be read whole (over 48 KB). `hasSettings` (since 2.1.3,
 feature `pluginConfig`): the plugin declares settings (a non-empty `config` block); `pluginConfig`
 has them.
 
+With `{"details": true}` (since 2.1.3) each entry also has `permissions` (what the plugin asks for, as
+in its file) and `warningId` (the number of the warning it was published with, from its file's
+`warning_id`; `""` for none), so that a program that updates plugins can tell when an update asks for more
+or comes with a new warning. Not over Bluetooth, where a reply has 4096 bytes at most.
+
 Their names alone, and which of them has the motor, are in `getState` (`plugins`,
 `pluginControlBy`; feature `statePlugins`), so a client that polls the state needs no
 `pluginList` for that.
@@ -1308,7 +1313,8 @@ or is switched off while loading the plugin, it counts as at start-up.
 The file is put together under another name and takes the plugin's place only when it is
 complete: all bytes arrived, the checksum matches, and what was written to the card reads back
 the same. Before that it must be one JSON object, well-formed, nested at most 24 levels deep,
-and its `"name"` must be the `name` given. A plugin that is loaded is replaced where it was loaded
+and its `"name"` must be the `name` given. Since 2.1.3 its `name`, `version` and `permissions` may be
+there only once, letter case ignored: the device reads the first of two, most other programs the last. A plugin that is loaded is replaced where it was loaded
 from; any other goes to `/plugins/<name>/plugin.json`. `name` cannot name a path, so nothing
 outside `/plugins` can be written.
 
@@ -1322,7 +1328,7 @@ Refused with `code`:
 |`too_large`|`size` is above the limit, which the reply gives as `maxSize`.|
 |`no_upload`|A piece for a name no upload was begun for (or one that has ended).|
 |`bad_offset`|Not the offset expected; the reply's `next` is. The upload goes on.|
-|`invalid_json`|Not a JSON object, not well-formed, or nested too deep. The upload has ended.|
+|`invalid_json`|Not a JSON object, not well-formed, nested too deep, or with its `name`, `version` or `permissions` twice. The upload has ended.|
 |`crc_mismatch`, `name_mismatch`|At the end: the checksum differs; the file's `"name"` (in the reply as `pluginName`) is not `name`. The upload has ended.|
 |`write_failed`|The card could not be written, or did not hold what was sent. The upload has ended.|
 |`failed`|At the begin: the plugin is loaded from a file whose name does not end in `.json`, which cannot be replaced this way.|

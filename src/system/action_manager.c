@@ -11,7 +11,7 @@
 #include "util/plugin_live.h"
 #include "util/plugin_toast.h"
 #include "util/plugin_parts.h"
-#include "util/plugin_version.h"
+#include "util/plugin_about.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
 #include "cJSON.h"
@@ -50,7 +50,7 @@ typedef struct {
     mta_plugin_t* plugin;
     mta_scope_t* scope; // NULL for ble_driver plugins (scope is per-instance)
     char* path;         // the file it was loaded from
-    char version[TRANSFER_PLUGIN_VERSION_MAX + 1]; // its "version", "" if not known
+    plugin_about_t about; // its version and its warning's number
 } plugin_entry_t;
 
 static list_t _plugins = LIST_DEFAULT();
@@ -344,10 +344,9 @@ static size_t plugin_file_read(void* user, size_t offset, void* buffer, size_t s
  * Loads the plugin from its file a part at a time (mta_load_plugin_stream): the file is never
  * in memory whole, as text or as a cJSON tree. Gives the plugin mta_load_plugin() gives for the
  * same file. NULL if it is not loaded this way; *whole says whether reading it whole
- * (load_whole) may still load it. `version` (of version_size bytes) gets the plugin's version.
+ * (load_whole) may still load it. `about` gets what else the file says, if it is loaded.
  */
-static mta_plugin_t*
-load_in_parts(const char* path, bool* whole, char* version, size_t version_size) {
+static mta_plugin_t* load_in_parts(const char* path, bool* whole, plugin_about_t* about) {
     *whole = true;
     int fd = open(path, O_RDONLY);
 
@@ -390,7 +389,7 @@ load_in_parts(const char* path, bool* whole, char* version, size_t version_size)
         } else if (result != MTA_LOAD_OK) {
             ESP_LOGW(TAG, "Not loaded in parts, reading it whole: %s", path);
         } else {
-            plugin_version_read(plugin_file_read, &file, (size_t)size, version, version_size);
+            plugin_about_read(plugin_file_read, &file, (size_t)size, about);
         }
     }
 
@@ -510,10 +509,10 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
     ESP_LOGI(TAG, "Loading plugin: %s", path);
     mta_plugin_t* plugin = NULL;
     bool whole = true;
-    char version[TRANSFER_PLUGIN_VERSION_MAX + 1] = "";
+    plugin_about_t about = { "", "" };
 
 #if PLUGIN_LOAD_IN_PARTS
-    plugin = load_in_parts(path, &whole, version, sizeof(version));
+    plugin = load_in_parts(path, &whole, &about);
 #endif
     // whole_ok false: the caller counted on the part-by-part loader's memory (a live load).
     if (plugin == NULL && whole && !whole_ok) {
@@ -587,7 +586,7 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
 
     entry->plugin = plugin;
     entry->scope = NULL;
-    memcpy(entry->version, version, sizeof(version));
+    entry->about = about;
     entry->path = strdup(path);
 
     if (entry->path == NULL) {
@@ -929,14 +928,15 @@ mta_plugin_t* action_manager_get_plugin(size_t index) {
     return NULL;
 }
 
-const char* action_manager_get_plugin_version(const mta_plugin_t* plugin) {
+const plugin_about_t* action_manager_get_plugin_about(const mta_plugin_t* plugin) {
+    static const plugin_about_t nothing = { "", "" };
     plugin_entry_t* entry = NULL;
 
     list_foreach(_plugins, entry) {
-        if (entry->plugin == plugin) return entry->version;
+        if (entry->plugin == plugin) return &entry->about;
     }
 
-    return "";
+    return &nothing;
 }
 
 mta_plugin_t* action_manager_find_plugin(const char* name) {
@@ -1108,8 +1108,9 @@ static void live_forget(mta_plugin_t* plugin) {
 
 static portMUX_TYPE _live_lock = portMUX_INITIALIZER_UNLOCKED;
 static plugin_live_box_t _live_box = PLUGIN_LIVE_BOX_INIT;
-// The request. Written by the web server before it is posted; not changed until it is idle again.
-static plugin_live_job_t _live_job;
+// The request while there is one: a copy, as the web server may stop waiting for it. Whoever ends
+// it frees it, the main task that took it or the web server that withdrew it.
+static plugin_live_job_t* _live_job = NULL;
 static plugin_live_report_t _live_report; // under _live_lock
 
 bool action_manager_live_busy(void) {
@@ -1155,15 +1156,18 @@ void action_manager_poll(void) {
     portEXIT_CRITICAL(&_live_lock);
     if (!taken) return;
 
+    plugin_live_job_t* job = _live_job;
+    _live_job = NULL;
     plugin_live_report_t report = { .result = PLUGIN_LIVE_LOADED };
-    live_run(&_live_job, &report);
+    live_run(job, &report);
     ESP_LOGI(
-        TAG, "Live load of '%s': %s", _live_job.name,
+        TAG, "Live load of '%s': %s", job->name,
         report.result == PLUGIN_LIVE_LOADED ? "loaded" : plugin_live_code(report.result)
     );
 
     // The message and the event go out before the web server is told, so they come first.
-    if (_live_job.announce != NULL) _live_job.announce(&_live_job, &report);
+    if (job->announce != NULL) job->announce(job, &report);
+    free(job);
 
     portENTER_CRITICAL(&_live_lock);
     _live_report = report;
@@ -1174,15 +1178,19 @@ void action_manager_poll(void) {
 void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report) {
     *report = (plugin_live_report_t){ .result = PLUGIN_LIVE_BUSY };
 
+    plugin_live_job_t* copy = malloc(sizeof(*copy));
+    if (copy != NULL) *copy = *job;
+
     portENTER_CRITICAL(&_live_lock);
-    bool posted = !plugin_live_busy(&_live_box);
+    bool posted = copy != NULL && !plugin_live_busy(&_live_box);
     if (posted) {
-        _live_job = *job;
+        _live_job = copy;
         plugin_live_post(&_live_box);
     }
     portEXIT_CRITICAL(&_live_lock);
 
     if (!posted) {
+        free(copy);
         if (job->announce != NULL) job->announce(job, report);
         return;
     }
@@ -1200,6 +1208,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) {
             *report = _live_report;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS) && plugin_live_withdraw(&_live_box)) {
+            _live_job = NULL; // the copy is this task's again
             withdrawn = true;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS + LIVE_RUN_MS)) {
             plugin_live_abandon(&_live_box);
@@ -1210,6 +1219,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) return;
         if (withdrawn) {
             // The main task never saw it: the message and the event are this task's to send.
+            free(copy);
             ESP_LOGW(TAG, "Live load of '%s': the main task did not take it", job->name);
             report->result = PLUGIN_LIVE_BUSY;
             if (job->announce != NULL) job->announce(job, report);

@@ -14,8 +14,9 @@ fails if it does (PROD_FORBIDDEN).
 The minifier is deliberately simple, so it cannot change what the code means (tests/build_test.js
 compares the syntax tree of the page's script before and after):
   - JS: lines are trimmed; blank lines and comments are dropped, and the spaces that separate
-    nothing (squeeze_js). A line break goes only after ";", "{", "(", "[" or ",", where it never means
-    anything; all others stay (no reliance on semicolons). Names stay as they are. A string, a regular
+    nothing (squeeze_js), a ";" or "," before a closing bracket, and the brackets around an arrow
+    function's only parameter. A line break goes only after ";", "{", "(", "[" or "," and before "}",
+    where it never means anything; all others stay (no reliance on semicolons). Names stay as they are. A string, a regular
     expression or a template literal may not span lines (checked: the build fails rather than corrupt
     one).
   - CSS: comments removed, whitespace collapsed.
@@ -205,6 +206,26 @@ def check_network(html):
 _REGEX_AFTER = set("(,=:[!&|?{};+-*%~^<>")
 _REGEX_AFTER_WORD = re.compile(r"(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|await)$")
 _WORD_CHAR = re.compile(r"[\w$]")
+# "(x)" before "=>", and not after a word ("async (x) =>").
+_ONE_PARAMETER = re.compile(r"(?<![\w$])\(([\w$]+)\)$")
+
+
+def _drop_semicolon(code):
+    """code without the ";" at its end, which a "}" follows, unless the ";" is a statement of its own:
+    "for (...);", "while (...);", "if (...);", "else;"."""
+    if not code.endswith(";"):
+        return code
+    if code.endswith(");"):
+        depth = 0
+        for at in range(len(code) - 2, -1, -1):
+            depth += {")": 1, "(": -1}.get(code[at], 0)
+            if depth == 0:
+                break
+        if depth or re.search(r"\b(?:for|while|if|await)$", code[:at]):
+            return code
+    elif not re.search(r"[\w$\]}'\"`/+-];$", code) or re.search(r"\b(?:else|do);$", code):
+        return code
+    return code[:-1]
 
 
 def squeeze_js(line, where="js"):
@@ -255,6 +276,10 @@ def squeeze_js(line, where="js"):
                     (before == after and before in ("+", "-")) or (before.isdigit() and after == "."):
                 out += " "
         else:
+            if c == "}":
+                out = _drop_semicolon(out)
+            elif line[i:i + 2] == "=>":
+                out = _ONE_PARAMETER.sub(r"\1", out)
             out += c
             i += 1
     return out.rstrip()
@@ -289,8 +314,15 @@ def minify_js(text, name="js"):
             out.append(line)
     if in_block:
         raise BuildError(f"{name}: unterminated block comment")
-    # No comments are left, and no string spans lines: these characters are code.
-    return re.sub(r"(?<=[;{(\[,])\n", "", "\n".join(out))
+    # No comments are left, and no string spans lines: what a line ends or begins with is code.
+    joined = ""
+    for line in out:
+        if line[0] == "}":
+            joined = _drop_semicolon(joined.rstrip("\n"))
+        if line[0] in ")]}" and joined.endswith(",") and joined[-2] not in "[,":
+            joined = joined[:-1]
+        joined += line if line[-1] in ";{([," else line + "\n"
+    return joined.rstrip("\n")
 
 
 def minify_css(text):

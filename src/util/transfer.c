@@ -59,8 +59,10 @@ transfer_err_t transfer_upload_begin(
     upload->captures[1] = (json_capture_t){
         .key = "version", .out = upload->version, .out_size = sizeof(upload->version),
     };
+    // Only watched: it may be there once, see transfer_upload_finish().
+    upload->captures[2] = (json_capture_t){ .key = "permissions" };
     json_check_init(&upload->json, TRANSFER_PLUGIN_MAX_DEPTH, true);
-    json_check_capture(&upload->json, upload->captures, 2);
+    json_check_capture(&upload->json, upload->captures, 3);
     return TRANSFER_OK;
 }
 
@@ -80,6 +82,9 @@ transfer_upload_chunk(transfer_upload_t* upload, uint32_t offset, const uint8_t*
 transfer_err_t transfer_upload_finish(const transfer_upload_t* upload, const char* name) {
     if (upload->received != upload->size) return TRANSFER_ERR_INCOMPLETE;
     if (!json_check_complete(&upload->json)) return TRANSFER_ERR_CONTENT;
+    // The loaders take the first member of a name, whatever its letter case; other readers of JSON
+    // take the last. A file with two would be one thing to whoever looked at it and another here.
+    if (upload->json.repeated) return TRANSFER_ERR_CONTENT;
     if (upload->has_crc && upload->crc != upload->want_crc) return TRANSFER_ERR_CRC;
     if (name == NULL || strcmp(upload->name, name) != 0) return TRANSFER_ERR_NAME;
     return TRANSFER_OK;

@@ -83,7 +83,7 @@ typedef struct {
     uint32_t want_crc;
     bool has_crc;
     json_check_t json;
-    json_capture_t captures[2];
+    json_capture_t captures[3];
     char name[TRANSFER_PLUGIN_NAME_MAX + 1];       // the plugin's own "name", "" if not found
     char version[TRANSFER_PLUGIN_VERSION_MAX + 1]; // its "version", "" if not found or too long
 } transfer_upload_t;

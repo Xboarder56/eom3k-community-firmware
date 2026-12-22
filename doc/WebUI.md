@@ -113,10 +113,16 @@ with a note.)
 
 The button downloads the file and checks it; then the page shows what to know before anything goes to the
 device: the warning the plugin comes with (such as "Untested on real hardware"), what it may do, in plain
-words (reading the device's settings includes the Wi-Fi password; these and network access are in
-a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
+words (changing the device's settings and network access are in a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
 **Install a file**: only in manual mode with the motor off, not while the controls are locked, loaded
 at once if the device can. It sends nothing to the motor, and STOP works all the while.
+
+**Update all** appears when more than one update is offered. It names them with their versions and asks
+once; then it updates one after the other, each checked as above, with a line for each. An update that asks for more
+permissions than the installed version, comes with a warning the installed version did not have, or is
+for newer firmware is not made this way: it is named, and waits for its own Update button, which shows what is new. A
+damaged file is passed over; a lost connection, a session that starts, the lock or Cancel ends the
+run, and the summary says what was done and what was not tried.
 
 **Who asks GitHub.** Your browser, only when you tap Show, Refresh or a plugin's button; the device does not
 go online. GitHub sees your internet address, as with any website, but not the device's address
@@ -124,8 +130,9 @@ go online. GitHub sees your internet address, as with any website, but not the d
 `https://xboarder56.github.io/eom3k-community-plugins/`; no other address is asked. The computer or phone
 needs the internet at that moment; without it, install a file.
 
-**What is checked.** The size and the CRC-32 of the file against the list, and that the name and the
-version in it are the list's; the device checks the CRC-32 again on its card. That catches a
+**What is checked.** The size and the CRC-32 of the file against the list, that the name and the
+version in it are the list's, and that every top-level member is there only once (two readers of JSON could
+otherwise see different permissions in the same file); the device checks the CRC-32 again on its card. That catches a
 damaged, cut off or outdated file. It does not prove who wrote it: list and file come from the same place, so
 whoever could change one could change the other. That they come from the project's own site is what HTTPS
 says. The list also has each file's SHA-256, for tools; the page does not check it, because from the same site it
@@ -137,7 +144,7 @@ device's is). Nobody checks what a plugin does but the people who read its sourc
 | GitHub could not be reached | No internet on this computer or phone, a blocked address, or no answer in 20 seconds |
 | GitHub answered with an error (404, 503, ...) | GitHub has a problem, or the list is not published |
 | What came back is not the plugin list | Something else answered (a guest network's login page), or the list is damaged. The page takes a list whole or not at all |
-| The file on GitHub is not the one in the list | The list was renewed a moment ago (GitHub keeps files for up to ten minutes), or the file is damaged. Nothing was sent to the device |
+| The file on GitHub is broken or not the one in the list | The list was renewed a moment ago (GitHub keeps files for up to ten minutes), or the file is damaged. Nothing was sent to the device |
 | A session is running, no SD card, short of memory, ... | As for a file: the device's own refusals. The plugin that was installed before stays |
 | Not confirmed | The connection was lost while the device was loading it; the page looks once it is connected again |
 
@@ -418,9 +425,9 @@ The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `
 framework, no build tools beyond Python). `web/ui/build_page.py` joins and minifies them into one
 gzipped page; every firmware build runs it (`bin/pio/web_ui.py`) and embeds the result, so the
 build needs nothing but Python. The build fails if the page grows beyond 64 KB gzipped (it is about
-61.8 KB), or if it asks the network for anything but the plugin list and the newest firmware version
+62.7 KB), or if it asks the network for anything but the plugin list and the newest firmware version
 (`DEVICE_ADDRESSES`, `DEVICE_FETCHES`). The minifier
-leaves out comments, and spaces and line breaks that separate nothing; `node web/ui/tests/build_test.js` compares the
+leaves out comments, and spaces, line breaks and a few signs that mean nothing; `node web/ui/tests/build_test.js` compares the
 script's syntax tree before and after (it needs Node only).
 
 ```

@@ -9,7 +9,7 @@
 
 /**
  * Read a system configuration value by key. It is text: a value of one digit counts as its
- * character code in a calculation (9 as 57).
+ * character code in a calculation (9 as 57). The Wi-Fi password (wifi_key) is refused.
  * @TODO This should return typed values.
  *
  * @plugin get_system_config
@@ -26,6 +26,14 @@ host_get_system_config(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
     mta_argv_t v[1];
     int ret = mta_read_args(plugin, scope, args, count, specs, 1, v, "get_system_config");
     if (ret != 0) return ret;
+
+    // No plugin needs the Wi-Fi password, and one with network access could send it anywhere.
+    if (config_schema_is_secret(v[0].val.s)) {
+        return mta_raise(
+            plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "get_system_config: %s is not for plugins",
+            v[0].val.s
+        );
+    }
 
     char buffer[256] = "";
 

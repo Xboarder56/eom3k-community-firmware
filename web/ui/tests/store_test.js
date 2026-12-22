@@ -27,12 +27,14 @@ function crc32(buf) {
 
 // One plugin of the fake site: its list entry (over: changes to it) and its file.
 function plugin(name, more, over) {
-  const doc = Object.assign({ name, display_name: name + ' title', version: '1.0.0', type: 'feature', description: 'What ' + name + ' does', author: 'Someone', permissions: [], events: {} }, more);
+  const warning = (over && over.warning) || '';
+  const warning_id = warning ? crc32(Buffer.from(warning)).toString(16).padStart(8, '0') : '';
+  const doc = Object.assign({ name, display_name: name + ' title', version: '1.0.0', warning_id, type: 'feature', description: 'What ' + name + ' does', author: 'Someone', permissions: [], events: {} }, more);
   const data = Buffer.from(JSON.stringify(doc));
   return {
     data,
     entry: Object.assign({
-      name, title: doc.display_name, version: doc.version, group: 'Features', description: doc.description, author: doc.author, warning: '', firmware: '2.1.0',
+      name, title: doc.display_name, version: doc.version, group: 'Features', description: doc.description, author: doc.author, warning: '', warning_id: doc.warning_id, firmware: '2.1.0',
       permissions: doc.permissions, size: data.length, crc32: crc32(data), sha256: 'not used by the page', file: name + '.json', path: 'features/' + name,
     }, over),
   };
@@ -147,8 +149,8 @@ test('list: comparing versions, reading permissions', async () => {
   check('versions: every pair in SemVer\'s order', wrong.length === 0, wrong);
   check('versions: "v" and what follows "+" do not count', await page.evaluate(() => verCmp('v1.0.0+HEAD', '1.0.0') === 0));
   const perms = (p) => page.evaluate((x) => permItems(x).map((li) => (li.className ? '! ' : '') + li.textContent), p);
-  check('permissions: in words, the network and the settings in a colour', JSON.stringify(await perms(['net:http', 'syscfg:read', 'motor:write'])) ===
-    JSON.stringify(['! Uses your network and the internet', '! Reads the device\'s settings, your Wi-Fi password too', 'Runs the motor']), await perms(['net:http', 'syscfg:read', 'motor:write']));
+  check('permissions: in words, the network in a colour', JSON.stringify(await perms(['net:http', 'syscfg:read', 'motor:write'])) ===
+    JSON.stringify(['! Uses your network and the internet', 'Reads the device\'s settings', 'Runs the motor']), await perms(['net:http', 'syscfg:read', 'motor:write']));
   check('permissions: a group\'s "*" is all of it', (await perms(['ui:*'])).length === 3 && (await perms(['syscfg:*'])).length === 2, await perms(['ui:*']));
   check('permissions: the Bluetooth ones are one line', JSON.stringify(await perms(['ble:write', 'ble:read', 'ble:notify'])) === '["Talks to its Bluetooth toy"]');
   check('permissions: one the page does not know is shown as it is', JSON.stringify(await perms(['laser:fire', 'constructor'])) === '["laser:fire","constructor"]', await perms(['laser:fire', 'constructor']));
@@ -168,7 +170,7 @@ test('install: what to know first, then the same install as from a file', async 
   await modal(page).waitFor();
   const text = await modal(page).innerText();
   check('install: the warning, the version, the author and the size before it', /big-one title 1\.0\.0/.test(text) && /Untested on real hardware/.test(text) && /By Someone, 18 KB/.test(text) && /Try it with nothing attached first/.test(text), text);
-  check('install: the permissions are the file\'s, not the list\'s', /Runs the motor/.test(text) && /your Wi-Fi password too/.test(text) && /network and the internet/.test(text) && !/Shows messages/.test(text), text);
+  check('install: the permissions are the file\'s, not the list\'s', /Runs the motor/.test(text) && /Reads the device.s settings/.test(text) && /network and the internet/.test(text) && !/Shows messages/.test(text), text);
   const colours = await modal(page).locator('p').evaluateAll((ps) => ps.slice(0, 2).map((p) => getComputedStyle(p).color));
   const amber = await page.evaluate(() => { const e = document.createElement('i'); e.className = 'warn-text'; document.body.appendChild(e); return getComputedStyle(e).color; });
   check('install: the warning comes first, in the warning colour', colours[0] === amber && colours[1] !== amber, [colours, amber]);
@@ -195,6 +197,7 @@ test('install: what to know first, then the same install as from a file', async 
 test('install: over one that is there, from anywhere', async () => {
   const dev = await mockDevice();
   const newer = plugin('smart-lock', { version: '0.1.0' });
+  await dev.set('fw=2.1.3');
   const page = await open(dev, { 'index.json': listOf(newer, plugin('sensitivity-per-denial', { version: '0.2.0' })), 'smart-lock.json': newer.data, 'sensitivity-per-denial.json': plugin('sensitivity-per-denial', { version: '0.2.0' }).data });
   await show(page);
   check('over: the installed one is newer: Replace', (await button(page, 'smart-lock').textContent()) === 'Replace');
@@ -217,6 +220,127 @@ test('install: over one that is there, from anywhere', async () => {
   await page.click('.modal button.primary');
   await until(async () => /Installed smart-lock/.test(await up(page).innerText()));
   check('over: one removed before comes back', /Installed smart-lock 0\.1\.0/.test(await up(page).innerText()) && (await installs(dev, t)).some((f) => f.name === 'smart-lock' && f.data));
+});
+
+// ---- Update all ----
+
+// Three installed plugins, at the versions given, then the page with a list of newer ones.
+async function withPlugins(dev, installed, site) {
+  const page = await open(dev, { 'index.json': listOf(...installed) , ...Object.fromEntries(installed.map((p) => [p.entry.file, p.data])) });
+  await show(page);
+  for (const p of installed) {
+    await button(page, p.entry.name).click();
+    await page.click('.modal button.primary');
+    await until(async () => new RegExp('Installed ' + p.entry.name).test(await up(page).innerText()));
+    await sleep(150);
+  }
+  page.site = Object.assign({ 'index.json': listOf(...site) }, Object.fromEntries(site.map((p) => [p.entry.file, p.data])));
+  page.asked.length = 0;
+  await page.locator(STORE + ' .row button').click();
+  await until(async () => page.asked.length === 1);
+  await sleep(400);
+  return page;
+}
+const all = (page) => page.locator(STORE + ' > button');
+
+test('update all: what asks nothing new, one after the other', async () => {
+  const dev = await mockDevice();
+  const A = ['aa', 'bb', 'cc', 'dd', 'ee'];
+  const old = A.map((n) => plugin(n, { permissions: n === 'cc' ? ['ui:notify'] : n === 'ee' ? ['ui:*'] : ['motor:write'] }, n === 'bb' ? { warning: 'Loud.' } : {}));
+  const next = [
+    plugin('aa', { version: '1.1.0', permissions: [], filler: 'x'.repeat(9000) }),
+    plugin('bb', { version: '1.1.0', permissions: ['motor:write'] }, { warning: 'Loud.' }),
+    plugin('cc', { version: '2.0.0', permissions: ['ui:notify', 'net:http'] }),
+    plugin('dd', { version: '1.0.1', permissions: ['motor:write'] }, { warning: 'Hot.' }),
+    plugin('ee', { version: '1.0.1', permissions: ['ui:lock', 'ui:led'] }),
+  ];
+  const page = await withPlugins(dev, old, next);
+  check('update all: offered when there is more than one update', await all(page).isVisible() && (await button(page, 'aa').textContent()) === 'Update');
+  let t = await dev.now();
+  await all(page).click();
+  await modal(page).waitFor();
+  const li = await modal(page).locator('li').allTextContents();
+  check('update all: names each with both versions', li.length === 5 && li[0] === 'aa title 1.0.0 → 1.1.0', li);
+  check('update all: one that asks for more is left out, with what is new', /^cc title 1\.0\.0 → 2\.0\.0: asks for more than before \(net:http\)\. Update it by itself\.$/.test(li[2]), li[2]);
+  check('update all: one with a new warning is left out', /^dd title .*: has a new warning\. Update it by itself\.$/.test(li[3]), li[3]);
+  check('update all: the same warning, fewer permissions, or ones its "*" had: not left out', !/:/.test(li[1]) && !/:/.test(li[4]), li);
+  check('update all: nothing downloaded or sent before the answer', page.asked.length === 1 && (await installs(dev, t)).length === 0);
+  await dev.set('slowlog=100');
+  // Every frame from here on: is STOP whole on the screen, while the page scrolls to the progress?
+  await page.evaluate(() => {
+    window.cut = [];
+    const look = () => {
+      const r = document.querySelector('#stop').getBoundingClientRect();
+      if (r.bottom > innerHeight || r.top < 0 || r.height < 44) window.cut.push([r.top, r.bottom]);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.click('.modal button:has-text("Update 3")');
+  await sleep(350);
+  check('update all: says which one it is at', /Updating 1 of 3/.test(await up(page).innerText()) && /aa title 1\.0\.0 → 1\.1\.0/.test(await up(page).innerText()), await up(page).innerText());
+  await dev.set('slowlog=0');
+  await until(async () => /Updated 3 of 3/.test(await up(page).innerText()), 9000);
+  const cut = await page.evaluate(() => [window.cut.length]);
+  check('update all: STOP was whole in every frame', cut[0] === 0, cut);
+  const lines = await up(page).locator('li').allTextContents();
+  check('update all: a line for each at the end', JSON.stringify(lines) === JSON.stringify(['aa title 1.0.0 → 1.1.0: updated', 'bb title 1.0.0 → 1.1.0: updated', 'ee title 1.0.0 → 1.0.1: updated']), lines);
+  const sent = await installs(dev, t);
+  check('update all: only those three were sent, whole, in order', sent.filter((x) => x.size).map((x) => x.name).join() === 'aa,bb,ee' && sent[0].crc32 === crc32(next[0].data), sent.filter((x) => x.size));
+  check('update all: nothing sent to the motor or the mode', (await moves(dev, t)).length === 0);
+  check('update all: the two left are offered by themselves', (await button(page, 'cc').textContent()) === 'Update' && (await button(page, 'dd').textContent()) === 'Update' && (await button(page, 'aa').textContent()) === 'Reinstall');
+  await all(page).click();
+  await modal(page).waitFor();
+  check('update all: none that can: only Cancel', JSON.stringify(await modal(page).locator('button').allTextContents()) === '["Cancel"]');
+  await page.keyboard.press('Escape');
+  await button(page, 'dd').click();
+  await page.click('.modal button:has-text("Update")');
+  await until(async () => /Installed dd/.test(await up(page).innerText()));
+  check('update all: one update left: no such button', !(await all(page).isVisible()));
+  check('update all: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('update all: a wrong file, a lying list, a lost connection', async () => {
+  const dev = await mockDevice();
+  const A = ['aa', 'bb', 'cc', 'dd'];
+  const page = await withPlugins(dev, A.map((n) => plugin(n)), A.map((n) => plugin(n, { version: '1.1.0', filler: 'x'.repeat(20000) })));
+  // aa: damaged; bb: its file asks for what the list does not say.
+  page.site['aa.json'] = Buffer.from('<html>');
+  const lie = plugin('bb', { version: '1.1.0', permissions: ['syscfg:read'] }, { permissions: [] });
+  page.site['bb.json'] = lie.data;
+  page.site['index.json'] = JSON.stringify({ format: 1, plugins: JSON.parse(page.site['index.json']).plugins.map((e) => (e.name === 'bb' ? lie.entry : e)) });
+  await page.locator(STORE + ' .row button').click();
+  await sleep(500);
+  const t = await dev.now();
+  await dev.set('slowlog=150');
+  await all(page).click();
+  await page.click('.modal button:has-text("Update 4")');
+  await until(async () => /Updating 3 of 4/.test(await up(page).innerText()));
+  await sleep(500);
+  await dev.get('/_mock/drop');
+  await until(async () => /then stopped/.test(await up(page).innerText()));
+  const lines = await up(page).locator('li').allTextContents();
+  check('stopped: a damaged file is passed over', /^aa .*: The file on GitHub is broken/.test(lines[0]), lines[0]);
+  check('stopped: the file\'s own permissions decide', /^bb .*: asks for more than before \(syscfg:read\)$/.test(lines[1]), lines[1]);
+  check('stopped: the connection lost: said', /^cc .*: Not connected to the device/.test(lines[2]), lines[2]);
+  check('stopped: the rest is not tried, and the summary says it', /^dd .*: not tried$/.test(lines[3]) && /Updated 0 of 4, then stopped/.test(await up(page).innerText()), [lines[3], await up(page).innerText()]);
+  const sent = await installs(dev, t);
+  check('stopped: only the third was begun', sent.filter((x) => x.size).map((x) => x.name).join() === 'cc', sent.filter((x) => x.size));
+});
+
+test('update all: at the restart, a session that starts, the lock', async () => {
+  const dev = await mockDevice();
+  const A = ['aa', 'bb', 'cc'];
+  const page = await withPlugins(dev, A.map((n) => plugin(n)), A.map((n) => plugin(n, { version: '1.1.0', filler: 'x'.repeat(12000) })));
+  await dev.set('noload=low_memory&slowlog=150');
+  await all(page).click();
+  await page.click('.modal button:has-text("Update 3")');
+  await until(async () => /Updating 2 of 3/.test(await up(page).innerText()), 9000);
+  await dev.set('mode=auto');
+  await until(async () => /then stopped/.test(await up(page).innerText()), 9000);
+  const lines = await up(page).locator('li').allTextContents();
+  check('restart: one that could not be loaded now says so', /^aa .*: updated, runs after the restart$/.test(lines[0]), lines[0]);
+  check('session: one that starts meanwhile ends it, and goes on', /^bb .*: A session is running/.test(lines[1]) && /not tried$/.test(lines[2]) && /Updated 1 of 3, then stopped/.test(await up(page).innerText()) && /^AUTO/.test((await dev.state()).mode), lines);
 });
 
 test('install: short of memory: loaded at the restart, and said', async () => {
@@ -286,7 +410,7 @@ test('failures: the file', async () => {
   const page = await open(dev, { 'index.json': listOf(P) });
   await show(page);
   const t = await dev.now();
-  const NOT = /The file on GitHub is not the one in the list: nothing was installed/;
+  const NOT = /The file on GitHub is broken or not the one in the list: nothing was installed/;
   const cases = [
     ['no internet', 'offline', /could not be reached/],
     ['gone', 404, /error \(404\)/],
@@ -311,6 +435,43 @@ test('failures: the file', async () => {
     await clearToasts(page);
     await button(page, 'good').click();
     check('file: with the list\'s checksum but another name or version: refused', NOT.test(await said(page, NOT)) && (await modal(page).count()) === 0);
+  }
+  // The right checksum on a file with a member twice: the device would read the first one, this page
+  // (JSON.parse) the last. Refused; "permissions" inside something else is no such case.
+  const base = JSON.stringify({ name: 'good', version: '1.0.0', permissions: ['motor:write'] }).slice(1, -1);
+  const take = async (text) => {
+    const data = Buffer.from(text);
+    page.site = { 'index.json': listOf({ entry: Object.assign({}, P.entry, { size: data.length, crc32: crc32(data) }) }), 'good.json': data };
+    await page.locator(STORE + ' .row button').click();
+    await sleep(400);
+    await clearToasts(page);
+    await button(page, 'good').click();
+    await until(async () => (await modal(page).count()) || (await toasts(page)));
+    const open = await modal(page).count();
+    const shown = open ? await modal(page).innerText() : await toasts(page);
+    if (open) await page.click('.modal button:has-text("Cancel")');
+    return [open, shown];
+  };
+  for (const [what, text] of [
+    ['permissions twice', '{"permissions":["net:http"],' + base + '}'],
+    ['permissions twice, the other way round', '{' + base + ',"permissions":["net:http"]}'],
+    ['in another letter case', '{"Permissions":["net:http"],' + base + '}'],
+    ['written with an escape', '{"\\u0070ermissions":["net:http"],' + base + '}'],
+    ['only with a capital', '{"name":"good","version":"1.0.0","Permissions":["net:http"]}'],
+    ['the name twice', '{"name":"evil",' + base + '}'],
+    ['the version twice', '{' + base + ',"VERSION":"3.0.0"}'],
+    ['after a string that looks like its end', '{"d":"}\\"],{","permissions":["net:http"],' + base + '}'],
+  ]) {
+    const [open, shown] = await take(text);
+    check('file, ' + what + ': refused', !open && NOT.test(shown), shown);
+  }
+  for (const [what, text] of [
+    ['permissions in a setting', '{"config":{"permissions":{"type":"bool"},"Permissions":{"a":1}},' + base + '}'],
+    ['permissions in a text', '{"d":"\\"permissions\\": [1], \\\\",' + base + '}'],
+    ['a list with objects', '{"x":[{"name":1},{"name":2}],' + base + '}'],
+  ]) {
+    const [open, shown] = await take(text);
+    check('file, ' + what + ': harmless, taken', open === 1 && /Runs the motor/.test(shown), shown);
   }
   check('file: the device was sent nothing', (await installs(dev, t)).length === 0, await installs(dev, t));
   check('file: no page errors', page.errors.length === 0, page.errors);

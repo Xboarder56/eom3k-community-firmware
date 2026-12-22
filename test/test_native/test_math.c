@@ -108,10 +108,11 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
-// test_plugin_version.c
-void test_plugin_version_found(void);
-void test_plugin_version_none(void);
-void test_plugin_version_reads_no_further(void);
+// test_plugin_about.c
+void test_plugin_about_found(void);
+void test_plugin_about_none(void);
+void test_plugin_about_reads_no_further(void);
+void test_plugin_about_warning_id(void);
 
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
@@ -119,6 +120,8 @@ void test_menu_history_forward_wraps_to_slot_0(void);
 void test_menu_history_back_then_forward_is_the_same_slot(void);
 // end of test_menu_history.c
 
+// test_file_search.c
+void test_file_contains(void);
 // test_json_scan.c
 void test_json_depth_of_ordinary_commands(void);
 void test_json_depth_ignores_brackets_inside_strings(void);
@@ -143,6 +146,24 @@ void test_json_values_ignore_commas_and_brackets_inside_strings(void);
 void test_json_values_are_an_upper_bound_for_a_full_config_set(void);
 void test_json_values_of_a_frame_full_of_values(void);
 // end of test_json_scan.c
+// test_json_print.c
+void test_json_print_is_what_cjson_prints(void);
+void test_json_print_counts_exactly(void);
+void test_json_print_longer_than_counted(void);
+// end of test_json_print.c
+// test_json_text.c
+void test_json_text_is_what_cjson_prints(void);
+void test_json_text_the_largest_numbers(void);
+void test_json_text_a_value_without_its_name(void);
+void test_json_text_leaves_room_in_front(void);
+void test_json_text_never_writes_past_its_room(void);
+void test_json_text_a_value_that_grows_meanwhile(void);
+// end of test_json_text.c
+// test_json_const.c
+void test_json_const_refers_to_texts_in_flash(void);
+void test_json_const_copies_everything_else(void);
+void test_json_const_adds_what_cjson_adds(void);
+// end of test_json_const.c
 
 // test_redact.c
 void test_redact_config_get_prints_stars(void);
@@ -201,6 +222,7 @@ void test_schema_json_names_enum_values_only_when_they_fit_the_range(void);
 void test_schema_json_help_is_included_and_escaped(void);
 void test_schema_json_reports_a_buffer_that_is_too_small(void);
 void test_schema_every_setting_fits_one_page_with_its_help(void);
+void test_schema_writes_the_values_of_the_settings(void);
 void test_schema_restart_flag_only_on_settings_read_at_start_up(void);
 void test_restart_changes_list_only_changed_restart_settings(void);
 void test_restart_fingerprint_reads_the_value_not_the_storage(void);
@@ -289,6 +311,7 @@ void test_base64_refuses_what_is_not_base64(void);
 void test_transfer_upload_in_any_piece_size(void);
 void test_transfer_upload_checks_at_the_end(void);
 void test_transfer_upload_refuses_bad_content_at_once(void);
+void test_transfer_upload_refuses_members_twice(void);
 void test_transfer_upload_order_and_sizes(void);
 void test_transfer_limits_fit_the_frame(void);
 // end of test_transfer.c
@@ -779,6 +802,7 @@ int main(void) {
     RUN_TEST(test_transfer_upload_in_any_piece_size);
     RUN_TEST(test_transfer_upload_checks_at_the_end);
     RUN_TEST(test_transfer_upload_refuses_bad_content_at_once);
+    RUN_TEST(test_transfer_upload_refuses_members_twice);
     RUN_TEST(test_transfer_upload_order_and_sizes);
     RUN_TEST(test_transfer_limits_fit_the_frame);
     // end of test_transfer.c
@@ -860,6 +884,7 @@ int main(void) {
     RUN_TEST(test_schema_json_help_is_included_and_escaped);
     RUN_TEST(test_schema_json_reports_a_buffer_that_is_too_small);
     RUN_TEST(test_schema_every_setting_fits_one_page_with_its_help);
+    RUN_TEST(test_schema_writes_the_values_of_the_settings);
     RUN_TEST(test_schema_restart_flag_only_on_settings_read_at_start_up);
     RUN_TEST(test_restart_changes_list_only_changed_restart_settings);
     RUN_TEST(test_restart_fingerprint_reads_the_value_not_the_storage);
@@ -889,6 +914,8 @@ int main(void) {
     RUN_TEST(test_redact_password_cut_off_by_the_size_limit);
     RUN_TEST(test_redact_mentions_secret_in_any_form);
     // end of test_redact.c
+    // test_file_search.c
+    RUN_TEST(test_file_contains);
     // test_json_scan.c
     RUN_TEST(test_json_depth_of_ordinary_commands);
     RUN_TEST(test_json_depth_ignores_brackets_inside_strings);
@@ -913,6 +940,24 @@ int main(void) {
     RUN_TEST(test_json_values_are_an_upper_bound_for_a_full_config_set);
     RUN_TEST(test_json_values_of_a_frame_full_of_values);
     // end of test_json_scan.c
+    // test_json_print.c
+    RUN_TEST(test_json_print_is_what_cjson_prints);
+    RUN_TEST(test_json_print_counts_exactly);
+    RUN_TEST(test_json_print_longer_than_counted);
+    // end of test_json_print.c
+    // test_json_text.c
+    RUN_TEST(test_json_text_is_what_cjson_prints);
+    RUN_TEST(test_json_text_the_largest_numbers);
+    RUN_TEST(test_json_text_a_value_without_its_name);
+    RUN_TEST(test_json_text_leaves_room_in_front);
+    RUN_TEST(test_json_text_never_writes_past_its_room);
+    RUN_TEST(test_json_text_a_value_that_grows_meanwhile);
+    // end of test_json_text.c
+    // test_json_const.c
+    RUN_TEST(test_json_const_refers_to_texts_in_flash);
+    RUN_TEST(test_json_const_copies_everything_else);
+    RUN_TEST(test_json_const_adds_what_cjson_adds);
+    // end of test_json_const.c
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);
@@ -1316,8 +1361,9 @@ int main(void) {
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);
-    RUN_TEST(test_plugin_version_found);
-    RUN_TEST(test_plugin_version_none);
-    RUN_TEST(test_plugin_version_reads_no_further);
+    RUN_TEST(test_plugin_about_found);
+    RUN_TEST(test_plugin_about_none);
+    RUN_TEST(test_plugin_about_reads_no_further);
+    RUN_TEST(test_plugin_about_warning_id);
     return UNITY_END();
 }

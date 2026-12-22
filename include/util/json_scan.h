@@ -85,6 +85,7 @@ typedef struct {
     bool need_low;       // a \u escape for the first half of a surrogate pair was just read
     bool require_object; // the top-level value must be an object
     bool started;        // a first byte has been seen
+    bool repeated;       // a captured name was the name of a second member
 } json_check_t;
 
 /** max_depth above JSON_CHECK_MAX_DEPTH is taken as JSON_CHECK_MAX_DEPTH. */

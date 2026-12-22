@@ -2,6 +2,7 @@
 #include "api/broadcast.h"
 #include "config.h"
 #include "eom-hal.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "nvs.h"
@@ -347,7 +348,7 @@ static void writer_task(void* arg) {
         if (stopping) break;
     }
 
-    free(writer.ring.rows);
+    free((void*)writer.ring.words);
     uint32_t stack_free = note_stack();
     portENTER_CRITICAL(&marker_lock);
     last_closed.seq = writer.seq;
@@ -393,7 +394,11 @@ static bool writer_closed(uint32_t seq, bool* saved, uint32_t* stack_free) {
 // Start a writer task for a new recording (writer.when set). It opens the file itself. False if it
 // cannot start.
 static bool writer_start(void) {
-    recording_sample_t* rows = malloc(WRITER_RING_ROWS * sizeof(*rows));
+    // 4 KB in the instruction RAM that no code fills (25 KB), out of the way of everything else: the
+    // ring uses whole words only, which is all that memory takes. Full: ordinary memory.
+    void* rows = heap_caps_malloc(
+        WRITER_RING_ROWS * sizeof(recording_sample_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL
+    );
     if (!rows) return false;
     sample_ring_init(&writer.ring, rows, WRITER_RING_ROWS);
     writer.stop = false;

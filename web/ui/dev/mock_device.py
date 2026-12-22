@@ -278,9 +278,11 @@ class Device:
         }
         self.plugins = [
             {"name": "smart-lock", "displayName": "Smart Lock", "version": "0.2.0", "type": "feature",
-             "description": "Locks the device buttons during a session", "hasSettings": True},
+             "description": "Locks the device buttons during a session", "hasSettings": True,
+             "permissions": ["net:http", "arousal:read", "motor:write", "ui:*"], "warningId": ""},
             {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "version": "0.1.0", "type": "feature",
-             "description": "Lowers the limit a little after each denial", "hasSettings": True},
+             "description": "Lowers the limit a little after each denial", "hasSettings": True,
+             "permissions": ["arousal:read", "arousal:write", "ui:notify"], "warningId": ""},
         ]
         # pluginConfig: the settings as the firmware describes them (from the eom-plugins files).
         self.plugin_settings = {
@@ -372,7 +374,8 @@ class Device:
             self.plugins = [p for p in self.plugins if p["name"] != name]
             self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
                                  "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
-                                 "description": doc.get("description", "")})
+                                 "description": doc.get("description", ""),
+                                 "permissions": doc.get("permissions", []), "warningId": doc.get("warning_id", "")})
         self.plugin_files = {}
         self.plugins = [p for p in self.plugins if p["name"].lower() not in self.removed]
         self.removed = set()
@@ -1191,6 +1194,8 @@ class Device:
         plugins = self.plugins
         if self.hooks["nopluginconfig"]:
             plugins = [{k: v for k, v in p.items() if k != "hasSettings"} for p in plugins]
+        if not (isinstance(arg, dict) and arg.get("details") is True):
+            plugins = [{k: v for k, v in p.items() if k not in ("permissions", "warningId")} for p in plugins]
         return {"plugins": plugins, "skipped": self.skipped}
 
     def plugin_settings_of(self, arg):
@@ -1323,7 +1328,8 @@ class Device:
             self.plugins = [p for p in self.plugins if p["name"] != name]
             self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
                                  "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
-                                 "description": doc.get("description", "")})
+                                 "description": doc.get("description", ""),
+                                 "permissions": doc.get("permissions", []), "warningId": doc.get("warning_id", "")})
             self.plugin_files.pop(name, None)
             out["unloaded"] = unloaded
         self.emit_event("plugin_installed", len(data), plugin=name, version=str(doc.get("version", "")), loaded=not why)

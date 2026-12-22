@@ -8,6 +8,7 @@
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "ui/knob_light.h"
+#include "util/json_text.h"
 #include "wifi_manager.h"
 #include <ctype.h>
 #include <esp_timer.h>
@@ -16,16 +17,96 @@
 // Denials counted since boot (or since "Reset Denial Count"), as shown on the device screen.
 extern uint16_t edging_stats_page_get_denial_count(void);
 
-void api_broadcast_config(void) {
-    cJSON* payload = cJSON_CreateObject();
-    cJSON* root = cJSON_AddObjectToObject(payload, "configList");
-
-    config_to_json(root, &Config);
+static void _config_list_text(json_text_t* text, void* arg) {
+    json_text_open(text);
+    json_text_name(text, "configList");
+    json_text_open(text);
+    config_text_write(text, &Config);
     const char* not_saved = config_not_saved();
-    if (not_saved != NULL) cJSON_AddStringToObject(root, "notSaved", not_saved);
+    if (not_saved != NULL) json_text_string(text, "notSaved", not_saved);
+    json_text_close(text);
+    json_text_close(text);
+}
 
-    websocket_broadcast(payload, WS_BROADCAST_SYSTEM);
-    cJSON_Delete(payload);
+void api_broadcast_config(void) {
+    websocket_broadcast_text(
+        _config_list_text, NULL, WS_BROADCAST_SYSTEM | WS_BROADCAST_NOT_PHONE
+    );
+}
+
+// What a readings frame says, read once: the text is made in two passes, the first to measure it.
+typedef struct {
+    uint16_t pressure, average, arousal, denials;
+    uint8_t motor;
+    int64_t millis;
+    const char *run_mode, *detect_state;
+    bool stop_latched, rhythmic;
+    uint8_t peaks;
+    long baseline, sustained_ms;
+    uint16_t interval_ms;
+    orgasm_control_sample_info_t sample;
+} readings_t;
+
+static void _readings_text(json_text_t* text, void* arg) {
+    const readings_t* r = (const readings_t*)arg;
+    json_text_open(text);
+    json_text_name(text, "readings");
+    json_text_open(text);
+
+    json_text_int(text, "pressure", r->pressure);
+    json_text_int(text, "pavg", r->average);
+    json_text_int(text, "motor", r->motor);
+    json_text_int(text, "arousal", r->arousal);
+    json_text_int(text, "denials", r->denials);
+    json_text_int(text, "millis", r->millis);
+
+    // Everything around this is deprecated and should be moved into its own broadcast.
+    json_text_string(text, "runMode", r->run_mode);
+    // A stop from a client holds (2.1.1-dev.15).
+    json_text_bool(text, "stopLatched", r->stop_latched);
+
+    // Orgasm detection state
+    json_text_string(text, "detectState", r->detect_state);
+    json_text_int(text, "detectBaseline", r->baseline);
+    json_text_int(text, "detectPeakCount", r->peaks);
+    json_text_int(text, "detectSustainedMs", r->sustained_ms);
+    json_text_int(text, "detectLastIntervalMs", r->interval_ms);
+
+    // The rest of what a recording row holds, and which control sample this is (2.1.1).
+    json_text_int(text, "threshold", r->sample.threshold);
+    json_text_string(text, "detectMode", r->rhythmic ? "R" : "S");
+    json_text_int(text, "seq", r->sample.seq);
+    json_text_int(text, "sampleMs", r->sample.sample_ms);
+    json_text_string(text, "ctl", r->sample.ctl);
+    json_text_int(text, "ctlLeftMs", r->sample.ctl_left_ms);
+    json_text_int(text, "trough", r->sample.trough);
+
+    json_text_close(text);
+    json_text_close(text);
+}
+
+void api_broadcast_readings(void) {
+    readings_t readings = {
+        .pressure = orgasm_control_get_last_pressure(),
+        .average = orgasm_control_get_average_pressure(),
+        .motor = eom_hal_get_motor_speed(),
+        .arousal = orgasm_control_get_arousal(),
+        .denials = edging_stats_page_get_denial_count(),
+        .millis = esp_timer_get_time() / 1000,
+        .run_mode = orgasm_control_get_output_mode_str(),
+        .stop_latched = orgasm_control_stop_latched(),
+        .detect_state = orgasm_detection_get_state_str(),
+        .baseline = orgasm_detection_get_baseline(),
+        .peaks = orgasm_detection_get_peak_count(),
+        .sustained_ms = orgasm_detection_get_sustained_ms(),
+        .interval_ms = orgasm_detection_get_last_interval_ms(),
+        .rhythmic = orgasm_detection_last_was_rhythmic(),
+    };
+    // The sample's number, time, limit, low point and control state are one snapshot.
+    orgasm_control_get_sample_info(&readings.sample);
+
+    // Short of memory, this reading is skipped; the next one follows shortly.
+    websocket_broadcast_text(_readings_text, &readings, WS_BROADCAST_READINGS);
 }
 
 static bool _add_number(cJSON* object, const char* name, double value) {
@@ -34,52 +115,6 @@ static bool _add_number(cJSON* object, const char* name, double value) {
 
 static bool _add_string(cJSON* object, const char* name, const char* value) {
     return cJSON_AddStringToObject(object, name, value) != NULL;
-}
-
-static bool _add_bool(cJSON* object, const char* name, bool value) {
-    return cJSON_AddBoolToObject(object, name, value) != NULL;
-}
-
-void api_broadcast_readings(void) {
-    cJSON* payload = cJSON_CreateObject();
-    cJSON* root = cJSON_AddObjectToObject(payload, "readings");
-    // Every add is checked: a frame missing some fields would read as a device that stopped
-    // reporting them. Short of memory, this reading is skipped; the next one follows shortly.
-    bool ok = root != NULL;
-
-    ok = ok && _add_number(root, "pressure", orgasm_control_get_last_pressure());
-    ok = ok && _add_number(root, "pavg", orgasm_control_get_average_pressure());
-    ok = ok && _add_number(root, "motor", eom_hal_get_motor_speed());
-    ok = ok && _add_number(root, "arousal", orgasm_control_get_arousal());
-    ok = ok && _add_number(root, "denials", edging_stats_page_get_denial_count());
-    ok = ok && _add_number(root, "millis", esp_timer_get_time() / 1000);
-
-    // Everything around this is deprecated and should be moved into its own broadcast.
-    ok = ok && _add_string(root, "runMode", orgasm_control_get_output_mode_str());
-    // A stop from a client holds (2.1.1-dev.15).
-    ok = ok && _add_bool(root, "stopLatched", orgasm_control_stop_latched());
-
-    // Orgasm detection state
-    ok = ok && _add_string(root, "detectState", orgasm_detection_get_state_str());
-    ok = ok && _add_number(root, "detectBaseline", orgasm_detection_get_baseline());
-    ok = ok && _add_number(root, "detectPeakCount", orgasm_detection_get_peak_count());
-    ok = ok && _add_number(root, "detectSustainedMs", orgasm_detection_get_sustained_ms());
-    ok = ok && _add_number(root, "detectLastIntervalMs", orgasm_detection_get_last_interval_ms());
-
-    // The rest of what a recording row holds, and which control sample this is (2.1.1). The
-    // sample's number, time, limit, low point and control state are one snapshot.
-    orgasm_control_sample_info_t sample;
-    orgasm_control_get_sample_info(&sample);
-    ok = ok && _add_number(root, "threshold", sample.threshold);
-    ok = ok && _add_string(root, "detectMode", orgasm_detection_last_was_rhythmic() ? "R" : "S");
-    ok = ok && _add_number(root, "seq", sample.seq);
-    ok = ok && _add_number(root, "sampleMs", sample.sample_ms);
-    ok = ok && _add_string(root, "ctl", sample.ctl);
-    ok = ok && _add_number(root, "ctlLeftMs", sample.ctl_left_ms);
-    ok = ok && _add_number(root, "trough", sample.trough);
-
-    if (ok) websocket_broadcast(payload, WS_BROADCAST_READINGS);
-    cJSON_Delete(payload);
 }
 
 void api_add_storage_status(cJSON* root) {

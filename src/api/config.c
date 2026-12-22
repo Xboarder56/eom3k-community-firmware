@@ -11,15 +11,27 @@
 #include "util/config_schema.h"
 #include "util/https_setup.h"
 #include "util/json_print.h"
+#include "util/json_text.h"
 #include "util/wall_clock.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
+// configList's members from the value of "_filename" on.
+static void _config_list_text(json_text_t* text, void* arg) {
+    json_text_string(text, NULL, Config._filename);
+    config_text_write(text, &Config);
+}
+
 static command_err_t cmd_config_list(cJSON* command, cJSON* response, websocket_client_t* client) {
-    cJSON_AddStringToObject(response, "_filename", Config._filename);
-    config_to_json(response, &Config);
+    // One block of text, 2 KB, given to the reply as the raw value of its member "_filename", with
+    // all the other members behind it. As a member each they would take 5 KB.
+    char* text = json_text_build(0, false, _config_list_text, NULL, NULL);
+    if (!json_add_owned(response, "_filename", text, true)) {
+        websocket_add_error(response, "Out of memory", "no_memory");
+        return CMD_FAIL;
+    }
     return CMD_OK;
 }
 

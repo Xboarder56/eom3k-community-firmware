@@ -130,7 +130,9 @@ Values and variables:
 * **Two settings are not for plugins.** `set_system_config` gives an error for `remote_console_enabled` (Remote
   Console, changed only on the device) and, since 2.1.3, for `remote_update_url` (where firmware updates come from), in
   any letter case. A plugin can be installed by any web page on the network, and must not decide what firmware
-  the device gets. For the same reason the device takes no firmware update over a connection from itself. `get_system_config` reads both.
+  the device gets. For the same reason the device takes no firmware update over a connection from itself.
+* **The Wi-Fi password is not for plugins** (since 2.1.3). `get_system_config("wifi_key")` is an error; every
+  other setting can be read.
 * **Text that starts with `$` is taken for a variable.** `notify("$5")` is an error. Put something in
   front of it.
 * **A function cannot calculate straight into a plugin variable.** In a function, `$x += 1`,
