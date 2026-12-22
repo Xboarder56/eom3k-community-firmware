@@ -150,6 +150,9 @@ The screens, in order:
      and "Limit now". With the default 100, one firm squeeze from rest reaches the limit. APPLY
      makes it the Arousal Limit, saves it, and returns to Edging Settings on the "Arousal Limit"
      row with the message "Arousal Limit set to N."; BACK keeps the current one.
+   - "! Squeezes do not count" (*2.1.3*): the squeeze is smaller than `arousal_peak_min_amplitude`, so
+     such squeezes add nothing to arousal and **the motor would never stop**, whatever the limit.
+     Lower that setting, or put it back to 0, before you use the limit.
    - "! Sensor near its top": three squeezes on top of the resting pressure do not fit in the
      sensor's range (4095). Let some air out or lower `sensor_sensitivity`.
    - "! Noise high for limit": the noise is more than half of the smallest rise that counts at

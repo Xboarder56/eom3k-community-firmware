@@ -337,6 +337,7 @@ void test_cal_suggested_limit_stays_in_the_menu_range(void);
 void test_cal_noise_is_the_larger_of_rest_and_motor(void);
 void test_cal_warns_when_three_squeezes_do_not_fit_under_the_ceiling(void);
 void test_cal_warns_when_noise_is_over_half_the_gate(void);
+void test_cal_warns_when_the_squeezes_do_not_count(void);
 void test_cal_apply_is_refused_just_after_the_result_appears(void);
 void test_cal_begin_needs_the_first_screen_and_a_buffer(void);
 void test_cal_remaining_time(void);
@@ -864,6 +865,7 @@ int main(void) {
     RUN_TEST(test_cal_noise_is_the_larger_of_rest_and_motor);
     RUN_TEST(test_cal_warns_when_three_squeezes_do_not_fit_under_the_ceiling);
     RUN_TEST(test_cal_warns_when_noise_is_over_half_the_gate);
+    RUN_TEST(test_cal_warns_when_the_squeezes_do_not_count);
     RUN_TEST(test_cal_apply_is_refused_just_after_the_result_appears);
     RUN_TEST(test_cal_begin_needs_the_first_screen_and_a_buffer);
     RUN_TEST(test_cal_remaining_time);

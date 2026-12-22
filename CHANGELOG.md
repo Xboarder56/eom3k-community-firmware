@@ -234,6 +234,10 @@ Bluetooth stack is short of buffers, and a real session.
   once, however long Cooldown Delay was. The pause now goes on meanwhile, as up to 1.2.0, and automatic
   mode starts in what is left of it, with the motor off. A plugin that has taken the motor or starts
   automatic mode itself still starts at once. Checked on the host; not yet tried on a device.
+- **Calibrate Limit suggested a limit that could never be reached** when `arousal_peak_min_amplitude`
+  (config file and web page only) was set above your squeeze: such squeezes add nothing to arousal,
+  and the motor never stops. The result now says "! Squeezes do not count", with Limit Scaling too.
+  Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

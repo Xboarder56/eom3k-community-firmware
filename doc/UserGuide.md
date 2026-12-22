@@ -123,6 +123,9 @@ BACK leaves at any step and changes nothing. The screens are:
 
 Warnings that may appear on the result screen:
 
+- "! Squeezes do not count": `arousal_peak_min_amplitude` (config file or web page only) is set higher
+  than your squeeze. Such squeezes add nothing to arousal, so the motor would never stop, whatever
+  the limit. Lower it or set it to 0.
 - "! Sensor near its top": your squeezes nearly reach the top of the sensor's range. Let a little
   air out of the plug, or lower Sensor Sensitivity.
 - "! Noise high for limit": the sensor reading is unsteady compared with the suggested limit, so
