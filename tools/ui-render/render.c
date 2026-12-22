@@ -383,6 +383,34 @@ static void pass_all(enum walk_mode md, const char* set) {
     }
 }
 
+/* STOP (MID on the main screen) stops the motor as it goes down, however long it is held (the HAL
+ * sends DOWN, then PRESS up to half a second, HOLD after that, nothing for a very short tap), also
+ * with a message on screen, and once stopped it stays so through the rest of the push. */
+static void check_stop_button(void) {
+    static const int rest[] = { -1, EOM_HAL_BUTTON_PRESS, EOM_HAL_BUTTON_HOLD };
+    static const char* rest_name[] = { "a very short tap", "a press", "a hold" };
+    for (int toast = 0; toast < 3; toast++) {
+        for (int i = 0; i < 3; i++) {
+            reset_device(); open_main_screen();
+            if (toast == 1) ui_toast("%s", "Message");
+            if (toast == 2) ui_toast_blocking("%s", "Busy");
+            run_ms(50);
+            host_mode = 1; host_motor = 200;
+            host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN);
+            bool at_once = host_mode == 0 && host_motor == 0;
+            run_ms(80);
+            if (rest[i] >= 0) host_button_cb(EOM_HAL_BUTTON_MID, (eom_hal_button_event_t)rest[i]);
+            run_ms(60);
+            if (!at_once || host_mode != 0 || host_motor != 0)
+                PROBLEM("STOP: %s%s leaves the motor at %d in mode %d%s", rest_name[i],
+                        toast == 1 ? " with a message up" : toast == 2 ? " with a blocking message up" : "",
+                        host_motor, host_mode, at_once ? "" : " (not stopped as it went down)");
+            ui_toast_clear();
+        }
+    }
+    reset_device();
+}
+
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 
 int main(int argc, char** argv) {
@@ -423,6 +451,7 @@ int main(int argc, char** argv) {
         click(EOM_HAL_BUTTON_MID); run_ms(300);
         shot("main-screen", "Main screen", "Main screen  after MID");
         host_pressure = 2870;
+        check_stop_button();
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
 
     printf("ui-render: default state\n");

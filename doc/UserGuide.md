@@ -14,7 +14,7 @@ On the main screen (the one with the arousal bar):
 - **Left button (MENU)** opens the **Edging Menu**, what you change during a session: Arousal
   Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
   Auto CSV Record and Knob Marks.
-- **Middle button (STOP)** stops the motor and switches to manual.
+- **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
 - **Right button (AUTO / MANUAL)** switches between automatic edging and manual control.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
@@ -481,8 +481,8 @@ accessory off and retry.
 
 ## The stop button and the controls lock
 
-**The middle button (STOP) on the main screen always stops the motor**, even while a message is
-showing. Other buttons only close the message.
+**The middle button (STOP) on the main screen always stops the motor**, as soon as it goes down and
+however long you hold it, even while a message is showing. Other buttons only close the message.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
 controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does

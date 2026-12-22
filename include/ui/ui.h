@@ -33,6 +33,13 @@ bool ui_menu_is_open(const ui_menu_t* menu);
 /** The input is open. */
 bool ui_input_is_open(const ui_input_t* input);
 void ui_reset_idle_timer(void);
+/**
+ * The device's motor stop button (MID on the Edging Stats page): manual mode, motor 0. Called with
+ * every event of the push: it stops as the button goes down, and again on the PRESS or HOLD only
+ * if something runs by then (started meanwhile). A stop that ends a session sends EVT_USER_STOP.
+ * @return true if it wrote the stop.
+ */
+bool ui_stop_button(eom_hal_button_event_t event);
 /** Fade the screen out over 400 ms, waiting meanwhile. Not for the control loop: boot only. */
 void ui_fade_to(uint8_t color);
 

@@ -60,12 +60,15 @@ python3 tools/ui-render/sheet.py --compare <before-out> <after-out> <file.png> \
     [--labels before after] [--pair "Title after=Title before"]...
 ```
 
+It also checks the main screen's STOP button (`check_stop_button()` in `render.c`): a very short tap,
+a press and a hold must each stop the motor as the button goes down, with and without a message up.
+
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | A screen was blank, or the walk lost its way in a menu |
+| 1 | A screen was blank, the walk lost its way in a menu, or STOP did not stop the motor |
 | 2 | A file under `src/ui` or `src/menus` did not compile, or the link failed |
 | 3 | The render timed out (120 s) |
 

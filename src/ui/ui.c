@@ -90,16 +90,8 @@ void ui_reset_idle_timer(void) {
 }
 
 /**
- * The MID button on the Edging Stats page is the motor stop. A toast eats every button press, so
- * this lets that one press through while a toast is up: if MID would reach the page (no input and
- * no menu open), it stops the motor exactly as the page does. Blocking (non-dismissable) toasts
- * included: stop must always work, and stopping cannot disturb the operation behind the toast.
- * Matches the page by pointer because it is the only page with a stop button.
- *
- * @return 1 if the motor was stopped.
- */
-/**
  * MID is the motor stop: the Edging Stats page with no input and no menu open (a toast may be up).
+ * Matches the page by pointer because it is the only page with a stop button.
  */
 static bool is_stop_button(eom_hal_button_t button) {
     if (button != EOM_HAL_BUTTON_MID) return false;
@@ -107,14 +99,27 @@ static bool is_stop_button(eom_hal_button_t button) {
     return UI.current_page == &PAGE_EDGING_STATS;
 }
 
-static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_event_t event) {
-    if (event != EOM_HAL_BUTTON_PRESS || !is_stop_button(button)) return 0;
-
+bool ui_stop_button(eom_hal_button_event_t event) {
+    // The HAL sends DOWN first, then PRESS (released within half a second), HOLD (still down after
+    // half a second) or, for a very short tap, nothing. Only DOWN comes every time.
     bool running = orgasm_control_session_running();
+    if (event != EOM_HAL_BUTTON_DOWN && !running) return false;
+
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     orgasm_control_set_motor_speed(0x00);
     if (running) event_manager_dispatch(EVT_USER_STOP, (void*)"button", 0);
-    return 1;
+    return true;
+}
+
+/**
+ * A toast eats every button press but the motor stop: MID still stops the motor while a toast is
+ * up. Blocking (non-dismissable) toasts included: stop must always work, and stopping cannot
+ * disturb the operation behind the toast.
+ *
+ * @return 1 if the motor was stopped.
+ */
+static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_event_t event) {
+    return is_stop_button(button) && ui_stop_button(event);
 }
 
 // Presses that woke the screen: the rest of each is swallowed (util/wake_press.h). Main task.

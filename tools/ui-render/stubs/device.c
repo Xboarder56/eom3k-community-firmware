@@ -7,6 +7,7 @@
 WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
+WEAK bool orgasm_control_session_running(void) { return host_mode != 0 || host_motor > 0; }
 WEAK uint16_t orgasm_control_get_last_pressure(void) { return host_pressure; }
 WEAK uint16_t orgasm_control_get_average_pressure(void) { return host_pressure; }
 WEAK uint16_t orgasm_control_get_arousal(void) { return (uint16_t)host_arousal; }
