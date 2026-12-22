@@ -1,7 +1,7 @@
 /**
  * Who has the motor: the control code (src/orgasm_control.c, the file itself) with the motor's module
  * and its timer (test_motor_output.c). What a plugin's pulses may do and what ends them, with the
- * motor off.
+ * motor off; and a plugin on another task that takes the motor in the middle of a control step.
  */
 // Headers that need the display and the web server's library: what the control code uses of them.
 #define __ui__ui_h
@@ -26,7 +26,14 @@ void motor_test_run_us(int64_t us);
 void motor_test_late_callback(void);
 uint8_t motor_test_out(void);
 
+// What another task does while the control code works: called at the control code's next look at
+// the clock, which in automatic mode's step comes between its look at the mode and its new speed.
+static void (*meanwhile)(void);
+
 int64_t control_test_time(void) {
+    void (*action)(void) = meanwhile;
+    meanwhile = NULL;
+    if (action != NULL) action();
     return motor_test_clock();
 }
 
@@ -82,6 +89,7 @@ static void begin(void) {
     static bool ready;
     if (!ready) orgasm_control_init();
     ready = true;
+    meanwhile = NULL;
     orgasm_control_stop();
     steps(2);
     orgasm_control_user_input(STOP_INPUT_BUTTON, 0); // ends the stop
@@ -278,5 +286,64 @@ void test_motor_control_toys_get_the_average(void) {
     steps(1);
     TEST_ASSERT_EQUAL_INT(50, told);
     TEST_ASSERT_EQUAL_INT(1, tells);
+    done();
+}
+
+// ---- another task in the middle of the control step ----
+
+static void b_takes_it(void) {
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("b", &b));
+}
+static void b_stops_it(void) {
+    b_takes_it();
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_OK, orgasm_control_set_motor_speed_direct(&b, 0));
+}
+static void client_sets_plugin_mode(void) {
+    orgasm_control_set_output_mode(OC_PLUGIN_CONTROL); // no plugin has the motor: off
+}
+
+void test_motor_control_a_plugins_stop_in_a_control_step_counts(void) {
+    void (*const others[])(void) = { b_stops_it, client_sets_plugin_mode };
+    for (int state = 0; state < 3; state++) {
+        for (int other = 0; other < 2; other++) {
+            begin();
+            automatic();
+            if (state > 0) { // the pause after a denial, over at this step
+                output_state.control_state = OC_STATE_COOLDOWN;
+                output_state.cooldown_jitter_ms = 0;
+                output_state.cooldown_start_ms = (unsigned long)(motor_test_clock() / 1000);
+                steps(1);
+                TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+                output_state.cooldown_start_ms -= 6000;
+            }
+            if (state == 2) { // and automatic mode is started then, on this task
+                orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+                meanwhile = others[other];
+                orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+            } else {
+                motor_test_run_us(28000);
+                meanwhile = others[other];
+                orgasm_control_updateMotorSpeed();
+            }
+            TEST_ASSERT_NULL(meanwhile); // it was in the middle
+            steps(1);
+            TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+            // Given back: at 0, in manual mode, and nothing starts it again.
+            if (other == 0) TEST_ASSERT_TRUE(orgasm_control_release_plugin_control(&b));
+            check_off();
+            done();
+        }
+    }
+}
+
+void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void) {
+    begin();
+    automatic();
+    pulses_of(&a);
+    to_moment(20);
+    meanwhile = b_takes_it;
+    orgasm_control_updateMotorSpeed();
+    TEST_ASSERT_NULL(meanwhile);
+    check_off();
     done();
 }

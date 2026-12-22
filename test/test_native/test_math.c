@@ -606,6 +606,8 @@ void test_motor_control_another_plugin_takes_a_pulsed_motor(void);
 void test_motor_control_a_pulsing_plugin_that_fails(void);
 void test_motor_control_a_plugin_ends_its_pulses(void);
 void test_motor_control_toys_get_the_average(void);
+void test_motor_control_a_plugins_stop_in_a_control_step_counts(void);
+void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -1302,5 +1304,7 @@ int main(void) {
     RUN_TEST(test_motor_control_a_pulsing_plugin_that_fails);
     RUN_TEST(test_motor_control_a_plugin_ends_its_pulses);
     RUN_TEST(test_motor_control_toys_get_the_average);
+    RUN_TEST(test_motor_control_a_plugins_stop_in_a_control_step_counts);
+    RUN_TEST(test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off);
     return UNITY_END();
 }
