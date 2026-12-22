@@ -132,3 +132,12 @@ CONFIG_MDNS_ACTION_QUEUE_LEN=10
 # 100. With more devices around than this the oldest is reported again, which the scan menu ignores
 # (bluetooth_scan_menu.c). Saves 1.8 KB of heap.
 CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE=50
+
+# One log level for everything. The table and list for a level per component (esp_log_level_set() with
+# a component's name) have no user; 0.3 KB of RAM, and every log line is looked up in them.
+CONFIG_LOG_TAG_LEVEL_IMPL_CACHE_AND_LINKED_LIST=n
+CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
+
+# Room for 32 pieces of long Bluetooth writes instead of 64, 12 bytes each. The longest a phone can send
+# is 512 bytes (doc/BLE.md, section 4): 29 pieces of 18 bytes on the shortest link (MTU 23).
+CONFIG_BT_NIMBLE_ATT_MAX_PREP_ENTRIES=32
