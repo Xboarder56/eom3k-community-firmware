@@ -41,6 +41,7 @@
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "util/console_policy.h"
+#include "util/json_print.h"
 #include "util/phone_frame.h"
 #include "util/phone_lease.h"
 #include "util/phone_policy.h"
@@ -596,7 +597,8 @@ static void _pump(void) {
 
 /* ---- Broadcasts (11.2) ---- */
 
-void phone_link_broadcast(cJSON* root, int broadcast_flags) {
+// Whether the phone takes this broadcast, and the number of its connection.
+static bool _bcast_wanted(int broadcast_flags, uint32_t* gen) {
     portENTER_CRITICAL(&_mux);
     bool want = _allowed_locked() && (_client.broadcast_flags & broadcast_flags) != 0;
     bool readings = (broadcast_flags & WS_BROADCAST_READINGS) != 0;
@@ -605,13 +607,13 @@ void phone_link_broadcast(cJSON* root, int broadcast_flags) {
         want = _readings_take;
         _readings_take = false;
     }
-    uint32_t gen = _gen;
+    *gen = _gen;
     portEXIT_CRITICAL(&_mux);
-    // configList is too large for the queue: never sent over Bluetooth (11.2).
-    if (!want || cJSON_HasObjectItem(root, "configList")) return;
+    return want;
+}
 
-    char* text = NULL;
-    if (_free_heap() >= PHONE_MIN_FREE_HEAP) text = cJSON_PrintUnformatted(root);
+// Queues a broadcast's text, which this takes over. NULL: there was no memory for it.
+static void _bcast_put(char* text, uint32_t gen) {
     if (text != NULL) console_sanitize_utf8(text); // as websocket_process_text()
     size_t len = text ? strlen(text) : 0;
     bool queued = false;
@@ -629,10 +631,25 @@ void phone_link_broadcast(cJSON* root, int broadcast_flags) {
     }
     portEXIT_CRITICAL(&_mux);
     if (!queued) {
-        if (text != NULL) cJSON_free(text);
+        free(text);
         return;
     }
     _post(&_ev_pump);
+}
+
+void phone_link_broadcast(cJSON* root, int broadcast_flags) {
+    uint32_t gen;
+    if (!_bcast_wanted(broadcast_flags, &gen)) return;
+    _bcast_put(_free_heap() >= PHONE_MIN_FREE_HEAP ? json_print_compact(root) : NULL, gen);
+}
+
+void phone_link_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+) {
+    uint32_t gen;
+    if (!_bcast_wanted(broadcast_flags, &gen)) return;
+    bool room = _free_heap() >= PHONE_MIN_FREE_HEAP;
+    _bcast_put(room ? json_text_build(0, false, write, arg, NULL) : NULL, gen);
 }
 
 bool phone_link_knob_light_wanted(void) {
@@ -732,8 +749,7 @@ static bool _job_run(uint32_t dispatch) {
     if (!mine) return false;
 
     bool no_memory = false;
-    char* text = websocket_process_text(msg, len, &_client, &no_memory);
-    free(msg);
+    char* text = websocket_process_text(msg, len, true, &_client, 0, &no_memory); // frees msg
     if (text != NULL || no_memory) _reply(text, text ? NULL : PHONE_ERR_NO_MEMORY, gen);
 
     bool more = false;

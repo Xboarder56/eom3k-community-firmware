@@ -6,21 +6,16 @@
 
 static command_err_t cmd_config_list(int argc, char** argv, console_t* console) {
     fprintf(console->out, "Config defined in: %s\n\n", Config._filename);
-    
-    cJSON *root = cJSON_CreateObject();
-    config_to_json(root, &Config);
-    char *buffer = cJSON_Print(root);
 
+    char* buffer = config_to_text(&Config);
     if (buffer == NULL) {
         fprintf(console->out, "Failed to serialize current config.\n");
-        cJSON_Delete(root);
         return CMD_FAIL;
     }
 
     fputs(buffer, console->out);
     fprintf(console->out, "\n");
-    cJSON_free(buffer);
-    cJSON_Delete(root);
+    free(buffer);
     return CMD_OK;
 }
 

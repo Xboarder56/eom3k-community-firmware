@@ -202,7 +202,7 @@ static const ui_input_toggle_t CAL_ENABLED_INPUT = {
 static char inflation_keep_label[16];
 static int inflation_choice;
 
-static ui_input_select_option_t inflation_options[INFLATION_PRESETS + 1] = {
+static const ui_input_select_option_t inflation_options[INFLATION_PRESETS + 1] = {
     { .label = "Off", .ival = 0, .value = NULL },  { .label = "50%", .ival = 50, .value = NULL },
     { .label = "55%", .ival = 55, .value = NULL },  { .label = "60%", .ival = 60, .value = NULL },
     { .label = "65%", .ival = 65, .value = NULL },  { .label = "70%", .ival = 70, .value = NULL },

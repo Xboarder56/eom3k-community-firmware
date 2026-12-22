@@ -1108,8 +1108,9 @@ static void live_forget(mta_plugin_t* plugin) {
 
 static portMUX_TYPE _live_lock = portMUX_INITIALIZER_UNLOCKED;
 static plugin_live_box_t _live_box = PLUGIN_LIVE_BOX_INIT;
-// The request. Written by the web server before it is posted; not changed until it is idle again.
-static plugin_live_job_t _live_job;
+// The request while there is one: a copy, as the web server may stop waiting for it. Whoever ends
+// it frees it, the main task that took it or the web server that withdrew it.
+static plugin_live_job_t* _live_job = NULL;
 static plugin_live_report_t _live_report; // under _live_lock
 
 bool action_manager_live_busy(void) {
@@ -1155,15 +1156,18 @@ void action_manager_poll(void) {
     portEXIT_CRITICAL(&_live_lock);
     if (!taken) return;
 
+    plugin_live_job_t* job = _live_job;
+    _live_job = NULL;
     plugin_live_report_t report = { .result = PLUGIN_LIVE_LOADED };
-    live_run(&_live_job, &report);
+    live_run(job, &report);
     ESP_LOGI(
-        TAG, "Live load of '%s': %s", _live_job.name,
+        TAG, "Live load of '%s': %s", job->name,
         report.result == PLUGIN_LIVE_LOADED ? "loaded" : plugin_live_code(report.result)
     );
 
     // The message and the event go out before the web server is told, so they come first.
-    if (_live_job.announce != NULL) _live_job.announce(&_live_job, &report);
+    if (job->announce != NULL) job->announce(job, &report);
+    free(job);
 
     portENTER_CRITICAL(&_live_lock);
     _live_report = report;
@@ -1174,15 +1178,19 @@ void action_manager_poll(void) {
 void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report) {
     *report = (plugin_live_report_t){ .result = PLUGIN_LIVE_BUSY };
 
+    plugin_live_job_t* copy = malloc(sizeof(*copy));
+    if (copy != NULL) *copy = *job;
+
     portENTER_CRITICAL(&_live_lock);
-    bool posted = !plugin_live_busy(&_live_box);
+    bool posted = copy != NULL && !plugin_live_busy(&_live_box);
     if (posted) {
-        _live_job = *job;
+        _live_job = copy;
         plugin_live_post(&_live_box);
     }
     portEXIT_CRITICAL(&_live_lock);
 
     if (!posted) {
+        free(copy);
         if (job->announce != NULL) job->announce(job, report);
         return;
     }
@@ -1200,6 +1208,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) {
             *report = _live_report;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS) && plugin_live_withdraw(&_live_box)) {
+            _live_job = NULL; // the copy is this task's again
             withdrawn = true;
         } else if (waited >= pdMS_TO_TICKS(LIVE_TAKE_MS + LIVE_RUN_MS)) {
             plugin_live_abandon(&_live_box);
@@ -1210,6 +1219,7 @@ void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t
         if (done) return;
         if (withdrawn) {
             // The main task never saw it: the message and the event are this task's to send.
+            free(copy);
             ESP_LOGW(TAG, "Live load of '%s': the main task did not take it", job->name);
             report->result = PLUGIN_LIVE_BUSY;
             if (job->announce != NULL) job->announce(job, report);

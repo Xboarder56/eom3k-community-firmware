@@ -233,12 +233,8 @@ void console_init(void) {
     esp_vfs_dev_uart_use_driver(CONFIG_ESP_CONSOLE_UART_NUM);
 #endif
 
-    esp_console_config_t console_config = {
-        .max_cmdline_args = ARGV_MAX,
-        .max_cmdline_length = CMDLINE_MAX,
-    };
-
-    ESP_ERROR_CHECK(esp_console_init(&console_config));
+    // No esp_console_init(): of that library only esp_console_split_argv() is used, which works
+    // without, and the line buffer for its own commands would be held for good.
 }
 
 void console_register_command(const command_t* command) {
