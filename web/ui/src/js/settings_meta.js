@@ -97,7 +97,7 @@ const HINTS = {
   remote_console_enabled: 'Lets programs on your network run read-only console commands.',
   arousal_drift_follow_s: 'Lets the resting level follow a slow pressure drift, so it is not counted as arousal. 0 is off.',
   motor_max_speed: 'The fastest the motor goes in automatic mode (255 is full speed).',
-  sensitivity_threshold: 'The motor stops when arousal reaches this. Lower stops sooner.',
+  sensitivity_threshold: 'The motor stops when arousal reaches this (not in Vibration Mode Enhancement). Lower stops sooner.',
   arousal_holdoff_ms: 'After the motor restarts, wait this long before a stop can happen again.',
   cooldown_delay_ms: 'How long the motor stays off after a stop.',
   cooldown_random_ms: 'Up to this much extra, picked at random, is added to each cooldown.',

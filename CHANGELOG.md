@@ -5,36 +5,6 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## 2.1.4 (unreleased): waveform vibration modes
-
-A bench-test build, not a release: these modes have not been tried on a device.
-
-### Added
-- Four vibration modes (Edging Settings > Vibration Mode; `vibration_mode` 5 to 8; the web page's
-  Vibration Mode). Each rides on the Ramp/Stop ramp, stays between Motor Min Speed and Motor Max
-  Speed, and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench Boost,
-  STOP and orgasm detection are the same as with Ramp/Stop. After a cooldown each starts again from
-  the beginning.
-  - **Tide** (5): slow swells, a mix of an 11 s and a 29 s wave, never under 40 % of the ramp.
-  - **Staircase** (6): 12 levels, a step every 8 s, four up and one back.
-  - **Heartbeat** (7): two 0.13 s pulses at the ramp's height, then a rest at 35 % of it; a beat
-    every 1.2 s at the start of the ramp, every 0.6 s at its top.
-  - **Surge** (8): a hum at 30 % of the ramp, and every 6 to 18 s a burst to the ramp's full height
-    for 1.5 to 3 s, at random.
-
-  With Motor Ramp Time 0 they run at full height at once (Ramp/Stop stays at Motor Min Speed).
-  Mean speed over the first 150 s at Motor Min Speed 10, Motor Max Speed 255, ramp 60: Tide 132,
-  Staircase 154, Heartbeat 116, Surge about 82 (Ramp/Stop 186).
-- **Heartbeat and Surge may make the device stop sooner.** The motor's vibration shows in the
-  pressure reading: a speed step of 80 lifts it by 26 to 44 counts within a second, and a rise above
-  the gate counts as a squeeze. Tide and Staircase change speed slowly and are less affected.
-- The replay tool knows the new modes (`--vibration-mode tide`, `staircase`, `heartbeat`,
-  `surge`); Surge's random times come from a fixed sequence there.
-
-### Changed
-- A config with `vibration_mode` 5 to 8, read by 2.1.3 or older, runs as Pattern (4): those
-  versions correct any number above 4 to 4.
-
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->
@@ -57,7 +27,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Bluetooth:** the first start of 2.1.3 clears the pairings of plugins that use encrypted
   Bluetooth (`ble_secure`). Pair those accessories again. To go back to 2.0.x or the stock firmware
   later, install 2.1.1 or 2.1.2 first and let it start once.
-- No setting changes value.
+- No setting changes value, but **Motor Ramp Time 0 now means full speed at once** (see below).
 
 ### In short
 - **Built on ESP-IDF 6.1.1** instead of 4.4 (Espressif's 4.4 is no longer maintained). The switch
@@ -84,6 +54,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restart).
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Layout and wording only: every control does and sends the same as before.
+- **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
+  limit like Ramp/Stop. Not yet tried on a device.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
   case one missed it.
@@ -111,6 +83,25 @@ Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Four new vibration modes, experimental** (Edging Settings > Vibration Mode; `vibration_mode` 5 to
+  8; the web page's Vibration Mode). Not yet tried on a device. Each stays between Motor Min Speed and
+  Motor Max Speed and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench
+  Boost, STOP and orgasm detection are the same. After a cooldown each starts again from the beginning.
+  - **Tide** (5): slow swells on the ramp, a mix of an 11 s and a 29 s wave, never under 40 % of it.
+  - **Staircase** (6): 12 levels, a step every 8 s, four up and one back; about 2 minutes 15 seconds to
+    the top. It has its own pace: Motor Ramp Time does not change it.
+  - **Heartbeat** (7): two 0.13 s pulses at the ramp's height, then a rest at 35 % of it; a beat
+    every 1.2 s at the start of the ramp, every 0.6 s at its top.
+  - **Surge** (8): a hum at 30 % of the ramp, and every 6 to 18 s a burst to the ramp's full height
+    for 1.5 to 3 s, at random.
+
+  With Motor Ramp Time 0, Tide, Heartbeat and Surge start at full height at once, also after every
+  cooldown. Mean speed over the first 150 s at Motor Min Speed 10, Motor Max Speed 255, ramp 60: Tide
+  132, Staircase 154, Heartbeat 116, Surge about 82 (Ramp/Stop 186). A config with one of them, read by
+  2.1.2 or older, runs as Pattern. The replay tool knows them (`--vibration-mode tide`, ...).
+- **Heartbeat and Surge may make the device stop sooner.** The motor's vibration shows in the
+  pressure reading: a speed step of 80 lifts it by 26 to 44 counts within a second, and a rise above
+  the gate counts as a squeeze. Tide and Staircase change speed slowly and are less affected.
 - **Motor watchdog.** If the control loop has not run for 5 seconds while the device's motor is on
   (a plugin, the SD card or a menu action holds it up, or it hangs), the motor stops. Until now it
   kept its speed, with no limit check and dead buttons. A timer outside the main loop stops it the
