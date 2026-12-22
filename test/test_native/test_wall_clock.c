@@ -174,3 +174,16 @@ void test_wall_clock_name_state(void) {
     TEST_ASSERT_EQUAL(WALL_CLOCK_NAME_ERROR, wall_clock_name_state(-1, EINVAL));
     TEST_ASSERT_EQUAL(WALL_CLOCK_NAME_ERROR, wall_clock_name_state(-1, 0));
 }
+
+void test_clock_screenshot_name(void) {
+    char name[48];
+    struct tm t = { .tm_year = 126, .tm_mon = 11, .tm_mday = 4, .tm_hour = 18, .tm_min = 49, .tm_sec = 9 };
+    TEST_ASSERT_TRUE(wall_clock_screenshot_name(name, sizeof(name), &t, 12, 345));
+    TEST_ASSERT_EQUAL_STRING("screenshot-20261204-184909.bmp", name);
+    // The clock is not set: another name at every start.
+    TEST_ASSERT_TRUE(wall_clock_screenshot_name(name, sizeof(name), NULL, 12, 345));
+    TEST_ASSERT_EQUAL_STRING("screenshot-boot12-000345.bmp", name);
+    TEST_ASSERT_TRUE(wall_clock_screenshot_name(name, sizeof(name), NULL, UINT32_MAX, UINT32_MAX));
+    TEST_ASSERT_FALSE(wall_clock_screenshot_name(name, 20, NULL, 12, 345));
+    TEST_ASSERT_EQUAL_STRING("", name);
+}

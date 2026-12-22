@@ -618,7 +618,7 @@ static bool _migrate_config(cJSON* root) {
     case MIGRATION_ERR_TOO_NEW:
         ui_toast(
             "%s",
-            _("Your config file was created with a newer firmware version and cannot be used.")
+            _("Settings are from a newer firmware: unknown ones are dropped at the next save.")
         );
         break;
 

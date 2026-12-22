@@ -494,7 +494,7 @@ static void closing_tick(void) {
             (unsigned)stack_free
         );
         if (!closing.failure_shown) {
-            ui_toast("%s", sd_card_watch_text(_("Error opening logfile!")));
+            ui_toast("%s", sd_card_watch_text(_("Not recording:\ncheck the SD card.")));
         }
     } else {
         // The margin on the card's error path (sdspi logs under the writer's own fprintf).
@@ -529,7 +529,7 @@ static void opening_tick(void) {
         if (!opening.quiet) ui_toast(_("Recording started:\n%s"), name);
     } else {
         // Shown also after a quiet start, as when the file was opened here. The writer logged why.
-        ui_toast("%s", sd_card_watch_text(_("Error opening logfile!")));
+        ui_toast("%s", sd_card_watch_text(_("Not recording:\ncheck the SD card.")));
         close_recording(true, true);
     }
 }
@@ -547,6 +547,10 @@ static void count_boot(void) {
         ESP_LOGW(TAG, "Could not count this start");
     }
     nvs_close(nvs);
+}
+
+uint32_t data_logger_get_boot_number(void) {
+    return boot_number;
 }
 
 void data_logger_init(void) {
@@ -586,7 +590,7 @@ static void start_recording(bool quiet) {
 
     // Not blocking (not dismissable) any more: the file is opened in the background, and a card
     // that hangs must not leave a message up that only a stop button gets past.
-    if (!quiet) ui_toast("%s", _("Preapring recording..."));
+    if (!quiet) ui_toast("%s", _("Preparing recording..."));
 
     // The name comes from now; the writer chooses it, opens the file and writes the header, all
     // on the card, which may be slow or fail. Rows wait in its ring meanwhile.
@@ -598,7 +602,7 @@ static void start_recording(bool quiet) {
 
     if (!writer_start()) {
         ESP_LOGE(TAG, "Couldn't start the recording's writer (low memory)");
-        ui_toast("%s", _("Error opening logfile!"));
+        ui_toast("%s", _("Not recording:\nlow memory."));
         return;
     }
 

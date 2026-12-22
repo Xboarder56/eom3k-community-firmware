@@ -53,8 +53,15 @@ size_t fs_read_file(const char* path, char** data) {
     char* buffer;
     size_t result;
 
-    fseek(f, 0, SEEK_END);
-    fsize = ftell(f);
+    long end = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (end < 0) {
+        // A card error. As a size it would be a tiny buffer and a read without end.
+        fclose(f);
+        ESP_LOGE(TAG, "Failed to get the size of: %s", path);
+        *data = NULL;
+        return 0;
+    }
+    fsize = (size_t)end;
     rewind(f);
 
     buffer = (char*)malloc(fsize + 1);

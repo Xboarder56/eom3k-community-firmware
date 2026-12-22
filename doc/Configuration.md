@@ -694,7 +694,8 @@ stored upside down.
 
 - loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
   time, and its `/plugincfg` file;
-- choosing a language in the menu (the language file);
+- opening the Language menu, which reads every `.json` file on the card to find the languages (up to
+  two folders deep), and choosing one: not in a session, the limit is not checked meanwhile;
 - installing an update from the card (the Update menu; the device does nothing else then);
 - a restart from the Update menu waits up to 3 s for saves still running;
 - every settings change from a menu asks the HAL whether a card is there

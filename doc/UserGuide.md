@@ -30,7 +30,7 @@ the same settings, so a change in one shows in the other.
 Main Menu > Update > **Check for Updates**
 
 The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
-(`.bin`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
+(`.bin` or `.BIN`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
 If nothing is found you see "No updates found."
 
@@ -651,7 +651,11 @@ from lit.
 ## Settings only in config.json
 
 Some settings have no menu item. Change them in `config.json` on the SD card (then restart), or
-with the WebSocket `configSet` command. Each is described in [Configuration.md](Configuration.md):
+with the WebSocket `configSet` command. After a typing mistake the file cannot be used (a comma too
+many, say): the device says "Settings restored from config.json.bak.", uses that copy of the last
+settings and keeps your file as `config.json.bad`. Without a copy it uses the defaults.
+
+Each is described in [Configuration.md](Configuration.md):
 
 - `time_zone`: the time zone of recording names, such as `PST8PDT,M3.2.0,M11.1.0`.
 - `remote_update_url`: the update channel (see [Updates](#update-channels-joining-or-leaving-the-test-channel)).

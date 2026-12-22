@@ -256,6 +256,13 @@ Bluetooth stack is short of buffers, and a real session.
 - **`tools/recording_download.py --latest` could fetch an old recording.** One made before the clock was
   set (`log-boot...`) sorted after every dated one and stayed "the latest" for good. Dated recordings now
   come last, and one with `-1` after its name comes after the one without.
+- **Files on the SD card:** an update file whose name ends in `.BIN` is offered in the Update menu like one
+  in `.bin`; a screenshot taken before the clock is set is named by the start's number
+  (`screenshot-boot12-000345.bmp`), so a later start no longer replaces it; a language or certificate file
+  the card cannot give the size of is not read, where it could have overrun the device's memory.
+- **Messages:** a recording that cannot be made says "Not recording: check the SD card." (or "low memory")
+  instead of "Error opening logfile!"; settings from a newer firmware are used, and the message now says
+  so and that unknown ones are dropped at the next save; "Preparing recording..." is spelled right.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

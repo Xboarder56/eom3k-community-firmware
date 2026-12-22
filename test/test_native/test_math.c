@@ -468,6 +468,7 @@ void test_motor_watchdog_leaves_alone(void);
 void test_motor_watchdog_clock_wrap(void);
 void test_wall_clock_epoch_valid(void);
 void test_wall_clock_recording_name(void);
+void test_clock_screenshot_name(void);
 
 // test_detection.c
 void test_detection_episode_off_loses_contractions_under_threshold(void);
@@ -932,6 +933,7 @@ int main(void) {
     RUN_TEST(test_wall_clock_tz_valid);
     RUN_TEST(test_wall_clock_epoch_valid);
     RUN_TEST(test_wall_clock_recording_name);
+    RUN_TEST(test_clock_screenshot_name);
     RUN_TEST(test_wall_clock_iso_local);
     RUN_TEST(test_restart_policy_check);
     RUN_TEST(test_restart_policy_recheck);

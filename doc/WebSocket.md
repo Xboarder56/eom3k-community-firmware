@@ -924,7 +924,7 @@ slower, the reply has `"starting": true` and no `name`: the recording runs (`rec
 still being opened waits for that open the same way, and replies `"starting": true` too if it is
 slow. If the file cannot be opened, a start that
 waited replies `open_failed`; after `"starting": true` the recording ends on its own (`getState`
-`recording` goes `false`) and the device shows "Error opening logfile!".
+`recording` goes `false`) and the device shows "Not recording: check the SD card."
 
 A stop ends the recording at once: `recording` is `false` from then on (in `getState` too), and
 the device saves and closes the file in the background, which a slow card can make take a while.
