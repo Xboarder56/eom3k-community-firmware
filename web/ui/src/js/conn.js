@@ -44,6 +44,8 @@ class Conn {
     this.paused = false;
     this.lastMsgAt = 0;
     this.maxFrame = 4096;
+    // Whether a STOP with no answer is sent again on the next connection (ui.js, stopCtl).
+    this.resendsStop = false;
   }
 
   on(key, fn) {

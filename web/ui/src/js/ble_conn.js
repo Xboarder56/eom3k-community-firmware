@@ -26,6 +26,8 @@ const BLE_KEEPALIVE_MS = 1000;
 const BLE_OP_MS = 5000; // a GATT operation that takes longer: the link is given up and made again
 const BLE_PAIR_MS = 60000; // reading Info while the system pairs, then waiting for the knob
 const BLE_REPLY_WAIT_MS = 10000;
+const BLE_CONNECT_MS = 20000;
+const BLE_DISCOVER_MS = 15000; // finding the service and its characteristics
 const BLE_BUSY_WAIT_MS = 1000; // polls wait this long after the device answered ble_busy
 // Never written after a STOP that came after them (_stop()).
 const BLE_STOP_DROPS = new Set(['setMotor', 'setMode', 'setLock']);
@@ -37,6 +39,7 @@ const bleAvailable = () => !!(window.isSecureContext && navigator.bluetooth);
 class BleConn extends Conn {
   constructor() {
     super('');
+    this.resendsStop = true;
     this.dev = null;
     this.ch = null;
     this.gen = 0; // one per link: what an old link's callbacks find changed
@@ -237,11 +240,9 @@ class BleConn extends Conn {
     }
     if (gone()) return;
     try {
-      const server = await this._timed(dev.gatt.connect(), 20000);
+      const server = await this._timed(dev.gatt.connect(), BLE_CONNECT_MS);
       if (gone()) return;
-      const svc = await server.getPrimaryService(BLE_UUID.service);
-      const ch = {};
-      for (const k of ['info', 'rx', 'tx', 'stop', 'live']) ch[k] = await svc.getCharacteristic(BLE_UUID[k]);
+      const ch = await this._timed(this._discover(server), BLE_DISCOVER_MS);
       if (gone()) return;
       this.ch = ch;
       const info = await this._pairing(gen);
@@ -280,6 +281,13 @@ class BleConn extends Conn {
       if (gone()) return;
       this._failed(e);
     }
+  }
+
+  async _discover(server) {
+    const svc = await server.getPrimaryService(BLE_UUID.service);
+    const ch = {};
+    for (const k of ['info', 'rx', 'tx', 'stop', 'live']) ch[k] = await svc.getCharacteristic(BLE_UUID[k]);
+    return ch;
   }
 
   _takeInfo(info) {
@@ -339,8 +347,15 @@ class BleConn extends Conn {
   // A connect that failed before the link was up.
   _failed(e) {
     const phase = this.link.phase;
+    this.gen++;
     this._down();
-    if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect();
+    if (this.dev) {
+      // Also when not connected: it ends an attempt still under way, which would otherwise come up
+      // later, unseen, and hold the one phone connection the device has. What it sends of its own
+      // end is not a lost link (_use listens again at the next attempt).
+      this.dev.removeEventListener('gattserverdisconnected', this.onLost);
+      this.dev.gatt.disconnect();
+    }
     if (this.paused) {
       this._state('paused');
       return;

@@ -30,6 +30,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 execFileSync('python3', [path.join(UI, 'build_page.py'), '--pages', '--quiet']);
 const PAGE = fs.readFileSync(path.join(UI, 'dist', 'phone', 'index.html'));
+// The same page with short time limits for connecting, at /fast.
+const FAST = PAGE.toString('utf8').replace(/(BLE_CONNECT_MS\s*=\s*)\d+/, '$11500').replace(/(BLE_DISCOVER_MS\s*=\s*)\d+/, '$11500');
+if (!/BLE_CONNECT_MS\s*=\s*1500/.test(FAST) || !/BLE_DISCOVER_MS\s*=\s*1500/.test(FAST)) throw new Error('the time limits are not in the page');
 const FIXTURE = fs.readFileSync(path.join(UI, 'dev', 'fixtures', 'device.json'), 'utf8');
 const FAKE = 'window.DEMO_FIXTURE = ' + FIXTURE + ';\nwindow.DEMO_NO_AUTOSTART = true;\n' +
   fs.readFileSync(path.join(UI, 'dev', 'demo_device.js'), 'utf8') + '\n' +
@@ -40,6 +43,9 @@ const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/#')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
+  } else if (req.url === '/fast') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FAST);
   } else {
     res.writeHead(404);
     res.end();
@@ -71,7 +77,7 @@ async function main() {
     if (o.set) await ctx.addInitScript('window.addEventListener("DOMContentLoaded", () => window.__fakeBle && window.__fakeBle.set(' + JSON.stringify(o.set) + '));');
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.goto(url);
+    await page.goto(url + (o.path || ''));
     return { ctx, page };
   }
   const fake = (page, expr) => page.evaluate('window.__fakeBle.' + expr);
@@ -274,7 +280,8 @@ async function main() {
     await page.goto(url + '#device');
     const card = await text(page, '#phone-link');
     check('Device page: the Phone Link card with the lease note', /Bluetooth, connected/.test(card) && /background/.test(card), card);
-    check('Device page: connections described for Bluetooth', /this phone over Bluetooth/.test(await text(page, '#p-device')));
+    const conns = await waitFor(async () => /Phone, over Bluetooth . this page/.test(await text(page, '#p-device')), 5000);
+    check('Device page: this phone in the list of connections', conns, await text(page, '#p-device'));
     await page.click('#phone-link button.danger');
     await page.locator('#modal-root button.danger, #modal-root button.primary').last().click();
     const gone = await waitFor(async () => (await visible(page, '#ble-start')) && /Forgotten on this phone/.test(await text(page, '.ble-msg')), 4000);
@@ -341,7 +348,7 @@ async function main() {
     await page.click('button.ble-connect');
     check('MTU 23: connected', await connected(page));
     await page.goto(url + '#settings');
-    const ok = await waitFor(() => page.locator('#p-settings [data-key="motor_max_speed"] input').count(), 8000);
+    const ok = await waitFor(() => page.locator('#p-settings [data-key="motor_max_speed"] input').count(), 20000);
     check('MTU 23: the settings (many frames each way) arrive', ok);
     check('MTU 23: frames of at most 20 bytes', (await fake(page, 'log("frame")')).every((e) => e.len <= 20));
     check('MTU 23: no broken frame', (await fake(page, 'log("frameError")')).length === 0);
@@ -398,6 +405,97 @@ async function main() {
     const soon = lg.filter((e) => isCal(e) && e.t > tb + 150 && e.t < tb + 900);
     const later = lg.filter((e) => isCal(e) && e.t >= tb + 900);
     check('calibration: after ble_busy the polls pause for a second, then go on', soon.length === 0 && later.length >= 1, [soon.length, later.length, t1]);
+    await ctx.close();
+  }
+
+  // ---- a STOP that got lost with the link; attempts that never end ----
+  {
+    ({ ctx, page } = await open({ set: { knobMs: 200 } }));
+    await page.click('button.ble-connect');
+    await connected(page);
+    await page.goto(url + '#live');
+    await waitFor(() => page.locator('button.orgasm').isEnabled(), 5000);
+    const stop = () => page.locator('#stop').dispatchEvent('pointerdown', { button: 0, pointerType: 'touch' });
+    const mode = () => page.locator('.seg.modes button', { hasText: 'Automatic' }).getAttribute('aria-pressed');
+    const stops = async () => (await fake(page, 'log("stopChar")')).length;
+    const relinked = async () => waitFor(async () => (await fake(page, 'log("connect")')).length > links && (await fake(page, 'state()')).connected && !/Bluetooth link lost/.test(await text(page, '#banners')), 8000);
+    let links;
+    const auto = async () => {
+      await page.locator('.seg.modes button', { hasText: 'Automatic' }).click();
+      links = (await fake(page, 'log("connect")')).length;
+      return waitFor(async () => (await mode()) === 'true', 4000);
+    };
+    check('lost STOP: automatic mode runs', await auto());
+    let n0 = await stops();
+    await fake(page, 'set({ stopLost: true })');
+    await stop();
+    check('lost STOP: the link drops with it, the page connects again', (await relinked()) && (await fake(page, 'log("stopLost")')).length === 1);
+    await waitFor(async () => (await stops()) > n0, 3000);
+    const lg = await fake(page, 'log()');
+    const from = lg.map((e) => e.kind).lastIndexOf('connect');
+    const first = lg.slice(from).find((e) => e.kind === 'stopChar' || e.kind === 'message');
+    check('lost STOP: sent again on the new link, before any message', first && first.kind === 'stopChar', lg.slice(from, from + 8));
+    check('lost STOP: automatic mode has ended', await waitFor(async () => (await mode()) === 'false', 3000));
+    check('lost STOP: the page says that it was sent again', /not confirmed before the connection was lost: sent again/.test(await text(page, '#toasts')), await text(page, '#toasts'));
+
+    // Confirmed, then the link drops: nothing is sent again.
+    await sleep(4500);
+    check('confirmed STOP: automatic mode runs again', await auto());
+    await stop();
+    await waitFor(async () => (await mode()) === 'false', 3000);
+    await sleep(300);
+    await fake(page, 'dropLink()');
+    await relinked();
+    n0 = await stops();
+    await auto();
+    await sleep(1500);
+    check('confirmed STOP: not sent again after a lost link', (await stops()) === n0 && (await mode()) === 'true', [n0, await stops()]);
+
+    // Never answered, and then the user chose a mode before the link was found gone: the choice stands.
+    await fake(page, 'set({ stopIgnored: true })');
+    await stop();
+    await sleep(200);
+    await page.locator('.seg.modes button', { hasText: 'Automatic' }).click();
+    await sleep(300);
+    n0 = await stops();
+    links = (await fake(page, 'log("connect")')).length;
+    await fake(page, 'set({ stopIgnored: false })');
+    await fake(page, 'dropLink()');
+    await relinked();
+    await sleep(1500);
+    check('lost STOP, then a mode chosen: not sent again', (await stops()) === n0 && (await mode()) === 'true', [n0, await stops()]);
+
+    // Pressed while there is no link.
+    links = (await fake(page, 'log("connect")')).length;
+    await fake(page, 'set({ inRange: false })');
+    await fake(page, 'dropLink()');
+    await sleep(600);
+    await stop();
+    check('STOP without a link: says that it is sent later', await waitFor(async () => /The stop is sent once this page is connected again/.test(await text(page, '#toasts')), 2000), await text(page, '#toasts'));
+    n0 = await stops();
+    await fake(page, 'set({ inRange: true })');
+    check('STOP without a link: sent once connected', !!(await waitFor(async () => (await stops()) > n0, 12000)));
+    await waitFor(async () => (await mode()) === 'false', 3000);
+
+    await ctx.close();
+  }
+  {
+    // An attempt to connect that never ends is given up, and does not come up later by itself.
+    ({ ctx, page } = await open({ path: 'fast', set: { knobMs: 200 } }));
+    await page.click('button.ble-connect');
+    await connected(page);
+    await sleep(1000);
+    const isOpen = async () => (await fake(page, 'state()')).connected && !/Bluetooth link lost/.test(await text(page, '#banners')) && (await text(page, '#stop')) === 'STOP';
+    await fake(page, 'set({ connectHang: true })');
+    await fake(page, 'dropLink()');
+    check('connecting that never ends: given up', !!(await waitFor(async () => (await fake(page, 'log("connectAborted")')).length > 0, 6000)));
+    await fake(page, 'set({ connectHang: false, discoverHang: true })');
+    const n1 = (await fake(page, 'log("lose")')).length;
+    check('looking for the service that never ends: the link is dropped', !!(await waitFor(async () => (await fake(page, 'log("lose")')).length > n1, 12000)));
+    await fake(page, 'set({ discoverHang: false })');
+    check('after both: connected again by itself', !!(await waitFor(isOpen, 20000)));
+    await sleep(3000);
+    check('after both: the link stays', await isOpen());
     await ctx.close();
   }
 

@@ -398,9 +398,11 @@ const stopCtl = {
   heldAt: null,
   released: false, // the device reported the hold ended after this stop
   confirmed: false, // this STOP's own reply came back with the hold set: no resends needed
+  owed: false, // pressed, and the device has not said that it stopped (reconnected())
   press() {
     const t = performance.now();
     this.at = t;
+    this.owed = true;
     this.heldAt = null;
     this.released = false;
     this.confirmed = false;
@@ -414,7 +416,7 @@ const stopCtl = {
       sent = false;
     }
     if (!sent) {
-      toast('Not connected: nothing was sent. Use the STOP button on the device.', 'error');
+      toast('Not connected: nothing was sent. Use the STOP button on the device.' + (conn.resendsStop ? ' The stop is sent once this page is connected again.' : ''), 'error');
       conn.now();
       return;
     }
@@ -428,6 +430,16 @@ const stopCtl = {
       }, ms);
     }
     setTimeout(() => this.verify(t, 0), 900);
+  },
+  // A new connection, before anything else is sent on it. A STOP the device never confirmed is sent
+  // again, unless the user has set the motor or the mode since: the link can have gone with it.
+  // Only over a connection that asks for it (conn.resendsStop).
+  reconnected() {
+    if (!this.owed || !conn.resendsStop) return;
+    this.owed = false;
+    if (this.userAt > this.at) return;
+    this.press();
+    toast('Your STOP was not confirmed before the connection was lost: sent again.', 'warn', 8000);
   },
   resend() {
     try {
@@ -460,7 +472,10 @@ const stopCtl = {
   replied(r) {
     if (!r || this.state === '' || this.released) return;
     if (r.stopLatched === true && this.heldAt == null && typeof r.millis === 'number') this.heldAt = r.millis;
-    if (r.stopLatched === true) this.confirmed = true;
+    if (r.stopLatched === true) {
+      this.confirmed = true;
+      this.owed = false;
+    }
     if (this.state === 'sent' && r.stopLatched === true && isManualStopped({ runMode: r.mode, motor: r.motor })) this.show('stopped');
   },
   async verify(t, tries) {
@@ -478,6 +493,7 @@ const stopCtl = {
     }
     if (this.at !== t || this.userAt > t) return this.userActed(t);
     if (this.released) {
+      this.owed = false;
       // Someone ended the hold after this stop: their choice stands, whatever the motor does now.
       this.show('ended');
       toast('Stopped, then the hold was ended (a button or the knob on the device, or another page): the motor may run again, and plugins may take it.', 'warn', 8000);
@@ -489,6 +505,7 @@ const stopCtl = {
     const unheld = !!r && this.held && r.stopLatched === false;
     if (r) ok = isManualStopped(r) && (!this.held || r.stopLatched === true || unheld);
     if (ok) {
+      this.owed = false;
       this.show('stopped');
       if (unheld) toast('Stopped. The hold has ended (a button or the knob on the device, or another page, was used): plugins may take the motor again.', 'warn', 8000);
       setTimeout(() => this.at === t && this.show(''), 2500);
@@ -526,6 +543,7 @@ const stopCtl = {
 };
 
 function bindStop() {
+  conn.on('open', () => stopCtl.reconnected());
   const b = $('#stop');
   // On pointer down, not on release: no waiting for the finger to lift. A key (Enter, Space)
   // gives a click with detail 0.

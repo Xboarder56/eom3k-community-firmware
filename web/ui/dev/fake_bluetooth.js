@@ -291,6 +291,11 @@
     inRange: true,
     opMs: 6, // one GATT operation
     runMs: 0, // how long the device takes to run each message (0: at once)
+    connectHang: false, // connecting never ends (until disconnect() gives it up)
+    connectMs: 120,
+    discoverHang: false, // looking for the service never ends
+    stopLost: false, // the link drops with the next write to the Stop characteristic, which is lost
+    stopIgnored: false, // writes to the Stop characteristic do nothing
     log: [],
     forgot: 0,
   };
@@ -386,11 +391,19 @@
         device: this,
         connected: false,
         connect: () => dev.connect().then(() => dev.gatt),
-        disconnect: () => dev.lose('phone'),
+        // As in the browsers: also ends an attempt to connect that is still under way.
+        disconnect: () => {
+          if (dev.attempt) {
+            logIt('connectAborted');
+            dev.attempt.reject(domErr('AbortError', 'Connection attempt aborted.'));
+            dev.attempt = null;
+          }
+          dev.lose('phone');
+        },
         getPrimaryService(u) {
           if (!dev.gatt.connected) return Promise.reject(domErr('NetworkError', 'GATT Server is disconnected. Cannot retrieve services.'));
           if (String(u).toLowerCase() !== UUID.service) return Promise.reject(domErr('NotFoundError', 'No Services matching UUID ' + u + ' found in Device.'));
-          return Promise.resolve(service);
+          return S.discoverHang ? new Promise(() => undefined) : Promise.resolve(service);
         },
       };
     }
@@ -419,7 +432,12 @@
     }
     async connect() {
       if (this.gatt.connected) return;
-      await later(120);
+      await new Promise((resolve, reject) => {
+        this.attempt = { reject };
+        const go = () => (S.connectHang ? setTimeout(go, 50) : resolve());
+        setTimeout(go, S.connectMs);
+      });
+      this.attempt = null;
       if (!S.inRange) throw domErr('NetworkError', 'Bluetooth Device is no longer in range.');
       this.gatt.connected = true;
       L = {
@@ -523,6 +541,13 @@
       L.lease.event(now, 'write');
       if (L.state === -1) throw domErr('NetworkError', 'GATT operation failed for unknown reason.');
       if (L.state !== 0) throw domErr('NotSupportedError', 'GATT Error Unknown.');
+      if (ch === this.chars.stop && S.stopLost) {
+        S.stopLost = false;
+        logIt('stopLost');
+        this.lose('radio');
+        throw domErr('NetworkError', 'GATT Server is disconnected.');
+      }
+      if (ch === this.chars.stop && S.stopIgnored) return undefined;
       if (ch === this.chars.stop) {
         logIt('stopChar', { withResponse, bytes: b.length });
         // Section 8: what is waiting to run is dropped, one top-level "stopped" for each. (Here

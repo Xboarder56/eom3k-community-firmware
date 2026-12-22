@@ -1,6 +1,7 @@
 # Phone Link: control over Bluetooth LE
 
-Protocol version 1.0. **Status: specification, frozen 2026-12-16; not implemented yet.** This
+Protocol version 1.0, in the firmware since 2.1.3. **Experimental:** tested on a computer against a
+simulated phone and device, not yet tried on a device with a real phone. This
 document is the authoritative contract between the firmware and any phone client (the web page
 first). Byte-exact examples: [test/ble_vectors/vectors.json](../test/ble_vectors/vectors.json)
 (see its [README](../test/ble_vectors/README.md)). Where this document and the vectors disagree,
@@ -766,6 +767,9 @@ an entry without a NimBLE bond is removed. The store is read and changed only on
 7. Start the keepalive: one byte `0x00` to RX every second.
 8. On disconnect every pending request fails. Reconnect and start again at step 2; counters start
    at 0 on every connection, and subscriptions and the Live rate are not kept.
+9. A stop whose effect was not seen (Live flag bit 0) before the link was lost should be written
+   again as the first write of the next connection, unless the user has set the motor or the mode
+   since.
 
 Notes for a Web Bluetooth page:
 

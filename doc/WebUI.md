@@ -263,11 +263,18 @@ what it had not yet run (each such request fails with "Not done: STOP came first
 (the device refuses them over Bluetooth): their buttons are not shown, and a line says to use the
 device's own page. One tab at a time holds the link; another tab says so and does not connect.
 
+**A STOP that got lost.** If the link drops before the device has said that it stopped, the page sends
+the STOP again as soon as it is connected, before anything else, and says so. Not if you have set the
+speed or the mode on the page since. A STOP pressed while there is no link is sent then too; until then
+use the STOP button on the device.
+
 **The motor by hand needs the page in front.** While this phone sets the motor speed in manual mode,
 the device stops the motor when it hears nothing from the phone for its lease time (3 s by default),
 and at once if the link is lost; the page then says the device stopped it, and the events list shows
 "STOP (by the device: the phone link went quiet or was lost)". Automatic mode and plugins carry on
-without the phone. The page sends a keepalive every second while it is shown, and holds a screen
+without the phone. **So does a motor left running by switching from Automatic to Manual**, until you
+set a speed on the page: only a speed set by the phone counts as the phone driving. Stay close, and
+press STOP before you go. The page sends a keepalive every second while it is shown, and holds a screen
 wake lock while it drives the motor.
 
 Two choices made on purpose:
