@@ -573,6 +573,11 @@ void test_stop_grab_button_after_stop_is_ignored(void);
 void test_stop_grab_button_before_stop_is_ignored(void);
 void test_stop_grab_next_push_counts(void);
 void test_stop_grab_without_stop_ignores_nothing(void);
+
+// test_motor_output.c
+void test_motor_output_passes_speeds(void);
+void test_motor_output_stop_has_the_last_word(void);
+void test_motor_output_off_during_an_update(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -1236,5 +1241,10 @@ int main(void) {
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);
+
+    // test_motor_output.c
+    RUN_TEST(test_motor_output_passes_speeds);
+    RUN_TEST(test_motor_output_stop_has_the_last_word);
+    RUN_TEST(test_motor_output_off_during_an_update);
     return UNITY_END();
 }
