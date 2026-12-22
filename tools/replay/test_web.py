@@ -442,6 +442,11 @@ class WebTest(unittest.TestCase):
         settings.set("sensitivity_threshold", "300")
         lower = len(replay.run_host(self.info, rec, settings).event_rows(("denial",)))
         self.assertNotEqual(stops, lower)
+        # What replay.py says of the orgasm reports in series mode.
+        said = subprocess.run([sys.executable, os.path.join(HERE, "replay.py"), "run", csv, config, "--od-mode", "series"],
+                              capture_output=True, text=True)
+        series = next(line for line in said.stdout.splitlines() if line.startswith("Orgasm reports"))
+        self.assertIn("(series)", series)
         lines = self.lines()
         end = next(k for k, line in enumerate(lines) if "mode_manual" in line)
         old = self.write("old-format.csv", "\n".join(",".join(line.split(",")[:12]) for line in lines[:end]) + "\n")
@@ -459,7 +464,7 @@ class WebTest(unittest.TestCase):
         self.assertGreaterEqual(example_stops, 4)  # several approaches that end in a stop
         expect = self.write("expect.json", json.dumps({
             "example": {"rows": example_rows, "stops": example_stops},
-            "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
+            "seriesReports": series, "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
             "speedChange": self.files["speed-change"], "speedAt": "70:motor_max_speed=250", "old": old,
             "damaged": damaged, "damagedSays": "Read with repairs: 56 damaged lines skipped, 2 rows repaired, 2 restarts, 1 gap.",
             "versioned": self.write("browser-versioned.csv", "\n".join(

@@ -370,6 +370,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; bo
 .item.changed .undo { visibility: visible; }
 .item .note { color: var(--muted); font-size: var(--fs-small); margin-top: 3px; }
 .item .note .key { margin-left: 4px; }
+.item .device:empty { display: none; }
 .item.off { opacity: 0.55; }
 .item .bad { color: var(--danger); font-size: var(--fs-small); }
 .item .bad:empty { display: none; }

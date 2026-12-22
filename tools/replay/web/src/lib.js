@@ -1404,6 +1404,21 @@ var ReplayLib = (function () {
         return res;
     }
 
+    /**
+     * The value the device would use for a setting that is off at 0 and otherwise has a lowest value
+     * (src/config_defs.c, _validate_ranges). The replay itself takes what it is given.
+     */
+    function deviceValue(key, settings) {
+        var value = settings.get(key);
+        var least = 0;
+        if (key === "arousal_drift_follow_s") least = 5;
+        if (key === "od_auto_rezero_ms") {
+            least = 30000;
+            if (settings.get("od_auto_rezero_before_orgasm")) least = Math.max(least, settings.get("od_sustained_fallback_ms") + 1000);
+        }
+        return value > 0 && value < least ? least : value;
+    }
+
     // ---- comparing a replay with its recording ----
 
     /** Consecutive row numbers as [first, last] pairs. */
@@ -1760,7 +1775,7 @@ var ReplayLib = (function () {
         fixed1: fixed1, round: round, clock: clock,
         parseInfo: parseInfo, loadRecording: loadRecording, repairSummary: repairSummary, nearBreaks: nearBreaks, versionNote: versionNote,
         replayRecording: replayRecording, MAX_FILE_BYTES: MAX_FILE_BYTES,
-        Settings: Settings, loadSettings: loadSettings,
+        Settings: Settings, loadSettings: loadSettings, deviceValue: deviceValue,
         changeOptions: changeOptions, hostArgs: hostArgs, parseResult: parseResult,
         compare: compare, limitStretches: limitStretches, checkRecording: checkRecording,
         Outcome: Outcome, nearest: nearest, relative: relative,

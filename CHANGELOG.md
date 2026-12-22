@@ -266,6 +266,10 @@ Bluetooth stack is short of buffers, and a real session.
 - **Tests of the web page are part of the repository** (`web/ui/tests`) and run in CI, and the settings that its mock device and the
   demo page have are now made from the firmware's own code: they had missed Series mode and the newer
   help texts.
+- **Replay page: three texts were wrong or missing.** With Motor Max Speed below Min Speed the stops stay the
+  same; only at 0 is nothing stopped. Orgasm reports in Series mode are labelled "series", not "rhythm".
+  Where the device would use another value than the one typed (Auto Re-zero 1000 is 30000 there, Drift
+  follow 2 is 5), the page says so.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
