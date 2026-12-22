@@ -74,6 +74,10 @@ enum {
     WS_BROADCAST_KNOB_LIGHT = (1 << 3),
 };
 
+// Free bytes in front of a message's text for the header of its WebSocket frame, so that both go
+// out in one piece and the text is never copied to get one.
+#define WS_TEXT_ROOM 4
+
 // Default readings rate for {"streamReadings": true} (unchanged since 1.x: ~15 Hz).
 #define WS_READINGS_DEFAULT_HZ 15
 // Highest rate a client may request. The effective rate is also limited by the control loop,
@@ -163,11 +167,19 @@ bool websocket_has_stop(const char* payload, size_t len);
 
 /**
  * Handle one inbound text message as a WebSocket text frame is handled (nesting, value and command
- * limits, parse errors, every command run under the API lock, which both transports take). Returns
- * the reply to send (free with cJSON_free), or NULL: *no_memory true if there should have been a
- * reply but no memory to make it, false if there is nothing to send.
+ * limits, parse errors, every command run under the API lock, which both transports take).
+ *
+ * payload is zero-terminated after len bytes. With take_payload it is a block from malloc(), freed
+ * here as soon as it is parsed: never use it after the call.
+ *
+ * Returns the reply to send as a block of `room` free bytes and then the text (free() the block), or
+ * NULL: *no_memory true if there should have been a reply but no memory to make it, false if there is
+ * nothing to send.
  */
-char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory);
+char* websocket_process_text(
+    char* payload, size_t len, bool take_payload, websocket_client_t* client, size_t room,
+    bool* no_memory
+);
 
 typedef enum {
     WS_JOB_QUEUED = 0,
@@ -187,7 +199,10 @@ void websocket_run_command(const char* command, cJSON* data, cJSON* response,
                            websocket_client_t* client);
 void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t* client);
 
-// Broadcast update triggers:
+/**
+ * Queue a message for every client subscribed to one of broadcast_flags. Any task; never waits for
+ * the network, the web server's task sends it.
+ */
 esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags);
 
 esp_err_t websocket_connect_to_bridge(const char* address, int port);

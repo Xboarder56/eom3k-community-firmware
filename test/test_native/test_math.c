@@ -138,6 +138,11 @@ void test_json_values_ignore_commas_and_brackets_inside_strings(void);
 void test_json_values_are_an_upper_bound_for_a_full_config_set(void);
 void test_json_values_of_a_frame_full_of_values(void);
 // end of test_json_scan.c
+// test_json_print.c
+void test_json_print_is_what_cjson_prints(void);
+void test_json_print_counts_exactly(void);
+void test_json_print_longer_than_counted(void);
+// end of test_json_print.c
 
 // test_redact.c
 void test_redact_config_get_prints_stars(void);
@@ -834,6 +839,11 @@ int main(void) {
     RUN_TEST(test_json_values_are_an_upper_bound_for_a_full_config_set);
     RUN_TEST(test_json_values_of_a_frame_full_of_values);
     // end of test_json_scan.c
+    // test_json_print.c
+    RUN_TEST(test_json_print_is_what_cjson_prints);
+    RUN_TEST(test_json_print_counts_exactly);
+    RUN_TEST(test_json_print_longer_than_counted);
+    // end of test_json_print.c
     RUN_TEST(test_header_is_unchanged);
     RUN_TEST(test_row_without_events);
     RUN_TEST(test_row_calibration_marker);

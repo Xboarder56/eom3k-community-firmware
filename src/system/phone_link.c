@@ -41,6 +41,7 @@
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "util/console_policy.h"
+#include "util/json_print.h"
 #include "util/phone_frame.h"
 #include "util/phone_lease.h"
 #include "util/phone_policy.h"
@@ -609,7 +610,7 @@ void phone_link_broadcast(cJSON* root, int broadcast_flags) {
     if (!want || cJSON_HasObjectItem(root, "configList")) return;
 
     char* text = NULL;
-    if (_free_heap() >= PHONE_MIN_FREE_HEAP) text = cJSON_PrintUnformatted(root);
+    if (_free_heap() >= PHONE_MIN_FREE_HEAP) text = json_print_compact(root);
     if (text != NULL) console_sanitize_utf8(text); // as websocket_process_text()
     size_t len = text ? strlen(text) : 0;
     bool queued = false;
@@ -730,8 +731,7 @@ static bool _job_run(uint32_t dispatch) {
     if (!mine) return false;
 
     bool no_memory = false;
-    char* text = websocket_process_text(msg, len, &_client, &no_memory);
-    free(msg);
+    char* text = websocket_process_text(msg, len, true, &_client, 0, &no_memory); // frees msg
     if (text != NULL || no_memory) _reply(text, text ? NULL : PHONE_ERR_NO_MEMORY, gen);
 
     bool more = false;
