@@ -26,6 +26,7 @@
 #include "ui/page.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
+#include "update_manager.h"
 #include "host.h"
 #include <signal.h>
 #include <stdarg.h>
@@ -439,6 +440,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
+extern const ui_menu_t UPDATE_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -552,6 +554,20 @@ static void check_menu_wait(const char* label, const char* set) {
     host_toy = 0;
     reset_device();
 }
+/* Check for Updates tells a failed online check from an answer that there is nothing newer. */
+static void check_update_messages(void) {
+    static const struct { int online; const char* want; } c[] = {
+        { UM_UPDATE_NOT_AVAILABLE, "No updates found." }, { UM_UPDATE_NOT_CHECKED, "Online check failed." } };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); host_online_update = c[i].online;
+        open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        cursor_to(0); click(EOM_HAL_BUTTON_OK);
+        if (strncmp(ui_toast_get_str(), c[i].want, strlen(c[i].want))) PROBLEM("Check for Updates: \"%s\" where \"%s\" was expected", ui_toast_get_str(), c[i].want);
+        if (i) shot("update", "Update", "Update  the online check failed");
+    }
+    host_online_update = UM_UPDATE_NOT_AVAILABLE;
+    reset_device();
+}
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
     static const char* ways[] = { "BACK", "holding BACK", "holding MID (default)", "a client closing the menus", "another input opening", "SAVE" };
@@ -626,6 +642,7 @@ int main(int argc, char** argv) {
         check_sensor_fault();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_update_messages();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");

@@ -31,7 +31,8 @@ Main Menu > Update > **Check for Updates**
 The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
 (`.bin`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
-If nothing is found you see "No updates found."
+If nothing is found you see "No updates found." If the online check failed (no Wi-Fi, no answer) and
+there is no file on the card either, you see "Online check failed. None on the SD card."
 
 Before it checks, the device stops the motor, switches to manual, disconnects any Bluetooth
 accessories (see [Bluetooth accessories](#bluetooth-accessories)), saves and ends any running

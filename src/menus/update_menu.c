@@ -146,7 +146,12 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     local_status = update_manager_list_local_updates(on_local_update_found, (void*)m);
 
     if (online_status != UM_UPDATE_AVAILABLE && local_status != UM_UPDATE_AVAILABLE) {
-        ui_toast("%s", _("No updates found."));
+        // Not checked: the online check failed (no Wi-Fi, no answer, a feed it cannot read).
+        ui_toast(
+            "%s", online_status == UM_UPDATE_NOT_CHECKED
+                      ? _("Online check failed.\nNone on the SD card.")
+                      : _("No updates found.")
+        );
         return;
     }
 

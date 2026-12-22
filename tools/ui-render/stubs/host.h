@@ -12,6 +12,7 @@ extern uint8_t host_motor;
 extern uint8_t host_buttons;   /* the buttons that are down (eom_hal_button_t bits) */
 extern uint16_t host_pressure;
 extern void (*host_on_draw)(void); /* called as a frame is about to go out (the bus is asked for) */
+extern int host_online_update;   /* what the online update check answers (um_update_status_t) */
 extern bool host_sensor_fault;   /* the pressure sensor gives no readings */
 extern bool host_arousal_still; /* the control loop reports nothing new: arousal and motor stand still */
 extern int host_inflation_percent, host_inflation_status; /* the at-rest pressure and its mark, as orgasm_control.h */
