@@ -6,7 +6,7 @@
         "STOP": "ARRÊT",
         "AUTO": "AUTO",
         "Manual": "Manuel",
-        "Pres: %s": "Presse",
+        "Pres: %s": "Pres : %s",
         "Sens: %s": "Détection : %s",
         "Denied": "Refusé",
         "Edging Settings": "Paramètres de bordure",

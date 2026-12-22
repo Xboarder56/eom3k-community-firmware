@@ -27,5 +27,6 @@ int host_sensitivity = -1, host_led_brightness = -1;
 WEAK void eom_hal_set_sensor_sensitivity(uint8_t s) { host_sensitivity = s; }
 WEAK void eom_hal_set_encoder_brightness(uint8_t b) { host_led_brightness = b; }
 WEAK uint16_t eom_hal_get_pressure_reading(void) { return host_pressure; }
-WEAK const char* eom_hal_get_sd_mount_point(void) { return "/nonexistent-sd"; }
+const char* host_sd_root = "/nonexistent-sd";
+WEAK const char* eom_hal_get_sd_mount_point(void) { return host_sd_root; }
 WEAK long long int eom_hal_get_sd_size_bytes(void) { return 1000000; }

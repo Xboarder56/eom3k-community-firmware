@@ -538,7 +538,7 @@ void ui_menu_handle_render(const ui_menu_t* m, u8g2_t* d, UI_MENU_ARG_TYPE arg) 
     if (m == NULL) return;
     const ui_menu_item_t* current_item = NULL;
 
-    ui_draw_status(d, m->title);
+    ui_draw_status(d, m->flags.translate_title ? _(m->title) : m->title);
 
     u8g2_SetDrawColor(d, 1);
     u8g2_DrawHLine(d, 0, 9, EOM_DISPLAY_WIDTH);

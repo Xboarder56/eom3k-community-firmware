@@ -55,8 +55,8 @@ cc -O1 -w -I"$U" -c "$B/fonts_min.c" -o "$B/fonts_min.o" || exit 2
 # The firmware sources. src/ui and src/menus must compile. The rest is what the screens may
 # call into; a file there that does not compile on the host is left out (and listed), and
 # anything it would have provided is auto-stubbed at link time.
-# cJSON: the tree's own copy if it has one (any component), else the declarations in stubs/fallback
-CJ=$(find "$W/components" "$W/lib" ${DEPS:+"$DEPS/components" "$DEPS/lib"} -name cJSON.c -not -path '*/.pio/*' 2>/dev/null | head -1)
+# cJSON: the tree's own copy (test/vendor, or any component), else the declarations in stubs/fallback
+CJ=$(find "$W/test/vendor" "$W/components" "$W/lib" ${DEPS:+"$DEPS/components" "$DEPS/lib"} -name cJSON.c -not -path '*/.pio/*' 2>/dev/null | head -1)
 CJI=""; [ -n "$CJ" ] && CJI="-I$(dirname "$CJ")"
 VER=$(git -C "$W" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)
 CFLAGS="-O1 -g -std=gnu11 -w -fcommon
@@ -72,7 +72,7 @@ objname() { printf %s "$1" | sed "s|^$W/||; s|^$H/|ui-render/|; s|[/.]|_|g"; }
 LIST="$B/sources.txt"; : >"$LIST"
 for f in $FATAL $OPTIONAL "$H/render.c" "$H/ui_access.c" "$H"/stubs/*.c; do printf '%s %s\n' "$f" "$(objname "$f")" >>"$LIST"; done
 # shellcheck disable=SC2016
-xargs -P "$JOBS" -n 2 sh -c 'cc $CFLAGS -DUIRENDER_UI_C="\"'"$W"'/src/ui/ui.c\"" -c "$0" -o "$B/obj/$1.o" >"$B/log/$1.log" 2>&1 || true' <"$LIST"
+xargs -P "$JOBS" -n 2 sh -c 'cc $CFLAGS -DUIRENDER_LANGUAGES="\"'"$W"'/examples/languages\"" -DUIRENDER_UI_C="\"'"$W"'/src/ui/ui.c\"" -c "$0" -o "$B/obj/$1.o" >"$B/log/$1.log" 2>&1 || true' <"$LIST"
 FAIL=0; SKIPPED=""
 while read -r f o; do
     [ -f "$B/obj/$o.o" ] && continue

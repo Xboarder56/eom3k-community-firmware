@@ -237,6 +237,14 @@ Bluetooth stack is short of buffers, and a real session.
   itself (new in 2.1.3) or lost it, and pressing it then did the opposite of what it said. It now
   follows the link, and a press does what the row says. Turning Enable WiFi on says "Connecting...", and
   the cursor stays on its row. Checked on the host; not yet tried on a device.
+- **UI Settings > Language used up memory** each time it was opened (about 3 KB with 200 files on the card)
+  and for each text a language file does not have (about 100 bytes; the example files have 16 of the texts).
+  A `.json` file on the card with a number where the language's name belongs crashed the device. All fixed; the
+  menu also opens faster, and menu titles are translated too. The French file showed no pressure.
+  Checked on the host; not yet tried on a device.
+- **Languages the screen cannot show are no longer offered.** The device's fonts have Western European
+  letters only, so with Russian or Japanese every label was blank, STOP included. A device set to one of
+  them now shows English.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

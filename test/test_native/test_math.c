@@ -502,6 +502,8 @@ void test_save_report_knob_saves_show_the_first_failure_only(void);
 void test_button_combo_alone_is_a_hold(void);
 void test_button_combo_stays_after_the_other_is_let_go(void);
 void test_button_combo_next_push_is_new(void);
+void test_utf8_can_show_western_letters_only(void);
+void test_utf8_offset_keeps_letters_whole(void);
 void test_wake_press_click_on_a_dark_screen_is_swallowed_whole(void);
 void test_wake_press_second_click_counts(void);
 void test_wake_press_hold_from_dark_opens_nothing(void);
@@ -978,6 +980,8 @@ int main(void) {
     RUN_TEST(test_button_combo_alone_is_a_hold);
     RUN_TEST(test_button_combo_stays_after_the_other_is_let_go);
     RUN_TEST(test_button_combo_next_push_is_new);
+    RUN_TEST(test_utf8_can_show_western_letters_only);
+    RUN_TEST(test_utf8_offset_keeps_letters_whole);
     RUN_TEST(test_wake_press_click_on_a_dark_screen_is_swallowed_whole);
     RUN_TEST(test_wake_press_second_click_counts);
     RUN_TEST(test_wake_press_hold_from_dark_opens_nothing);

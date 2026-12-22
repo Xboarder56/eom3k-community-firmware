@@ -441,7 +441,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
-extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -718,6 +718,58 @@ static void check_wifi_row(void) {
     if (ui_menu_get_idx() != WIFI_ROW) PROBLEM("Enable WiFi: the cursor jumps to row %zu", ui_menu_get_idx() + 1);
     reset_device();
 }
+/* Language offers the files the fonts can show, and no other .json file stops it. */
+static void check_languages(void) {
+    static const struct { const char* name; const char* text; } odd[] = {
+        { "a-number.json", "{\"language\": 5, \"keys\": {}}" }, { "b-broken.json", "{\"language\": \"Broken" },
+        { "c-list.json", "[\"language\"]" }, { "d-plugin.json", "{\"name\": \"x\"}" },
+        { "e-good.json", "{\"language\": \"Good\", \"keys\": {\"STOP\": \"HALT\", \"AUTO\": 5}}" },
+        { "f-cyrillic.json", "{\"language\": \"Latin name\", \"keys\": {\"STOP\": \"\u0421\u0422\u041e\u041f\"}}" } };
+    static const char* want[] = { "English", "Deutsch", "Espa\u00f1ol", "Fran\u00e7ais" };
+    const ui_menu_item_t* it; const char* root = host_sd_root;
+    reset_device(); open_main_screen();
+    /* From inside the folder: the menu holds paths of CONFIG_PATH_MAX characters. */
+    char cwd[1024];
+    if (!getcwd(cwd, sizeof cwd) || chdir(UIRENDER_LANGUAGES)) { PROBLEM("no " UIRENDER_LANGUAGES); return; }
+    host_sd_root = "."; ui_open_menu(&UI_LANGUAGE_MENU, NULL); run_ms(50);
+    for (size_t w = 0; w < sizeof want / sizeof want[0]; w++) {
+        bool found = false;
+        for (int r = 0; (it = ui_menu_get_nth_item(&UI_LANGUAGE_MENU, r)); r++) found |= !strcmp(it->label, want[w]);
+        if (!found) PROBLEM("Language: %s is not offered", want[w]);
+    }
+    int n = 0; while (ui_menu_get_nth_item(&UI_LANGUAGE_MENU, n)) n++;
+    if (chdir(cwd)) PROBLEM("cannot go back to %s", cwd);
+    if (n != 4) PROBLEM("Language offers %d languages, not 4 (one the fonts cannot show?)", n);
+    ui_close_all();
+    char dir[] = "/tmp/ui-render-sd-XXXXXX", path[100];
+    if (!mkdtemp(dir)) { PROBLEM("cannot make a temporary folder"); return; }
+    for (size_t i = 0; i < sizeof odd / sizeof odd[0]; i++) {
+        snprintf(path, sizeof path, "%s/%s", dir, odd[i].name);
+        FILE* f = fopen(path, "w"); if (f) { fputs(odd[i].text, f); fclose(f); }
+    }
+    host_sd_root = dir; ui_open_menu(&UI_LANGUAGE_MENU, NULL); run_ms(50);
+    it = ui_menu_get_nth_item(&UI_LANGUAGE_MENU, 1);
+    if (!it || strcmp(it->label, "Good") || ui_menu_get_nth_item(&UI_LANGUAGE_MENU, 2)) PROBLEM("Language: not only the usable file of the odd ones is offered");
+    ui_close_all();
+    for (size_t i = 0; i < sizeof odd / sizeof odd[0]; i++) { snprintf(path, sizeof path, "%s/%s", dir, odd[i].name); unlink(path); }
+    rmdir(dir);
+    host_sd_root = root;
+    reset_device();
+}
+/* "Saved!" is taken back if the save fails; the knob's saves say so only once. */
+static void end_save(int how) { host_save_ended = how; config_enqueue_save(-1); run_ms(30); }
+static void check_save_message(void) {
+    for (int failed = 0; failed < 2; failed++) {
+        reset_device(); open_row("Cooldown Delay"); turn(1); click(EOM_HAL_BUTTON_OK);
+        if (strcmp(ui_toast_get_str(), "Saved!")) PROBLEM("SAVE says \"%s\"", ui_toast_get_str());
+        end_save(failed ? -1 : 1);
+        if (strcmp(ui_toast_get_str(), failed ? "Not saved: check the SD card." : "Saved!")) PROBLEM("a save that %s leaves \"%s\"", failed ? "failed" : "worked", ui_toast_get_str());
+        if (failed) shot("save-failed", "Save failed", "A setting could not be saved");
+    }
+    dismiss_toast(); end_save(-1);
+    if (ui_toast_is_active()) PROBLEM("each failed save from the knob brings up a message");
+    end_save(1); reset_device();
+}
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
     static const char* ways[] = { "BACK", "holding BACK", "holding MID (HELP), then BACK", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
@@ -796,6 +848,8 @@ int main(int argc, char** argv) {
         check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_languages();
+        check_save_message();
         check_wifi_row();
         check_update_messages();
         check_menu_wait("Check for Updates", "");

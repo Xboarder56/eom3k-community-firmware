@@ -4,6 +4,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "util/fs.h"
+#include "util/utf8.h"
 #include <stdio.h>
 
 static const char* TAG = "i18n";
@@ -15,6 +16,21 @@ static cJSON* keys = NULL;
 #include "util/hashmap.h"
 static hashmap_t* dict;
 #endif
+
+bool i18n_can_show(const cJSON* root) {
+    const cJSON* texts = cJSON_GetObjectItem(root, "keys");
+    if (!cJSON_IsObject(texts)) texts = root;
+    int shown = 0, blank = 0;
+    for (const cJSON* text = texts->child; text != NULL; text = text->next) {
+        if (!cJSON_IsString(text)) continue;
+        if (utf8_can_show(text->valuestring)) {
+            shown++;
+        } else {
+            blank++;
+        }
+    }
+    return blank <= shown;
+}
 
 esp_err_t i18n_load(const char* filename) {
     char full_path[CONFIG_PATH_MAX];
@@ -35,6 +51,12 @@ esp_err_t i18n_load(const char* filename) {
         esp_err_t err = root == NULL ? ESP_FAIL : ESP_ERR_INVALID_ARG;
         cJSON_Delete(root);
         return err;
+    }
+
+    if (!i18n_can_show(root)) {
+        ESP_LOGE(TAG, "The screen's fonts lack this language's letters: %s", full_path);
+        cJSON_Delete(root);
+        return ESP_ERR_NOT_SUPPORTED;
     }
 
 #ifndef I18N_USE_CJSON_DICT
@@ -92,18 +114,14 @@ void i18n_dump(void) {
 #endif
 }
 
-void i18n_miss(const char* key) {
-#ifdef I18N_USE_CJSON_DICT
+// A text the file does not have. It is not kept: with a small file that was nearly every text, about
+// 100 bytes each. Only a build for translators collects them, into the file.
+static void i18n_miss(const char* key) {
+#if defined(I18N_USE_CJSON_DICT) && defined(I18N_WRITE_BACK_UNKNOWN_KEYS)
+    if (keys == NULL) return;
+    ESP_LOGD(TAG, "I18N MISS: \"%s\"", key);
     cJSON_AddStringToObject(keys, key, "");
-
-#ifdef I18N_WRITE_BACK_UNKNOWN_KEYS
-    if (Config.language_file_name[0] != '\0') {
-        ESP_LOGD(TAG, "I18N MISS: \"%s\"", key);
-        i18n_dump();
-    }
-#endif
-#else
-    hashmap_insert(dict, key, "");
+    i18n_dump();
 #endif
 }
 
@@ -112,7 +130,7 @@ const char* _(const char* str) {
 
 #ifdef I18N_USE_CJSON_DICT
     cJSON* obj = cJSON_GetObjectItem(keys, str);
-    const char* value = obj == NULL ? NULL : obj->valuestring;
+    const char* value = cJSON_IsString(obj) ? obj->valuestring : NULL;
 #else
     const char* value = hashmap_find(dict, str);
 #endif

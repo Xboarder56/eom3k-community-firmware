@@ -75,6 +75,8 @@ And that the pause after a stop is shown (`check_pause()`).
 And that the right button's label is what it does in plugin control (`check_right_label()`).
 And that the bars stay full above full scale (`check_bars()`).
 And that Networking's Wi-Fi row says and does what fits the link (`check_wifi_row()`).
+And that Language offers only files the fonts can show and survives odd ones (`check_languages()`), and
+that a failed settings save takes "Saved!" back (`check_save_message()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.

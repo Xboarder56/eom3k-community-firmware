@@ -652,6 +652,11 @@ level. The first press of any button brings full brightness back (and does nothi
 Marks). **The knob keeps working while the screen is dimmed or off:** a turn wakes the screen and, on
 the main screen, also changes the motor speed in manual mode or the Arousal Limit in automatic mode.
 
+Also in UI Settings, **Language** lists the language files on the SD card
+([examples/languages](../examples/languages)), up to two folders deep. Texts a file does not have stay in
+English. The screen's fonts have Western European letters only, so files in other scripts, such as the
+Russian and Japanese examples, are not offered: their labels would be blank.
+
 Also in UI Settings, **Denial Display** (`denial_count_mode`) sets how the denial count on the main
 screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 000 again) or Hex
 (00 to FF).
