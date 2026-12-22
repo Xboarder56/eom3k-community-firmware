@@ -25,6 +25,7 @@
 #include "freertos/timers.h"
 #include "mt_actions_internal.h"
 #include "system/action_manager.h"
+#include "util/json_scan.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +38,9 @@ static const char* TAG = "actions:http";
 #define HTTP_URL_MAX 256
 #define HTTP_BODY_MAX 1024
 #define HTTP_RESPONSE_MAX 4096
+// Deepest nesting of a JSON reply that is parsed. The parser recurses once per level, on the stack
+// of the task that runs the handler, and a plugin's own nested calls may be on it already.
+#define HTTP_JSON_MAX_DEPTH 16
 #define HTTP_HEADERS_MAX 4
 #define HTTP_HEADER_NAME_MAX 32
 #define HTTP_HEADER_VALUE_MAX 128
@@ -404,7 +408,13 @@ static cJSON* delivering_json(mta_plugin_t* plugin) {
 
     if (!_delivering_json_parsed) {
         _delivering_json_parsed = true;
-        if (req->response != NULL) _delivering_json = cJSON_Parse(req->response);
+        if (req->response != NULL) {
+            if (json_scan_depth(req->response, strlen(req->response)) > HTTP_JSON_MAX_DEPTH) {
+                ESP_LOGW(TAG, "Request %d: JSON reply nested too deeply, not read", req->id);
+            } else {
+                _delivering_json = cJSON_Parse(req->response);
+            }
+        }
     }
 
     return _delivering_json;

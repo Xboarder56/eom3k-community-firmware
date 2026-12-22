@@ -274,6 +274,12 @@ const liveCtl = {
     const row = (k) => {
       const f = makeField(store.schema[k], (x) => this.applyQuick(x), { event: 'change', step: QUICK[k] });
       this.qf[k] = f;
+      if (f.item.type === 'int') {
+        // The browser sends no change event for a typed value equal to the one the page last put
+        // there, which need not be the device's by then.
+        f.input.addEventListener('keydown', (e) => e.key === 'Enter' && this.applyQuick(f));
+        f.input.addEventListener('blur', () => conn.open && this.applyQuick(f));
+      }
       return f.el;
     };
     // QUICK_SHOWN in view, the others one tap away.
@@ -283,30 +289,72 @@ const liveCtl = {
     clear(this.quick, list.filter((k) => QUICK_SHOWN.includes(k)).map(row), more);
     if (store.config) this.fillQuick(store.config);
   },
+  // The device's values into the boxes. A box in use keeps what is typed in it, but its saved value
+  // (base) follows the device: going back to an older value must count as a change. A box whose own
+  // change is under way is left to applyQuick.
   fillQuick(c) {
-    for (const k in this.qf || {}) if (k in c && this.qf[k].input !== document.activeElement) this.qf[k].set(c[k]);
+    for (const k in this.qf || {}) {
+      const f = this.qf[k];
+      if (!(k in c) || f.sending) continue;
+      if (f.input === document.activeElement && f.get() !== f.shown) f.base = c[k];
+      else f.set(c[k]);
+    }
   },
+  // One change of a box at a time; of those made meanwhile only the newest is sent, when it is done.
   async applyQuick(f) {
-    if (!f.dirty()) return;
-    if (isLocked()) {
-      f.set(f.base);
+    if (f.sending) {
+      f.again = f.get() !== f.sent;
       return;
     }
-    if (!f.valid()) {
-      f.set(f.base);
-      return;
+    f.sending = true;
+    try {
+      do {
+        f.again = false;
+        await this.sendQuick(f);
+      } while (f.again);
+    } finally {
+      f.sending = false;
     }
+  },
+  async sendQuick(f) {
     const v = f.get();
+    if (!f.dirty()) {
+      f.put(v); // as it is: no longer a value being typed
+      return;
+    }
+    if (!f.valid() || isLocked()) {
+      f.put(store.config[f.key]);
+      return;
+    }
+    f.sent = v;
+    let failed = null;
     try {
       await conn.request('configSet', { [f.key]: v });
-      const c = await conn.request('configList');
-      ingestConfig(c);
-      if (store.config[f.key] !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, store.config[f.key]), 'warn');
-      else toast(labelOf(f.key) + ': ' + valueText(f.item, v), 'ok', 2000);
     } catch (e) {
-      toastError(e, labelOf(f.key));
-      f.set(f.base);
+      failed = e;
     }
+    const before = store.config;
+    // What the device has now: it may have corrected the value, or taken one whose reply was lost.
+    let read = false;
+    try {
+      ingestConfig(await conn.request('configList'));
+      read = true;
+    } catch (e) {
+      // The device also sends its settings by itself after a change: they may have come meanwhile.
+      if (store.config !== before) read = true;
+      // Taken, but not read back: the value sent is the best known, for the whole page.
+      else if (!failed) ingestConfig(Object.assign({}, store.config, { [f.key]: v }));
+    }
+    const now = store.config[f.key];
+    // No answer to either: the device may have either value, so whatever is chosen next is sent.
+    f.base = failed && !read ? undefined : now;
+    if (f.again && conn.open) return; // a newer value waits: only that one is reported
+    if (f.again || f.get() === v) f.put(now); // not over a value being typed
+    f.again = false;
+    if (failed) toastError(failed, labelOf(f.key));
+    else if (!read) toast(labelOf(f.key) + ': ' + valueText(f.item, v) + ' was sent, but could not be read back.', 'warn');
+    else if (now !== v) toast(labelOf(f.key) + ': the device set ' + valueText(f.item, now), 'warn');
+    else toast(labelOf(f.key) + ': ' + valueText(f.item, v), 'ok', 2000);
   },
 
   // ---- the denial count and the lock ----

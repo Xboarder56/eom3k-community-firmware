@@ -14,6 +14,7 @@ const EVENT_TEXT = {
   lock_changed: (e) => (e.locked || e.value ? 'Device buttons locked' + (e.reason ? ': ' + e.reason : '') : 'Device buttons unlocked'),
   config_changed: () => 'Settings changed',
   user_stop: (e) => 'STOP' + (e.source === 'button' ? ' (button on the device)' : e.source === 'remote' ? ' (a web page or app)' : ''),
+  sensor_fault: (e) => (e.value ? 'Pressure sensor fault: motor stopped' : 'Pressure sensor working again'),
   mark: (e) => 'Mark ' + e.value + (e.recording ? '' : ' (no recording running)'),
   plugin_installed: (e) => 'Plugin installed: ' + (e.plugin || '') + (e.version ? ' ' + e.version : ''),
   device_connect: (e) => 'Accessory connected: ' + (e.device || ''),
@@ -59,6 +60,7 @@ const pageLive = {
     this.events = h('ul.events');
     this.note = h('p.small.muted');
     this.limitNote = h('p.small.muted');
+    this.fault = h('p.small.fault-note', { hidden: true, 'aria-live': 'polite', text: 'Pressure sensor fault: the motor was stopped. Check the sensor, then start again.' });
     this.infl = h('p.infl', { hidden: true, 'aria-live': 'polite' });
     this.lastCard = h('div.card', { hidden: true });
     this.winBtns = LIVE_WINDOWS.map(([ms, long, short]) => h('button', { type: 'button', 'aria-pressed': String(ms === this.chart.windowMs), onclick: () => this.setWindow(ms) },
@@ -84,6 +86,7 @@ const pageLive = {
             hs('since', 'Last denial')),
           liveCtl.el),
         liveCtl.note,
+        this.fault,
         this.infl,
         this.limitNote),
       liveCtl.quickBox,
@@ -211,6 +214,8 @@ const pageLive = {
   },
   event(e) {
     this.chart.event(e);
+    // At once, not at the next getState.
+    if (e.name === 'sensor_fault') this.fault.hidden = !e.value;
     if (onPage('live')) this.renderEvents();
   },
   renderEvents() {
@@ -238,6 +243,8 @@ const pageLive = {
     el.dataset.status = f.status || 'off';
   },
   stateNote(s) {
+    // The pressure sensor gives no readings (firmware 2.1.3, ESP-IDF 6.1 build; absent before).
+    this.fault.hidden = s.sensorFault !== true;
     this.renderInflation(s.inflation);
     // The plugins loaded (getState plugins, firmware with the statePlugins feature): how many, on
     // the Plugins tab; which of them has the motor is in the mode switch (live_control.js).

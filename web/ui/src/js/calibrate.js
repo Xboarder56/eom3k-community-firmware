@@ -33,7 +33,6 @@ const CAL_REFUSED = {
   locked: 'The device buttons are locked.',
   installing: 'A plugin is being installed.',
   updating: 'An update is running.',
-  busy: 'A calibration is already running.',
   no_result: 'There is no result to use (it was rejected, used, or closed).',
   no_calibration: 'Nothing is calibrated yet.',
 };

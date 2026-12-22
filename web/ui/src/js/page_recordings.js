@@ -168,7 +168,9 @@ const pageRecordings = {
  * so those rows count as one denial until the motor has run again. "orgasm|series" (the experimental
  * series detector) is one orgasm; "recording_start=<version>" in the first row names the
  * firmware and is no event. Older files without the mode in their first row: automatic if they
- * have denials. Without a baseline column, pressure above rest is above the file's lowest.
+ * have denials. sensor_fault is on every row without a reading: one mark where the device stops the
+ * motor for it (300 ms of them in a row), and another only after 1 s of good rows. Without a
+ * baseline column, pressure above rest is above the file's lowest.
  */
 function parseRecording(text) {
   const lines = text.split('\n');
@@ -187,6 +189,9 @@ function parseRecording(text) {
   let base = 0;
   let pmin = Infinity;
   let lastLim = null;
+  let faultT = null; // the first row of the run without a reading
+  let goodT = null; // while a fault lasts: the first good row since
+  let fault = false;
   const startRound = (t) => {
     round = { n: rounds.length + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
   };
@@ -238,6 +243,18 @@ function parseRecording(text) {
       } else if (name === 'calibration') ev.push({ t, k: 'cal' });
       else if (name === 'user_stop') ev.push({ t, k: 'stop' });
       else if (/^mark\d$/.test(name)) ev.push({ t, k: 'mark', label: 'M' + name.slice(4) });
+    }
+    if (names.includes('sensor_fault')) {
+      if (faultT == null) faultT = t;
+      goodT = null;
+      if (!fault && t - faultT >= 300) {
+        fault = true;
+        ev.push({ t, k: 'fault' });
+      }
+    } else {
+      faultT = null;
+      if (goodT == null) goodT = t;
+      if (t - goodT >= 1000) fault = false;
     }
     // The cooldown ends, and the next round starts, when the motor runs again.
     if (cool && motor > 0 && mode !== ST_MANUAL) {
