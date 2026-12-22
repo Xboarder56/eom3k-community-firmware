@@ -33,6 +33,34 @@ screen need a short one (under half a second). A row that ends in ">" opens a su
 Arousal Limit, Motor Max Speed and Cooldown Delay are in both the Edging Menu and Edging Settings:
 the same settings, so a change in one shows in the other.
 
+## Getting a new device onto Wi-Fi
+
+The network's name and password cannot be typed on the device; they go into `config.json` on the SD
+card:
+
+1. Turn the device off, take the SD card out and open `config.json` on a computer, in a plain text
+   editor. (Since 2.1.3 the first start with a card writes the file. If there is none, make one with just
+   the four lines below between `{` and `}`.)
+2. Set these, and leave the other lines as they are:
+
+   ```json
+   "wifi_ssid": "Name of your network",
+   "wifi_key": "its password",
+   "wifi_on": true,
+   "bt_on": false
+   ```
+
+   Every line but the last in the file ends in a comma. A `"` or `\` in the name or password needs a
+   `\` before it.
+3. Put the card back while the device is off, and turn it on. It connects as it starts, which can
+   take up to 30 seconds.
+4. Main Menu > Networking > **Connection Status** shows "WiFi Connected" and the device's IP address.
+   Open `http://eom3k.local/` or `http://<that address>/` in a browser on the same network: that is
+   the control page. From there you can change the name and password later (Settings > Networking).
+
+The network must be a 2.4 GHz one. Wi-Fi and Bluetooth cannot normally be on together. After this,
+Networking > **Enable WiFi** turns Wi-Fi off and on.
+
 ## Updates
 
 Main Menu > Update > **Check for Updates**
@@ -692,6 +720,8 @@ settings and keeps your file as `config.json.bad`. Without a copy it uses the de
 
 Each is described in [Configuration.md](Configuration.md):
 
+- `wifi_ssid`, `wifi_key`: your Wi-Fi network (see [Getting a new device onto
+  Wi-Fi](#getting-a-new-device-onto-wi-fi)); also on the control page once connected.
 - `time_zone`: the time zone of recording names, such as `PST8PDT,M3.2.0,M11.1.0`.
 - `remote_update_url`: the update channel (see [Updates](#update-channels-joining-or-leaving-the-test-channel)).
 - `calibrate_limit_percent`: how high Calibrate Limit sets the suggestion, as a percentage of

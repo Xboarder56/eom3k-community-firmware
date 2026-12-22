@@ -87,7 +87,8 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
   and `restart` is refused while automatic or plugin mode runs or the motor is on
   ([doc/WebSocket.md](doc/WebSocket.md#compatibility-errors-and-limits)).
 * **Settings:** a stock `config.json` loads. The firmware upgrades older files itself, missing
-  settings keep their default and out-of-range values are clamped
+  settings keep their default, out-of-range values are corrected, and a value the setting cannot
+  hold (the wrong type, or 256 for a motor speed) is ignored
   ([doc/Configuration.md](doc/Configuration.md)). One change in behaviour: Pattern vibration mode
   (`vibration_mode` 4) did nothing in stock and now runs the motor in automatic mode.
 * **Plugins:** existing plugins load and behave as before; the added functions are only for
