@@ -48,7 +48,7 @@ extern "C" {
 #define LOG_WS_COMMANDS_HELP _HELPSTR("Write every WebSocket command and reply to the USB serial log. Slows every command; for debugging over USB.")
 #define CLASSIC_SERIAL_HELP _HELPSTR("Output continuous stream of arousal data over serial for backwards compatibility with other software.")
 #define SENSITIVITY_THRESHOLD_HELP _HELPSTR("The arousal threshold for orgasm detection. Lower values stop sooner.")
-#define UPDATE_FREQUENCY_HZ_HELP _HELPSTR("How often the pressure is read and arousal updated (1-100). At 50 this is about 35 times a second. Decay and ramp times do not change with it. Higher = more serial output.")
+#define UPDATE_FREQUENCY_HZ_HELP _HELPSTR("How often the pressure is read and arousal updated (10-100). At 50 this is about 35 times a second. Decay and ramp times do not change with it. Higher = more serial output.")
 #define SENSOR_SENSITIVITY_HELP _HELPSTR("Analog pressure prescaling. Please see instruction manual.")
 #define USE_AVERAGE_VALUES_HELP _HELPSTR("Use average values when calculating arousal. This smooths noisy data.")
 #define RECORD_AUTO_SESSIONS_HELP _HELPSTR("Start an SD-card recording (CSV) each time automatic mode starts. It runs on for three minutes after you return to manual, so that what follows the stop is recorded too, then ends by itself; going back to automatic in that time continues the same recording (plugin control in between keeps it running). Stop Recording ends it at once. A recording you start yourself is left alone. Needs an SD card.")

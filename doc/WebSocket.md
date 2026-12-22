@@ -299,7 +299,7 @@ again after changing those. `configSet` corrects an out-of-range value instead o
         {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 64, "help": "Your WiFi SSID."},
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
         {"key": "motor_max_speed", "type": "int", "default": 128, "min": 0, "max": 255, "help": "…"},
-        {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 1, "max": 100, "unit": "Hz", "help": "…"},
+        {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 10, "max": 100, "unit": "Hz", "help": "…"},
         {"key": "od_mode", "type": "enum", "default": 0, "min": 0, "max": 3,
          "values": ["auto", "rhythmic", "sustained", "series"], "help": "…"},
         {"key": "od_auto_rezero_ms", "type": "int", "default": 0, "min": 0, "minNonZero": 30000, "unit": "ms", "help": "…"}

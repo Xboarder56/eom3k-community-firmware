@@ -1034,7 +1034,7 @@ async def schema(url):
             check(f"{key} {want}", all(item.get(k) == v for k, v in want.items()),
                   {k: v for k, v in item.items() if k != "help"})
 
-        has("update_frequency_hz", type="int", min=1, max=100, unit="Hz", default=50)
+        has("update_frequency_hz", type="int", min=10, max=100, unit="Hz", default=50)
         has("sensitivity_threshold", min=10, max=65535)
         has("od_rhythmic_min_peaks", min=1, max=8)
         has("calibrate_limit_percent", min=25, max=300, unit="%")

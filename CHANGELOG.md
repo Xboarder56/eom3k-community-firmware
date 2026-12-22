@@ -191,6 +191,11 @@ Bluetooth stack is short of buffers, and a real session.
   that. The boost now ends in every mode once a clench has lasted Sustained Fallback (5 s by default) and
   is back for the next clench. Auto and Sustained Only work as before, and there are no other orgasm
   reports than before. Checked on the host; not yet tried on a device.
+- **Update Frequency below 10 could keep the Arousal Limit from working.** With `update_frequency_hz` 1
+  the pressure was read once a second, most squeezes fell between two readings, and automatic mode
+  never stopped the motor; at 2 and 3 it stopped much later. The lowest value is now 10, and a lower
+  one in `config.json` or from a client is raised to it. The default is 50, and the setting is not in the
+  device's menus. Checked on the host.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

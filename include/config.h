@@ -73,6 +73,12 @@ enum orgasm_detect_mode {
 };
 typedef enum orgasm_detect_mode orgasm_detect_mode_t;
 
+// Ranges of settings (the range check in config_defs.c).
+// Below about 5 steps a second most squeezes fall between two readings: arousal hardly builds up,
+// and the limit may never stop the motor. The top is the 100 Hz system tick.
+#define UPDATE_FREQUENCY_HZ_MIN 10
+#define UPDATE_FREQUENCY_HZ_MAX 100
+
 /**
  * Main Configuration Struct!
  *

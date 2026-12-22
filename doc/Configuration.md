@@ -41,7 +41,7 @@ SD logging) no longer stretches them.
 | `arousal_decay_rate` | Percentage of arousal kept per 1.42 s, about two thirds per second at the default 60. At low arousal it fades at least about **35 points per second**, whatever the value, so high values behave much alike. |
 | `arousal_decay_mode` | `0` (default): the decay described above. `1`: plain exponential; the rate is exactly the percentage kept per second, with no minimum loss. Mode 1 makes arousal fade faster, so it needs re-tuning. |
 | `od_clench_arousal_boost_amount` | Points added per loop step while a clench is detected, about 35 times per second. |
-| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (1-100). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing no longer change with it: a device set to another value behaves as it would at 50. |
+| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (10-100; *2.1.3* lower values are raised to 10). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing do not change with it, but the height of a squeeze is read less exactly with fewer readings: at 10 arousal is about 3 % lower than at 50, at 100 about the same (simulated). |
 
 Settings in milliseconds (`cooldown_delay_ms`, `arousal_holdoff_ms`, all `od_*_ms`) were always real
 time and are unchanged.

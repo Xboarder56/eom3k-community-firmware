@@ -338,8 +338,7 @@ int config_od_auto_rezero_min_ms(const config_t* cfg) {
 static void _validate_ranges(config_t* cfg, bool quiet) {
     // Matches orgasm_control_set_arousal_threshold(); arousal is a 16-bit value.
     CLAMP(sensitivity_threshold, 10, 65535);
-    // 0 stops the control loop entirely; above the 100 Hz system tick it cannot run faster.
-    CLAMP(update_frequency_hz, 1, 100);
+    CLAMP(update_frequency_hz, UPDATE_FREQUENCY_HZ_MIN, UPDATE_FREQUENCY_HZ_MAX);
     CLAMP(arousal_decay_rate, 0, 100);
     CLAMP(arousal_decay_mode, 0, 1);
     CLAMP(arousal_peak_min_amplitude, 0, 4095);
