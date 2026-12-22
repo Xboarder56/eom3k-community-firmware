@@ -35,7 +35,10 @@ Web Bluetooth only: the files in PAGES_JS go in before app.js, lines between "//
 are dropped, style_ble.css is added, and a Content-Security-Policy allows no network access at all
 (Web Bluetooth is not network access). The firmware's page is the other way round: the marker
 lines are comments, so it is byte for byte what it was without them, and the build fails if
-anything of the Bluetooth build reaches it (PROD_FORBIDDEN). With --pages, --version X names the
+anything of the Bluetooth build reaches it (DEVICE_FORBIDDEN). The plugin list ("Browse plugins",
+DEVICE_JS) is the one thing in the firmware's page that asks the internet, and only that page has it:
+the build fails if it names any other address or asks in another place (DEVICE_ADDRESSES), or if any
+of it reaches the Bluetooth page (PAGES_FORBIDDEN). With --pages, --version X names the
 firmware the page belongs to, on its start screen, and --test marks a test version (for /phone/test/).
 
 usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages [--version X] [--test]]
@@ -74,10 +77,13 @@ JS_FILES = [
     "page_settings.js",
     "page_recordings.js",
     "page_plugins.js",
+    "plugin_store.js",
     "page_device.js",
     "app.js",
 ]
 
+# Not in the Bluetooth build, which reaches no network: the plugin list on GitHub.
+DEVICE_JS = ["plugin_store.js"]
 # Only in the Bluetooth build (--pages), in this order, before app.js.
 PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
 PAGES_CSS = "style_ble.css"
@@ -111,8 +117,22 @@ DEVICE_FORBIDDEN = [
     r"@(pages|ws)-(begin|end)",
 ]
 
-# The Bluetooth build must not hold the WebSocket connection, nor the markers.
+# The addresses the firmware's page may name: the plugin list and its source (plugin_store.js), and
+# the name of SVG. One fetch() is in it, and that takes the first of them.
+DEVICE_ADDRESSES = {
+    "https://xboarder56.github.io/eom3k-community-plugins/",
+    "https://github.com/Xboarder56/eom3k-community-plugins/tree/main/",
+    "http://www.w3.org/2000/svg",
+}
+DEVICE_FETCH = r"\bfetch\s*\(\s*STORE_URL\b"
+# Every other way out of the page.
+ASKS_NETWORK = r"\bfetch\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|\bimportScripts\b|\bimport\s*\("
+
+# The Bluetooth build must not hold the WebSocket connection, the plugin list, nor the markers.
 PAGES_FORBIDDEN = [
+    ASKS_NETWORK,
+    r"\bpluginStore\b",
+    r"eom3k-community-plugins",
     r"new\s+Conn\s*\(",
     r"wsUrl\s*\(\s*\)\s*\)",
     r"@(pages|ws|dev)-(begin|end)",
@@ -164,6 +184,15 @@ def check_production(html, pages=False):
     found = [p for p in PROD_FORBIDDEN + ([] if pages else DEVICE_FORBIDDEN) if re.search(p, html)]
     if found:
         raise BuildError("the production page contains development-only code: " + ", ".join(found))
+
+
+def check_network(html):
+    """The firmware's page asks the network for the plugin list only (DEVICE_ADDRESSES)."""
+    other = set(re.findall(r"https?://[^\s'\"`<>)]+", html)) - DEVICE_ADDRESSES
+    if other:
+        raise BuildError("the page names an address it should not: " + ", ".join(sorted(other)))
+    if len(re.findall(ASKS_NETWORK, html)) != 1 or not re.search(DEVICE_FETCH, html):
+        raise BuildError("the page may ask the network for the plugin list only, in one place (plugin_store.js)")
 
 
 # A "/" after one of these, or after one of these words, starts a regular expression; after anything
@@ -287,8 +316,9 @@ def build(minify=True, dev=False, pages=False):
         css += "\n" + _read(os.path.join(SRC, PAGES_CSS))
     names = JS_FILES
     if pages:
-        i = JS_FILES.index("app.js")
-        names = JS_FILES[:i] + PAGES_JS + JS_FILES[i:]
+        names = [n for n in JS_FILES if n not in DEVICE_JS]
+        i = names.index("app.js")
+        names = names[:i] + PAGES_JS + names[i:]
     js_parts = []
     for name in names:
         text = strip_dev(_read(os.path.join(SRC, "js", name)), name, dev, pages)
@@ -313,6 +343,8 @@ def build(minify=True, dev=False, pages=False):
         html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="%s">' % PAGES_CSP)
         html = html.replace("<title>Edge-o-Matic 3000</title>", "<title>%s</title>" % PAGES_TITLE)
         check_pages(html)
+    elif minify:
+        check_network(html)
     if not dev:
         check_production(html, pages)
     data = html.encode("utf-8")

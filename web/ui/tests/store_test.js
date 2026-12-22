@@ -1,0 +1,556 @@
+// store_test.js: Browse plugins (js/plugin_store.js) against a mock device and a fake of the list's site on
+// GitHub. Nothing leaves this computer: every other address is refused, and counted.
+//
+//   node web/ui/tests/store_test.js [word]...   (only the tests whose name has one of the words;
+//                                                lib.js: what it needs)
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
+
+const SITE = 'https://xboarder56.github.io/eom3k-community-plugins/';
+const SOURCE = 'https://github.com/Xboarder56/eom3k-community-plugins/tree/main/';
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+let browser = null;
+
+// The common CRC-32 (zlib's), bit by bit: not the page's own table.
+function crc32(buf) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return ~c >>> 0;
+}
+
+// One plugin of the fake site: its list entry (over: changes to it) and its file.
+function plugin(name, more, over) {
+  const doc = Object.assign({ name, display_name: name + ' title', version: '1.0.0', type: 'feature', description: 'What ' + name + ' does', author: 'Someone', permissions: [], events: {} }, more);
+  const data = Buffer.from(JSON.stringify(doc));
+  return {
+    data,
+    entry: Object.assign({
+      name, title: doc.display_name, version: doc.version, group: 'Features', description: doc.description, author: doc.author, warning: '', firmware: '2.1.0',
+      permissions: doc.permissions, size: data.length, crc32: crc32(data), sha256: 'not used by the page', file: name + '.json', path: 'features/' + name,
+    }, over),
+  };
+}
+const listOf = (...plugins) => JSON.stringify({ format: 1, plugins: plugins.map((p) => p.entry) });
+
+// The page of a mock device with the fake site. site: { 'index.json': body, ... } or a function
+// (file) => a body, a status, 'offline' or 'hang'. page.asked: what it asked of the site; page.other:
+// what of anything else.
+async function open(dev, site, o) {
+  o = o || {};
+  const ctx = o.ctx || await browser.newContext({ viewport: o.vp || { width: 1100, height: 900 }, colorScheme: 'dark' });
+  const page = await ctx.newPage();
+  Object.assign(page, { errors: [], asked: [], other: [], site });
+  page.on('pageerror', (e) => page.errors.push(String(e)));
+  await page.route((u) => u.origin !== dev.base, async (route) => {
+    const req = route.request();
+    if (!req.url().startsWith(SITE)) {
+      page.other.push(req.url());
+      return route.abort();
+    }
+    const file = req.url().slice(SITE.length);
+    page.asked.push({ file, headers: await req.allHeaders(), method: req.method() });
+    const got = typeof page.site === 'function' ? page.site(file) : page.site[file];
+    if (got === 'hang') return undefined;
+    if (got === 'offline') return route.abort('internetdisconnected');
+    const status = typeof got === 'number' ? got : got === undefined ? 404 : 200;
+    return route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: typeof got === 'number' || got === undefined ? 'no' : got });
+  });
+  await page.goto(dev.base + '/#plugins');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
+  await page.locator('.plist tbody tr').first().waitFor({ timeout: 8000 });
+  await sleep(300);
+  return page;
+}
+
+const STORE = '#store';
+const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
+const clearToasts = (page) => page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+const row = (page, name) => page.locator(STORE + ' tr[data-name="' + name + '"]');
+const button = (page, name) => row(page, name).locator('button');
+const show = async (page) => {
+  await page.locator(STORE + ' .row button').click();
+  await page.locator(STORE + ' tr').first().waitFor({ timeout: 5000 });
+};
+async function until(fn, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() - t0 > (ms || 5000)) return v;
+    await sleep(80);
+  }
+}
+const said = async (page, re) => {
+  await until(async () => re.test(await toasts(page)));
+  return toasts(page);
+};
+const modal = (page) => page.locator('.modal');
+const up = (page) => page.locator('#p-plugins > div > .card').last();
+// What the device was sent that has to do with installing, and with the motor.
+const installs = async (dev, t) => (await dev.frames(t)).filter((f) => f.pluginInstall).map((f) => f.pluginInstall);
+const moves = async (dev, t) => (await dev.frames(t)).filter((f) => f.setMotor !== undefined || f.setMode !== undefined || f.stop !== undefined);
+
+// ---- the list ----
+
+test('list: asked for only on a tap, and compared with what is installed', async () => {
+  const dev = await mockDevice();
+  const A = plugin('fresh', {}, { group: 'Bluetooth toys', path: 'drivers/fresh' });
+  const page = await open(dev, { 'index.json': listOf(A,
+    plugin('smart-lock', { version: '0.10.0' }), plugin('sensitivity-per-denial', { version: '0.1.0' }), plugin('tomorrow', {}, { firmware: '2.1.4' })) });
+  await sleep(1500);
+  check('list: nothing is asked of GitHub before the tap', page.asked.length === 0 && page.other.length === 0, [page.asked, page.other]);
+  check('list: one line says that this browser contacts GitHub', /Your browser gets the list from GitHub, only when you ask for it here\. The device does not go online/.test(await page.locator(STORE).innerText()));
+  const t = await dev.now();
+  await show(page);
+  check('list: one file asked for, the list', JSON.stringify(page.asked.map((a) => a.method + ' ' + a.file)) === '["GET index.json"]', page.asked);
+  const hd = page.asked[0].headers;
+  check('list: GitHub is not told the device\'s address, no cookies', !('referer' in hd) && !('cookie' in hd), hd);
+  check('list: groups as headings, in the list\'s order', JSON.stringify(await page.locator(STORE + ' h3').allTextContents()) === '["Bluetooth toys","Features"]');
+  check('list: not installed: Install', (await button(page, 'fresh').textContent()) === 'Install');
+  check('list: 0.10.0 over 0.2.0: Update, and the installed version', (await button(page, 'smart-lock').textContent()) === 'Update' && /Installed: 0\.2\.0/.test(await row(page, 'smart-lock').innerText()), await row(page, 'smart-lock').innerText());
+  check('list: the same version: Reinstall', (await button(page, 'sensitivity-per-denial').textContent()) === 'Reinstall');
+  check('list: too new for this firmware: said, no button', (await button(page, 'tomorrow').count()) === 0 && /Needs firmware 2\.1\.4 or newer\. This device has 2\.1\.3\+mock/.test(await row(page, 'tomorrow').innerText()), await row(page, 'tomorrow').innerText());
+  check('list: the loaded plugins name their version', /smart-lock 0\.2\.0: Locks/.test(await page.locator('.plist tbody').first().innerText()));
+  check('list: the device was sent nothing for it', !(await dev.frames(t)).some((f) => Object.keys(f).some((k) => /plugin/.test(k))), await dev.frames(t));
+  check('list: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('list: test versions of the firmware', async () => {
+  const dev = await mockDevice();
+  const list = listOf(plugin('needs-it', {}, { firmware: '2.1.4' }), plugin('needs-rc', {}, { firmware: '2.1.4-rc.10' }), plugin('later', {}, { firmware: '2.1.5' }));
+  await dev.set('fw=2.1.4-rc.9');
+  let page = await open(dev, { 'index.json': list, 'needs-it.json': plugin('needs-it').data });
+  await show(page);
+  check('versions: rc.9 of the firmware needed: offered', (await button(page, 'needs-it').count()) === 1);
+  check('versions: rc.9 is older than rc.10: not offered', (await button(page, 'needs-rc').count()) === 0);
+  check('versions: a later one: not offered', (await button(page, 'later').count()) === 0);
+  await button(page, 'needs-it').click();
+  await modal(page).waitFor();
+  check('versions: and the dialog says that a test version may lack something', /needs firmware 2\.1\.4\. This test version may lack something/.test(await modal(page).innerText()), await modal(page).innerText());
+  await dev.set('fw=2.1.3%2Bab12cd34.feature.x');
+  page = await open(dev, { 'index.json': list });
+  await show(page);
+  check('versions: a developer\'s build on 2.1.3 is not 2.1.4', (await button(page, 'needs-it').count()) === 0);
+});
+
+test('list: comparing versions, reading permissions', async () => {
+  const page = await (await browser.newContext()).newPage();
+  for (const f of ['util.js', 'plugin_store.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(UI, 'src', 'js', f), 'utf8') });
+  const order = ['0.9.0', '0.10.0', '1.0.0-beta.2', '1.0.0-beta.10', '1.0.0-rc.1', '1.0.0', '1.0.1-dev.3', '1.0.1', '1.2.0', '1.10.0', '2.0.0'];
+  const wrong = await page.evaluate((o) => o.flatMap((a, i) => o.map((b, j) => [a, b, Math.sign(verCmp(a, b)), Math.sign(i - j)])).filter((x) => x[2] !== x[3]), order);
+  check('versions: every pair in SemVer\'s order', wrong.length === 0, wrong);
+  check('versions: "v" and what follows "+" do not count', await page.evaluate(() => verCmp('v1.0.0+HEAD', '1.0.0') === 0));
+  const perms = (p) => page.evaluate((x) => permItems(x).map((li) => (li.className ? '! ' : '') + li.textContent), p);
+  check('permissions: in words, the network and the settings in a colour', JSON.stringify(await perms(['net:http', 'syscfg:read', 'motor:write'])) ===
+    JSON.stringify(['! Uses your network and the internet', '! Reads the device\'s settings, your Wi-Fi password too', 'Runs the motor']), await perms(['net:http', 'syscfg:read', 'motor:write']));
+  check('permissions: a group\'s "*" is all of it', (await perms(['ui:*'])).length === 3 && (await perms(['syscfg:*'])).length === 2, await perms(['ui:*']));
+  check('permissions: the Bluetooth ones are one line', JSON.stringify(await perms(['ble:write', 'ble:read', 'ble:notify'])) === '["Talks to its Bluetooth toy"]');
+  check('permissions: one the page does not know is shown as it is', JSON.stringify(await perms(['laser:fire', 'constructor'])) === '["laser:fire","constructor"]', await perms(['laser:fire', 'constructor']));
+  check('permissions: not a list: none', (await perms('motor:write')).length === 0);
+});
+
+// ---- installing ----
+
+test('install: what to know first, then the same install as from a file', async () => {
+  const dev = await mockDevice();
+  const P = plugin('big-one', { permissions: ['motor:write', 'net:http', 'syscfg:read'], filler: 'é'.repeat(9000), description: 'Pulls and pushes' },
+    { warning: 'Untested on real hardware.', path: 'drivers/big', permissions: ['ui:notify'] });
+  const page = await open(dev, { 'index.json': listOf(P), 'big-one.json': P.data });
+  await show(page);
+  const t = await dev.now();
+  await button(page, 'big-one').click();
+  await modal(page).waitFor();
+  const text = await modal(page).innerText();
+  check('install: the warning, the version, the author and the size before it', /big-one title 1\.0\.0/.test(text) && /Untested on real hardware/.test(text) && /By Someone, 18 KB/.test(text) && /Try it with nothing attached first/.test(text), text);
+  check('install: the permissions are the file\'s, not the list\'s', /Runs the motor/.test(text) && /your Wi-Fi password too/.test(text) && /network and the internet/.test(text) && !/Shows messages/.test(text), text);
+  const colours = await modal(page).locator('p').evaluateAll((ps) => ps.slice(0, 2).map((p) => getComputedStyle(p).color));
+  const amber = await page.evaluate(() => { const e = document.createElement('i'); e.className = 'warn-text'; document.body.appendChild(e); return getComputedStyle(e).color; });
+  check('install: the warning comes first, in the warning colour', colours[0] === amber && colours[1] !== amber, [colours, amber]);
+  const a = await modal(page).locator('a').evaluate((x) => [x.href, x.target, x.rel]);
+  check('install: the link goes to its folder on GitHub', JSON.stringify(a) === JSON.stringify([SOURCE + 'drivers/big', '_blank', 'noopener noreferrer']), a);
+  check('install: STOP is usable with the question open', await page.locator('#stop').isEnabled());
+  check('install: the device has been sent nothing yet', (await installs(dev, t)).length === 0);
+  await page.click('.modal button:has-text("Cancel")');
+  await sleep(400);
+  check('install: Cancel: nothing sent, nothing installed', (await installs(dev, t)).length === 0 && !(await up(page).isVisible()));
+  await button(page, 'big-one').click();
+  await page.click('.modal button.primary');
+  await until(async () => /Installed big-one/.test(await up(page).innerText()));
+  check('install: said when it is done', /Installed big-one 1\.0\.0 at \/plugins\/big-one\/plugin\.json\. It runs now\./.test(await up(page).innerText()), await up(page).innerText());
+  const sent = await installs(dev, t);
+  const data = Buffer.concat(sent.slice(1).map((s) => Buffer.from(s.data, 'base64')));
+  check('install: name, size and CRC-32 first, then the file, byte for byte', sent[0].size === P.data.length && sent[0].crc32 === crc32(P.data) && sent.length === 1 + Math.ceil(P.data.length / 2048) && data.equals(P.data), sent[0]);
+  check('install: nothing sent to the motor or the mode', (await moves(dev, t)).length === 0, await moves(dev, t));
+  check('install: the list then says Reinstall', (await button(page, 'big-one').textContent()) === 'Reinstall');
+  check('install: asked of GitHub: the list, and the file at each tap', page.asked.map((x) => x.file).join() === 'index.json,big-one.json,big-one.json' && page.other.length === 0, [page.asked.map((x) => x.file), page.other]);
+  check('install: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('install: over one that is there, from anywhere', async () => {
+  const dev = await mockDevice();
+  const newer = plugin('smart-lock', { version: '0.1.0' });
+  const page = await open(dev, { 'index.json': listOf(newer, plugin('sensitivity-per-denial', { version: '0.2.0' })), 'smart-lock.json': newer.data, 'sensitivity-per-denial.json': plugin('sensitivity-per-denial', { version: '0.2.0' }).data });
+  await show(page);
+  check('over: the installed one is newer: Replace', (await button(page, 'smart-lock').textContent()) === 'Replace');
+  await button(page, 'smart-lock').click();
+  await modal(page).waitFor();
+  check('over: and the dialog says so', /Replaces the installed smart-lock 0\.2\.0, wherever it came from, with an older version\. Its settings stay\./.test(await modal(page).innerText()), await modal(page).innerText());
+  await page.click('.modal button:has-text("Cancel")');
+  await button(page, 'sensitivity-per-denial').click();
+  await page.click('.modal button:has-text("Update")');
+  await until(async () => /Installed sensitivity/.test(await up(page).innerText()));
+  check('over: one question, not two; replaced', /replaced the old one/.test(await up(page).innerText()) && (await modal(page).count()) === 0, await up(page).innerText());
+  check('over: the loaded list has the new version', /sensitivity-per-denial 0\.2\.0/.test(await page.locator('.plist tbody').first().innerText()));
+
+  // Removed: it runs until the restart, and the list offers it again.
+  const t = await dev.now();
+  await page.locator('.plist tbody tr', { hasText: 'smart-lock' }).locator('button:has-text("Remove")').click();
+  await page.click('.modal button.danger');
+  await said(page, /Removed smart-lock/);
+  await button(page, 'smart-lock').click();
+  await page.click('.modal button.primary');
+  await until(async () => /Installed smart-lock/.test(await up(page).innerText()));
+  check('over: one removed before comes back', /Installed smart-lock 0\.1\.0/.test(await up(page).innerText()) && (await installs(dev, t)).some((f) => f.name === 'smart-lock' && f.data));
+});
+
+test('install: short of memory: loaded at the restart, and said', async () => {
+  const dev = await mockDevice();
+  await dev.set('noload=low_memory');
+  const P = plugin('late');
+  const page = await open(dev, { 'index.json': listOf(P), 'late.json': P.data });
+  await show(page);
+  await button(page, 'late').click();
+  await page.click('.modal button.primary');
+  await until(async () => /Installed late/.test(await up(page).innerText()));
+  check('memory: loaded at the next restart, with the reason', /It is loaded at the next restart \(the device is short of memory now\)/.test(await up(page).innerText()), await up(page).innerText());
+  check('memory: the banner offers the restart', /Restart to apply: plugin late/.test(await page.locator('#banners').innerText()));
+});
+
+// ---- what comes back from GitHub ----
+
+test('failures: the list', async () => {
+  const dev = await mockDevice();
+  const good = plugin('good');
+  const page = await open(dev, {});
+  const bad = (over) => listOf(good, plugin('other', {}, over));
+  const NOT = /What came back is not the plugin list/;
+  for (const [what, body, re] of [
+    ['no internet', 'offline', /GitHub could not be reached: this needs the internet on the computer or phone/],
+    ['GitHub down', 503, /GitHub answered with an error \(503\)/],
+    ['not published', 404, /GitHub answered with an error \(404\)/],
+    ['a login page', '<!DOCTYPE html><title>Hotel Wi-Fi</title>', NOT],
+    ['cut off', listOf(good).slice(0, -20), NOT],
+    ['null', 'null', NOT],
+    ['no plugins member', '{"format":1}', NOT],
+    ['an entry that is null', '{"format":1,"plugins":[null]}', NOT],
+    ['a name with a path in it', bad({ name: '../../evil' }), NOT],
+    ['a folder that leads elsewhere', bad({ path: 'drivers/../../../../evil/repo' }), NOT],
+    ['a folder with a script', bad({ path: 'javascript:alert(1)' }), NOT],
+    ['a version that is none', bad({ version: 'latest' }), NOT],
+    ['a missing text', bad({ warning: undefined }), NOT],
+    ['a text that is no text', bad({ firmware: 2 }), NOT],
+    ['a very long text', bad({ description: 'x'.repeat(301) }), NOT],
+    ['a file over the limit', bad({ size: 49153 }), NOT],
+    ['too many', listOf(...Array.from({ length: 101 }, () => good)), NOT],
+    ['more than the page reads', listOf(good) + ' '.repeat(200000), NOT],
+    ['another format', '{"format":2,"plugins":[]}', /The list is for newer firmware: update the device first/],
+  ]) {
+    page.site = { 'index.json': body };
+    await clearToasts(page);
+    await page.locator(STORE + ' .row button').click();
+    const t = await said(page, re);
+    check('list, ' + what + ': ' + t, re.test(t) && (await page.locator(STORE + ' tr').count()) === 0 && (await page.locator(STORE + ' .row button').isEnabled()), t);
+  }
+  page.site = { 'index.json': listOf(good) };
+  await show(page);
+  page.site = { 'index.json': 503 };
+  await clearToasts(page);
+  await page.locator(STORE + ' .row button').click();
+  await said(page, /503/);
+  check('list: a failed Refresh keeps the list that is shown', (await page.locator(STORE + ' tr').count()) === 1 && (await page.locator(STORE + ' .row button').textContent()) === 'Refresh');
+  check('list: nothing asked of any other address', page.other.length === 0, page.other);
+  check('list: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('failures: the file', async () => {
+  const dev = await mockDevice();
+  const P = plugin('good', { version: '1.0.0' });
+  const flipped = Buffer.from(P.data);
+  flipped[flipped.length - 5] ^= 1;
+  const page = await open(dev, { 'index.json': listOf(P) });
+  await show(page);
+  const t = await dev.now();
+  const NOT = /The file on GitHub is not the one in the list: nothing was installed/;
+  const cases = [
+    ['no internet', 'offline', /could not be reached/],
+    ['gone', 404, /error \(404\)/],
+    ['a login page', '<html>', NOT],
+    ['one bit changed', flipped, NOT],
+    ['cut off', P.data.subarray(0, 40), NOT],
+    ['longer', Buffer.concat([P.data, Buffer.from(' ')]), NOT],
+    ['endless', Buffer.alloc(3000000, 32), NOT],
+  ];
+  for (const [what, body, re] of cases) {
+    page.site = { 'good.json': body };
+    await clearToasts(page);
+    await button(page, 'good').click();
+    const s = await said(page, re);
+    check('file, ' + what + ': ' + s, re.test(s) && (await modal(page).count()) === 0, s);
+  }
+  // The right checksum on a file that is another plugin, or another version.
+  for (const other of [plugin('evil'), plugin('good', { version: '2.0.0' })]) {
+    page.site = { 'index.json': listOf({ entry: Object.assign({}, P.entry, { size: other.data.length, crc32: crc32(other.data) }) }), 'good.json': other.data };
+    await page.locator(STORE + ' .row button').click();
+    await sleep(500);
+    await clearToasts(page);
+    await button(page, 'good').click();
+    check('file: with the list\'s checksum but another name or version: refused', NOT.test(await said(page, NOT)) && (await modal(page).count()) === 0);
+  }
+  check('file: the device was sent nothing', (await installs(dev, t)).length === 0, await installs(dev, t));
+  check('file: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('failures: GitHub never answers', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { 'index.json': 'hang' });
+  const t0 = Date.now();
+  await page.locator(STORE + ' .row button').click();
+  await until(async () => /could not be reached/.test(await toasts(page)), 25000);
+  const s = (Date.now() - t0) / 1000;
+  check('no answer: given up after 20 s, and said', /could not be reached/.test(await toasts(page)) && s > 18 && s < 23, [s, await toasts(page)]);
+  check('no answer: the button works again', await page.locator(STORE + ' .row button').isEnabled());
+});
+
+test('untrusted: everything from the list is text', async () => {
+  const dev = await mockDevice();
+  const evil = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
+  const P = plugin('evil', { display_name: evil, description: evil, author: evil, permissions: [evil] }, { warning: evil, group: evil });
+  const page = await open(dev, { 'index.json': listOf(P), 'evil.json': P.data });
+  await show(page);
+  await button(page, 'evil').click();
+  await modal(page).waitFor();
+  await sleep(500);
+  const n = await page.evaluate(() => [window.pwned, document.querySelectorAll('#store img, #store script, .modal img, .modal script').length]);
+  check('untrusted: no element and no script comes of it', n[0] == null && n[1] === 0, n);
+  check('untrusted: shown as it is', (await modal(page).innerText()).split('onerror').length === 6, await modal(page).innerText());
+  const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  check('untrusted: it does not widen the page', wide[0] <= wide[1], wide);
+  check('untrusted: nothing else is asked for', page.other.length === 0, page.other);
+});
+
+// ---- the device ----
+
+test('device: a session, the motor, the lock', async () => {
+  const dev = await mockDevice();
+  const P = plugin('good');
+  const page = await open(dev, { 'index.json': listOf(P), 'good.json': P.data });
+  await show(page);
+  let t = await dev.now();
+  const RUNNING = /A session is running/;
+  for (const [what, q] of [['automatic mode', 'mode=auto'], ['the motor on by hand', 'mode=manual&motor=90'], ['a plugin with the motor', 'mode=plugin']]) {
+    await dev.set(q);
+    await sleep(500);
+    const motor = (await dev.state()).motor;
+    const asked = page.asked.length;
+    await clearToasts(page);
+    await button(page, 'good').click();
+    const s = await said(page, RUNNING);
+    check('device, ' + what + ': refused before anything is downloaded', RUNNING.test(s) && page.asked.length === asked && (await modal(page).count()) === 0, s);
+    if (/90/.test(q)) check('device: the motor goes on as it was', motor === 90 && (await dev.state()).motor === 90, (await dev.state()).motor);
+  }
+  await dev.set('mode=manual&motor=0');
+  await sleep(500);
+
+  // A session that starts while the question is open: the device refuses it, as for a file.
+  await button(page, 'good').click();
+  await modal(page).waitFor();
+  await dev.set('mode=auto');
+  await clearToasts(page);
+  await page.click('.modal button.primary');
+  check('device: a session that started meanwhile: the device refuses it, said', RUNNING.test(await said(page, RUNNING)) && /Not installed/.test(await up(page).innerText()), await up(page).innerText());
+  check('device: and the session goes on', /^AUTO/.test((await dev.state()).mode), (await dev.state()).mode);
+  check('device: nothing sent to the motor or the mode', (await moves(dev, t)).length === 0, await moves(dev, t));
+  await dev.set('mode=manual&motor=0');
+  await sleep(500);
+
+  // The lock comes while the question is open; then it is there from the start.
+  t = await dev.now();
+  await button(page, 'good').click();
+  await modal(page).waitFor();
+  await dev.set('lock=1');
+  await until(() => page.evaluate(() => document.querySelector('#p-plugins > fieldset').disabled), 15000);
+  await clearToasts(page);
+  await page.click('.modal button.primary');
+  check('device: locked meanwhile: not sent', /Locked · unlock on the Device page/.test(await said(page, /Locked/)) && (await installs(dev, t)).length === 0, await toasts(page));
+  check('device: locked: every button of the list is off', (await button(page, 'good').isDisabled()) && (await page.locator(STORE + ' .row button').isDisabled()));
+});
+
+test('device: STOP during a download and during an install', async () => {
+  const dev = await mockDevice();
+  const P = plugin('good', { filler: 'x'.repeat(20000) });
+  const page = await open(dev, { 'index.json': listOf(P), 'good.json': 'hang' });
+  await show(page);
+  await button(page, 'good').click();
+  await sleep(300);
+  let t = await dev.now();
+  await page.click('#stop');
+  await until(async () => (await dev.frames(t)).some((f) => f.stop), 1500);
+  check('STOP: sent at once while GitHub does not answer', (await dev.frames(t)).some((f) => f.stop), await dev.frames(t));
+  const page2 = await open(dev, { 'index.json': listOf(P), 'good.json': P.data });
+  await show(page2);
+  await dev.set('slowlog=150');
+  await button(page2, 'good').click();
+  await page2.click('.modal button.primary');
+  await sleep(500);
+  t = await dev.now();
+  await page2.click('#stop');
+  await until(async () => (await dev.frames(t)).some((f) => f.stop), 1500);
+  check('STOP: sent at once while the file goes to the device', (await dev.frames(t)).some((f) => f.stop));
+  await until(async () => /Installed good/.test(await up(page2).innerText()), 8000);
+  check('STOP: the install goes on', /Installed good/.test(await up(page2).innerText()), await up(page2).innerText());
+});
+
+test('device: no card, a card that fails, a lost connection', async () => {
+  const dev = await mockDevice();
+  const P = plugin('good', { filler: 'x'.repeat(20000) });
+  const page = await open(dev, { 'index.json': listOf(P), 'good.json': P.data });
+  await show(page);
+  const go = async () => {
+    await clearToasts(page);
+    await button(page, 'good').click();
+    await page.click('.modal button.primary');
+  };
+  for (const [code, re] of [['no_sd', /There is no SD card/], ['write_failed', /The SD card could not be written/], ['no_memory', /short of memory/], ['updating', /firmware update is running/]]) {
+    await button(page, 'good').click();
+    await modal(page).waitFor();
+    await clearToasts(page);
+    await dev.set('fail_next=' + code);
+    await page.click('.modal button.primary');
+    const s = await said(page, re);
+    check('device, ' + code + ': ' + s, re.test(s) && /Not installed/.test(await up(page).innerText()) && /The plugin that was installed before \(if any\) is still in place/.test(await up(page).innerText()), s);
+    await dev.set('fail_next=');
+  }
+  await dev.set('slowlog=200');
+  await go();
+  await sleep(700);
+  await dev.get('/_mock/drop');
+  await until(async () => /Not installed/.test(await up(page).innerText()));
+  check('device: the connection lost in the middle: not installed, said', /Not installed: Not connected to the device/.test(await up(page).innerText()), await up(page).innerText());
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
+  await dev.set('slowlog=0');
+  await until(() => button(page, 'good').isEnabled());
+  await sleep(500);
+  check('device: the list is still there, not installed', (await button(page, 'good').textContent()) === 'Install');
+  await go();
+  await until(async () => /Installed good/.test(await up(page).innerText()));
+  check('device: and it installs then', /Installed good/.test(await up(page).innerText()));
+});
+
+test('device: two pages, a page that is closed, two installs at once', async () => {
+  const dev = await mockDevice();
+  const A = plugin('aaa', { filler: 'x'.repeat(20000) });
+  const B = plugin('bbb');
+  const site = { 'index.json': listOf(A, B), 'aaa.json': A.data, 'bbb.json': B.data };
+  const one = await open(dev, site);
+  const two = await open(dev, site, { ctx: one.context() });
+  await show(one);
+  await show(two);
+  await dev.set('slowlog=150');
+  const go = async (page, name) => {
+    await button(page, name).click();
+    await page.click('.modal button.primary');
+  };
+  await go(one, 'aaa');
+  await sleep(400);
+  await clearToasts(one);
+  await button(one, 'bbb').click();
+  await one.click('.modal button.primary');
+  check('two: a second install on the same page waits its turn', /Another plugin is being installed/.test(await said(one, /Another plugin/)), await toasts(one));
+  await go(two, 'bbb');
+  await until(async () => /Installed bbb/.test(await up(two).innerText()));
+  await until(async () => /Not installed/.test(await up(one).innerText()), 8000);
+  check('two: another page\'s install takes over: the first one says so', /The upload is no longer open on the device/.test(await up(one).innerText()), await up(one).innerText());
+  await go(two, 'aaa');
+  await sleep(500);
+  await two.close();
+  await sleep(1500);
+  await dev.set('slowlog=0');
+  await one.click('#p-plugins .card button:has-text("Refresh")');
+  await sleep(600);
+  check('closed: a page closed in the middle leaves nothing installed', !/aaa/.test(await one.locator('.plist tbody').first().innerText()) && /bbb/.test(await one.locator('.plist tbody').first().innerText()));
+  await go(one, 'aaa');
+  await until(async () => /Installed aaa/.test(await up(one).innerText()));
+  check('closed: and the next install starts over', /Installed aaa/.test(await up(one).innerText()));
+});
+
+// ---- on a phone; the demo; the Bluetooth page ----
+
+test('phone: the list and the dialog fit', async () => {
+  const dev = await mockDevice();
+  const P = plugin('good', { display_name: 'A Plugin With Quite A Long Name', description: 'On/off pulses at a set rhythm for a machine with a 12 V pilot-operated valve. '.repeat(2), permissions: ['motor:write', 'motor:read', 'arousal:read', 'arousal:write', 'ui:lock', 'ui:led', 'ui:notify', 'syscfg:read', 'net:http'] },
+    { warning: 'Runs the motor at Motor Max Speed for minutes, with no stop at the Arousal Limit. Its lock settings switch off the device\'s own STOP button. Read its README first.' });
+  for (const w of [320, 390]) {
+    const page = await open(dev, { 'index.json': listOf(P, plugin('tomorrow', {}, { firmware: '9.0.0' })), 'good.json': P.data }, { vp: { width: w, height: 700 } });
+    await show(page);
+    const b = await button(page, 'good').boundingBox();
+    check(`(${w}) phone: the button is 44 px and beside the text`, b.height >= 44 && b.width >= 44 && b.x + b.width <= w, b);
+    check(`(${w}) phone: no sideways scroll`, (await page.evaluate(() => document.documentElement.scrollWidth)) <= w);
+    await button(page, 'good').click();
+    await modal(page).waitFor();
+    const g = await page.evaluate(() => {
+      const m = document.querySelector('.modal');
+      m.scrollTop = m.scrollHeight;
+      const r = (e) => e.getBoundingClientRect();
+      return { top: r(m).top, bottom: r(m).bottom, dock: r(document.querySelector('.bottom')).top, sideways: m.scrollWidth - m.clientWidth, last: r(m.querySelector('.actions')).bottom };
+    });
+    check(`(${w}) phone: the dialog is above STOP, its buttons can be reached`, g.top >= 0 && g.bottom <= g.dock && g.last <= g.bottom && g.sideways <= 0, g);
+    await page.close();
+  }
+});
+
+test('demo: its own list, no network', async () => {
+  const { execFileSync } = require('child_process');
+  const out = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'store_test-')), 'demo.html');
+  execFileSync(process.env.PYTHON || 'python3', [path.join(UI, 'build_page.py'), '--quiet', '--demo', '--out', out]);
+  const page = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();
+  const asked = [];
+  page.on('request', (r) => /^http/.test(r.url()) && asked.push(r.url()));
+  await page.goto('file://' + out + '#plugins');
+  await page.locator('.plist tbody tr').first().waitFor({ timeout: 8000 });
+  await show(page);
+  await button(page, 'demo-toy').click();
+  await page.click('.modal button.primary');
+  // The demo's own session may have started: then it is refused as on a device.
+  const s = await until(async () => /Installed demo-toy/.test(await up(page).innerText()) || /A session is running/.test(await toasts(page)));
+  check('demo: Browse plugins works in it', s === true, [await up(page).innerText(), await toasts(page)]);
+  check('demo: nothing asked of the network', asked.length === 0, asked);
+});
+
+test('Bluetooth page: none of it', async () => {
+  const { execFileSync } = require('child_process');
+  const out = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'store_test-')), 'phone.html');
+  execFileSync(process.env.PYTHON || 'python3', [path.join(UI, 'build_page.py'), '--quiet', '--pages', '--out', out]);
+  const html = fs.readFileSync(out, 'utf8');
+  check('Bluetooth page: no list, no address, no fetch', !/Browse plugins|community-plugins|pluginStore|\bfetch\b/.test(html));
+  check('Bluetooth page: still no network at all', /default-src 'none'[^"]*connect-src 'none'/.test(html));
+});
+
+run(async () => {
+  browser = await launch();
+  const words = process.argv.slice(2);
+  for (const [name, fn] of tests) {
+    if (words.length && !words.some((w) => name.includes(w))) continue;
+    try {
+      await fn();
+    } catch (e) {
+      check(name + ': ran to its end', false, String(e).slice(0, 500));
+    }
+  }
+  await browser.close();
+});

@@ -675,6 +675,14 @@ running the motor and cannot any more: its toy disconnected, or the plugin gave 
 without setting a speed. The motor stops the same way STOP does. Another toy disconnecting, or
 another plugin's error, does not stop it.
 
+## Installing plugins from the control page
+
+Since 2.1.3 the control page's Plugins page can show the project's plugins and install one: **Browse
+plugins**, **Show**, then **Install** beside the plugin. It needs manual mode with the motor off, and the
+internet on the computer or phone you use (the device does not go online). Read what it shows before you
+confirm: what the plugin may do, and any warning. Feature plugins usually ship turned off: turn
+them on in their settings, on the same page. Details: [WebUI.md](WebUI.md#browse-plugins).
+
 ## Plugin settings from the control page
 
 Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, can also be read and

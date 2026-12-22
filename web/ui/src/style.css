@@ -714,7 +714,7 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
 }
 .modal { width: 100%; max-width: 420px; max-height: 80vh; max-height: 80dvh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 .modal h2 { font-size: var(--fs); color: var(--text); }
-.modal p { color: var(--muted); }
+.modal p:not(.warn-text) { color: var(--muted); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .toasts {
   position: fixed;

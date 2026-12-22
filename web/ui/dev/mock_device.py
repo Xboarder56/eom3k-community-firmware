@@ -269,9 +269,9 @@ class Device:
             "log-20261204-093000.csv": synthetic_csv(7000, 3),
         }
         self.plugins = [
-            {"name": "smart-lock", "displayName": "Smart Lock", "type": "feature",
+            {"name": "smart-lock", "displayName": "Smart Lock", "version": "0.2.0", "type": "feature",
              "description": "Locks the device buttons during a session", "hasSettings": True},
-            {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "type": "feature",
+            {"name": "sensitivity-per-denial", "displayName": "Sensitivity Per Denial", "version": "0.1.0", "type": "feature",
              "description": "Lowers the limit a little after each denial", "hasSettings": True},
         ]
         # pluginConfig: the settings as the firmware describes them (from the eom-plugins files).
@@ -357,7 +357,8 @@ class Device:
         for name, data in self.plugin_files.items():
             doc = json.loads(data)
             self.plugins = [p for p in self.plugins if p["name"] != name]
-            self.plugins.append({"name": name, "displayName": doc.get("displayName", name), "type": "feature",
+            self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
+                                 "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
                                  "description": doc.get("description", "")})
         self.plugin_files = {}
         self.plugins = [p for p in self.plugins if p["name"].lower() not in self.removed]
@@ -1299,7 +1300,8 @@ class Device:
         else:
             unloaded = any(p["name"] == name for p in self.plugins)
             self.plugins = [p for p in self.plugins if p["name"] != name]
-            self.plugins.append({"name": name, "displayName": doc.get("displayName", name), "type": "feature",
+            self.plugins.append({"name": name, "displayName": doc.get("display_name", name),
+                                 "version": str(doc.get("version", "")), "type": doc.get("type", "feature"),
                                  "description": doc.get("description", "")})
             self.plugin_files.pop(name, None)
             out["unloaded"] = unloaded

@@ -50,6 +50,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   taken is turning a plugin off. Turning off the plugin that has the motor stops the motor, as
   STOP does (also in Plugin Settings on the device), and turning off the plugin that locked the
   controls (such as Post-Orgasm Torture) unlocks them; turning off any other plugin changes nothing else.
+- **Browse plugins:** the Plugins page can show the project's plugins and install one, without
+  downloading a file first. Your browser gets them from GitHub, only when you ask; the device does not go
+  online. It shows what a plugin may do and any warning before it installs, and does not offer one that
+  needs newer firmware. Checked in a browser against a mock device; not yet tried on a device.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
@@ -103,6 +107,17 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
 <!-- /release-notes -->
 
 ### Added
+- **Web page: Browse plugins** (Plugins). Shows the plugins of eom3k-community-plugins and installs the one
+  you pick, with the same `pluginInstall` as a file. doc/WebUI.md, "Browse plugins".
+  - **Only when you ask:** nothing is requested before you tap Show. The browser asks GitHub, not the device, which
+    has no memory to spare for it. Phone Link does not have it.
+  - **Before the install:** the plugin's warning ("Untested on real hardware"), its permissions in plain
+    words, read from the file itself, and what it replaces. Update shows where the list has a newer version.
+  - **Too old firmware:** the list knows the oldest firmware each plugin runs on, and the page does not
+    offer one that needs newer. (Install a file still takes any plugin, as before.)
+  - **Checked first:** size, CRC-32, name and version, before the first byte goes to the device.
+  - The page did not grow past its limit: it leaves out more spaces (2.5 KB less), the same script otherwise.
+- **`pluginList` has each plugin's `version`,** and the Plugins page shows it. 24 bytes of memory per plugin.
 - **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
   on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.
   - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is

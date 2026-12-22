@@ -23,8 +23,12 @@ const pagePlugins = {
       h('div.card', null,
         h('div.row', null, h('h2.grow', { text: 'Loaded' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins') })),
         this.list, this.skipped),
+      // Not in the Bluetooth build (plugin_store.js).
+      // @ws-begin
+      pluginStore.build(),
+      // @ws-end
       h('div.card', null,
-        h('h2', { text: 'Install' }),
+        h('h2', { text: 'Install a file' }),
         h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') })),
         h('details.fhelp', null, h('summary', { text: 'A plugin .json file, 48 KB at most.' }),
           h('p', { text: 'Needs manual mode with the motor off. It is put on the SD card and loaded at once if the device can, otherwise at the next restart. The device checks only that it can read the file, not what the plugin does.' }))));
@@ -41,11 +45,12 @@ const pagePlugins = {
       ? h('div.table-wrap', null, h('table.plist', null,
         h('thead', null, h('tr', null, h('th', { text: 'Plugin' }), h('th', { text: 'Type' }), h('th'))),
         h('tbody', null, this.plugins.map((p) => h('tr', null,
-          h('td', null, h('div', { text: p.displayName || p.name }), h('div.small.muted', { text: p.name + (p.description ? ': ' + p.description : '') })),
+          h('td', null, h('div', { text: p.displayName || p.name }), h('div.small.muted', { text: p.name + (p.version ? ' ' + p.version : '') + (p.description ? ': ' + p.description : '') })),
           h('td.ptype', { text: p.type === 'ble_driver' ? 'Bluetooth driver' : p.type || '' }),
           h('td.actions', null, h('button.small.danger', { type: 'button', text: 'Remove', onclick: (e) => busy(e.currentTarget, () => this.remove(p.name), 'Remove') })))))))
       : h('p.muted', { text: 'No plugins loaded.' }));
     pluginCfg.render(this.cfgCard, this.plugins);
+    store.emit('plugins');
     const sk = r.skipped || [];
     clear(this.skipped, sk.length ? [
       h('h3', { text: 'Not loaded at this start' }),
@@ -80,9 +85,19 @@ const pagePlugins = {
     if (typeof name !== 'string' || !PLUGIN_NAME.test(name)) {
       throw new Error('The file has no valid "name" (1 to 32 letters, digits, - and _).');
     }
-    const loaded = (this.plugins || []).some((p) => p.name.toLowerCase() === name.toLowerCase());
-    if (loaded && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
+    if (this.loaded(name) && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
+    await this.put(name, bytes);
+  },
+  // The loaded plugin of this name (the card ignores letter case), if there is one.
+  loaded(name) {
+    return (this.plugins || []).find((p) => p.name.toLowerCase() === name.toLowerCase());
+  },
+  // The file to the device, from Install a file or Browse plugins.
+  async put(name, bytes) {
+    // The lock can have come while a question was open.
     if (isLocked()) throw new Error(LOCKED_TEXT);
+    if (this.uploading) throw new Error('Another plugin is being installed: wait until it is done.');
+    const loaded = !!this.loaded(name);
     this.uploading = true;
     try {
       const r = await uploadPlugin(name, bytes, this.upCard);
@@ -105,7 +120,7 @@ const pagePlugins = {
   settle() {
     const { name, before } = this.unsure;
     this.unsure = null;
-    const on = this.plugins.some((p) => p.name.toLowerCase() === name.toLowerCase());
+    const on = this.loaded(name);
     clear(this.upCard, h('p' + (on && !before ? '.ok-text' : '.warn-text'), { text: !on
       ? name + ' is not loaded. It may be on the card and load at the next restart: install it again to be sure.'
       : before ? name + ' is loaded, but the page cannot tell whether it is the new file or the one from before: install it again to be sure.'
@@ -267,6 +282,8 @@ async function uploadPlugin(name, bytes, card) {
   clear(card, h('h2', { text: 'Installing ' + name }), bar, line, h('button', { type: 'button', text: 'Cancel', onclick: () => {
     cancelled = true;
   } }));
+  // Below the lists: brought into view.
+  card.scrollIntoView({ block: 'center' });
   const crc = crc32(bytes);
   let begun = false;
   let last = false; // the last piece is sent, its answer not here

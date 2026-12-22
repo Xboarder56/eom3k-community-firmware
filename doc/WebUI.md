@@ -12,7 +12,8 @@ page connects its WebSocket to the same `/`. Apps that use the WebSocket keep co
 before ([WebSocket.md](WebSocket.md)); nothing changes for them. There is no other address (no
 `/ui`).
 
-The page is built into the firmware: it needs no internet, no app and no install. It works on a
+The page is built into the firmware: it needs no internet, no app and no install (the one part that
+asks the internet, and only when you tell it to, is [Browse plugins](#browse-plugins)). It works on a
 phone and on a computer. Its theme is Auto by default: it follows the phone or computer's own
 light or dark setting (and changes with it), and is dark when there is no setting. The button at
 the right of the top bar steps through Auto (a half-filled circle), Light (a sun) and Dark (a
@@ -35,7 +36,7 @@ More: [the Live page on a computer](images/webui-live.png),
 | Live | The page for a session; everything that was on the Control page is here. At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode; a change is sent at once, one at a time per setting, and of several quick ones the newest; the box then shows the value the device has, or, if that could not be read back, the one sent). While the pressure sensor gives no readings (`getState` `sensorFault`, event `sensor_fault`) a line under the controls says that the motor was stopped for it. Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, Limit Scaling: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open; over Bluetooth a poll also waits while another message is waiting, and for a second after the device answers `ble_busy`), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
 | Settings | Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard). In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options). The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once. A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Limit Scaling, Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device. Plugin Settings, Accessory Port, Accessories and Check for Updates are device-only and left out. **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view. A small "?" after a setting's name opens its help in a popover (a click or a tap, or the pointer resting on it for a moment; a click anywhere else, Escape, or the pointer leaving closes it): one help text (the device's, or the page's own line where the device's would mislead), then the setting's key, range and default. The popover opens under the "?", or over it when there is no room, and never covers STOP. A tap on the name goes to its field; a changed setting has a dot before its name. What each menu is for is in "What the page leaves to this document". Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together, and what is typed while a save is under way stays, unsaved; a setting that needs a restart says so, and the page offers the restart. Turning Wi-Fi off asks first: after the restart the page cannot connect until Wi-Fi is turned on again at the device. "Saved." is said only once the device has written its settings to the card (firmware 2.1.3 and later say so; see "Saved, or only in use") |
 | Recordings | Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs), the recordings on the card, newest first (by the time in the name; ones named `log-boot...`, made before the clock was set, come after the dated ones, or before them while the clock is not set), downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, denials, the average and the longest round, when an orgasm was reported, the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, limit 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round; "How to read this chart" is folded under the chart |
-| Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart). Firmware 2.1.3 and later: **Settings**, one fold per plugin that has settings, read when it is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can only be edited here); a setting's "?" opens what the plugin says about it, its key, range and default. Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reads its values again. What is typed and not saved stays when the list is read again (Refresh, a reconnect, another page and back); Reload drops it. A number outside the range keeps Save off |
+| Plugins | The plugins loaded, with their versions (firmware 2.1.3 and later), and those the start-up guard skipped, install one from the project's list (see "[Browse plugins](#browse-plugins)") or a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart). Firmware 2.1.3 and later: **Settings**, one fold per plugin that has settings, read when it is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can only be edited here); a setting's "?" opens what the plugin says about it, its key, range and default. Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reads its values again. What is typed and not saved stays when the list is read again (Refresh, a reconnect, another page and back); Reload drops it. A number outside the range keeps Save off |
 | Device | **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware, Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset), free stack per task, readings and recording rows dropped. On a wide screen the short lists sit two side by side |
 
 The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
@@ -98,6 +99,53 @@ shows it:
   save works (Device, "Save settings to the card", tries again).
 - A value that was not taken (a number the setting cannot hold, a text that is too long, Use SSL without its
   files) is named, and stays in its box as an unsaved change.
+
+## Browse plugins
+
+Plugins > **Browse plugins** (since 2.1.3) shows the plugins of
+[eom3k-community-plugins](https://github.com/Xboarder56/eom3k-community-plugins) and installs the one you
+pick. **Show** gets the list. A plugin that is not installed has **Install**; an installed one has
+**Update** when the list's version is newer, **Reinstall** when it is the same, and **Replace** when the
+installed one is newer or its version is not known. One that needs newer firmware than the device has
+says so and has no button: a plugin that uses functions the firmware does not have fails while it
+runs, and could leave the motor on. (On a test version of the very firmware it needs it is offered,
+with a note.)
+
+The button downloads the file and checks it; then the page shows what to know before anything goes to the
+device: the warning the plugin comes with (such as "Untested on real hardware"), what it may do, in plain
+words (reading the device's settings includes the Wi-Fi password; these and network access are in
+a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
+**Install a file**: only in manual mode with the motor off, not while the controls are locked, loaded
+at once if the device can. It sends nothing to the motor, and STOP works all the while.
+
+**Who asks GitHub.** Your browser, only when you tap Show, Refresh or a plugin's button; the device does not
+go online. GitHub sees your internet address, as with any website, but not the device's address
+(no referrer) and no cookies. The list and the files are on
+`https://xboarder56.github.io/eom3k-community-plugins/`; no other address is asked. The computer or phone
+needs the internet at that moment; without it, install a file.
+
+**What is checked.** The size and the CRC-32 of the file against the list, and that the name and the
+version in it are the list's; the device checks the CRC-32 again on its card. That catches a
+damaged, cut off or outdated file. It does not prove who wrote it: list and file come from the same place, so
+whoever could change one could change the other. That they come from the project's own site is what HTTPS
+says. The list also has each file's SHA-256, for tools; the page does not check it, because from the same site it
+would prove nothing more (and browsers do not offer SHA-256 to a page without HTTPS, as the
+device's is). Nobody checks what a plugin does but the people who read its source.
+
+| It says | Why |
+|---|---|
+| GitHub could not be reached | No internet on this computer or phone, a blocked address, or no answer in 20 seconds |
+| GitHub answered with an error (404, 503, ...) | GitHub has a problem, or the list is not published |
+| What came back is not the plugin list | Something else answered (a guest network's login page), or the list is damaged. The page takes a list whole or not at all |
+| The file on GitHub is not the one in the list | The list was renewed a moment ago (GitHub keeps files for up to ten minutes), or the file is damaged. Nothing was sent to the device |
+| A session is running, no SD card, short of memory, ... | As for a file: the device's own refusals. The plugin that was installed before stays |
+| Not confirmed | The connection was lost while the device was loading it; the page looks once it is connected again |
+
+A page closed in the middle leaves nothing behind that is loaded. If two pages install at the same time, the one that
+began last goes on and the other says that its upload is no longer open.
+
+Phone Link does not have it: that page reaches no network, and plugins are not installed over
+Bluetooth. How the list is made: the plugin repository's README.
 
 ## Charts
 
@@ -319,7 +367,9 @@ The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `
 framework, no build tools beyond Python). `web/ui/build_page.py` joins and minifies them into one
 gzipped page; every firmware build runs it (`bin/pio/web_ui.py`) and embeds the result, so the
 build needs nothing but Python. The build fails if the page grows beyond 60 KB gzipped (it is about
-58.5 KB).
+59.3 KB), or if it asks the network for anything but the plugin list (`DEVICE_ADDRESSES`). The minifier
+leaves out comments, and spaces and line breaks that separate nothing; `node web/ui/tests/build_test.js` compares the
+script's syntax tree before and after (it needs Node only).
 
 ```
 python3 web/ui/build_page.py                 # build into web/ui/build (sizes printed)
@@ -397,7 +447,8 @@ before `getState` `sensorFault`);
 
 **Tests of the page** (`web/ui/tests/`) open it in a browser against a mock device of their own and
 ask nothing of the network: `page_test.js` (single behaviours, each on its own), `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
-theme; about 3 minutes) and `phone_test.js` (the layout at phone widths). CI runs all three (build.yml, `web-page`). They need Node, Playwright
+theme; about 3 minutes), `phone_test.js` (the layout at phone widths) and `store_test.js` (Browse plugins,
+against a fake of the list's site). CI runs them all (build.yml, `web-page`). They need Node, Playwright
 with its Chromium and the Python package `websockets`; `lib.js` says how to point them at copies you have.
 
 ```
@@ -419,7 +470,8 @@ All its data is synthetic:
 - the pressure calibration (`calibrate`, Limit Scaling on): 20 s at rest, then the pretend user
   clenches three times (the mock also has hooks for clenches too fast, a rejected result, and
   none at all);
-- settings, lock, marks, plugin install (loaded at once) and remove, and restart (4 s away).
+- settings, lock, marks, a pretend list for Browse plugins, plugin install (loaded at once) and remove, and
+  restart (4 s away).
 
 The page shows a "Demo - no device" badge ("Demo" on a phone), and its Content-Security-Policy
 allows no network access at all (`connect-src 'none'`). The demo is never built into the firmware:
