@@ -102,8 +102,8 @@ ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature 
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
-During a firmware update every command but `stop`, `firmwareInfo`, `firmwareOnline` and
-`firmwareUpload` is answered `busy`; `updating`, which some commands
+During a firmware update, or while the device updates its plugins (Update > Update Plugins), every command
+but `stop`, `firmwareInfo`, `firmwareOnline` and `firmwareUpload` is answered `busy`; `updating`, which some commands
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
@@ -984,7 +984,7 @@ by one client also resets it for every other.
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
 |detection|Object|`{"armed": bool, "state": string, "mode": string, "source": string}`: orgasm detection. `mode` (2.1.1-dev.17+): `od_mode` by name, `"auto"`, `"rhythmic"`, `"sustained"` or `"series"`. `source` (2.1.1-dev.17+): the rule of the last detection since power-on, armed or not: `"rhythm"`, `"sustained"`, `"series"`, or `""` before any|
 |wifiOn, btOn|Boolean|Configured radio state|
-|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates has paused it. Always present|
+|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates or Update Plugins has paused it. Always present|
 |freeHeap|Numeric|Free internal heap, bytes|
 |minFreeHeap|Numeric|Since 2.1.1-dev.15: the least free internal heap there has been since power-on, bytes|
 |largestFreeBlock|Numeric|Since 2.1.1-dev.15: the largest block of internal (8-bit capable) heap one allocation can get now, bytes. Much less than `freeHeap` means the heap is fragmented|
@@ -1214,7 +1214,8 @@ has them.
 
 With `{"details": true}` (since 2.1.3) each entry also has `permissions` (what the plugin asks for, as
 in its file) and `warningId` (the number of the warning it was published with, from its file's
-`warning_id`; `""` for none), so that a program that updates plugins can tell when an update asks for more
+`warning_id`; `""` for none), and `removed: true` if `pluginRemove` has turned its file off and it only
+runs until the restart, so that a program that updates plugins can tell when an update asks for more
 or comes with a new warning. Not over Bluetooth, where a reply has 4096 bytes at most.
 
 Their names alone, and which of them has the motor, are in `getState` (`plugins`,
@@ -1313,7 +1314,7 @@ or is switched off while loading the plugin, it counts as at start-up.
 The file is put together under another name and takes the plugin's place only when it is
 complete: all bytes arrived, the checksum matches, and what was written to the card reads back
 the same. Before that it must be one JSON object, well-formed, nested at most 24 levels deep,
-and its `"name"` must be the `name` given. Since 2.1.3 its `name`, `version` and `permissions` may be
+and its `"name"` must be the `name` given. Since 2.1.3 its `name`, `version`, `permissions` and `warning_id` may be
 there only once, letter case ignored: the device reads the first of two, most other programs the last. A plugin that is loaded is replaced where it was loaded
 from; any other goes to `/plugins/<name>/plugin.json`. `name` cannot name a path, so nothing
 outside `/plugins` can be written.
@@ -1328,7 +1329,7 @@ Refused with `code`:
 |`too_large`|`size` is above the limit, which the reply gives as `maxSize`.|
 |`no_upload`|A piece for a name no upload was begun for (or one that has ended).|
 |`bad_offset`|Not the offset expected; the reply's `next` is. The upload goes on.|
-|`invalid_json`|Not a JSON object, not well-formed, nested too deep, or with its `name`, `version` or `permissions` twice. The upload has ended.|
+|`invalid_json`|Not a JSON object, not well-formed, nested too deep, or with its `name`, `version`, `permissions` or `warning_id` twice. The upload has ended.|
 |`crc_mismatch`, `name_mismatch`|At the end: the checksum differs; the file's `"name"` (in the reply as `pluginName`) is not `name`. The upload has ended.|
 |`write_failed`|The card could not be written, or did not hold what was sent. The upload has ended.|
 |`failed`|At the begin: the plugin is loaded from a file whose name does not end in `.json`, which cannot be replaced this way.|

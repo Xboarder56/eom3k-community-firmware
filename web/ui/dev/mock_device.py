@@ -1196,6 +1196,8 @@ class Device:
             plugins = [{k: v for k, v in p.items() if k != "hasSettings"} for p in plugins]
         if not (isinstance(arg, dict) and arg.get("details") is True):
             plugins = [{k: v for k, v in p.items() if k not in ("permissions", "warningId")} for p in plugins]
+        else:
+            plugins = [dict(p, removed=True) if p["name"].lower() in self.removed else p for p in plugins]
         return {"plugins": plugins, "skipped": self.skipped}
 
     def plugin_settings_of(self, arg):

@@ -59,10 +59,15 @@ transfer_err_t transfer_upload_begin(
     upload->captures[1] = (json_capture_t){
         .key = "version", .out = upload->version, .out_size = sizeof(upload->version),
     };
-    // Only watched: it may be there once, see transfer_upload_finish().
-    upload->captures[2] = (json_capture_t){ .key = "permissions" };
+    upload->captures[2] = (json_capture_t){
+        .key = "permissions", .out = upload->permissions, .out_size = sizeof(upload->permissions),
+        .array = true,
+    };
+    upload->captures[3] = (json_capture_t){
+        .key = "warning_id", .out = upload->warning_id, .out_size = sizeof(upload->warning_id),
+    };
     json_check_init(&upload->json, TRANSFER_PLUGIN_MAX_DEPTH, true);
-    json_check_capture(&upload->json, upload->captures, 3);
+    json_check_capture(&upload->json, upload->captures, 4);
     return TRANSFER_OK;
 }
 
@@ -88,4 +93,14 @@ transfer_err_t transfer_upload_finish(const transfer_upload_t* upload, const cha
     if (upload->has_crc && upload->crc != upload->want_crc) return TRANSFER_ERR_CRC;
     if (name == NULL || strcmp(upload->name, name) != 0) return TRANSFER_ERR_NAME;
     return TRANSFER_OK;
+}
+
+bool transfer_upload_permissions(const transfer_upload_t* upload, const char** json) {
+    *json = upload->permissions;
+    return upload->captures[2].found || !upload->captures[2].seen;
+}
+
+bool transfer_upload_warning_id(const transfer_upload_t* upload, const char** id) {
+    *id = upload->warning_id;
+    return upload->captures[3].found || !upload->captures[3].seen;
 }

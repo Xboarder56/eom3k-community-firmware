@@ -31,6 +31,8 @@ extern "C" {
 
 #define TRANSFER_PLUGIN_NAME_MAX 32
 #define TRANSFER_PLUGIN_VERSION_MAX 23
+#define TRANSFER_PLUGIN_PERMISSIONS_MAX 255
+#define TRANSFER_PLUGIN_WARNING_ID_LEN 8
 #define TRANSFER_LOG_NAME_MAX 64
 
 /**
@@ -83,14 +85,29 @@ typedef struct {
     uint32_t want_crc;
     bool has_crc;
     json_check_t json;
-    json_capture_t captures[3];
+    json_capture_t captures[4];
     char name[TRANSFER_PLUGIN_NAME_MAX + 1];       // the plugin's own "name", "" if not found
     char version[TRANSFER_PLUGIN_VERSION_MAX + 1]; // its "version", "" if not found or too long
+    // Its "permissions" as they stand in the text: transfer_upload_permissions().
+    char permissions[TRANSFER_PLUGIN_PERMISSIONS_MAX + 1];
+    char warning_id[TRANSFER_PLUGIN_WARNING_ID_LEN + 1]; // transfer_upload_warning_id()
 } transfer_upload_t;
 
 transfer_err_t transfer_upload_begin(
     transfer_upload_t* upload, uint32_t size, uint32_t max_size, bool has_crc, uint32_t crc
 );
+
+/**
+ * The plugin's permissions as a JSON array ("" if it asks for none), once all of it is there. False
+ * if they are there but cannot be told: not an array, or longer than any the firmware knows.
+ */
+bool transfer_upload_permissions(const transfer_upload_t* upload, const char** json);
+
+/**
+ * The number of the warning the plugin comes with (util/plugin_about.h), "" if it has none. False if
+ * there is one that cannot be told.
+ */
+bool transfer_upload_warning_id(const transfer_upload_t* upload, const char** id);
 
 /**
  * Check one chunk and count it in. On anything but TRANSFER_OK the upload is unchanged, except

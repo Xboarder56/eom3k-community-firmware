@@ -88,9 +88,10 @@ const pagePlugins = {
     if (this.loaded(name) && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
     await this.put(name, bytes);
   },
-  // The loaded plugin of this name (the card ignores letter case), if there is one.
+  // The loaded plugin of this name (the card ignores letter case), if there is one; not one that is
+  // removed and only runs until the restart: Update all must not bring that back.
   loaded(name) {
-    return (this.plugins || []).find((p) => p.name.toLowerCase() === name.toLowerCase());
+    return (this.plugins || []).find((p) => !p.removed && p.name.toLowerCase() === name.toLowerCase());
   },
   // The file to the device, from Install a file or Browse plugins; its progress in card. The last reply.
   async put(name, bytes, card) {

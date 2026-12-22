@@ -69,6 +69,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Firmware updates from the web page** (Device > Firmware): check for a new version and have the device
   install it, or send it a firmware file. Only the device's own page can do it, only whole firmware for this
   device is taken, and the version you have stays until all of it has arrived undamaged.
+- **Update > Update Plugins on the device:** updates the installed plugins without a computer.
 - **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
   limit like Ramp/Stop.
 - **Phone Link, experimental: control from a phone over Bluetooth, without Wi-Fi.** Off by default
@@ -124,9 +125,17 @@ and no iPhone was tried.
   - **Update all,** when more than one update is offered: one after the other, with a line for each. One that asks
     for more permissions than before, or has a new warning, waits for its own Update button.
   - The page did not grow past its limit: it leaves out more characters that mean nothing (2.6 KB less).
+- **Update menu: Update Plugins.** The device reads the project's list over HTTPS, shows which installed plugins
+  have a newer version, asks once and updates them. doc/UserGuide.md, "Updating the plugins".
+  - Only with the motor off and no session, recording or lock: otherwise it says so and touches nothing. Nothing can
+    start the motor meanwhile, as during a firmware update; Bluetooth is paused.
+  - An update that asks for more permissions, has a new warning or needs newer firmware is named, not made.
+  - Files are checked (size, CRC-32, name, version, permissions) before they take the old one's place. A power cut
+    at any moment leaves the old plugin or the new one.
+  - It needs 50 KB of free memory while it connects, and says "Low memory" if they are not there. 8 KB of flash.
 - **`pluginList` has each plugin's `version`,** and the Plugins page shows it; with `{"details": true}` also its
   permissions and the number of its warning. 36 bytes of memory per plugin.
-- **`pluginInstall` refuses a file with its name, version or permissions in it twice.** The device reads the first,
+- **`pluginInstall` refuses a file with its name, version, permissions or warning number in it twice.** The device reads the first,
   most other programs the last, so such a file could look harmless and not be.
 - **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
   on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.
@@ -301,6 +310,9 @@ and no iPhone was tried.
   in this fork's examples or plugin repository uses `delay` (doc/PluginHostAPI.md).
 
 ### Fixed
+- **A power cut during a plugin install could lose a plugin** that is kept as a file in the `plugins` folder itself
+  (`plugins/foo.json`, not `plugins/foo/plugin.json`): the old file stayed behind as `foo.prev` and was not put
+  back at the next start. Now both kinds are.
 - **Closing or restarting a Bluetooth scan** at the moment a toy was found could crash the device.
 - **Half a message on a weak connection:** a reply the network took only in part was left unfinished, and
   the client read the next one as its rest. The device now finishes it or closes the connection.

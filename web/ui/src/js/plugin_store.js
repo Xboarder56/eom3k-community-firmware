@@ -78,9 +78,9 @@ function parseJson(bytes) {
 
 /*
  * Of two equal members JSON.parse takes the last and the device the first, and the device ignores letter
- * case at the top level: a file with both could show other permissions here than it gets there. So every
- * top-level member must be there once and in small letters, as in every file of the list: as many
- * members in the text (a ":" each) as JSON.parse has kept.
+ * case at the top level and ends a name at a NUL: a file could show other permissions here than it gets
+ * there. So every top-level member must be there once, with a name of small letters and "_", as in every
+ * file of the list: as many members in the text (a ":" each) as JSON.parse has kept of those.
  */
 function onceEach(text, doc) {
   let depth = 0;
@@ -90,7 +90,7 @@ function onceEach(text, doc) {
     else if (t === '{' || t === '[') depth++;
     else if (t === '}' || t === ']') depth--;
   }
-  return n === Object.keys(doc).filter((k) => k === k.toLowerCase()).length;
+  return n === Object.keys(doc).filter((k) => /^[a-z_]+$/.test(k)).length;
 }
 
 const pluginStore = {
@@ -153,7 +153,7 @@ const pluginStore = {
     if (store.reading && !isManualStopped(store.reading)) throw new DeviceError('session_active');
     const bytes = await storeGet(p.name + '.json', p.size);
     const doc = bytes.length === p.size && crc32(bytes) === p.crc32 ? parseJson(bytes) : {};
-    if (doc.name !== p.name || doc.version !== p.version || !onceEach(new TextDecoder().decode(bytes), doc)) {
+    if (doc.name !== p.name || doc.version !== p.version || doc.warning_id !== p.warning_id || !onceEach(new TextDecoder().decode(bytes), doc)) {
       throw Object.assign(new Error('The file on GitHub is broken or not the one in the list: nothing was installed. If the list has just changed, tap Refresh or try again in ten minutes.'), { file: true });
     }
     return [bytes, doc];

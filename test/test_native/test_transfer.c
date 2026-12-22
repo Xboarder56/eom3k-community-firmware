@@ -209,12 +209,51 @@ void test_transfer_upload_refuses_members_twice(void) {
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"\\u0070ermissions\":[]}"));
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"NAME\":\"y\"}"));
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"version\":2}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"warning_id\":\"\",\"Warning_id\":\"1\"}"));
+    // A name that cJSON would end at the NUL, and so read as the first "permissions".
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole("{\"permissions\\u0000z\":[\"net:http\"],\"name\":\"x\",\"permissions\":[]}"));
     // Not at the top, another name, another member twice: none of the device's business.
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"config\":{\"permissions\":1,\"name\":2}}"));
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"permissions2\":[],\"permission\":[]}"));
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"d\":\"\\\"permissions\\\":[]\"}"));
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"note\":1,\"note\":2}"));
 #undef X
+}
+
+// The permissions as they stand in the text, for the device's own updates.
+void test_transfer_upload_permissions(void) {
+    static const struct { const char* text; const char* want; } c[] = {
+        { "{\"name\":\"x\",\"permissions\":[\"net:http\", \"ui:*\"],\"v\":1}", "[\"net:http\", \"ui:*\"]" },
+        { "{\"permissions\" : [ ] ,\"name\":\"x\"}", "[ ]" },
+        // Brackets and quotes inside its strings, lists inside it.
+        { "{\"name\":\"x\",\"permissions\":[\"a]\\\"[\",[1,[2]],{\"permissions\":[3]}]}", "[\"a]\\\"[\",[1,[2]],{\"permissions\":[3]}]" },
+        // Not at the top; none.
+        { "{\"name\":\"x\",\"c\":{\"permissions\":[\"net:http\"]}}", "" },
+        { "{\"name\":\"x\"}", "" },
+        // There, but not told: not a list.
+        { "{\"name\":\"x\",\"permissions\":\"[]\"}", NULL },
+        { "{\"name\":\"x\",\"permissions\":{\"a\":[]}}", NULL },
+        { "{\"name\":\"x\",\"permissions\":null}", NULL },
+    };
+    const char* json;
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        for (size_t piece = 1; piece <= strlen(c[i].text); piece++) {
+            TEST_ASSERT_EQUAL_MESSAGE(TRANSFER_OK, upload_text(c[i].text, piece, "x", false, 0), c[i].text);
+            TEST_ASSERT_EQUAL_MESSAGE(c[i].want != NULL, transfer_upload_permissions(&upload, &json), c[i].text);
+            if (c[i].want != NULL) TEST_ASSERT_EQUAL_STRING(c[i].want, json);
+        }
+    }
+    // As long as there is room for, and one more.
+    char text[400];
+    for (int more = 0; more < 2; more++) {
+        strcpy(text, "{\"name\":\"x\",\"permissions\":[\"");
+        size_t at = strlen(text), len = TRANSFER_PLUGIN_PERMISSIONS_MAX - 4 + (size_t)more;
+        memset(text + at, 'p', len);
+        strcpy(text + at + len, "\"]}");
+        TEST_ASSERT_EQUAL(TRANSFER_OK, upload_text(text, 50, "x", false, 0));
+        TEST_ASSERT_EQUAL(!more, transfer_upload_permissions(&upload, &json));
+        TEST_ASSERT_EQUAL(more ? 0 : TRANSFER_PLUGIN_PERMISSIONS_MAX, strlen(json));
+    }
 }
 
 void test_transfer_upload_order_and_sizes(void) {

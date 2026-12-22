@@ -216,6 +216,8 @@ test('install: over one that is there, from anywhere', async () => {
   await page.locator('.plist tbody tr', { hasText: 'smart-lock' }).locator('button:has-text("Remove")').click();
   await page.click('.modal button.danger');
   await said(page, /Removed smart-lock/);
+  await until(async () => (await button(page, 'smart-lock').textContent()) === 'Install');
+  check('over: one removed before is offered as not installed, although it still runs', (await button(page, 'smart-lock').textContent()) === 'Install' && !/Installed/.test(await row(page, 'smart-lock').innerText()), await row(page, 'smart-lock').innerText());
   await button(page, 'smart-lock').click();
   await page.click('.modal button.primary');
   await until(async () => /Installed smart-lock/.test(await up(page).innerText()));
@@ -297,6 +299,14 @@ test('update all: what asks nothing new, one after the other', async () => {
   await page.click('.modal button:has-text("Update")');
   await until(async () => /Installed dd/.test(await up(page).innerText()));
   check('update all: one update left: no such button', !(await all(page).isVisible()));
+  // Two updates again, one of them for a plugin that is removed and still runs: not offered.
+  page.site['index.json'] = listOf(...next.map((p) => (p.entry.name === 'aa' ? plugin('aa', { version: '3.0.0' }) : p)));
+  await page.locator(STORE + ' .row button').click();
+  await until(() => all(page).isVisible());
+  await page.locator('.plist tbody tr', { hasText: 'aa title' }).locator('button:has-text("Remove")').click();
+  await page.click('.modal button.danger');
+  await until(async () => (await button(page, 'aa').textContent()) === 'Install');
+  check('update all: a removed plugin is no update', (await button(page, 'aa').textContent()) === 'Install' && !(await all(page).isVisible()));
   check('update all: no page errors', page.errors.length === 0, page.errors);
 });
 
@@ -438,7 +448,7 @@ test('failures: the file', async () => {
   }
   // The right checksum on a file with a member twice: the device would read the first one, this page
   // (JSON.parse) the last. Refused; "permissions" inside something else is no such case.
-  const base = JSON.stringify({ name: 'good', version: '1.0.0', permissions: ['motor:write'] }).slice(1, -1);
+  const base = JSON.stringify({ name: 'good', version: '1.0.0', warning_id: '', permissions: ['motor:write'] }).slice(1, -1);
   const take = async (text) => {
     const data = Buffer.from(text);
     page.site = { 'index.json': listOf({ entry: Object.assign({}, P.entry, { size: data.length, crc32: crc32(data) }) }), 'good.json': data };
@@ -457,7 +467,10 @@ test('failures: the file', async () => {
     ['permissions twice, the other way round', '{' + base + ',"permissions":["net:http"]}'],
     ['in another letter case', '{"Permissions":["net:http"],' + base + '}'],
     ['written with an escape', '{"\\u0070ermissions":["net:http"],' + base + '}'],
-    ['only with a capital', '{"name":"good","version":"1.0.0","Permissions":["net:http"]}'],
+    ['only with a capital', '{"name":"good","version":"1.0.0","warning_id":"","Permissions":["net:http"]}'],
+    ['with a NUL in its name', '{"permissions\\u0000z":["net:http"],' + base + '}'],
+    ['a warning the list does not tell of', '{"name":"good","version":"1.0.0","warning_id":"11111111","permissions":[]}'],
+    ['no word of a warning at all', '{"name":"good","version":"1.0.0","permissions":[]}'],
     ['the name twice', '{"name":"evil",' + base + '}'],
     ['the version twice', '{' + base + ',"VERSION":"3.0.0"}'],
     ['after a string that looks like its end', '{"d":"}\\"],{","permissions":["net:http"],' + base + '}'],
