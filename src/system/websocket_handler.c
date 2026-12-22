@@ -819,19 +819,27 @@ void websocket_job_done(void) {
 }
 
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
-    // The server's socket is IPv6 and takes IPv4 too: an IPv4 peer comes as ::ffff:a.b.c.d.
+    // With IPv6 in the build (ESP-IDF 4.4's), the server's socket is IPv6 and takes IPv4 too: an
+    // IPv4 peer comes as ::ffff:a.b.c.d. Without it (6.1, sdkconfig.idf61) it is IPv4.
+#if CONFIG_LWIP_IPV6
     char ipstr[INET6_ADDRSTRLEN] = "";
+#else
+    char ipstr[INET_ADDRSTRLEN] = "";
+#endif
     uint16_t port = 0;
     struct sockaddr_storage addr;
     socklen_t addr_size = sizeof(addr);
     if (getpeername(sockfd, (struct sockaddr*)&addr, &addr_size) == 0) {
+#if CONFIG_LWIP_IPV6
         if (addr.ss_family == AF_INET6) {
             struct sockaddr_in6* in6 = (struct sockaddr_in6*)&addr;
             if (!ws_peer_ipv4_text(in6->sin6_addr.s6_addr, ipstr, sizeof(ipstr))) {
                 inet_ntop(AF_INET6, &in6->sin6_addr, ipstr, sizeof(ipstr));
             }
             port = ntohs(in6->sin6_port);
-        } else if (addr.ss_family == AF_INET) {
+        } else
+#endif
+        if (addr.ss_family == AF_INET) {
             struct sockaddr_in* in4 = (struct sockaddr_in*)&addr;
             inet_ntop(AF_INET, &in4->sin_addr, ipstr, sizeof(ipstr));
             port = ntohs(in4->sin_port);

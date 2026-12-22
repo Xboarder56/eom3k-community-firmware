@@ -85,3 +85,10 @@ CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1536
 # Off: powering the flash down in light sleep, which this firmware never enters. On (from
 # sdkconfig.defaults) it makes ESP-IDF 6 keep its light-sleep code's pin table in RAM: 1008 bytes.
 CONFIG_ESP_SLEEP_POWER_DOWN_FLASH=n
+
+# IPv6 off. The firmware never gave its Wi-Fi interface an IPv6 address (it would have to call
+# esp_netif_create_ip6_linklocal()), so IPv6 never worked; what it left was tables for neighbours and
+# routes, longer addresses in every connection and code: 1.6 KB of static RAM, about 0.5 KB of heap
+# and 27 KB of flash. The web server then listens on an IPv4 socket (websocket_open_fd() reads
+# either kind).
+CONFIG_LWIP_IPV6=n
