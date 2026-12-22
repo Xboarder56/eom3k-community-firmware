@@ -201,7 +201,7 @@ same calibration. It lists what has to hold first (Limit Scaling on, manual mode
 it measures it shows the step, the device's prompt ("Clench now", "Relax", "Too fast") and a bar
 with your clench against the rise that counts. The device shows it on its screen at the same time,
 and any button there stops it. The result shows the same values as the device's screen, with the
-reason if it is not used; **Apply** and **Set Reference** each ask before they change anything,
+reason if it is not used; **Use this adjustment** and **Make this my reference** each ask before they change anything,
 and **Stop** ends the measurement at any time. Details,
 including what plugins see: [Configuration.md](Configuration.md), "Pressure calibration".
 

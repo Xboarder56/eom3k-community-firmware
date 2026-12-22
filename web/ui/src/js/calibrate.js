@@ -14,7 +14,7 @@ const CAL_FAIL = {
   locked: 'The device buttons were locked.',
   installing: 'A plugin install started.',
   button: 'Stopped by a button on the device.',
-  aborted: 'Stopped from this page.',
+  aborted: 'Stopped from a web page or app.',
   too_fast: 'The clenches came too fast. One at a time, at least 2 s apart.',
 };
 
@@ -139,7 +139,7 @@ const calib = {
     const r = store.reading || {};
     const s = store.state || {};
     return [
-      ['Limit Scaling on', !!(this.st && this.st.enabled), 'in Settings, Sensor & Scaling'],
+      ['Limit Scaling on', !!(this.st && this.st.enabled), 'in Settings, Advanced: Edging Settings, Sensor & Scaling'],
       ['Manual mode', r.runMode === 'MANUAL_CONTROL', 'choose Manual or press STOP'],
       ['Motor off', r.motor === 0, 'set the speed to 0 or press STOP'],
       ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock on the Device page'],
@@ -168,7 +168,10 @@ const calib = {
     // While the device measures, and on its result or failure, the steps are what matters (and the
     // result lists the same figures): the summary is not shown then.
     const st = this.st;
-    const phase = st && st.scaleRun && this.supported() ? st.phase : 'off';
+    // Not a run with Limit Scaling, but one that was to be: the page just opened on the device, or a
+    // start that failed at once.
+    this.fresh = !!st && !st.scaleRun && st.enabled && (st.phase === 'ready' || st.phase === 'failed');
+    const phase = st && (st.scaleRun || (this.fresh && st.phase === 'failed')) && this.supported() ? st.phase : 'off';
     const view = phase === 'rest' || phase === 'squeeze' ? 'Run' : phase === 'result' && st.result ? 'Result' : phase === 'failed' ? 'Failed' : '';
     this.summary.hidden = !!view;
     if (!this.supported()) {
@@ -206,7 +209,7 @@ const calib = {
 
   renderIdle(st, cs) {
     const pending = !!(st && st.pending);
-    const other = !!st && !st.scaleRun && phase_open(st.phase);
+    const other = !!st && !st.scaleRun && !this.fresh && phase_open(st.phase);
     const ref = cs.enabled && !!cs.clench;
     this.blocked = pending || other;
     renew(this.body, 'idle' + [pending, other, ref], () => {
@@ -311,13 +314,19 @@ const calib = {
     const go = await confirmDialog('Use this adjustment?',
       'The device saves today\'s clench (' + r.squeeze + ').' +
       (actsAs != null ? ' Your Arousal Limit of ' + limit + (actsAs === limit ? ' then works as set.' : ' then works as ' + actsAs + '.') : ''), 'Use this adjustment');
-    if (go && (await this.send('apply', 'Use this adjustment'))) await this.refresh();
+    if (!go || !(await this.send('apply', 'Use this adjustment'))) return;
+    // The device closes its result at once: said here.
+    await this.refresh();
+    this.done('Adjustment in use' + (actsAs != null ? ': your limit works as ' + (actsAs === limit ? 'set' : actsAs) : ''));
   },
   // After apply or setReference: the scale and the stored values, which the device saves.
   async refresh() {
     await sleep(400);
     await refreshState().catch(() => undefined);
     await refreshConfig().catch(() => undefined);
+  },
+  done(text) {
+    toast(text + (store.notSaved ? ', but not saved: ' + notSavedText() : '.'), store.notSaved ? 'warn' : 'ok', 6000);
   },
   async setReference() {
     const saved = store.config && store.config.sensitivity_threshold;
@@ -327,7 +336,7 @@ const calib = {
     if (!go) return;
     if (!(await this.send('setReference', 'Make this my reference'))) return;
     await this.refresh();
-    toast('Reference set: your limit works as set.', 'ok');
+    this.done('Reference set: your limit works as set');
   },
 };
 

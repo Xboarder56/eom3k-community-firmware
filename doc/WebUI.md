@@ -45,7 +45,7 @@ sideways, the tabs move to a rail on the left. On a wide screen STOP stays docke
 centred over the page and at most 720 px wide (about twice a phone's). On a phone held sideways
 (600 px high or less) STOP goes into the top bar instead and nothing is docked at the bottom.
 Every button, tab and switch is at least 44 px in both directions. On a phone a dialog is a
-sheet just above the dock, as wide as the screen, with its buttons across it; STOP stays in front.
+sheet just above the dock, as wide as the screen, with its buttons across it; STOP stays in front. In a dialog the Tab key goes round its buttons and STOP, and when it closes the focus is back where it was.
 
 The top bar is one slim row: the name ("EOM" when the rest leaves no room for the whole of it),
 then what there is to say, as plain words with a dot or an icon, and, only while the page is not connected, the connection as a coloured dot with
@@ -385,5 +385,4 @@ The structure and behaviour are meant to stay; the look is meant to change.
   "Other", so nothing is ever hidden.
 - Ideas: show the restart
   banner when scrolled down; an icon set with one stroke weight; the STOP states could use motion
-  as well as colour; run a calibration from the page (the `calibrate` command exists; the page only
-  shows the result).
+  as well as colour.

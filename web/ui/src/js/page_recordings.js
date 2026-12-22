@@ -27,7 +27,7 @@ const pageRecordings = {
     // Outside the fieldset: Cancel must work while the connection is down.
     add(free, this.jobCard, this.chartCard);
     store.on('state', () => this.renderStatus());
-    store.on('event', (e) => e.name === 'mark' && onPage('recordings') && toast('Mark ' + e.value + (e.recording ? ' written.' : ': no recording running.')));
+    store.on('event', (e) => e.name === 'mark' && onPage('recordings') && toast('Mark ' + e.value + (e.recording ? ' written.' : ' not written: no recording running.'), e.recording ? 'ok' : 'warn'));
   },
   show() {
     this.renderStatus();
@@ -75,9 +75,8 @@ const pageRecordings = {
     }
   },
   async mark(i) {
-    const r = await conn.request('mark', { id: i });
-    if (!onPage('recordings')) return;
-    toast(r.recording ? 'Mark ' + i + ' written.' : 'No recording running: mark not written.', r.recording ? 'ok' : 'warn');
+    // Its event says that it was written (build): it comes for every mark, also the knob's.
+    await conn.request('mark', { id: i });
   },
 
   // ---- list ----

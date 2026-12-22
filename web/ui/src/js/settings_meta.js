@@ -82,8 +82,8 @@ const LABELS = {
 };
 
 const ENUM_LABELS = {
-  od_mode: ['Auto', 'Rhythmic Only', 'Sustained Only'],
-  vibration_mode: ['Global Sync', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern', 'Tide', 'Staircase',
+  od_mode: ['Auto', 'Rhythmic Only', 'Sustained Only', 'Series (exp.)'],
+  vibration_mode: ['Global Sync (runs as Depletion)', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern', 'Tide', 'Staircase',
     'Heartbeat', 'Surge'],
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
@@ -115,7 +115,7 @@ const HINTS = {
   arousal_decay_rate: 'How slowly arousal fades between squeezes. Higher fades more slowly.',
   arousal_peak_min_amplitude: 'Smallest pressure rise that adds to arousal. 0: a tenth of the limit.',
   od_detection_armed: 'Report what the detector sees (events for recordings, plugins and apps).',
-  od_mode: 'Which rules may report an orgasm: both, rhythm only, or long clench only.',
+  od_mode: 'Which rules may report an orgasm: both (Auto), rhythm only, long clench only, or the experimental Series rule alone (its settings are under Series).',
   od_arousal_gate_percent: 'The detector only wakes, and only reports a long clench, while arousal is this share of the Arousal Limit (half of it for a rhythm).',
   od_sustained_threshold: 'How far pressure must rise above rest to count as a clench.',
   od_peak_min_amplitude: 'Smallest contraction (rise and fall) that counts toward a rhythm.',

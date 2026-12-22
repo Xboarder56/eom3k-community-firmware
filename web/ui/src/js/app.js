@@ -298,6 +298,13 @@ function init() {
   conn.on('stop', (r) => stopCtl.replied(r));
   store.on('restartKeys', renderBanners);
   store.on('notSaved', renderBanners);
+  // This page came with the firmware it first met (over Wi-Fi: with the Bluetooth build it did not).
+  let fw = null;
+  store.on('info', (i) => {
+    fw = fw || i.fwVersion;
+    store.newFw = overWifi() && fw !== i.fwVersion;
+    renderBanners();
+  });
   store.on('knobLight', renderKnobLight);
   store.on('state', (s) => {
     renderStatusPills();

@@ -57,6 +57,9 @@ each answering JSON:
                                      calreject=<reason> (the next result is rejected with it:
                                      clipped, small, noisy, uneven, out_of_range), calclench=0
                                      (no clenches at all: no_squeeze after 15 s)
+                                     calnomem=1 (the next start fails at once, short of memory),
+                                     calopen=1 (Calibrate Limit just opened on the device; 0: closed)
+                                     fw=<version> (the firmware it reports)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -294,7 +297,8 @@ class Device:
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
-                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False}
+                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False}
+        self.fw = "2.1.3+mock"
         self.not_saved = None  # the last save: None, "no_sd" or "save_failed"
         self.busy_until = 0.0
         self.race_write = None  # the race hook: the speed the automatic step under way writes next
@@ -490,6 +494,11 @@ class Device:
             w = c["want"]
             c["want"] = None
             c["pending"] = False
+            if w == "start" and self.hooks["calnomem"]:
+                # As calibration_begin(): opened, then failed before it was a run with Limit Scaling.
+                self.hooks["calnomem"] = False
+                c.update(phase="failed", scaleRun=False, failure="no_memory")
+                return
             if w == "start":
                 c.update(phase="rest", scaleRun=True, squeezes=0, stepStart=now, result=None, failure="",
                          sizes=[], peak=0, max=0, rest=[], rise=0, onset=None, last_onset=-10 ** 9,
@@ -507,6 +516,7 @@ class Device:
                 if not self.config.get("cal_ref_clench"):
                     self.config["cal_ref_clench"] = r["squeeze"]
                 r["applied"] = True
+                c["phase"] = "off"  # the device leaves the page
                 self.mark_row("calibration")
                 asyncio.get_running_loop().call_later(0.3, self.saved)
         if not self.cal_measuring():
@@ -755,7 +765,7 @@ class Device:
 
     def cmd_info(self, arg, c):
         return {"device": "Edge-o-Matic 3000", "serial": "MOCK0001", "hwVersion": "2.4.1",
-                "fwVersion": "2.1.1-dev.15+mock", "apiLevel": 1,
+                "fwVersion": self.fw, "apiLevel": 1,
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
                              and not (f == "statePlugins" and self.hooks["nostateplugins"])
                              and not (f == "configResult" and self.hooks["noconfigresult"])
@@ -785,7 +795,7 @@ class Device:
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
             "clients": len(self.clients), "readingsSubscribers": sum(1 for x in self.clients if x.readings_ms),
-            "fwVersion": "2.1.1-dev.15+mock", "millis": self.millis(),
+            "fwVersion": self.fw, "millis": self.millis(),
             **({} if self.hooks["nostateplugins"] else {
                 # The names of the plugins loaded, and which of them took the motor (statePlugins).
                 "plugins": [p["name"] for p in self.plugins][:16],
@@ -1422,7 +1432,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):
@@ -1440,6 +1450,10 @@ def mock_hook(path, q):
                 d.logs["fixture-%s.csv" % v] = fixture_csv(v)
             elif k == "knobcolor":
                 d.knob = int(v.lstrip("#"), 16) & 0xFFFFFF  # a plugin's set_led_color
+            elif k == "fw":
+                d.fw = v
+            elif k == "calopen":
+                d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
             elif k == "calreject":
                 d.hooks[k] = v
             elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):

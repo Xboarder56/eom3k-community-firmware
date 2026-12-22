@@ -80,7 +80,8 @@ function fmtBytes(n) {
   if (n == null) return '-';
   if (n < 1024) return n + ' B';
   if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
-  return (n / 1048576).toFixed(2) + ' MB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(1) + ' GB';
 }
 
 function fmtDur(ms) {

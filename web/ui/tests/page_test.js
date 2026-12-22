@@ -547,6 +547,111 @@ test('install: the connection lost while the device loads the plugin', async () 
   check('install: no page errors', page.errors.length === 0, page.errors);
 });
 
+// ---- small texts, dialogs, colours ----
+
+test('texts: calibration', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_cal_enabled=1&cfg_cal_ref_clench=200&calrest=1500&calopen=1');
+  const page = await open(dev);
+  await page.click('#cal-card > summary');
+  const card = () => page.locator('#cal-card').innerText();
+  const btn = page.locator('#cal-card button.primary');
+  await sleep(2500);
+  check('texts: Calibrate Limit just opened on the device: no wrong hint, Calibrate is on', !/without Limit Scaling/.test(await card()) && (await btn.isEnabled()), await card());
+  await dev.set('calnomem=1');
+  await btn.click();
+  await until(async () => /stopped/.test(await card()), 4000);
+  check('texts: a start that fails at once says why', /Calibration stopped: The device was short of memory/.test(await card()), await card());
+  await page.click('#cal-card button:has-text("Try again")');
+  await page.locator('#cal-card button', { hasText: 'Use this adjustment' }).waitFor({ timeout: 20000 });
+  await page.click('#cal-card button:has-text("Use this adjustment")');
+  await page.click('.modal button:has-text("Use this adjustment")');
+  await until(async () => (await toasts(page)).length, 4000);
+  const t = (await toasts(page)).join(' | ');
+  check('texts: after "Use this adjustment" the page says what the limit works as', /^Adjustment in use: your limit works as \d+\.$/.test(t), t);
+  await dev.set('cfg_cal_enabled=0');
+  await sleep(2500);
+  check('texts: Limit Scaling off: where to turn it on', /Limit Scaling on: in Settings, Advanced/.test(await card()), await card());
+});
+
+test('texts: a mark, sizes, choices, new firmware', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#recordings' });
+  await page.click('button:has-text("Start recording")');
+  await page.locator('.marks button').first().waitFor({ timeout: 5000 });
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+  await page.locator('.marks button').first().click();
+  await sleep(700);
+  check('texts: one notice for one mark', JSON.stringify(await toasts(page)) === '["Mark 1 written."]', await toasts(page));
+  await page.evaluate(() => (location.hash = '#device'));
+  await sleep(900);
+  check('texts: the card\'s size in GB', /7\.4 GB/.test(await page.locator('#p-device').innerText()));
+  await page.evaluate(() => (location.hash = '#settings'));
+  await sleep(400);
+  const names = (k) => page.locator('#p-settings [data-key="' + k + '"] select').first().evaluate((s) => Array.from(s.options).map((o) => o.text));
+  check('texts: Global Sync says what it runs as', (await names('vibration_mode'))[0] === 'Global Sync (runs as Depletion)', await names('vibration_mode'));
+  check('texts: Detection Mode: its help names Series', /Series/.test(await page.locator('#p-settings [data-key="od_mode"] [hidden]').first().textContent()));
+  check('texts: no banner about firmware', (await text(page, '#banners')) === '');
+  await dev.set('fw=2.1.4');
+  await dev.get('/_mock/drop');
+  await until(async () => /another firmware/.test(await text(page, '#banners')), 8000);
+  check('texts: after a firmware update the page offers to reload', /another firmware/.test(await text(page, '#banners')), await text(page, '#banners'));
+  await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#banners button:has-text("Reload")')]);
+  await sleep(1500);
+  check('texts: reloaded: no banner', (await text(page, '#banners')) === '', await text(page, '#banners'));
+});
+
+test('dialog: the keyboard', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#device' });
+  await page.locator('#device-lock button', { hasText: 'Lock' }).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.modal').waitFor({ timeout: 3000 });
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    seen.push(await focused(page));
+    await page.keyboard.press('Tab');
+  }
+  check('dialog: Tab goes round its buttons and STOP, not the page behind', seen.join() === 'Lock,STOP,Cancel,Lock', seen);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check('dialog: closed, the focus is back on the button that opened it', (await focused(page)) === 'Lock' && !(await page.locator('.modal').count()), await focused(page));
+});
+
+test('layout: notices leave STOP free on a very low screen', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { vp: { width: 568, height: 232 }, hash: '#device' });
+  for (let i = 0; i < 4; i++) await page.evaluate(() => document.querySelector('#toasts').appendChild(Object.assign(document.createElement('div'), { className: 'toast error', textContent: 'A long notice. '.repeat(14) })));
+  const r = await page.evaluate(() => {
+    const s = document.querySelector('#stop').getBoundingClientRect();
+    const hit = [];
+    for (const x of [0.05, 0.5, 0.95]) for (const y of [0.1, 0.5, 0.9]) hit.push(document.elementFromPoint(s.left + s.width * x, s.top + s.height * y).id);
+    const box = document.querySelector('#toasts').getBoundingClientRect();
+    const last = document.querySelector('#toasts').lastChild.getBoundingClientRect();
+    return { hit, top: document.documentElement.dataset.stop, lastWhole: last.bottom <= box.bottom + 1 };
+  });
+  check('layout: no notice covers STOP, and the newest is at the bottom', r.top === 'top' && r.hit.every((id) => id === 'stop') && r.lastWhole, r);
+});
+
+test('colours: red words in light and dark', async () => {
+  const dev = await mockDevice();
+  for (const scheme of ['light', 'dark']) {
+    const page = await open(dev, { scheme, hash: '#device' });
+    const c = await page.evaluate(() => {
+      const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map((v) => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const lum = (s) => rgb(s).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const b = Array.from(document.querySelectorAll('#p-device button')).find((e) => /Restart/.test(e.textContent));
+      const st = getComputedStyle(b);
+      const [hi, lo] = [lum(st.color), lum(st.backgroundColor)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    });
+    check('colours: a red label is readable, ' + scheme + ' (4.5 to 1 or more): ' + c.toFixed(1), c >= 4.5, c);
+  }
+});
+
 // ---- loading ----
 
 test('loading: a page cut off part way', async () => {

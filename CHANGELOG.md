@@ -254,6 +254,12 @@ Bluetooth stack is short of buffers, and a real session.
   the save went, says "In use, but not saved" with the reason, and shows a banner as long as it is so. A
   value the device did not take, such as a password that is too long or Use SSL without its certificate,
   is named and stays in its box.
+- **Web page: small corrections.** Vibration Mode says that Global Sync runs as Depletion, and Detection
+  Mode names Series, in its choices and its help. The calibration no longer says "without Limit
+  Scaling" when Calibrate Limit was only just opened on the device, says why a start failed at once and
+  what your limit works as after "Use this adjustment". One notice for a mark instead of two, the card's size in GB, an offer
+  to reload the page after a firmware update, readable red labels in light mode, the Tab key stays
+  in a dialog, and notices no longer cover STOP on a very low screen.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
