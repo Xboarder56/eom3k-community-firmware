@@ -192,7 +192,8 @@ nothing more until that drag ends; a new touch, a key, assistive technology, −
 What it cannot do:
 
 - **When the page is not connected it cannot stop anything.** The button then says so: use the
-  STOP button on the device.
+  STOP button on the device. The same while the page is still loading, or if its load was cut off:
+  "Loading: use the STOP button on the device".
 - The device runs one WebSocket command at a time, for every connection. A STOP that arrives while
   the device is busy runs right after: opening or closing a recording on a slow card (about a
   second, at most 3 seconds), a settings save (`configSave`, at most 4 seconds), a browser

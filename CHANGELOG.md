@@ -229,6 +229,8 @@ Bluetooth stack is short of buffers, and a real session.
 - **Web page: a recording just made could be missing from the list.** The device lists its files in the card's
   order, about 58 at a time, so with more files a new one showed only after "Load more". The page now
   reads the whole list and shows the newest first.
+- **Web page: a page load that was cut off left a STOP button that did nothing** and did not say so. Until the
+  page has loaded completely, the button now says "Loading: use the STOP button on the device".
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

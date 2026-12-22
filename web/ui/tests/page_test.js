@@ -5,6 +5,7 @@
 'use strict';
 
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
 
@@ -245,6 +246,26 @@ test('session: seen from hidden tabs and lost connections', async () => {
   s = await sess();
   check('session: "~" once the connection was lost for more than 10 s', /^Session ~\d+:\d\d\+$/.test(s), s);
   check('session: no page errors', page.errors.length === 0, page.errors);
+});
+
+// ---- loading ----
+
+test('loading: a page cut off part way', async () => {
+  const dev = await mockDevice();
+  const html = await fetch(dev.base + '/').then((r) => r.text());
+  // As the device's page load that is given up after 2 s: less arrives than was announced.
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(html), connection: 'close' });
+    res.write(html.slice(0, Math.round(html.length * 0.7)));
+    setTimeout(() => req.socket.end(), 500);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await page.goto('http://127.0.0.1:' + srv.address().port + '/', { waitUntil: 'commit', timeout: 6000 }).catch(() => undefined);
+  await sleep(1500);
+  const t = await page.evaluate(() => (document.querySelector('#stop') || document.body).textContent);
+  check('loading: until the script runs, the STOP button sends you to the device\'s', t === 'Loading: use the STOP button on the device', t);
+  srv.close();
 });
 
 run(async () => {
