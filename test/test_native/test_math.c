@@ -47,6 +47,13 @@ void test_wifi_backoff_stays_at_60_s(void);
 void test_wifi_backoff_never_shrinks(void);
 // end of test_wifi_backoff.c
 
+// test_wifi_join.c
+void test_wifi_join_a_full_name_and_key_are_copied_whole(void);
+void test_wifi_join_shorter_texts_are_followed_by_zeros(void);
+void test_wifi_join_tells_a_wrong_password_from_a_missing_network(void);
+void test_wifi_join_the_most_telling_failure_stands(void);
+// end of test_wifi_join.c
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -1046,5 +1053,11 @@ int main(void) {
     RUN_TEST(test_wifi_backoff_starts_at_5_s_and_doubles);
     RUN_TEST(test_wifi_backoff_stays_at_60_s);
     RUN_TEST(test_wifi_backoff_never_shrinks);
+
+    // test_wifi_join.c
+    RUN_TEST(test_wifi_join_a_full_name_and_key_are_copied_whole);
+    RUN_TEST(test_wifi_join_shorter_texts_are_followed_by_zeros);
+    RUN_TEST(test_wifi_join_tells_a_wrong_password_from_a_missing_network);
+    RUN_TEST(test_wifi_join_the_most_telling_failure_stands);
     return UNITY_END();
 }

@@ -442,6 +442,24 @@ Each row is one control step (about 35 a second). The columns, in short:
   The first row also says which firmware made the recording, for instance
   `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
 
+## Which Wi-Fi networks work
+
+The device needs a 2.4 GHz network with WPA2 or WPA3 and a password. **Networks without a password, and
+old ones with WEP or only WPA (WPA1), are not supported.** The name can have up to 32 bytes (accented letters
+and emoji take more than one) and the password up to 63 characters; a WPA2 key of 64 hex digits
+works too.
+
+When Networking > **Connect to ...** fails it says why (since 2.1.3):
+
+| Message | Meaning |
+|---|---|
+| Wrong password? | The network is there, but the password did not work. A very weak signal can look the same. |
+| Network not found. | No 2.4 GHz network of this name in range. Names are case-sensitive. |
+| Network has no WPA2 or WPA3. | The network is open, or uses WEP or WPA1. |
+| No connection yet, still trying. | It took longer than 30 seconds, for instance because the router gave no address. |
+
+After any of these the device goes on trying by itself (next section).
+
 ## Wi-Fi reconnects by itself
 
 When the Wi-Fi network goes away (a router restart, out of range) the device tries again by

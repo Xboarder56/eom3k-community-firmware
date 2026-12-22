@@ -296,7 +296,7 @@ again after changing those. `configSet` corrects an out-of-range value instead o
 "configSchema": {
     "nonce": 5, "total": 62, "offset": 0, "count": 26, "next": 26,
     "items": [
-        {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 64, "help": "Your WiFi SSID."},
+        {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 32, "help": "Your WiFi SSID."},
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
         {"key": "motor_max_speed", "type": "int", "default": 128, "min": 0, "max": 255, "help": "…"},
         {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 1, "max": 100, "unit": "Hz", "help": "…"},

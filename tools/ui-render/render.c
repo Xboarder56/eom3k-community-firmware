@@ -25,7 +25,9 @@
 #include "ui/menu.h"
 #include "ui/page.h"
 #include "ui/toast.h"
+#include "util/wifi_join.h"
 #include "ui/ui.h"
+#include "esp_err.h"
 #include "host.h"
 #include <signal.h>
 #include <stdarg.h>
@@ -430,6 +432,7 @@ static void check_stop_button(void) {
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
  * hardware meanwhile (`others_write`). */
+static bool keep_message; /* press_row() leaves the row's message on screen */
 static bool press_row(const char* label) {
     for (int i = 0; i < all_menus_n; i++) {
         open_main_screen(); ui_open_menu(all_menus[i], NULL); run_ms(50);
@@ -437,7 +440,8 @@ static bool press_row(const char* label) {
         const ui_menu_item_t* it;
         for (int r = 0; (it = ui_menu_get_nth_item(all_menus[i], r)); r++) {
             if (strcmp(it->label, label)) continue;
-            cursor_to(r); click(EOM_HAL_BUTTON_OK); dismiss_toast();
+            cursor_to(r); click(EOM_HAL_BUTTON_OK);
+            if (!keep_message) dismiss_toast();
             return true;
         }
     }
@@ -452,6 +456,31 @@ static void check_menu_wait(const char* label, const char* set) {
     if (!press_row(label)) { PROBLEM("%s: no such row", label); return; }
     if (!host_waits || host_wait_toy || host_motor) PROBLEM("%s: %d waits, toys at %d meanwhile, motor %d", label, host_waits, host_wait_toy, host_motor);
     host_toy = 0;
+    reset_device();
+}
+/* What Networking > Connect says when it fails: the reason the driver gave, if it told one. */
+static void check_connect_message(void) {
+    static const struct { int error, failure; const char* text; } cases[] = {
+        { ESP_FAIL, WIFI_JOIN_WRONG_PASSWORD, "Wrong password?" },
+        { ESP_ERR_TIMEOUT, WIFI_JOIN_WRONG_PASSWORD, "Wrong password?" },
+        { ESP_FAIL, WIFI_JOIN_NOT_FOUND, "Network not found." },
+        { ESP_FAIL, WIFI_JOIN_SECURITY, "Network has no WPA2 or WPA3." },
+        { ESP_ERR_TIMEOUT, WIFI_JOIN_NO_FAILURE, "No connection yet, still trying." },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork");
+        host_wifi_error = cases[i].error; host_wifi_failure = cases[i].failure;
+        keep_message = true;
+        if (!press_row("Connect to HomeNetwork")) PROBLEM("Connect: no such row");
+        keep_message = false;
+        char want[80]; snprintf(want, sizeof want, "Failed to connect:\n%s", cases[i].text);
+        const char* got = ui_toast_is_active() ? ui_toast_get_str() : "";
+        if (strcmp(got, want)) PROBLEM("Connect failing with %d, %d says \"%s\"", cases[i].error, cases[i].failure, got);
+        run_ms(100);
+        shot("connect-message", "Networking", "Connect failed: %s", cases[i].text);
+        dismiss_toast();
+    }
+    host_wifi_error = host_wifi_failure = 0;
     reset_device();
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
@@ -528,6 +557,7 @@ int main(int argc, char** argv) {
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");
+        check_connect_message();
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
 
     printf("ui-render: default state\n");

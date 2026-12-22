@@ -397,6 +397,15 @@ Bluetooth stack is short of buffers, and a real session.
   included. The limit is now 1024 bytes. Checked on the host with the real web server; not yet tried with an
   iPhone.
 
+- **Networks with a 32-character name, and keys of 64 hex digits, could not be joined.** Both lost
+  their last character on the way to the Wi-Fi driver. A name (`wifi_ssid`) can now have at most 32
+  bytes, the longest there is; the setting used to take 64. Checked with a simulated radio; not yet
+  tried on a device.
+
+- **Networking > Connect says why it failed:** "Wrong password?", "Network not found." or "Network
+  has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
+  networks work (doc/UserGuide.md). Not yet tried on a device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.
