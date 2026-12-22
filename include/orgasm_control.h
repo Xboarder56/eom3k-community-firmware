@@ -161,6 +161,11 @@ void orgasm_control_report_speed(void);
  * (menus/common.h), which also waits for the toys' writes to go out.
  */
 void orgasm_control_stop_before_wait(void);
+/**
+ * Speeds set by hand since power-on (orgasm_control_set_motor_speed: the knob, STOP, a client's
+ * setMotor, a menu), whoever set them. Any task; a plain read.
+ */
+uint32_t orgasm_control_hand_speed_count(void);
 
 void orgasm_control_pause_control(void);
 void orgasm_control_resume_control(void);

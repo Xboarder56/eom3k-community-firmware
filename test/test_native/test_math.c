@@ -28,6 +28,7 @@ void test_phone_lease_vectors(void);
 void test_phone_lease_time_is_held_to_its_range(void);
 void test_phone_lease_not_connected_never_stops(void);
 void test_phone_lease_stops_once(void);
+void test_phone_lease_old_counters_do_not_end_a_new_setmotor(void);
 void test_phone_error_texts_match_the_vectors(void);
 void test_phone_command_allow_list(void);
 void test_phone_stop_access_vectors(void);
@@ -1157,6 +1158,7 @@ int main(void) {
     RUN_TEST(test_phone_lease_time_is_held_to_its_range);
     RUN_TEST(test_phone_lease_not_connected_never_stops);
     RUN_TEST(test_phone_lease_stops_once);
+    RUN_TEST(test_phone_lease_old_counters_do_not_end_a_new_setmotor);
     RUN_TEST(test_phone_error_texts_match_the_vectors);
     RUN_TEST(test_phone_command_allow_list);
     RUN_TEST(test_phone_stop_access_vectors);

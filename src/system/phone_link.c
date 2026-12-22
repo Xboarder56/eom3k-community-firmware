@@ -124,7 +124,6 @@ static int _answer = -1;
 
 // Lease (section 10), under _mux.
 static phone_lease_t _lease;
-static uint32_t _drive_stop_seq;
 static bool _lock_release_pending;
 
 // Receiving (host task only).
@@ -901,10 +900,13 @@ static void _link_stop(void) {
     ESP_LOGW(TAG, "Phone lease ended: stopped");
 }
 
-void phone_link_device_input(void) {
-    portENTER_CRITICAL(&_mux);
-    phone_lease_end(&_lease);
-    portEXIT_CRITICAL(&_mux);
+// What the lease compares. Read before _mux is taken, the mode last (phone_lease_seen).
+static phone_motor_t _motor_now(void) {
+    phone_motor_t m;
+    m.stops = orgasm_control_stop_count();
+    m.speeds = orgasm_control_hand_speed_count();
+    m.manual = orgasm_control_get_output_mode() == OC_MANUAL_CONTROL;
+    return m;
 }
 
 // A command from a connection that has ended since it arrived (it was running then).
@@ -920,7 +922,7 @@ bool phone_link_command_stopped(const struct websocket_client* client) {
 }
 
 void phone_link_motor_command(const struct websocket_client* client, int speed) {
-    uint32_t stops = orgasm_control_stop_count();
+    phone_motor_t motor = _motor_now();
     bool stop = false, undo = false;
     portENTER_CRITICAL(&_mux);
     if (!_is_phone(client)) {
@@ -932,8 +934,7 @@ void phone_link_motor_command(const struct websocket_client* client, int speed) 
         // Nobody holds a lease for this motor any more: the link-loss rule (section 10).
         stop = speed > 0;
     } else {
-        phone_lease_phone_motor(&_lease, speed);
-        _drive_stop_seq = stops;
+        phone_lease_phone_motor(&_lease, speed, &motor);
     }
     portEXIT_CRITICAL(&_mux);
     if (undo) orgasm_control_stop();
@@ -1222,7 +1223,9 @@ static void _disconnected(void) {
     // A bond this connection created (the store guard saw it written), under that identity.
     ble_addr_t created_id;
     bool created = bluetooth_manager_conn_created_bond(_conn, &created_id);
+    phone_motor_t motor = _motor_now();
     portENTER_CRITICAL(&_mux);
+    phone_lease_seen(&_lease, &motor);
     stop = phone_lease_link_lost(&_lease);
     phone_lease_end(&_lease);
     // Allowed here: by the gate, or by the knob (pair_answer, even if the host task has not seen
@@ -1483,12 +1486,11 @@ static void _service(void) {
     _toy_trim_check();
 
     if (_conn != BLE_HS_CONN_HANDLE_NONE) {
-        // "The phone drives" ends with any stop or another run mode (section 10).
-        uint32_t stops = orgasm_control_stop_count();
-        bool manual = orgasm_control_get_output_mode() == OC_MANUAL_CONTROL;
+        // "The phone drives" ends once anything else has changed the motor or the mode (section 10).
+        phone_motor_t motor = _motor_now();
         bool lease_stop;
         portENTER_CRITICAL(&_mux);
-        if (_lease.drives && (stops != _drive_stop_seq || !manual)) phone_lease_end(&_lease);
+        phone_lease_seen(&_lease, &motor);
         lease_stop = phone_lease_tick(&_lease, now, phone_lease_ms(Config.phone_link_lease_ms));
         portEXIT_CRITICAL(&_mux);
         if (lease_stop) _link_stop();
@@ -1807,7 +1809,11 @@ void phone_link_main_tick(void) {
         }
     }
 
+    // Every pass of the main loop, not only the 250 ms check: AUTO and back to MANUAL on the device
+    // could fit in between.
+    phone_motor_t motor = _motor_now();
     portENTER_CRITICAL(&_mux);
+    phone_lease_seen(&_lease, &motor);
     bool release = _lock_release_pending;
     _lock_release_pending = false;
     bool allowed = _allowed_locked();

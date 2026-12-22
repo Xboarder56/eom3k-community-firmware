@@ -281,6 +281,8 @@ has not gone out yet. Its sample number (`seq`) shows the gap.
   the `user_stop` event (source `"remote"`) if events are subscribed and something was running. A
   phone that wants an acknowledged stop writes with response, or also sends the JSON `stop` with a
   nonce.
+- A `stop` command in a message that cannot run, because there is no memory for it or no place to
+  wait (`no_memory`, `ble_busy`), stops the device in the same way.
 - It wins over everything the phone sent before it. A message waiting to run, or still being
   received, is dropped and answered `{"error":"Stopped before it ran","code":"stopped"}` at the top
   level, without its nonce (one reply per dropped message; the phone treats every request it sent
@@ -356,11 +358,14 @@ enters manual mode) until one of:
 - any stop (Stop characteristic, `stop` from any client, the STOP button, a sensor fault, a lease
   stop);
 - a run mode other than manual (`setMode` from any client, the AUTO/MANUAL button, a plugin);
-- a button or knob action on the device;
-- a motor or mode command from another client (WebSocket);
+- a speed set at the device: the knob on the main screen, STOP, a menu that stops the motor;
+- a motor or mode command from another client (WebSocket, the serial console);
 - a plugin taking the motor.
 
-`setMode` manual from the phone itself does not end it.
+`setMode` manual from the phone itself does not end it. Nor does a button or a turn of the knob
+that changes neither the motor nor the mode: one that closes a message, moves in a menu or changes
+a setting. Nobody at the device has taken over the motor then, so it must still stop when the phone
+is gone.
 
 While the phone drives:
 
@@ -374,7 +379,12 @@ like any other, and set Live flag bit 6. The check runs every 250 ms from a time
 from the main loop, so a lease stop comes between the lease time and the lease time + 0.25 s after
 the last write, also while a menu holds up the main loop.
 
-Outside "the phone drives" silence and link loss change nothing, with one exception: a control
+The device's screen then says "Motor stopped: phone link lost."
+
+Outside "the phone drives" silence and link loss change nothing. **So the motor can run on without
+the phone**: an automatic session does, and so does manual mode entered with `setMode` while the
+motor was on (automatic, then manual), until somebody stops it or sets a speed from the phone. This
+is intended: Phone Link is for control at close range. There is one exception: a control
 lock set over this link (`setLock`) is released when the link is lost, so the device is never left
 with locked buttons and no remote. An automatic session the phone started carries on when the
 phone goes away.

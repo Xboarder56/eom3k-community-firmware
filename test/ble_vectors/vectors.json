@@ -1067,7 +1067,58 @@
    }
   },
   {
-   "name": "a knob turn ends \"the phone drives\"",
+   "name": "a speed set with the knob ends \"the phone drives\"",
+   "leaseMs": 3000,
+   "events": [
+    {
+     "t": 0,
+     "ev": "phoneSetMotor",
+     "speed": 128
+    },
+    {
+     "t": 500,
+     "ev": "deviceSetMotor",
+     "speed": 129
+    },
+    {
+     "t": 10000,
+     "ev": "linkLost"
+    }
+   ],
+   "expect": {
+    "stop": false
+   }
+  },
+  {
+   "name": "AUTO on the device ends \"the phone drives\", also after MANUAL again",
+   "leaseMs": 3000,
+   "events": [
+    {
+     "t": 0,
+     "ev": "phoneSetMotor",
+     "speed": 128
+    },
+    {
+     "t": 500,
+     "ev": "deviceSetMode",
+     "mode": "automatic"
+    },
+    {
+     "t": 900,
+     "ev": "deviceSetMode",
+     "mode": "manual"
+    },
+    {
+     "t": 10000,
+     "ev": "linkLost"
+    }
+   ],
+   "expect": {
+    "stop": false
+   }
+  },
+  {
+   "name": "a button or knob turn that changes neither motor nor mode ends nothing",
    "leaseMs": 3000,
    "events": [
     {
@@ -1080,12 +1131,19 @@
      "ev": "deviceInput"
     },
     {
-     "t": 10000,
+     "t": 1000,
+     "ev": "write"
+    },
+    {
+     "t": 1500,
      "ev": "linkLost"
     }
    ],
    "expect": {
-    "stop": false
+    "stop": true,
+    "source": "link",
+    "notBeforeMs": 1500,
+    "notAfterMs": 1500
    }
   },
   {

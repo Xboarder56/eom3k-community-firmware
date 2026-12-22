@@ -38,9 +38,10 @@ python3 test/ble_vectors/gen_vectors.py --check  # CI: exit 1 if vectors.json is
 | `commands` | Requests over BLE that are refused and the exact reply | both |
 
 Lease events: `phoneSetMotor` (a `setMotor` over this link), `phoneSetMode`, `write` (any write
-by the phone: RX frame or keepalive, Live, a subscription), `linkLost`, `deviceInput` (a button
-or knob action on the device), `otherSetMotor` (a motor command from a WebSocket client), `stop`
-(any stop).
+by the phone: RX frame or keepalive, Live, a subscription), `linkLost`, `deviceSetMotor` and
+`deviceSetMode` (a speed or a run mode set with the device's knob and buttons), `deviceInput` (a
+button or knob turn on the device that sets neither: it closes a message, moves in a menu),
+`otherSetMotor` (a motor command from a WebSocket client), `stop` (any stop).
 
 ## Reading it from C
 

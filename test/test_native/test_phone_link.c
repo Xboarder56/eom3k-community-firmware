@@ -351,6 +351,7 @@ void test_phone_lease_vectors(void) {
         uint32_t lease = phone_lease_ms(_int(c, "leaseMs"));
         phone_lease_t l;
         phone_lease_connect(&l, 0);
+        phone_motor_t motor = { .manual = true }; // the device's counters, as orgasm_control keeps them
         cJSON* events = _get(c, "events");
         int last_t = 0;
         cJSON* e;
@@ -366,23 +367,28 @@ void test_phone_lease_vectors(void) {
                 const char* ev = _str(e, "ev");
                 if (strcmp(ev, "phoneSetMotor") == 0) {
                     phone_lease_write(&l, now);
-                    phone_lease_phone_motor(&l, _int(e, "speed"));
+                    motor.manual = true;
+                    motor.speeds++;
+                    phone_lease_phone_motor(&l, _int(e, "speed"), &motor);
                 } else if (strcmp(ev, "phoneSetMode") == 0) {
                     phone_lease_write(&l, now);
-                    phone_lease_phone_mode(&l, strcmp(_str(e, "mode"), "manual") == 0);
+                    motor.manual = strcmp(_str(e, "mode"), "manual") == 0;
+                    phone_lease_phone_mode(&l, motor.manual);
                 } else if (strcmp(ev, "write") == 0) {
                     phone_lease_write(&l, now);
                 } else if (strcmp(ev, "linkLost") == 0) {
                     if (phone_lease_link_lost(&l)) stop_at = now;
+                } else if (strcmp(ev, "deviceSetMotor") == 0 || strcmp(ev, "otherSetMotor") == 0) {
+                    motor.speeds++;
+                } else if (strcmp(ev, "deviceSetMode") == 0) {
+                    motor.manual = strcmp(_str(e, "mode"), "manual") == 0;
+                } else if (strcmp(ev, "stop") == 0) {
+                    motor.stops++;
                 } else {
-                    TEST_ASSERT_TRUE_MESSAGE(
-                        strcmp(ev, "deviceInput") == 0 || strcmp(ev, "otherSetMotor") == 0 ||
-                            strcmp(ev, "stop") == 0,
-                        ev
-                    );
-                    phone_lease_end(&l);
+                    TEST_ASSERT_EQUAL_STRING("deviceInput", ev); // the lease is not told
                 }
             }
+            phone_lease_seen(&l, &motor); // the main loop's pass
             if (stop_at < 0 && now % PHONE_LEASE_TICK_MS == 0 && phone_lease_tick(&l, now, lease)) {
                 stop_at = now;
             }
@@ -409,16 +415,48 @@ void test_phone_lease_time_is_held_to_its_range(void) {
 
 void test_phone_lease_not_connected_never_stops(void) {
     phone_lease_t l = { 0 };
-    phone_lease_phone_motor(&l, 200);
+    phone_lease_phone_motor(&l, 200, &(phone_motor_t){ .manual = true });
     TEST_ASSERT_FALSE(l.drives);
     TEST_ASSERT_FALSE(phone_lease_tick(&l, 100000, 3000));
     TEST_ASSERT_FALSE(phone_lease_link_lost(&l));
 }
 
+// The counters are read before the lease is compared with them. A setMotor of the phone that came in
+// between, from automatic mode here, must keep its lease: without it the motor runs on when the
+// phone is gone.
+void test_phone_lease_old_counters_do_not_end_a_new_setmotor(void) {
+    phone_lease_t l;
+    phone_lease_connect(&l, 0);
+    phone_motor_t before = { .manual = false, .stops = 4, .speeds = 7 };
+    phone_motor_t after = { .manual = true, .stops = 5, .speeds = 8 };
+    phone_lease_phone_motor(&l, 200, &after);
+    phone_lease_seen(&l, &before);
+    TEST_ASSERT_TRUE(l.drives);
+    before.speeds = 0xFFFFFFFF; // the counter wraps
+    after.speeds = 0;
+    phone_lease_phone_motor(&l, 200, &after);
+    phone_lease_seen(&l, &before);
+    TEST_ASSERT_TRUE(l.drives);
+    phone_lease_seen(&l, &after);
+    TEST_ASSERT_TRUE(l.drives);
+    // Anything after it ends it: a mode, a stop, a speed.
+    phone_motor_t mode = after, stop = after, speed = after;
+    mode.manual = false;
+    stop.stops++;
+    speed.speeds++;
+    const phone_motor_t* each[] = { &mode, &stop, &speed };
+    for (size_t i = 0; i < 3; i++) {
+        phone_lease_phone_motor(&l, 200, &after);
+        phone_lease_seen(&l, each[i]);
+        TEST_ASSERT_FALSE(l.drives);
+        TEST_ASSERT_FALSE(phone_lease_link_lost(&(phone_lease_t){ .connected = true, .drives = l.drives }));
+    }
+}
+
 void test_phone_lease_stops_once(void) {
     phone_lease_t l;
     phone_lease_connect(&l, 0);
-    phone_lease_phone_motor(&l, 10);
+    phone_lease_phone_motor(&l, 10, &(phone_motor_t){ .manual = true });
     TEST_ASSERT_TRUE(phone_lease_tick(&l, 3000, 3000));
     TEST_ASSERT_FALSE(phone_lease_tick(&l, 3250, 3000));
     TEST_ASSERT_FALSE(phone_lease_link_lost(&l));

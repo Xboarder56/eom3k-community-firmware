@@ -160,7 +160,7 @@ static plugin_errors_t plugin_errors;
 static motor_holders_t motor_holders;
 // Speeds set by hand (orgasm_control_set_motor_speed), counted: a change to manual mode under way on
 // another task must not write its speed over a later one, STOP's 0 above all.
-static uint32_t hand_speeds;
+static volatile uint32_t hand_speeds;
 
 /*
  * A plugin's speed scale for automatic mode, percent (util/motor_scale.h). Only the speed written to
@@ -1098,6 +1098,10 @@ void orgasm_control_set_motor_speed(uint8_t speed) {
     portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
     ui_redraw_all();
+}
+
+uint32_t orgasm_control_hand_speed_count(void) {
+    return hand_speeds;
 }
 
 void orgasm_control_report_speed(void) {

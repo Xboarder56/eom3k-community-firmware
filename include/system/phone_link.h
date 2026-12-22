@@ -80,9 +80,6 @@ void phone_link_pair_answer(bool allow);
 /** Once per main loop pass: Live readings, the lock release after link loss, the status icon. */
 void phone_link_main_tick(void);
 
-/** A button or the knob on the device: ends "the phone drives". */
-void phone_link_device_input(void);
-
 /** setMotor or setMode from a client; ends or starts "the phone drives" (doc/BLE.md 10). */
 void phone_link_motor_command(const struct websocket_client* client, int speed);
 void phone_link_mode_command(const struct websocket_client* client, bool manual);

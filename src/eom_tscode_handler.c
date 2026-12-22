@@ -1,7 +1,6 @@
 #include "eom_tscode_handler.h"
 #include "eom-hal.h"
 #include "orgasm_control.h"
-#include "system/phone_link.h"
 #include "tscode_capabilities.h"
 #include "ui/toast.h"
 #include "util/tscode_speed.h"
@@ -31,8 +30,6 @@ eom_tscode_handler(tscode_command_t* cmd, char* response, size_t resp_len) {
             orgasm_control_user_input(STOP_INPUT_SET_MOTOR, value);
             orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
             orgasm_control_set_motor_speed(value);
-            // Another client's motor command ends "the phone drives" (doc/BLE.md 10).
-            phone_link_device_input();
         }
         break;
     }
@@ -42,7 +39,6 @@ eom_tscode_handler(tscode_command_t* cmd, char* response, size_t resp_len) {
     case TSCODE_VIBRATE_OFF: {
         orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
         orgasm_control_set_motor_speed(0);
-        phone_link_device_input();
         break;
     }
 

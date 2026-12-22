@@ -229,7 +229,7 @@
         if (arg !== 'manual') this.drives = false;
       } else if (ev === 'linkLost') {
         if (this.drives) this.stop(t);
-      } else if (ev === 'deviceInput' || ev === 'otherSetMotor' || ev === 'otherSetMode' || ev === 'stop') this.drives = false;
+      } else if (ev === 'deviceSetMotor' || ev === 'deviceSetMode' || ev === 'otherSetMotor' || ev === 'otherSetMode' || ev === 'stop') this.drives = false;
     }
     check(t) {
       if (this.drives && t - this.last >= this.leaseMs) this.stop(t);

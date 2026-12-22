@@ -8,7 +8,6 @@
 #include "freertos/task.h"
 #include "orgasm_control.h"
 #include "system/event_manager.h"
-#include "system/phone_link.h"
 #include "system/sd_display_bus.h"
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
@@ -200,8 +199,6 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
     // the motor again (doc/WebSocket.md, "stop"). Every event of the press, before anything acts
     // on it.
     orgasm_control_user_input(is_stop_button(button) ? STOP_INPUT_STOP_BUTTON : STOP_INPUT_BUTTON, 0);
-    // And ends "the phone drives" (Phone Link, doc/BLE.md 10).
-    phone_link_device_input();
 
     // Handle Screenshots / Debug Control (Menu + Other)
     if (event == EOM_HAL_BUTTON_HOLD) {
@@ -274,7 +271,6 @@ static void handle_encoder(int delta) {
     if (control_lock_is_locked()) return;
 
     orgasm_control_user_input(STOP_INPUT_KNOB, delta);
-    phone_link_device_input();
 
     // Toasts always eat encoder...
     if (ui_toast_is_active()) {

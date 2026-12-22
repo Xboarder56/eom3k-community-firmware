@@ -10,9 +10,19 @@ void phone_lease_write(phone_lease_t* l, uint32_t now_ms) {
     l->last_write_ms = now_ms;
 }
 
-void phone_lease_phone_motor(phone_lease_t* l, int speed) {
+void phone_lease_phone_motor(phone_lease_t* l, int speed, const phone_motor_t* now) {
     if (!l->connected) return;
     l->drives = speed > 0;
+    l->mine = *now;
+}
+
+void phone_lease_seen(phone_lease_t* l, const phone_motor_t* now) {
+    // Read before the phone's own setMotor counted: older than what it left, so it says nothing.
+    if ((int32_t)(now->speeds - l->mine.speeds) < 0) return;
+    if (!now->manual || now->speeds != l->mine.speeds ||
+        (int32_t)(now->stops - l->mine.stops) > 0) {
+        l->drives = false;
+    }
 }
 
 void phone_lease_phone_mode(phone_lease_t* l, bool manual) {
