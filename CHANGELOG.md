@@ -5,6 +5,36 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## 2.1.4 (unreleased): waveform vibration modes
+
+A bench-test build, not a release: these modes have not been tried on a device.
+
+### Added
+- Four vibration modes (Edging Settings > Vibration Mode; `vibration_mode` 5 to 8; the web page's
+  Vibration Mode). Each rides on the Ramp/Stop ramp, stays between Motor Min Speed and Motor Max
+  Speed, and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench Boost,
+  STOP and orgasm detection are the same as with Ramp/Stop. After a cooldown each starts again from
+  the beginning.
+  - **Tide** (5): slow swells, a mix of an 11 s and a 29 s wave, never under 40 % of the ramp.
+  - **Staircase** (6): 12 levels, a step every 8 s, four up and one back.
+  - **Heartbeat** (7): two 0.13 s pulses at the ramp's height, then a rest at 35 % of it; a beat
+    every 1.2 s at the start of the ramp, every 0.6 s at its top.
+  - **Surge** (8): a hum at 30 % of the ramp, and every 6 to 18 s a burst to the ramp's full height
+    for 1.5 to 3 s, at random.
+
+  With Motor Ramp Time 0 they run at full height at once (Ramp/Stop stays at Motor Min Speed).
+  Mean speed over the first 150 s at Motor Min Speed 10, Motor Max Speed 255, ramp 60: Tide 132,
+  Staircase 154, Heartbeat 116, Surge about 82 (Ramp/Stop 186).
+- **Heartbeat and Surge may make the device stop sooner.** The motor's vibration shows in the
+  pressure reading: a speed step of 80 lifts it by 26 to 44 counts within a second, and a rise above
+  the gate counts as a squeeze. Tide and Staircase change speed slowly and are less affected.
+- The replay tool knows the new modes (`--vibration-mode tide`, `staircase`, `heartbeat`,
+  `surge`); Surge's random times come from a fixed sequence there.
+
+### Changed
+- A config with `vibration_mode` 5 to 8, read by 2.1.3 or older, runs as Pattern (4): those
+  versions correct any number above 4 to 4.
+
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->

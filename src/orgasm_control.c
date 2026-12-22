@@ -273,6 +273,14 @@ static const vibration_mode_controller_t* orgasm_control_getVibrationMode() {
     case Pattern: return &PatternController;
 
     case RampStop: return &RampStopController;
+
+    case Tide: return &TideController;
+
+    case Staircase: return &StaircaseController;
+
+    case Heartbeat: return &HeartbeatController;
+
+    case Surge: return &SurgeController;
     }
 }
 

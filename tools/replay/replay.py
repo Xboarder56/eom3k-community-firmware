@@ -22,9 +22,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-# The firmware files the replay compiles as they are. The first three are included by the
-# wrap_*.c files, which add access to their private state.
-WRAPPED = ["src/orgasm_control.c", "src/orgasm_detection.c", "src/config.c"]
+# The firmware files the replay compiles as they are. The first four are included by the
+# wrap_*.c files, which add access to their private state (or, for the waveform modes, give them
+# the replay's own random draw).
+WRAPPED = ["src/orgasm_control.c", "src/orgasm_detection.c", "src/config.c",
+           "src/vibration_modes/waveform_controller.c"]
 COMPILED = [
     "src/util/running_average.c",
     "src/vibration_modes/depletion_controller.c",
@@ -37,8 +39,14 @@ COMPILED = [
     "src/util/inflation.c",
     "src/util/name_cut.c",
     "src/util/recording_csv.c",
+    "src/util/waveform_modes.c",
 ]
-HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c", "replay_math.c"]
+# The files whose Config.<name> are the settings the control code reads: all of the above but
+# config.c, which names every setting.
+CONTROL_SOURCES = ([name for name in WRAPPED if name != "src/config.c"] + COMPILED
+                   + ["include/vibration_mode_controller.h"])
+HOST = ["host.c", "wrap_control.c", "wrap_detection.c", "wrap_config.c", "wrap_waves.c",
+        "replay_math.c"]
 HOST_HEADERS = ["replay.h", "replay_math.h"]
 INCLUDES = ["tools/replay/stubs", "test/test_native/stubs", "include"]
 # For every build, the web page's too. -ffp-contract=off and replay_math.h (the replay's own expf,
@@ -220,8 +228,7 @@ class Info:
     def _control_keys(self):
         """The settings the control code reads: every Config.<name> in the files compiled."""
         names = set()
-        paths = WRAPPED[:2] + COMPILED + ["include/vibration_mode_controller.h"]
-        for name in paths:
+        for name in CONTROL_SOURCES:
             with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as handle:
                 names.update(re.findall(r"\bConfig\.(\w+)", handle.read()))
         return [key for key in self.settings if key in names]
@@ -1445,7 +1452,7 @@ def main(argv=None):
             p.add_argument("--gate", metavar="N", help="short for --set arousal_peak_min_amplitude=N")
             p.add_argument("--boost", metavar="on|off", help="short for --set od_clench_arousal_boost=...")
             p.add_argument("--od-mode", metavar="auto|rhythmic|sustained|series", help="short for --set od_mode=...")
-            p.add_argument("--vibration-mode", metavar="ramp_stop|depletion|enhancement|pattern",
+            p.add_argument("--vibration-mode", metavar="ramp_stop|depletion|enhancement|pattern|tide|staircase|heartbeat|surge",
                            help="short for --set vibration_mode=...")
             p.add_argument("--all-auto", action="store_true",
                            help="replay the whole recording in automatic mode, whatever mode it was in")

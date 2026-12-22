@@ -55,6 +55,11 @@ extern const vibration_mode_controller_t RampStopController;
 extern const vibration_mode_controller_t EnhancementController;
 extern const vibration_mode_controller_t DepletionController;
 extern const vibration_mode_controller_t PatternController;
+// Tide, Staircase, Heartbeat and Surge (waveform_controller.c, util/waveform_modes.h).
+extern const vibration_mode_controller_t TideController;
+extern const vibration_mode_controller_t StaircaseController;
+extern const vibration_mode_controller_t HeartbeatController;
+extern const vibration_mode_controller_t SurgeController;
 
 // Vibration Patterns
 extern const vibration_pattern_t StepPattern;

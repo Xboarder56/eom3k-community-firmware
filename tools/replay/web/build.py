@@ -132,7 +132,7 @@ def build_wasm(out_path, cc=None, ld=None, quiet=False):
 def control_keys():
     """The settings the control code reads, as replay.py finds them (no compiled program needed)."""
     names = set()
-    for name in replay.WRAPPED[:2] + replay.COMPILED + ["include/vibration_mode_controller.h"]:
+    for name in replay.CONTROL_SOURCES:
         with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as handle:
             names.update(re.findall(r"\bConfig\.(\w+)", handle.read()))
     return sorted(names)

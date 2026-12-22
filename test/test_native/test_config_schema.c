@@ -384,7 +384,7 @@ void test_schema_json_names_enum_values_only_when_they_fit_the_range(void) {
 
     int count = 0;
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("vibration_mode", &count));
-    TEST_ASSERT_EQUAL(Pattern + 1, count);
+    TEST_ASSERT_EQUAL(Surge + 1, count);
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("denial_count_mode", &count));
     TEST_ASSERT_EQUAL(DENIAL_COUNT_HEX + 1, count);
     TEST_ASSERT_NOT_NULL(config_schema_enum_names("od_mode", &count));

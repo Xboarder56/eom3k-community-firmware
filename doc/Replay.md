@@ -154,7 +154,7 @@ reads). Short forms for the common ones:
 | `--gate N` | `arousal_peak_min_amplitude` |
 | `--boost on` / `off` | `od_clench_arousal_boost` |
 | `--od-mode auto` / `rhythmic` / `sustained` / `series` | `od_mode` |
-| `--vibration-mode ramp_stop` / `depletion` / `enhancement` / `pattern` | `vibration_mode` |
+| `--vibration-mode ramp_stop` / `depletion` / `enhancement` / `pattern` / `tide` / `staircase` / `heartbeat` / `surge` | `vibration_mode` |
 
 Other options:
 
@@ -419,7 +419,10 @@ read. A file without damage reads exactly as with `--strict`.
   device did not make. The replay uses half of it and tells you when the shortest or longest
   would change the number of stops; the times of later stops can still move.
 - **The motor's effect is not simulated.** The replay cannot say how a motor setting (speed, ramp,
-  vibration mode) would have felt, or how fast arousal would have come back after a stop.
+  vibration mode) would have felt, or how fast arousal would have come back after a stop. Nor does
+  it add the motor's own vibration to the pressure, which fast-changing modes (Heartbeat, Surge)
+  would on a device. Surge's random times come from a fixed sequence of the replay's own, not
+  from the device's.
 - **It is one recording.** One person, one day, one position and one inflation. A setting that
   looks right on one recording can be wrong on the next. Nothing this tool prints is advice on
   what the settings should be, and one person's recordings are no basis for anybody's defaults.

@@ -94,6 +94,18 @@ void test_schema_hides_only_the_two_console_settings(void);
 void test_pattern_waves_between_min_and_max(void);
 void test_pattern_stops_at_the_limit_and_starts_over(void);
 void test_pattern_keeps_min_and_max_in_order(void);
+// test_waveform_modes.c
+void test_waveform_speeds_stay_between_min_and_max(void);
+void test_waveform_min_above_max_holds_max(void);
+void test_waveform_ramp_time_0_is_full_height_at_once(void);
+void test_waveform_odd_ticks_give_finite_speeds(void);
+void test_waveform_staircase_goes_four_up_one_back(void);
+void test_waveform_heartbeat_pulses_at_the_top_of_the_ramp(void);
+void test_waveform_heartbeat_is_slow_at_the_bottom_of_the_ramp(void);
+void test_waveform_surge_gaps_and_bursts_within_their_ranges(void);
+void test_waveform_150_s_means_match_the_research(void);
+void test_waveform_controllers_start_again_from_scratch(void);
+void test_waveform_controllers_switched_while_running_stay_in_range(void);
 void test_sd_jobs_run_in_order(void);
 void test_sd_jobs_latest_content_wins_while_waiting(void);
 void test_sd_jobs_a_file_being_written_is_not_replaced(void);
@@ -628,6 +640,18 @@ int main(void) {
     RUN_TEST(test_pattern_waves_between_min_and_max);
     RUN_TEST(test_pattern_stops_at_the_limit_and_starts_over);
     RUN_TEST(test_pattern_keeps_min_and_max_in_order);
+    // test_waveform_modes.c
+    RUN_TEST(test_waveform_speeds_stay_between_min_and_max);
+    RUN_TEST(test_waveform_min_above_max_holds_max);
+    RUN_TEST(test_waveform_ramp_time_0_is_full_height_at_once);
+    RUN_TEST(test_waveform_odd_ticks_give_finite_speeds);
+    RUN_TEST(test_waveform_staircase_goes_four_up_one_back);
+    RUN_TEST(test_waveform_heartbeat_pulses_at_the_top_of_the_ramp);
+    RUN_TEST(test_waveform_heartbeat_is_slow_at_the_bottom_of_the_ramp);
+    RUN_TEST(test_waveform_surge_gaps_and_bursts_within_their_ranges);
+    RUN_TEST(test_waveform_150_s_means_match_the_research);
+    RUN_TEST(test_waveform_controllers_start_again_from_scratch);
+    RUN_TEST(test_waveform_controllers_switched_while_running_stay_in_range);
     RUN_TEST(test_sd_jobs_run_in_order);
     RUN_TEST(test_sd_jobs_latest_content_wins_while_waiting);
     RUN_TEST(test_sd_jobs_a_file_being_written_is_not_replaced);

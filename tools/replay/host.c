@@ -130,6 +130,17 @@ long replay_random(void) {
     return Config.cooldown_random_ms / 2;
 }
 
+// Surge's random times: a sequence of its own, so that the cooldowns above do not depend on
+// whether Surge is selected, and the same in every replay of a recording.
+static uint32_t wave_rng_state = 88172645u;
+
+long replay_wave_random(void) {
+    wave_rng_state ^= wave_rng_state << 13;
+    wave_rng_state ^= wave_rng_state >> 17;
+    wave_rng_state ^= wave_rng_state << 5;
+    return (long)(wave_rng_state & 0x7fffffff);
+}
+
 static void die(const char* format, ...) {
     va_list args;
     va_start(args, format);
@@ -227,6 +238,10 @@ static int cmd_info(void) {
     printf("enum vibration_mode depletion %d\n", Depletion);
     printf("enum vibration_mode enhancement %d\n", Enhancement);
     printf("enum vibration_mode pattern %d\n", Pattern);
+    printf("enum vibration_mode tide %d\n", Tide);
+    printf("enum vibration_mode staircase %d\n", Staircase);
+    printf("enum vibration_mode heartbeat %d\n", Heartbeat);
+    printf("enum vibration_mode surge %d\n", Surge);
     printf("state %d idle\n", OD_STATE_IDLE);
     printf("state %d sustained\n", OD_STATE_SUSTAINED);
     printf("state %d rhythmic\n", OD_STATE_RHYTHMIC);
