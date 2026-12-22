@@ -359,7 +359,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     if (cfg->arousal_drift_follow_s != 0) CLAMP(arousal_drift_follow_s, 5, 3600);
     CLAMP(cooldown_delay_ms, 0, INT_MAX);
     CLAMP(cooldown_random_ms, 0, INT_MAX);
-    CLAMP(arousal_holdoff_ms, 0, INT_MAX);
+    CLAMP(arousal_holdoff_ms, 0, AROUSAL_HOLDOFF_MS_MAX);
     CLAMP(motor_ramp_time_s, 0, INT_MAX);
     CLAMP(screen_dim_seconds, 0, INT_MAX);
     CLAMP(screen_timeout_seconds, 0, INT_MAX);

@@ -78,6 +78,8 @@ typedef enum orgasm_detect_mode orgasm_detect_mode_t;
 // and the limit may never stop the motor. The top is the 100 Hz system tick.
 #define UPDATE_FREQUENCY_HZ_MIN 10
 #define UPDATE_FREQUENCY_HZ_MAX 100
+// The Arousal Limit is not checked during the hold-off, so it may not be long.
+#define AROUSAL_HOLDOFF_MS_MAX 30000
 
 /**
  * Main Configuration Struct!

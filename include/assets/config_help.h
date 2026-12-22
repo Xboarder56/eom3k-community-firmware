@@ -37,7 +37,7 @@ extern "C" {
 #define MOTOR_MIN_SPEED_HELP _HELPSTR("Floor speed for motor when ramping in automatic mode. Motor starts here and never drops below it while running.")
 #define COOLDOWN_DELAY_MS_HELP _HELPSTR("Minimum time in milliseconds after a denial event before the motor resumes.")
 #define COOLDOWN_RANDOM_MS_HELP _HELPSTR("Maximum random time in milliseconds added to cooldown delay each cycle. Set to 0 to disable jitter.")
-#define AROUSAL_HOLDOFF_MS_HELP _HELPSTR("Time in milliseconds after motor resumes before arousal threshold detection re-engages. Prevents immediate re-trigger when motor restarts.")
+#define AROUSAL_HOLDOFF_MS_HELP _HELPSTR("Time in milliseconds after motor resumes before arousal threshold detection re-engages. Prevents immediate re-trigger when motor restarts. At most 30000 (30 seconds): the motor does not stop at the limit during this time.")
 #define MOTOR_RAMP_TIME_S_HELP _HELPSTR("How long the motor takes to reach Motor Max Speed in automatic mode. The real time is about 1.4 times this value. 0: no ramp, full speed at once, also after every pause.")
 #define SCREEN_DIM_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen dims. 0 to disable.")
 #define SCREEN_TIMEOUT_SECONDS_HELP _HELPSTR("Time, in seconds, before the screen turns off. 0 to disable.")

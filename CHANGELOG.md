@@ -196,6 +196,10 @@ Bluetooth stack is short of buffers, and a real session.
   never stopped the motor; at 2 and 3 it stopped much later. The lowest value is now 10, and a lower
   one in `config.json` or from a client is raised to it. The default is 50, and the setting is not in the
   device's menus. Checked on the host.
+- **Arousal Hold-Off had no upper limit outside the device's menu.** The Arousal Limit is not checked during
+  the hold-off, so a typing mistake such as 300000 on the web page or in `config.json` gave five
+  minutes without a stop after every start. It is now at most 30000 (30 s, the menu's top) however it
+  is set. Checked on the host.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less
