@@ -144,7 +144,19 @@ If the machine moves the sensor with every beat, the device can take beats for s
 measured this yet.
 
 Not yet tried on a device. Older firmware does not have these functions: calling one there is an
-error.
+error, which ends the handler and leaves the motor running steadily. A plugin for a valve has to find
+out before a session, once, for example in `tick`:
+
+```
+if $can_pulse == 0 do
+  $can_pulse = 1
+  get_motor_pulse()
+  $can_pulse = 2
+end
+```
+
+A 1 that stays says that the firmware cannot pulse. The plugin then ends automatic mode instead of
+pulsing (`request_motor_control`, `set_motor_speed(0)`, `release_motor_control`).
 
 ## Losing the motor (since 2.1.3)
 
@@ -193,7 +205,8 @@ Values and variables:
 Errors and limits:
 
 * **An error in a condition does not end the handler.** `if` then runs its `else` part, and `unless`
-  its main part. An error anywhere else ends the handler.
+  its main part. An error anywhere else ends the handler, and so does a function that the firmware does
+  not know, also in a condition.
 * **A function called without its permission ends the handler with no message and no log line.**
 * **A `while` loop ends after 10,000 rounds** without saying so.
 * A plugin's errors are shown on the screen at most once every 10 seconds (since 2.1.3). The log has
