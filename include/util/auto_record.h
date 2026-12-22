@@ -20,7 +20,8 @@ extern "C" {
  *   on and the next return to manual starts a new post-roll. Plugin control during the post-roll
  *   neither ends nor extends it.
  * - Only a recording started here is ever finished here. One started or stopped by hand is left
- *   alone, and stopping by hand always works.
+ *   alone, and stopping by hand always works. One started here that a client then asks for
+ *   (recordingStart) is the client's from then on.
  */
 
 // What follows the stop button belongs to the session: an orgasm the session did not prevent can
@@ -63,6 +64,9 @@ auto_record_action_t auto_record_step(
 
 /** Result of the start that AUTO_RECORD_START asked for. */
 void auto_record_started(auto_record_t* ar, bool ok);
+
+/** A client asked for a recording while this one was open: it is not finished here any more. */
+void auto_record_taken_over(auto_record_t* ar);
 
 /** The open recording was closed or replaced, by anyone: menu, error, or the finish asked here. */
 void auto_record_closed(auto_record_t* ar);

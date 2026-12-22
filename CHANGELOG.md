@@ -248,6 +248,11 @@ Bluetooth stack is short of buffers, and a real session.
   out and the screen says "SD card is gone: put it in and restart." The device does not look for the card
   in between, because that would hold up the screen. Checked on the host in part; not yet tried on a
   device.
+- **A recording asked for with `recordingStart` could end by itself.** If an automatic recording (Auto CSV
+  Record) was still running, in the session or the three minutes after it, the request was answered with
+  that file, which then ended with the three minutes. The request now takes the recording over: it runs
+  until it is stopped. The web page hides its Start button at that time, so this concerned other clients.
+  Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

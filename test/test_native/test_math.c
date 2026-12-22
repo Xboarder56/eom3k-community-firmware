@@ -304,6 +304,7 @@ void test_ar_recording_by_hand_is_left_alone(void);
 void test_ar_restart_by_hand_makes_it_a_recording_by_hand(void);
 void test_ar_failed_start_is_tried_once_per_session(void);
 void test_ar_recording_lost_to_an_error_is_not_finished_later(void);
+void test_ar_a_recording_a_client_asked_for_is_not_finished(void);
 void test_ar_close_that_was_not_reported_cannot_finish_a_later_recording(void);
 void test_ar_setting_turned_off_in_the_session_still_gives_the_post_roll(void);
 void test_ar_clock_wrap_in_the_post_roll(void);
@@ -821,6 +822,7 @@ int main(void) {
     RUN_TEST(test_ar_restart_by_hand_makes_it_a_recording_by_hand);
     RUN_TEST(test_ar_failed_start_is_tried_once_per_session);
     RUN_TEST(test_ar_recording_lost_to_an_error_is_not_finished_later);
+    RUN_TEST(test_ar_a_recording_a_client_asked_for_is_not_finished);
     RUN_TEST(test_ar_close_that_was_not_reported_cannot_finish_a_later_recording);
     RUN_TEST(test_ar_setting_turned_off_in_the_session_still_gives_the_post_roll);
     RUN_TEST(test_ar_clock_wrap_in_the_post_roll);

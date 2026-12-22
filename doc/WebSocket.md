@@ -911,8 +911,7 @@ A later `status` during the squeezes:
 Since 2.1.1 (feature `recordingControl`). Start or stop the SD-card recording, like "Start
 Recording" and "Stop Recording" in the Edging Menu, but without a message on the device's screen
 (the recording mark on the screen shows it). Both take `{}` and support `nonce`. Starting while a
-recording runs, or stopping while none does, changes nothing and is not an error: the reply
-reports the current state.
+recording runs, or stopping while none does, is not an error: the reply reports the current state.
 
 The device carries the request out at the next step of its control loop and then replies, usually
 within a few hundred milliseconds (opening the file, or the last save of a stop). The reply has
@@ -937,7 +936,9 @@ Until the file is closed, `logList` shows it with `"recording": true`, `logGet` 
 are refused with `recording_active`, and a start is refused with `saving`.
 
 A recording started here is like one started from the menu: `record_auto_sessions` never finishes
-it. While it runs, `logGet` and `serialCmd cat` are refused with `recording_active`; stop it
+it. Since 2.1.3 that also holds for a start while a recording that `record_auto_sessions` began is
+running (in the session or in the three minutes after it): the same file goes on until it is
+stopped. Before, it ended with the three minutes. While it runs, `logGet` and `serialCmd cat` are refused with `recording_active`; stop it
 first.
 
 Refused with `code`: `no_sd` (no SD card), `open_failed` (the file could not be opened),

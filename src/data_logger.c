@@ -735,8 +735,8 @@ static bool sd_present(void) {
 /**
  * Carry out a start or stop that another task asked for (data_logger_request). Quiet, like the
  * automatic start and finish: a message would take the next button press, and the client that
- * asked gets the result. A start while a recording is open, or a stop while none is, changes
- * nothing. Never waits for the card's writer: a stop only tells it to finish.
+ * asked gets the result. A start while a recording is open only makes it the client's (it is not
+ * finished by itself any more); a stop while none is changes nothing. Never waits for the card's writer: a stop only tells it to finish.
  */
 static void request_tick(void) {
     portENTER_CRITICAL(&marker_lock);
@@ -752,9 +752,11 @@ static void request_tick(void) {
 
     if (action == RECORD_REQUEST_START) {
         if (logger_state.active) {
-            // Already recording. One whose file is still being opened has no name yet: the
+            // Already recording: from now on the client's, also one that record_auto_sessions
+            // started and would finish. One whose file is still being opened has no name yet: the
             // requester waits for the open as for its own start, and replies "starting" if it
             // takes too long, never OK without a name.
+            auto_record_taken_over(&auto_record);
             if (opening.pending) opened_seq = opening.seq;
         } else if (!sd_present()) {
             result = RECORD_RESULT_NO_SD;

@@ -301,3 +301,32 @@ void test_ar_clock_wrap_in_the_post_roll(void) {
 void test_ar_post_roll_is_three_minutes(void) {
     TEST_ASSERT_EQUAL_UINT32(180000UL, AUTO_RECORD_POST_ROLL_MS);
 }
+
+void test_ar_a_recording_a_client_asked_for_is_not_finished(void) {
+    // recordingStart in the post-roll, and during the session.
+    for (int during = 0; during < 2; during++) {
+        reset();
+        step(MANUAL, 30);
+        step(AUTO, 30);
+        TEST_ASSERT_EQUAL(1, starts);
+        if (during) auto_record_taken_over(&ar);
+        step(MANUAL, 1000);
+        if (!during) auto_record_taken_over(&ar);
+        for (int i = 0; i < 10; i++) step(MANUAL, POST_ROLL / 5);
+        TEST_ASSERT_TRUE(open);
+        TEST_ASSERT_EQUAL(0, finishes);
+        // The next session joins it and does not finish it either.
+        step(AUTO, 30);
+        step(MANUAL, 1000);
+        step(MANUAL, POST_ROLL + 1000);
+        TEST_ASSERT_TRUE(open);
+        TEST_ASSERT_EQUAL(1, starts);
+        // Stopped, the one after that is automatic again.
+        close_by_hand();
+        step(AUTO, 30);
+        step(MANUAL, 1000);
+        step(MANUAL, POST_ROLL + 1000);
+        TEST_ASSERT_EQUAL(2, starts);
+        TEST_ASSERT_EQUAL(1, finishes);
+    }
+}
