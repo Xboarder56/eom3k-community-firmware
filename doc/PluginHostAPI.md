@@ -127,6 +127,8 @@ Values and variables:
 * **One character counts as its code.** In a calculation or a comparison the text `"5"` is 53, so
   `"5"` + 1 is 54, while `"12"` + 1 is 13. `get_system_config` returns text: a setting of 9 reads as
   57 there.
+* **The Wi-Fi password is not for plugins** (since 2.1.3). `get_system_config("wifi_key")` is an error; every
+  other setting can be read.
 * **Text that starts with `$` is taken for a variable.** `notify("$5")` is an error. Put something in
   front of it.
 * **A function cannot calculate straight into a plugin variable.** In a function, `$x += 1`,

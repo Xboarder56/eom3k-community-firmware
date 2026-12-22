@@ -213,6 +213,8 @@ and no iPhone was tried.
     in the network (mDNS) usually hold 4 KB, not 18.
   - For developers: a failed assertion prints its address, not file and line; the release has the ELF that
     turns it back. The serial log has no colours any more.
+- **Plugins can no longer read the Wi-Fi password.** `get_system_config("wifi_key")` is an error now. No
+  shipped plugin asked for it.
 - **A client's `stop` takes no lock.** Commands now run one at a time whichever way they come (Wi-Fi or
   Phone Link), and `stop` alone does not wait for its turn. A `setMotor` or `setMode` that was running
   when a stop came no longer ends it. Over Wi-Fi alone nothing else changes. Checked on the host.

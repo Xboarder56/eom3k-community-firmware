@@ -25,7 +25,7 @@ const PERM_TEXT = {
   'ui:led': 'Sets the knob\'s light',
   'ui:notify': 'Shows messages on the device',
   'syscfg:write': 'Changes the device\'s settings',
-  'syscfg:read': 'Reads the device\'s settings, your Wi-Fi password too',
+  'syscfg:read': 'Reads the device\'s settings',
   net: 'Uses your network and the internet',
   ble: 'Talks to its Bluetooth toy',
 };
@@ -38,7 +38,7 @@ function permItems(perms) {
     const all = what === '*' ? Object.keys(PERM_TEXT).filter((k) => k.startsWith(group + ':')) : [];
     for (const k of all.length ? all : [p]) said.add(PERM_TEXT[k] || PERM_TEXT[group] || p);
   }
-  return Array.from(said, (t) => h('li' + (/network|settings/.test(t) ? '.warn-text' : ''), { text: t }));
+  return Array.from(said, (t) => h('li' + (/network|Changes the device/.test(t) ? '.warn-text' : ''), { text: t }));
 }
 
 // As SemVer: 2.1.0-rc.9 < 2.1.0-rc.10 < 2.1.0 < 2.1.1; what follows a "+" does not count.

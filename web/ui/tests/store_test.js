@@ -149,8 +149,8 @@ test('list: comparing versions, reading permissions', async () => {
   check('versions: every pair in SemVer\'s order', wrong.length === 0, wrong);
   check('versions: "v" and what follows "+" do not count', await page.evaluate(() => verCmp('v1.0.0+HEAD', '1.0.0') === 0));
   const perms = (p) => page.evaluate((x) => permItems(x).map((li) => (li.className ? '! ' : '') + li.textContent), p);
-  check('permissions: in words, the network and the settings in a colour', JSON.stringify(await perms(['net:http', 'syscfg:read', 'motor:write'])) ===
-    JSON.stringify(['! Uses your network and the internet', '! Reads the device\'s settings, your Wi-Fi password too', 'Runs the motor']), await perms(['net:http', 'syscfg:read', 'motor:write']));
+  check('permissions: in words, the network in a colour', JSON.stringify(await perms(['net:http', 'syscfg:read', 'motor:write'])) ===
+    JSON.stringify(['! Uses your network and the internet', 'Reads the device\'s settings', 'Runs the motor']), await perms(['net:http', 'syscfg:read', 'motor:write']));
   check('permissions: a group\'s "*" is all of it', (await perms(['ui:*'])).length === 3 && (await perms(['syscfg:*'])).length === 2, await perms(['ui:*']));
   check('permissions: the Bluetooth ones are one line', JSON.stringify(await perms(['ble:write', 'ble:read', 'ble:notify'])) === '["Talks to its Bluetooth toy"]');
   check('permissions: one the page does not know is shown as it is', JSON.stringify(await perms(['laser:fire', 'constructor'])) === '["laser:fire","constructor"]', await perms(['laser:fire', 'constructor']));
@@ -170,7 +170,7 @@ test('install: what to know first, then the same install as from a file', async 
   await modal(page).waitFor();
   const text = await modal(page).innerText();
   check('install: the warning, the version, the author and the size before it', /big-one title 1\.0\.0/.test(text) && /Untested on real hardware/.test(text) && /By Someone, 18 KB/.test(text) && /Try it with nothing attached first/.test(text), text);
-  check('install: the permissions are the file\'s, not the list\'s', /Runs the motor/.test(text) && /your Wi-Fi password too/.test(text) && /network and the internet/.test(text) && !/Shows messages/.test(text), text);
+  check('install: the permissions are the file\'s, not the list\'s', /Runs the motor/.test(text) && /Reads the device.s settings/.test(text) && /network and the internet/.test(text) && !/Shows messages/.test(text), text);
   const colours = await modal(page).locator('p').evaluateAll((ps) => ps.slice(0, 2).map((p) => getComputedStyle(p).color));
   const amber = await page.evaluate(() => { const e = document.createElement('i'); e.className = 'warn-text'; document.body.appendChild(e); return getComputedStyle(e).color; });
   check('install: the warning comes first, in the warning colour', colours[0] === amber && colours[1] !== amber, [colours, amber]);

@@ -113,8 +113,7 @@ with a note.)
 
 The button downloads the file and checks it; then the page shows what to know before anything goes to the
 device: the warning the plugin comes with (such as "Untested on real hardware"), what it may do, in plain
-words (reading the device's settings includes the Wi-Fi password; these and network access are in
-a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
+words (changing the device's settings and network access are in a colour), what it replaces, its author, and a link to its page on GitHub. After that it is the same install as
 **Install a file**: only in manual mode with the motor off, not while the controls are locked, loaded
 at once if the device can. It sends nothing to the motor, and STOP works all the while.
 
