@@ -1403,12 +1403,16 @@ class Device:
         self.boot()
 
     # ---- firmware updates (src/api/firmware.c, src/util/firmware_job.c) ----
-    # Its own page is the one at 127.0.0.1; the same page opened as localhost is another site's (web_origin.c).
+    # As web_origin_check(), roughly: the Origin is the Host, the first X-Forwarded-Host or the device's address.
     def fw_address(self):
         return "http://127.0.0.1:%d" % ARGS.port
 
     def fw_foreign(self, c):
-        return c.ws.request.headers.get("Origin") not in (None, self.fw_address())
+        head = c.ws.request.headers
+        origin = head.get("Origin")
+        return origin is not None and origin.split("://")[-1].lower() not in (
+            head.get("Host", "").lower(), head.get("X-Forwarded-Host", "").split(",")[0].strip().lower(),
+            self.fw_address().split("://")[1])
 
     def fw_own_page(self, c):
         if self.fw_foreign(c):

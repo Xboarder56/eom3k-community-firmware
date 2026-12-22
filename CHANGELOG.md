@@ -122,10 +122,11 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
   - **The page says how it ended,** after the restart too: the new version, or that the old one is back.
   - An older version can be installed, with a warning. Not over Phone Link.
   - WebSocket: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, feature `firmwareUpdate`
-    ([doc/WebSocket.md](doc/WebSocket.md)). Taken only from the page at the device's own address, or from a
-    program that is no browser: a web page from elsewhere cannot start one (`not_own_page`).
-  - The update address (`remote_update_url`) can be changed only there too, no longer by other web pages
-    (`configSet` lists it as `ignored`), over Phone Link or by a plugin (`set_system_config`).
+    ([doc/WebSocket.md](doc/WebSocket.md)). Taken only from the device's own page (under any name, through a
+    forwarded port or a reverse proxy that passes on `Host`), or from a program that is no browser: a web page from
+    elsewhere cannot start one (`not_own_page`).
+  - The update address (`remote_update_url`) can no longer be changed by other web pages (`configSet` lists it as
+    `ignored`) or by a plugin (`set_system_config`).
 - **Update via Internet** (also in the Update menu) refuses an image of another project before it erases
   anything, and gives up when the server sends nothing for 20 seconds. The server of the image must have a
   certificate for its own name; before, one for any name was taken.

@@ -444,7 +444,7 @@ an allow-list: a command added later is `not_over_ble` until it is added there.
 | `setMotor`, `setMode` | yes | Start or end "the phone drives" (section 10) |
 | `streamEvents`, `streamReadings` | yes | Readings at most 2 Hz |
 | `resetDenials`, `mark`, `calibrate`, `recordingStart`, `recordingStop`, `logList` | yes | |
-| `configList`, `configSet`, `configSave`, `configSchema` | yes | `configSet` does not take `remote_update_url` here (`ignored`). `configList` about 1.9 KB; a `configSchema` page up to 3 KB; `configSave` takes up to 4 s to reply |
+| `configList`, `configSet`, `configSave`, `configSchema` | yes | `configList` about 1.9 KB; a `configSchema` page up to 3 KB; `configSave` takes up to 4 s to reply |
 | `pluginList`, `pluginConfig`, `pluginConfigSet`, `pluginEvent` | yes | |
 | `getDevices`, `getSDStatus`, `getWiFiStatus`, `clientList` | yes | |
 | `setLock` | yes | Released when this link is lost |

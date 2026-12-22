@@ -157,7 +157,7 @@ static void _drop_unusable_ssl(cJSON* command, cJSON* ignored) {
 
 /**
  * remote_update_url is where firmware comes from: a web page that is not the device's own may not change it
- * (nor update, api/firmware.c), or the user's next tap on Update would install what that page chose. Every
+ * (nor update, api/firmware.c; a paired phone may), or the user's next tap on Update would install what that page chose. Every
  * member of that name goes, in any letter case. One that repeats the value it has is no change, and is
  * not reported: a client may send back all that configList gave.
  */

@@ -92,8 +92,8 @@ a session or a recording for you: stop them first, and unlock the controls. The
 page then says whether the new version runs. If anything goes wrong on the way, the version you have goes on
 running. An older version can be installed too, with a warning.
 
-There is no password: anyone who can open your control page can do this. It works only when the page is open at the
-device's own address (its IP address or `eom3k.local`); under any other name the page tells you which to use.
+There is no password: anyone who can open your control page can do this. Behind a reverse proxy that does not pass on
+the address the page was opened at, the page says what to do.
 
 ### Automatic rollback
 
@@ -112,7 +112,7 @@ There are two channels:
 
 The channel is the `remote_update_url` setting. There is no menu item for it. To change it, edit
 `config.json` on the SD card and restart the device, or use the control page: Settings > Advanced > Update >
-Update Channel URL, with the page open at the device's own address (its IP address or `eom3k.local`):
+Update Channel URL:
 
 - Join the test channel:
   `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`

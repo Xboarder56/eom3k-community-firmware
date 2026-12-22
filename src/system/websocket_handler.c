@@ -908,17 +908,33 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
     close(sockfd);
 }
 
+/** A header's text into buf; NULL if there is none. *cut: it did not fit, and buf holds its beginning. */
+static const char* _header(httpd_req_t* req, const char* name, char buf[WEB_ORIGIN_MAX], bool* cut) {
+    buf[0] = '\0';
+    esp_err_t err = httpd_req_get_hdr_value_str(req, name, buf, WEB_ORIGIN_MAX);
+    *cut = err != ESP_OK && err != ESP_ERR_NOT_FOUND;
+    return err == ESP_ERR_NOT_FOUND ? NULL : buf;
+}
+
 esp_err_t websocket_note_origin(httpd_req_t* req) {
     websocket_client_t* client = (websocket_client_t*)req->sess_ctx;
     if (client == NULL) return ESP_OK;
-    char origin[WEB_ORIGIN_MAX], mdns[64];
-    web_origin_self_t self = { .ip = wifi_manager_get_local_ip(), .mdns_name = mdns };
+    // On this task's stack: nothing of a command is on it at a handshake.
+    char origin_buf[WEB_ORIGIN_MAX], host_buf[WEB_ORIGIN_MAX], forwarded_buf[WEB_ORIGIN_MAX], mdns[64];
+    bool cut, host_cut, forwarded_cut;
+    const char* origin = _header(req, "Origin", origin_buf, &cut);
+    const char* host = _header(req, "Host", host_buf, &host_cut);
+    const char* forwarded = _header(req, "X-Forwarded-Host", forwarded_buf, &forwarded_cut);
+    web_origin_self_t self = {
+        .host = host_cut ? NULL : host,
+        // Of a long list the first entry is enough, if it is whole.
+        .forwarded_host = forwarded_cut && strchr(forwarded_buf, ',') == NULL ? NULL : forwarded,
+        .ip = wifi_manager_get_local_ip(),
+        .mdns_name = mdns,
+    };
     http_server_get_address(&self.https, &self.port);
     wifi_manager_get_mdns_name(mdns);
-    esp_err_t err = httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin));
-    // One that does not fit is longer than any of ours: foreign, like any other failure to read it.
-    client->own_page = (err == ESP_OK || err == ESP_ERR_NOT_FOUND) &&
-                       web_origin_may_update(err == ESP_OK ? origin : NULL, client->peer, &self);
+    client->own_page = !cut && web_origin_may_update(origin, client->peer, &self);
     return ESP_OK;
 }
 

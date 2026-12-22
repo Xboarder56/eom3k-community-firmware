@@ -185,8 +185,8 @@ accepted, so a client that sends back everything `configList` gave it keeps work
 `configSchema` marks such a setting with `"localOnly": true`.
 
 `remote_update_url`, the address firmware updates come from, is taken only from the device's own page or from a
-program that is no browser (since 2.1.3; see `firmwareInfo`, "Only from the device's own page"), and not over Phone
-Link. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
+program that is no browser (since 2.1.3; see `firmwareInfo`, "Only from the device's own page"), and from a phone over
+Phone Link. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
 `{"remote_update_url": "not_own_page"}`, and `address` names the page to use. The other values of the same `configSet` are
 in use. Sending the value it already has is no change and not listed.
 
@@ -547,7 +547,7 @@ update. Takes `{}`.
 |partition|String|Where it runs from, `"app0"` or `"app1"`. Every update changes it: the sure sign, after the restart, of whether the new firmware runs, also when both have the same version|
 |confirmed|Boolean|`false` while a new firmware is on trial: it keeps itself after 30 seconds, and a restart before that goes back to the old one|
 |allowed|Boolean|Whether this connection may update the device (see "Only from the device's own page")|
-|address|String|The address of the device's own page, `http://192.168.1.20/`: the one to open where `allowed` is `false`. Empty without one|
+|address|String|The device's own address, `http://192.168.1.20/`: the page to open where `allowed` is `false`. Empty without one|
 |state|String|`idle`, `preparing`, `receiving` (an upload: send the pieces), `downloading` (online), `verifying`, `restarting`, or `ending` (over; back to normal in a moment)|
 |upload|Boolean|During an update: a file that a client sends (`true`) or the online update|
 |done, size|Numeric|During an update: bytes written so far, and in all (0 until it is known)|
@@ -574,21 +574,29 @@ everything works again, Bluetooth is started again (the toys must be connected a
 `idle` and `result` says why.
 
 **Only from the device's own page.** `firmwareOnline` and `firmwareUpload` (`check`, `abort` and the pieces
-too) are taken from a page only if it was opened at the device's own address; other commands do not ask. Otherwise a web page
-from anywhere, open in a browser on the same network, could replace the firmware. The device looks at the
-`Origin` header of the WebSocket's handshake, which a page cannot change, and compares it with itself, not with
-`Host` (with DNS rebinding both name the foreign site):
+too) are taken from the device's own page, not from another web page; other commands do not ask. Otherwise a web page
+from anywhere, open in a browser on the same network, could replace the firmware. The page's site is in the
+`Origin` header of the WebSocket's handshake. It is the device's own if its host and port are those of
 
-- its IP address and `<name>.local`, the name it announces over mDNS now, with `http` or `https` and the port, as its
-  server runs. Case and a dot at the end do not matter.
-- Everything else is refused with `code` `not_own_page` before anything of the command is looked at, and `address` says what to
-  open instead: another site, `null` (a page opened from a file), the bare name (`http://eom3k/`: DNS resolves it, and any
-  client can change the name), a router's own name for the device (`eom3k.lan`), a reverse proxy, a port forward.
+- the request's `Host` header: whatever name the device is reached by, `http://eom3k/`, a router's name, a
+  forwarded port, or a domain behind a reverse proxy that passes `Host` on, or
+- the first entry of `X-Forwarded-Host`, for a proxy that puts its own in `Host`, or
+- the device's IP address, or `<name>.local` as it announces itself over mDNS now, with `http` or `https` and the
+  port as its server runs.
+
+Letter case, a dot at the end and the default port of the Origin's scheme do not matter (`https` in front of the
+device's `http` is fine). A page cannot set any of the three headers. More to it:
+
+- Everything else, `null` too (a page opened from a file), is refused with `code` `not_own_page` before anything of the
+  command is looked at. For the own page that happens only behind a proxy that replaces `Host` and does not say so:
+  let it pass `Host` on ([WebUI.md](WebUI.md#firmware-updates)), or open `address` for the update.
+- This does not keep out DNS rebinding, where somebody points a name of theirs at the device's address, so that `Origin` and
+  `Host` agree.
 - Without an `Origin` the client is allowed: it is a script or a tool, not a browser, and could write any
   header it likes. This keeps out web pages, not programs on your network: those need no password, as for
   every command.
 - The device itself is not: a plugin could open a WebSocket to the device it runs on.
-- `remote_update_url`, where updates come from, belongs to it: `configSet` takes it from the device's own page only,
+- `remote_update_url`, where updates come from, belongs to it: `configSet` takes it from another web page no more than an update,
   and a plugin's `set_system_config` never.
 
 An update asked for this way never ends a session or a recording. Refused with `code`, before

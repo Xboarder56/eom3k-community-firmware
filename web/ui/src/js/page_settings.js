@@ -246,7 +246,7 @@ const pageSettings = {
     const say = [];
     if (took.length) say.push(!told ? 'In use. The device has not said yet whether it is saved.' : store.notSaved ? 'In use, but not saved: ' + notSavedText() : 'Saved.');
     if (ignored.length) {
-      say.push('Not taken: ' + names(ignored) + '. ' + (ignored.some((k) => /ssl/.test(k)) ? 'Use SSL needs its certificate and key files on the SD card.' : address != null ? 'The update address can be changed only at the device\'s own address' + (address && ', ' + address) + '.' : 'The device cannot use what was entered.'));
+      say.push('Not taken: ' + names(ignored) + '. ' + (ignored.some((k) => /ssl/.test(k)) ? 'Use SSL needs its certificate and key files on the SD card.' : address != null ? 'To change the update address here, the proxy between this page and the device must pass on the Host header' + (address && '; or open ' + address) + '.' : 'The device cannot use what was entered.'));
     }
     if (fixed.length) say.push('The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, c[f.key])).join(', ') + '.');
     if (bt) say.push('Bluetooth stays off because Wi-Fi is on. To have both, turn on Bluetooth With WiFi as well (Advanced, Networking).');

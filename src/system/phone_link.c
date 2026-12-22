@@ -1727,6 +1727,8 @@ void phone_link_init(void) {
     memset(&_client, 0, sizeof(_client));
     _client.fd = -1;
     _client.transport = WS_TRANSPORT_BLE;
+    // Paired at the device: never a foreign page (configSet remote_update_url).
+    _client.own_page = true;
 }
 
 void phone_link_apply(void) {

@@ -172,10 +172,17 @@ is being saved, a plugin is being installed, or in the first 30 seconds of a new
 While it runs nothing can start the motor and the device does nothing else. STOP can be pressed at any time; it
 changes nothing then. **Cancel** works until everything has arrived.
 
-**Only at the device's own address.** The device takes an update only from the page opened at its IP address or its own
-name (`eom3k.local`), so that no other web page can start one. Opened by its bare name (`http://eom3k/`), a router's name for it, through a
-proxy or a port forward, the page works, but says in place of the buttons which address to open. The
-update address can be changed on Settings only there too. The
+**Only from the device's own page,** so that no other web page can start one. It works under every name the
+device is reached by, through a forwarded port and through a reverse proxy, if the proxy passes on the `Host`
+header or sends `X-Forwarded-Host` (Caddy and Traefik do). nginx does not by itself; its `location` needs, besides the
+WebSocket lines:
+
+```
+proxy_set_header Host $http_host;
+```
+
+(`$http_host` keeps the port, `$host` drops it.) Without it the page works, but says in place of the buttons that the proxy
+must pass on the header, or which address to open for the update. The same goes for changing the update address on Settings. The
 demo page and a page opened from a file cannot update a device, and say so. If the update address
 (`remote_update_url`) is not this project's, the page names it before it starts.
 

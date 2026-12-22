@@ -58,11 +58,11 @@ const fwUpdate = {
     }));
     return this.box;
   },
-  // The device takes updates only from the page at its own address (Origin). Another name for it, a proxy,
-  // the demo or a file is not that.
+  // The device takes updates only from its own page, which it knows by the address the page was opened at (Origin
+  // and Host). Behind a proxy that puts its own in Host it cannot tell; the demo or a file is not it.
   refuse(address) {
     this.box.hidden = false;
-    clear(this.box, h('p.small', null, address ? ['The device takes updates only from its own address. To update, open ', h('a', { href: address, text: address }), '.']
+    clear(this.box, h('p.small', null, address ? ['For updates from this page, the proxy between it and the device must pass on the Host header; or open ', h('a', { href: address, text: address }), ' for the update.']
       : 'This page cannot update a device. For that, open the page at the device\'s own address.'));
   },
   say(text, kind) {

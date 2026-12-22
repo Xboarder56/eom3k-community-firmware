@@ -271,13 +271,14 @@ void test_update_address_has_no_old_name(void);
 void test_update_address_plugins_never(void);
 
 // test_web_origin.c
-void test_web_origin_own_addresses(void);
-void test_web_origin_scheme_and_port(void);
-void test_web_origin_foreign_sites(void);
+void test_web_origin_host_of_the_request(void);
+void test_web_origin_ports(void);
+void test_web_origin_behind_a_proxy(void);
+void test_web_origin_ipv6(void);
+void test_web_origin_own_address_whatever_host_says(void);
 void test_web_origin_malformed(void);
 void test_web_origin_no_header(void);
 void test_web_origin_who_may_update(void);
-void test_web_origin_names_we_do_not_have(void);
 
 // test_transfer.c
 void test_transfer_plugin_names(void);
@@ -760,13 +761,14 @@ int main(void) {
     RUN_TEST(test_update_address_has_no_old_name);
     RUN_TEST(test_update_address_plugins_never);
     // test_web_origin.c
-    RUN_TEST(test_web_origin_own_addresses);
-    RUN_TEST(test_web_origin_scheme_and_port);
-    RUN_TEST(test_web_origin_foreign_sites);
+    RUN_TEST(test_web_origin_host_of_the_request);
+    RUN_TEST(test_web_origin_ports);
+    RUN_TEST(test_web_origin_behind_a_proxy);
+    RUN_TEST(test_web_origin_ipv6);
+    RUN_TEST(test_web_origin_own_address_whatever_host_says);
     RUN_TEST(test_web_origin_malformed);
     RUN_TEST(test_web_origin_no_header);
     RUN_TEST(test_web_origin_who_may_update);
-    RUN_TEST(test_web_origin_names_we_do_not_have);
     // end of test_web_origin.c
     // test_transfer.c
     RUN_TEST(test_transfer_plugin_names);

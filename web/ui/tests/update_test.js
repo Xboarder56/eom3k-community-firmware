@@ -303,23 +303,53 @@ test('file: older, cancelled, cut off, damaged, a second page', async () => {
   check('older: no page errors', !page.errors.length, page.errors);
 });
 
-test('own page: another address, the demo, a file', async () => {
+// A reverse proxy in front of the device on a port of its own; head(text): what it makes of each request's head.
+async function proxy(dev, head) {
+  const net = require('net');
+  const server = net.createServer((from) => {
+    const to = net.connect(dev.port, '127.0.0.1');
+    let got = Buffer.alloc(0);
+    const first = (d) => {
+      got = Buffer.concat([got, d]);
+      const end = got.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      from.off('data', first);
+      to.write(head(got.subarray(0, end).toString()) + '\r\n\r\n');
+      to.write(got.subarray(end + 4));
+      from.pipe(to);
+    };
+    from.on('data', first);
+    to.pipe(from);
+    for (const s of [from, to]) s.on('error', () => { from.destroy(); to.destroy(); });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  server.unref();
+  return 'http://localhost:' + server.address().port;
+}
+
+test('own page: other names, a port forward, proxies, the demo, a file', async () => {
   const dev = await mockDevice();
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: 'dark' });
   const page = await ctx.newPage();
-  // The same page and device by another name: to the device another site's.
-  await page.goto('http://localhost:' + dev.port + '/#device');
+  const replaced = (h) => h.replace(/^Host: .*$/im, 'Host: 127.0.0.1:' + dev.port);
+  for (const [what, base] of [['another name', 'http://localhost:' + dev.port], ['a port forward', await proxy(dev, (h) => h)],
+    ['a proxy that sends X-Forwarded-Host', await proxy(dev, (h) => replaced(h) + '\r\nX-Forwarded-Host: ' + /^Host: (.*)$/im.exec(h)[1] + ', inner.lan')]]) {
+    await page.goto(base + '/#device');
+    await box(page).waitFor({ timeout: 8000 });
+    check('own page: ' + what + ': updates work', await button(page, 'Install a file').isVisible() && !(await box(page).locator('a').count()), await box(page).innerText());
+  }
+  await page.goto(await proxy(dev, replaced) + '/#device');
   await box(page).waitFor({ timeout: 8000 });
-  check('own page: one sentence, with the address to use', (await box(page).innerText()).trim() === 'The device takes updates only from its own address. To update, open ' + dev.base + '/.', await box(page).innerText());
+  check('own page: a proxy that replaces Host: one sentence, with what to do', (await box(page).innerText()).trim() === 'For updates from this page, the proxy between it and the device must pass on the Host header; or open ' + dev.base + '/ for the update.', await box(page).innerText());
   check('own page: a link there, no buttons', (await box(page).locator('a').getAttribute('href')) === dev.base + '/' && !(await box(page).locator('button').count()));
-  check('own page: the rest of the page works', await page.locator('#stop').evaluate((e) => e.dataset.state === 'ready'));
+  check('own page: the rest of the page works', await until(() => page.locator('#stop').evaluate((e) => e.dataset.state === 'ready')));
   await shot(page, 'other-address');
-  // What a page elsewhere would send by itself.
-  const r = await page.evaluate(() => new Promise((resolve) => {
-    const ws = new WebSocket('ws://' + location.host + '/');
+  // What a page elsewhere sends by itself: straight to the device, which then has its own Host.
+  const r = await page.evaluate((host) => new Promise((resolve) => {
+    const ws = new WebSocket('ws://' + host + '/');
     ws.onopen = () => ws.send(JSON.stringify({ firmwareOnline: {}, firmwareUpload: { size: 1, head: '', segments: [] } }));
     ws.onmessage = (e) => /firmware/.test(e.data) && resolve(JSON.parse(e.data));
-  }));
+  }), '127.0.0.1:' + dev.port);
   check('own page: the commands are refused', r.firmwareOnline.code === 'not_own_page' && r.firmwareUpload.code === 'not_own_page', r);
   // Nor may it change where updates come from: the other settings of the same save are taken.
   await page.evaluate(() => (location.hash = '#settings'));
@@ -330,7 +360,7 @@ test('own page: another address, the demo, a file', async () => {
   await field('screen_dim_seconds').fill('33');
   await page.locator('#savebar button', { hasText: 'Save' }).click();
   const t = await until(async () => /Not taken/.test(await toasts(page)) && toasts(page), 8000);
-  check('own page: the update address is not changed from elsewhere, and why', /Not taken: Update Channel URL\. The update address can be changed only at the device's own address, http:\/\/127/.test(t), t);
+  check('own page: the update address is not changed from elsewhere, and why', /Not taken: Update Channel URL\. To change the update address here, the proxy between this page and the device must pass on the Host header; or open http:\/\/127/.test(t), t);
   const conf = (await dev.state()).config;
   check('own page: the other setting is', conf.remote_update_url === FEED && conf.screen_dim_seconds === 33, [conf.remote_update_url, conf.screen_dim_seconds]);
   // An update address that is not the project's is named before it is used.
