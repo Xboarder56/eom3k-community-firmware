@@ -58,6 +58,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   page too.
 - **Four vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the limit like
   Ramp/Stop.
+- **Pulses for a valve on the motor output,** up to 1000 beats a minute. Only if a plugin asks for them
+  (SeriousKit Pulse). Untested on hardware.
 - **Phone Link, experimental:** control over Bluetooth, without Wi-Fi, from Chrome on an Android phone, or
   Chrome or Edge on a computer. Not on iPhones. Off by default (Networking > Phone Link, with Bluetooth on).
   - The page: <https://xboarder56.github.io/eom3k-community-firmware/start/> (release candidates:
@@ -153,6 +155,8 @@ of it with the firmware's own code, and not yet tried on a device.
   firmware. Since 1.0 the motor stayed at Motor Min Speed. Other values work as before (the default is 30).
 - **The pause after a stop goes on in manual mode.** MANUAL or STOP, then AUTO, used to start the motor at
   once, however long Cooldown Delay was. The main screen shows the pause: "Paused 3 s".
+- **MANUAL while a plugin pulses the motor** turns the motor off. Without pulses the motor keeps its speed, as
+  before.
 - **An update from 1.2.0 or older keeps four settings:** Edge Delay, Max Additional Delay, Minimum On Time and
   Motor Start Speed become Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min Speed. Versions
   1.3.0 to 2.1.2 dropped them; a device that went through one of those has lost the old values.
@@ -219,6 +223,15 @@ of it with the firmware's own code, and not yet tried on a device.
   - Heartbeat and Surge may stop sooner: a sudden change of speed shows in the pressure and can count as a
     squeeze.
   - 2.1.2 and older run them as Pattern.
+- **Plugins can pulse the motor output,** 20 to 1000 beats a minute, for a 12 V valve in place of the motor.
+  Nothing pulses unless a plugin asks for it.
+  [SeriousKit Pulse](https://github.com/Xboarder56/eom3k-community-plugins/tree/main/drivers/seriouskit-pulse)
+  does; read its README first.
+  - Pulses only interrupt a motor that may run. The Arousal Limit, the pause and every stop act as always, at
+    once.
+  - They end with the motor off: with every stop, and when their plugin is turned off, removed or keeps
+    failing, or another one takes the motor. Only the plugin itself can go over to a steady motor.
+  - Toys and wired accessories get the average speed, not the beats.
 - **Wi-Fi networks without a password:** leave the password empty, or press "No password" at WiFi Password on
   the web page. **Anyone nearby can then open the control page and run the motor.** With a password set, the
   device never joins an open or weaker network of the same name.
@@ -351,13 +364,17 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
 - A reply that the network took only in part is finished, or the connection is closed.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
-  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale` and `phoneLink` in `getState`; the
-  event `sensor_fault`.
+  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse` and `phoneLink` in
+  `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
+  recording names the pulses in its `events` column (`pulse=100/50`).
 - `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
   newest.
 
 ### For plugin authors
 [doc/PluginHostAPI.md](doc/PluginHostAPI.md) has the details, and now lists the traps of the plugin language.
+- **New:** `set_motor_pulse` switches the motor output on and off, 20 to 1000 beats a minute, and
+  `get_motor_pulse` reads it. **`end_motor_pulse` leaves the motor steadily on:** for a valve end the session
+  instead.
 - **New:** `set_motor_scale` (0 to 100 %) lowers automatic mode's speed for the rest of a session,
   `get_motor_scale` reads it. It can only lower; the limit and every stop work as before.
 - **Toy plugins get `mode_set` and `user_stop`,** so that one with a pattern of its own can end it on STOP.
@@ -374,6 +391,7 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 ### For developers
 - `eom3k-idf61` is the released build and the default. `eom3k` (ESP-IDF 4.4) is only built by CI, to keep
   merges from upstream working; it cannot detect a sensor fault.
+- Only `src/system/motor_output.c` writes the motor. Every build checks it (`tools/motor_owner_check.py`).
 - A failed assertion prints an address instead of file and line. The release has the ELF that turns it back.
 - The web page's tests are in `web/ui/tests` and run in CI. A release also publishes the phone page that
   matches it ([doc/Building.md](doc/Building.md#the-projects-web-pages)). `tools/ble-phone/ble_check.py`
