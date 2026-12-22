@@ -109,7 +109,9 @@ up the device's memory. Send one command per message where you can, as the web p
 "no_memory"}`, at the top level or under the command's name. This does not mean nothing ran:
 a command is skipped only when the device cannot set up its reply before running it, or (since
 2.1.3) when it is not the first command of its message and free memory is below 20 KB, the level
-at which readings pause; `stop` is never skipped that way. Skipped commands have no reply of their
+at which readings pause. `stop` is never skipped (since 2.1.3 also not without memory to read the
+message or for its reply; keep it alone in its message: up to 63 bytes need no memory to arrive).
+Its reply may then be missing, or be `no_memory`. Skipped commands have no reply of their
 own, and the top-level `no_memory` says some were skipped. If the
 commands ran but the finished reply could not be built or printed, their results are lost and a
 single top-level `no_memory` is sent instead. Before repeating a command that is not safe to run

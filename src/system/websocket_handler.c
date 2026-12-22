@@ -9,6 +9,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
+#include "orgasm_control.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
 #include "util/json_print.h"
@@ -620,6 +621,8 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
                                                          cmd_rsp, "nonce", nonce->valueint
                                                      ) == NULL)) {
                 cJSON_Delete(cmd_rsp);
+                // Except a stop: it needs no memory, only its reply does.
+                if (strcmp(key, "stop") == 0) orgasm_control_stop();
                 websocket_add_error(response, "Out of memory", "no_memory");
                 continue;
             }
@@ -640,6 +643,20 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
         ESP_LOGW(TAG, "Low memory: skipped the rest of a batch");
         websocket_add_error(response, "Out of memory", "no_memory");
     }
+}
+
+/**
+ * A message that could not be parsed: is it valid JSON all the same (the parser ran out of
+ * memory), and does it hold a "stop"? Needs no memory.
+ */
+static bool _valid_unparsed(const char* text, size_t len, bool* has_stop) {
+    json_check_t check;
+    json_capture_t stop = { .key = "stop" };
+    json_check_init(&check, WS_MAX_JSON_DEPTH, false);
+    json_check_capture(&check, &stop, 1);
+    bool valid = json_check_feed(&check, text, len) && json_check_complete(&check);
+    *has_stop = valid && stop.seen;
+    return valid;
 }
 
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
@@ -733,6 +750,8 @@ esp_err_t websocket_handler(httpd_req_t* req) {
 
     httpd_ws_frame_t ws_pkt;
     uint8_t* buf = NULL;
+    // Short messages need no memory: a stop gets in however little is left.
+    uint8_t small[64];
     memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
     ws_pkt.type = HTTPD_WS_TYPE_TEXT;
 
@@ -764,14 +783,19 @@ esp_err_t websocket_handler(httpd_req_t* req) {
     }
 
     if (ws_pkt.len) {
-        buf = calloc(1, ws_pkt.len + 1);
-        if (buf == NULL) {
-            ESP_LOGE(TAG, "Failed to calloc memory for buf");
-            return ESP_ERR_NO_MEM;
+        if (ws_pkt.len < sizeof(small)) {
+            memset(small, 0, sizeof(small));
+            ws_pkt.payload = small;
+        } else {
+            buf = calloc(1, ws_pkt.len + 1);
+            if (buf == NULL) {
+                ESP_LOGE(TAG, "Failed to calloc memory for buf");
+                return ESP_ERR_NO_MEM;
+            }
+            ws_pkt.payload = buf;
         }
 
         // Actually receive frame:
-        ws_pkt.payload = buf;
         ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "httpd_ws_recv_frame failed with %d", ret);
@@ -806,12 +830,23 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             too_deep || too_many_values ? NULL : cJSON_Parse((char*)ws_pkt.payload);
         cJSON* response = cJSON_CreateObject();
 
+        // Out of memory before any command could run: a stop runs all the same.
+        bool out_of_memory = false;
+        if (!too_deep && !too_many_values && (command == NULL || response == NULL)) {
+            bool has_stop;
+            out_of_memory =
+                _valid_unparsed((const char*)ws_pkt.payload, ws_pkt.len, &has_stop);
+            if (has_stop) orgasm_control_stop();
+        }
+
         if (response == NULL) {
             // Nowhere to put a result: run nothing, and say so below.
         } else if (too_deep) {
             websocket_add_error(response, "JSON nested too deeply", "nesting_too_deep");
         } else if (too_many_values) {
             websocket_add_error(response, "Too many values in one message", "too_many_values");
+        } else if (command == NULL && out_of_memory) {
+            websocket_add_error(response, "Out of memory", "no_memory");
         } else if (command == NULL) {
             const char* where = cJSON_GetErrorPtr();
             websocket_add_error(response, where ? where : "Invalid JSON", "parse_error");

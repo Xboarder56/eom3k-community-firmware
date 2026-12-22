@@ -173,6 +173,11 @@ Bluetooth stack is short of buffers, and a real session.
   never have reached the limit. The saved value is now back in use however the setting is
   closed without SAVE; LED Brightness the same. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
+- **The WebSocket `stop` could be skipped when memory ran out.** If the device had no memory to
+  read the message or set up its reply, the stop did not run. It now stops first, whatever
+  happens to the reply; a message of up to 63 bytes needs no memory at all. Valid JSON that could not
+  be read for lack of memory is answered `no_memory`, not `parse_error`. Checked on the host with every
+  allocation failing in turn; not yet tried on a device.
 - **A plugin that stopped the motor and handed it back at once left it running.** A plugin's motor
   speed is written at the next control step, but manual mode started from the speed last written.
   So `set_motor_speed(0)` followed by `release_motor_control()` in the same handler (or a release
