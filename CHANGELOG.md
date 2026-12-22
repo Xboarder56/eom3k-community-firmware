@@ -62,7 +62,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
   slow connection. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
-  a "?". Apart from the quick settings fix, every control does and sends the same as before.
+  a "?". Apart from the fixes, every control does and sends the same as before. It now says when settings are in
+  use but not saved (no SD card), keeps unsaved changes, lists the newest recording first, and its
+  charts no longer cut off tall clenches or draw lines where there were no readings. Checked in
+  a browser against a mock device; not yet tried on a device or an iPhone.
 - **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
   limit like Ramp/Stop. Not yet tried on a device.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
