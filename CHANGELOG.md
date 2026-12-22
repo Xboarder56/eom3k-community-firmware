@@ -390,6 +390,13 @@ Bluetooth stack is short of buffers, and a real session.
   away nothing changes, also for Bluetooth toys. It still stays with an access point for as long
   as the link holds. Checked with a simulated radio; not yet tried on a device.
 
+- **The web page stayed on "connecting" on iPhones when the device's address was long.** The web server
+  refused requests with more than about 510 bytes of headers. Safari's request for the page's
+  connection has about 494 at `eom3k.local`, and the address counts twice, so a name of 20 characters
+  or more (`edge-o-matic-3000.local`) was too long: the page loaded but never connected, STOP
+  included. The limit is now 1024 bytes. Checked on the host with the real web server; not yet tried with an
+  iPhone.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.

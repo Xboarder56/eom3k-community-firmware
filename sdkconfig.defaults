@@ -486,7 +486,11 @@ CONFIG_ESP_HTTP_CLIENT_ENABLE_DIGEST_AUTH=y
 #
 # HTTP Server
 #
-CONFIG_HTTPD_MAX_REQ_HDR_LEN=512
+# 1024 (512 before 2.1.3): Safari on an iPhone sends about 494 bytes of headers to open the page's
+# WebSocket at eom3k.local, and the address counts twice, so a name of 20 characters was refused
+# (error 431). ESP-IDF 4.4 keeps this buffer for as long as the server runs, once, not per
+# connection (512 bytes more heap); 6.1 allocates what a request needs while it is read.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 CONFIG_HTTPD_MAX_URI_LEN=256
 CONFIG_HTTPD_ERR_RESP_NO_DELAY=y
 CONFIG_HTTPD_PURGE_BUF_LEN=32
