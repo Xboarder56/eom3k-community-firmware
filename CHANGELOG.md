@@ -241,6 +241,10 @@ Bluetooth stack is short of buffers, and a real session.
 - **Web page: typed settings could disappear.** On Settings, what was typed while a save was under way was
   thrown away without a word. On Plugins (new in this release), a short loss of the connection, Refresh, or
   a look at another page closed the form and dropped what was typed. Unsaved changes now stay.
+- **Web page: "Not installed" although the plugin was installed.** If the connection was lost while the device
+  was loading a new plugin, the page could not know the outcome but said "Not installed". It now says that
+  the install is not confirmed, looks at the device's list once it is connected again, and says what it
+  finds.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

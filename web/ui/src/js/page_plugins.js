@@ -52,6 +52,7 @@ const pagePlugins = {
       h('ul.small.skips', null, sk.map((s) => h('li', null, s.path + ': ' + (s.reason === 'crash' ? 'the last start crashed while loading it' : s.reason === 'powerOff' ? 'the last two starts were cut off while loading it' : s.reason) +
         (s.turnedOff ? '. Turned off (renamed to .off).' : '. Could not be renamed; skipped at every start.')))),
       h('p.small.muted', { text: 'To have one back, install it again.' })] : null);
+    if (this.unsure) this.settle();
   },
   async remove(name) {
     if (!(await confirmDialog('Remove ' + name + '?', 'It runs until the device restarts. Its file is renamed to .off, not deleted, and its settings stay.', 'Remove', true))) return;
@@ -87,11 +88,28 @@ const pagePlugins = {
       const r = await uploadPlugin(name, bytes, this.upCard);
       // Older firmware has no "loaded": it loads plugins only at a restart.
       if (r.loaded !== true) markRestart(['plugin:' + name]);
+    } catch (e) {
+      if (e.unsure) {
+        this.unsure = { name, before: loaded };
+        // Not connected: the page reads the list after the reconnect (show).
+        if (conn.open) this.load().catch(() => undefined);
+      }
+      throw e;
     } finally {
       this.uploading = false;
     }
     this.file.value = '';
     await this.load();
+  },
+  // After an install whose end the page did not hear: what the list says about it.
+  settle() {
+    const { name, before } = this.unsure;
+    this.unsure = null;
+    const on = this.plugins.some((p) => p.name.toLowerCase() === name.toLowerCase());
+    clear(this.upCard, h('p' + (on && !before ? '.ok-text' : '.warn-text'), { text: !on
+      ? name + ' is not loaded. It may be on the card and load at the next restart: install it again to be sure.'
+      : before ? name + ' is loaded, but the page cannot tell whether it is the new file or the one from before: install it again to be sure.'
+        : 'Installed ' + name + ': it is loaded now.' }));
   },
 };
 
@@ -238,7 +256,8 @@ function installNote(r) {
 /*
  * pluginInstall: begin {name, size, crc32}, then the file in pieces of the size the device gives
  * (2048 bytes, base64), one at a time. A bad_offset goes on from the offset the device expects.
- * Anything else that fails ends the upload (and tells the device, if it still has it open).
+ * Anything else that fails ends the upload (and tells the device, if it still has it open). With no
+ * answer to the last piece the plugin may be installed: the error then has "unsure".
  */
 async function uploadPlugin(name, bytes, card) {
   const bar = h('progress', { max: bytes.length, value: 0 });
@@ -250,6 +269,7 @@ async function uploadPlugin(name, bytes, card) {
   } }));
   const crc = crc32(bytes);
   let begun = false;
+  let last = false; // the last piece is sent, its answer not here
   try {
     const b = await conn.request('pluginInstall', { name, size: bytes.length, crc32: crc });
     begun = true;
@@ -263,7 +283,7 @@ async function uploadPlugin(name, bytes, card) {
       try {
         // The reply to the last piece comes once the device has tried to load the plugin: up to
         // about 25 s if its main task is held up.
-        const last = offset + piece.length >= bytes.length;
+        last = offset + piece.length >= bytes.length;
         r = await conn.request('pluginInstall', { name, offset, data: b64encode(piece) }, { timeout: last ? 30000 : 10000 });
       } catch (e) {
         if (e.code === 'bad_offset' && e.reply && typeof e.reply.next === 'number' && ++bad < 5) {
@@ -283,6 +303,11 @@ async function uploadPlugin(name, bytes, card) {
     }
     throw new DeviceError('failed', 'the device did not confirm the install');
   } catch (e) {
+    if (last && (e.code === 'disconnected' || e.code === 'no_answer')) {
+      const why = 'Not confirmed: ' + (e.code === 'no_answer' ? 'no answer' : 'the connection was lost') + ' while the device was loading ' + name + '.';
+      clear(card, h('p.warn-text', { text: why + ' It may be installed: the page looks once it is connected again.' }));
+      throw Object.assign(new Error(why), { unsure: true });
+    }
     if (begun && conn.open) conn.request('pluginInstall', { name, abort: true }).catch(() => undefined);
     clear(card, h('p.danger-text', { text: (e.code === 'cancelled' ? 'Cancelled. ' : 'Not installed: ' + e.message + ' ') + 'The plugin that was installed before (if any) is still in place.' }));
     throw e.code === 'cancelled' ? new Error('Install cancelled.') : e;

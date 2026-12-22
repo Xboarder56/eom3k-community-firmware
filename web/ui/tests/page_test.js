@@ -415,6 +415,34 @@ test('plugins: unsaved settings outlive a lost connection', async () => {
   check('plugins: no page errors', page.errors.length === 0, page.errors);
 });
 
+test('install: the connection lost while the device loads the plugin', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#plugins' });
+  const card = page.locator('#p-plugins .card', { hasText: 'late' }).last();
+  const install = async (version) => {
+    await page.locator('#p-plugins input[type="file"]').setInputFiles({ name: 'late.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ name: 'late', version, type: 'feature' })) });
+    await page.click('#p-plugins button:has-text("Install")');
+  };
+  await dev.set('loadms=2500');
+  await install('1.0');
+  await sleep(1000);
+  await dev.get('/_mock/drop');
+  await sleep(300);
+  let t = await card.innerText();
+  check('install: a lost connection at the last piece is "not confirmed", not "not installed"', /Not confirmed/.test(t) && /may be installed/.test(t) && !/Not installed/.test(t), t);
+  await until(async () => /Installed late/.test(await card.innerText()), 12000);
+  t = await card.innerText();
+  check('install: after the reconnect the list says that it is loaded', /Installed late: it is loaded now/.test(t) && /late/.test(await text(page, '.plist')), t);
+  await install('1.1');
+  await page.click('.modal button:has-text("Replace")');
+  await sleep(1000);
+  await dev.get('/_mock/drop');
+  await until(async () => /cannot tell/.test(await card.innerText()), 12000);
+  t = await card.innerText();
+  check('install: replacing one: the page says that it cannot tell', /late is loaded, but the page cannot tell/.test(t), t);
+  check('install: no page errors', page.errors.length === 0, page.errors);
+});
+
 // ---- loading ----
 
 test('loading: a page cut off part way', async () => {
