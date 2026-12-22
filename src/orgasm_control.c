@@ -171,6 +171,10 @@ static volatile uint32_t hand_speeds;
 static volatile uint8_t motor_scale = MOTOR_SCALE_NONE;
 static const void* scale_holder;
 static char scale_owner[NAME_CUT_PLUGIN_MAX + 1];
+// The plugin that set a scale last in this session, 100 included, and its run of errors: one that
+// switches the motor with the scale (0, 100, 0, ...) leaves it on when its handlers keep failing.
+static const void* scaler;
+static plugin_errors_t scaler_errors;
 // The scale automatic mode had when a plugin took the motor: it stays on the speed left from there
 // until the plugin sets its own. Without it the motor would go up to the speed behind the scale.
 static volatile uint8_t carried_scale = MOTOR_SCALE_NONE;
@@ -180,12 +184,19 @@ static void forget_scale(void) {
     motor_scale = MOTOR_SCALE_NONE;
     scale_holder = NULL;
     scale_owner[0] = '\0';
+    scaler = NULL;
+    plugin_errors_clear(&scaler_errors);
 }
 
 // Under owner_lock.
 static bool has_motor(const void* holder) {
     return holder != NULL && plugin_holder == holder &&
            output_state.output_mode == OC_PLUGIN_CONTROL;
+}
+
+// Under owner_lock.
+static bool scales_motor(const void* holder) {
+    return holder != NULL && scaler == holder && output_state.output_mode == OC_AUTOMAITC_CONTROL;
 }
 
 // Under owner_lock.
@@ -858,6 +869,7 @@ void orgasm_control_set_motor_scale(const char* owner, const void* holder, int p
             scale_holder = holder;
             memcpy(scale_owner, name, sizeof(scale_owner));
         }
+        scaler = holder;
     }
     portEXIT_CRITICAL(&owner_lock);
     // The control step writes the new speed.
@@ -1054,7 +1066,7 @@ void orgasm_control_plugin_gone(const void* holder) {
     _stop(OC_STOP_PLUGIN_GONE, holder);
     portENTER_CRITICAL(&owner_lock);
     if (plugin_holder == holder) forget_owner();
-    if (scale_holder == holder) forget_scale();
+    if (scale_holder == holder || scaler == holder) forget_scale();
     motor_holders_gone(&motor_holders, holder);
     portEXIT_CRITICAL(&owner_lock);
 }
@@ -1062,7 +1074,8 @@ void orgasm_control_plugin_gone(const void* holder) {
 void orgasm_control_plugin_error(const void* holder) {
     uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     portENTER_CRITICAL(&owner_lock);
-    bool failed = has_motor(holder) && plugin_errors_add(&plugin_errors, now_ms);
+    bool failed = (has_motor(holder) && plugin_errors_add(&plugin_errors, now_ms)) ||
+                  (scales_motor(holder) && plugin_errors_add(&scaler_errors, now_ms));
     portEXIT_CRITICAL(&owner_lock);
     if (failed) _stop(OC_STOP_PLUGIN_ERRORS, holder);
 }
@@ -1287,7 +1300,8 @@ void orgasm_control_resume_control() {
 
 static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     portENTER_CRITICAL(&owner_lock);
-    if (only_for != NULL && !has_motor(only_for)) {
+    if (only_for != NULL && !has_motor(only_for) &&
+        !(cause == OC_STOP_PLUGIN_ERRORS && scales_motor(only_for))) {
         portEXIT_CRITICAL(&owner_lock);
         return;
     }

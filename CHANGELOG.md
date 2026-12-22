@@ -173,7 +173,8 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
 - **Plugins can lower automatic mode's speed** for the rest of a session: `set_motor_scale` (0 to
   100 %) and `get_motor_scale` (doc/PluginHostAPI.md). It can only lower. The ramp, the Arousal
   Limit, stops and cooldown stay the same, and it ends in manual mode, at every stop and when the
-  plugin is turned off or gone. `getState` has it as `motorScale`. Nothing changes without a plugin
+  plugin is turned off or gone. If that plugin's handlers keep failing for 5 s, the motor stops.
+  `getState` has it as `motorScale`. Nothing changes without a plugin
   that uses it. Checked on the host; not yet tried on a device.
 - Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
   value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,

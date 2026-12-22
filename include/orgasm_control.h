@@ -193,7 +193,8 @@ bool orgasm_control_request_plugin_control(const char* owner, const void* holder
 void orgasm_control_plugin_gone(const void* holder);
 /**
  * A handler of the plugin that `holder` stands for failed. If it has the motor and no longer runs
- * it (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). Any task.
+ * it (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). The same for the plugin that
+ * set automatic mode's scale last in this session. Any task.
  */
 void orgasm_control_plugin_error(const void* holder);
 /**

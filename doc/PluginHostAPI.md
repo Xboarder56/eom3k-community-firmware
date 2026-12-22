@@ -106,6 +106,10 @@ A plugin that took the motor (`request_motor_control`) loses it, and the motor s
   in that time. A handler ends at its first error, so one that fails on every `tick` before it
   sets a speed would otherwise leave the motor running for good.
 
+The last one also counts in automatic mode for the plugin that called `set_motor_scale` last in the
+session, also with 100, unless it goes on calling it: a plugin that switches the motor on and off
+with the scale would otherwise leave it on.
+
 It is the WebSocket `stop` (manual mode, motor 0): no plugin can take the motor again until the user
 does something ([WebSocket.md](WebSocket.md), `stop`).
 
