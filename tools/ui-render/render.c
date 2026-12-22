@@ -566,6 +566,19 @@ static void check_pause(void) {
     reset_device();
 }
 
+/* In automatic mode and in plugin control the right button switches to manual, and says so. */
+static void check_right_label(void) {
+    static bool label[2][43][9];
+    for (int m = 1; m <= 2; m++) {
+        reset_device(); open_main_screen(); host_mode = m; ui_redraw_all(); run_ms(30);
+        for (int x = 0; x < 42; x++) for (int y = 0; y < 9; y++) label[m - 1][x][y] = pixel(86 + x, 55 + y);
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode != 0) PROBLEM("the right button does not switch from mode %d to manual", m);
+    }
+    if (memcmp(label[0], label[1], sizeof label[0])) PROBLEM("plugin control: the right button does the same as in automatic mode but reads differently");
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -724,6 +737,7 @@ int main(int argc, char** argv) {
         check_press_screen();
         check_idle_screen();
         check_sensor_fault();
+        check_right_label();
         check_pause();
         check_hold();
         check_locked_message();

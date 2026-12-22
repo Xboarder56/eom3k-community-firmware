@@ -72,6 +72,7 @@ And that holding a button does what pressing it does, except where that could st
 (`check_hold()`).
 And that messages close by themselves while the controls are locked (`check_locked_message()`).
 And that the pause after a stop is shown (`check_pause()`).
+And that the right button's label is what it does in plugin control (`check_right_label()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.

@@ -229,6 +229,7 @@ Bluetooth stack is short of buffers, and a real session.
 - **A message covered the main screen for as long as the controls were locked,** because no button closes
   it then. While they are locked, messages now close by themselves after 5 seconds, except one that
   belongs to something still going on ("Connecting..."). Checked on the host; not yet tried on a device.
+- **In plugin control the right button read PLUGIN** but switched to manual. It now reads MANUAL.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
