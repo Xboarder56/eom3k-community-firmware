@@ -1,4 +1,5 @@
 #include "actions/system.h"
+#include "util/plugin_delay.h"
 #include <esp_log.h>
 #include <esp_random.h>
 #include <esp_timer.h>
@@ -8,11 +9,14 @@
 static const char* TAG = "actions:system";
 
 /**
- * Pause plugin execution for a given number of milliseconds.
+ * Pause plugin execution for a given number of milliseconds, at most 100 per call (since 2.1.3;
+ * a longer delay is cut to 100, with a warning in the log). The device does nothing else
+ * meanwhile: no control step, no limit check, no buttons. To wait longer, note the time from
+ * millis() and go on in a later "tick".
  *
  * @plugin delay
  * @module system
- * @arg ms:int Delay duration in milliseconds
+ * @arg ms:int Delay duration in milliseconds, 0-100
  */
 int action_system_delay(
     mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count
@@ -25,8 +29,13 @@ int action_system_delay(
     int ret = mta_read_args(plugin, scope, args, arg_count, specs, 1, v, "delay");
     if (ret != 0) return ret;
 
-    ESP_LOGI(TAG, "delay(%d) start", v[0].val.i);
-    vTaskDelay(v[0].val.i / portTICK_PERIOD_MS);
+    int ms = plugin_delay_ms(v[0].val.i);
+    if (ms != v[0].val.i) {
+        const char* name = mta_plugin_get_name(plugin);
+        ESP_LOGW(TAG, "[%s] delay(%d) cut to %d ms", name ? name : "plugin", v[0].val.i, ms);
+    }
+    ESP_LOGI(TAG, "delay(%d) start", ms);
+    vTaskDelay(ms / portTICK_PERIOD_MS);
     ESP_LOGI(TAG, "delay done");
 
     return mta_return_void(plugin, scope);

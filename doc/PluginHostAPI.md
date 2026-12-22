@@ -10,6 +10,20 @@ Calls use the usual mt-actions forms: `{"fn": arg}` or `{"fn": [arg1, arg2]}`, w
 `$_` or captured with `"to": "$var"`. Functions without arguments are called as `{"fn": []}`.
 Byte arrays are declared as plugin variables, e.g. `"variables": {"frame[32]": 0}`.
 
+## `delay(ms)`: at most 100 ms (since 2.1.3)
+
+`delay` holds up the device, not only the plugin: while a handler waits, there is no control step, so
+no limit check, and the buttons do nothing. One call therefore waits at most 100 ms; a longer one
+is cut to 100, with a warning in the log. A `ble_driver` plugin has the same cap: its event
+handlers run on the control loop's task, which also waits for the plugin while its `tick` handler
+is in a `delay`.
+
+To wait longer, keep the time and go on in a later `tick`, whose argument is the same clock as
+`millis()`.
+
+Do not call `delay` in a loop. If handlers hold up the device for 5 seconds with the motor on, the
+motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
+
 ## HTTP and HTTPS (`net:http`)
 
 Requests never block. `http_request` returns at once, and the result arrives later as the

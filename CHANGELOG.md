@@ -148,6 +148,11 @@ Bluetooth stack is short of buffers, and a real session.
   side. Dialogs and notices say the same in fewer words. The device's page is about 1.8 KB
   smaller.
 
+- **A plugin's `delay` waits at most 100 ms per call.** It took any length and held up the whole
+  device meanwhile, with the motor at its speed. A longer delay is cut to 100 ms with a warning in
+  the log; a negative one, which waited more or less for ever, does not wait. None of the plugins
+  in this fork's examples or plugin repository uses `delay` (doc/PluginHostAPI.md).
+
 ### Fixed
 
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less
