@@ -73,7 +73,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   Checked only against a simulated phone and device: never used with a real one yet. A motor speed
   you set from the phone stops when the phone goes quiet for 3 seconds or is lost. **An automatic
   session does not, nor does a motor left running by switching from Automatic to Manual:** use it at close
-  range, with the device's own STOP button within reach.
+  range, with the device's own STOP button within reach. The page for the phone:
+  <https://xboarder56.github.io/eom3k-community-firmware/start/>.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
   case one missed it.
@@ -124,14 +125,19 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
     intended: it is for control at close range. A lock set from the phone is released.
   - **The page** is the device's control page over Bluetooth, for Chrome on Android, and Chrome or Edge on
     a computer. No iPhone browser can do this. Downloading recordings and installing plugins need
-    Wi-Fi. It is a separate page on this project's website, not part of the firmware
-    ([doc/WebUI.md](doc/WebUI.md#phone-link)).
+    Wi-Fi. It is a separate page on this project's website, <https://xboarder56.github.io/eom3k-community-firmware/phone/>,
+    not part of the firmware ([doc/WebUI.md](doc/WebUI.md#phone-link)). Release candidates have theirs at
+    `/phone/test/`.
   - Settings `phone_link_on` and `phone_link_lease_ms`. Protocol: [doc/BLE.md](doc/BLE.md); feature
     `phoneLink`, `info.transport`, `info.ble`, `getState.phoneLink`, `transport` in `clientList`, and
     the codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble` and `stopped`
     ([doc/WebSocket.md](doc/WebSocket.md)). `tools/ble-phone/ble_check.py` checks a device from a computer.
   - Without it: the device has about 1.2 KB less free memory (2.2 KB in the ESP-IDF 4.4 build), and about
     1 KB less again while Bluetooth is on (worked out from the build, not measured on a device).
+- **A start page for the project's website,** <https://xboarder56.github.io/eom3k-community-firmware/start/>: it
+  leads to phone control and to the replay, and says what each needs. Both now say in their top line which
+  page they are and link back. A release publishes the phone page that matches it
+  ([doc/Building.md](doc/Building.md#the-projects-web-pages)).
 - **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
   Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
   run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
