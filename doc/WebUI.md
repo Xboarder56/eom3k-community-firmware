@@ -253,6 +253,15 @@ stop's hold), `?knob=1` (a turn of the knob: ends the hold and, in manual mode, 
 before `getState` `sensorFault`);
 `/_mock/drop` and `/_mock/down?s=5` drop the connections; `/_mock/log` lists the commands received.
 
+**Tests of the page** (`web/ui/tests/`) open it in a browser against a mock device of their own and
+ask nothing of the network: `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
+theme; about 3 minutes) and `phone_test.js` (the layout at phone widths). They need Node, Playwright
+with its Chromium and the Python package `websockets`; `lib.js` says how to point them at copies you have.
+
+```
+node web/ui/tests/live_test.js
+```
+
 **Demo page:** `python3 web/ui/build_page.py --demo` writes `web/ui/dist/demo.html` (not in git):
 one self-contained file, about 170 KB (51 KB gzipped), that runs anywhere a browser can open it,
 from a file or any static web host, with no device. It is the firmware's page as built, plus
