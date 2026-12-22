@@ -43,7 +43,7 @@ static inline void actions_register_all(void) {
     /**
      * Fires when a user has stopped a running session (automatic or plugin control, or the motor
      * on): the device's STOP button, a client's stop, or setMotor 0 in automatic or plugin control.
-     * Comes after mode_set. A stop that found nothing running sends mode_set 0 only. BLE drivers
+     * It comes with mode_set 0, before or after it. A stop that found nothing running sends mode_set 0 only. BLE drivers
      * get it since 2.1.3, at their next tick.
      * @event user_stop
      * @module system
