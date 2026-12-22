@@ -13,6 +13,10 @@ extern uint8_t host_buttons;   /* the buttons that are down (eom_hal_button_t bi
 extern uint16_t host_pressure;
 extern int host_sensitivity;      /* the gain last written to the sensor, -1: none */
 extern int host_led_brightness;   /* the knob light's, -1: none */
+extern int host_toy;              /* the speed toys and wired accessories were told last */
+extern int host_waits, host_wait_toy; /* waits of the main task, and the highest host_toy at one */
+void host_wait(void);
+extern bool host_bt_linked;       /* a toy is connected */
 extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */
 extern bool host_recording;

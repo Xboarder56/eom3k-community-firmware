@@ -27,46 +27,36 @@ esp_err_t i18n_load(const char* filename) {
     if (buffer == NULL) return ESP_ERR_NOT_FOUND;
     ESP_LOGD(TAG, "Parsing Language Dict: %s", buffer);
 
-#ifndef I18N_USE_CJSON_DICT
-    cJSON*
-#endif
-        cJSON* language = cJSON_Parse(buffer);
-
+    cJSON* root = cJSON_Parse(buffer);
     free(buffer);
 
-    if (language == NULL) {
+    if (!cJSON_IsObject(root)) {
         ESP_LOGE(TAG, "Language dictionary invalid: %s", full_path);
-        return ESP_FAIL;
-    }
-
-    if (!cJSON_IsObject(language)) {
-        ESP_LOGE(TAG, "Language dictionary invalid: %s", full_path);
-#ifdef I18N_USE_CJSON_DICT
-        cJSON_free(language);
-        language = cJSON_CreateObject();
-#endif
-        return ESP_ERR_INVALID_ARG;
+        esp_err_t err = root == NULL ? ESP_FAIL : ESP_ERR_INVALID_ARG;
+        cJSON_Delete(root);
+        return err;
     }
 
 #ifndef I18N_USE_CJSON_DICT
     // Load in entries:
-    cJSON* keys = cJSON_GetObjectItem(language, "keys");
-    cJSON* key = keys->child;
-    while (key != NULL) {
-        hashmap_insert(dict, key->string, key->valuestring);
-        key = key->next;
+    cJSON* entries = cJSON_GetObjectItem(root, "keys");
+    for (cJSON* key = entries != NULL ? entries->child : NULL; key != NULL; key = key->next) {
+        if (cJSON_IsString(key)) hashmap_insert(dict, key->string, key->valuestring);
     }
 
-    cJSON_Delete(language);
+    cJSON_Delete(root);
 #else
-    keys = cJSON_GetObjectItem(language, "keys");
+    language = root;
+    keys = cJSON_GetObjectItem(root, "keys");
     // Fallback for older, improperly formatted files.
-    if (keys == NULL) keys = language;
+    if (!cJSON_IsObject(keys)) keys = root;
 #endif
     return ESP_OK;
 }
 
 // todo: ensure re-entrant
+// After a failed load there is no dictionary: every text is shown in English, and i18n_deinit() and
+// another i18n_init() are safe.
 esp_err_t i18n_init(void) {
     esp_err_t err = ESP_OK;
 
@@ -78,12 +68,6 @@ esp_err_t i18n_init(void) {
         err = i18n_load(Config.language_file_name);
     }
 
-#ifdef I18N_USE_CJSON_DICT
-    else {
-        language = cJSON_CreateObject();
-    }
-#endif
-
     return err;
 }
 
@@ -91,7 +75,11 @@ void i18n_deinit(void) {
 #ifndef I18N_USE_CJSON_DICT
     hashmap_deinit(&dict);
 #else
-    cJSON_Delete(language);
+    // Cleared first: _() must not find the dictionary that is going, now or if the next load fails.
+    cJSON* old = language;
+    language = NULL;
+    keys = NULL;
+    cJSON_Delete(old);
 #endif
 }
 

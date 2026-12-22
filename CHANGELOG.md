@@ -197,8 +197,8 @@ Bluetooth stack is short of buffers, and a real session.
   down together with STOP is now ignored until it is let go; its next push works as usual. Checked
   on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
-  Networking > Connect to ..., turning Bluetooth off and pairing a toy stopped only the device's
-  own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
+  Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
+  the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
   for Wi-Fi, longer for pairing), and STOP on the web page could not reach them. They are now sent
   speed 0 first, and the wait starts once that has gone out to a Bluetooth toy (up to 1 s). Only
   these actions, started in the menu, do this; a Wi-Fi drop or reconnect stops nothing. Checked on
@@ -211,6 +211,17 @@ Bluetooth stack is short of buffers, and a real session.
   until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
   saved value is now always the one in use. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
+- **The first start after an update from 2.0.x or 2.1.0 could save half-read settings, or halt.** The
+  converted settings were saved in the background while they were still being read, so the file could
+  be written with zeros in it, and the save could give back a lock it never took. The save now
+  waits until everything is read. Checked on the host; not yet tried on a device.
+- **Changing the language twice crashed the device.** The first dictionary was freed again and the
+  later ones never. Each is now freed once, and a language file that is missing or broken leaves
+  English. Checked on the host; not yet tried on a device.
+- **A plugin that took the motor while it was being removed kept it.** `pluginRemove` is refused while a
+  plugin has the motor, but one could take it in the moment the card was being written, and it runs
+  until the restart. The motor now stops then, as when a plugin is turned off. Checked on the host; not
+  yet tried on a device.
 - **The WebSocket `stop` could be skipped when memory ran out.** Reading the message, parsing it and
   setting up its reply each need memory; if any of it was missing the stop did not run. It now
   runs in all these cases, and is counted and reported once. A message of up to 63 bytes, as the web

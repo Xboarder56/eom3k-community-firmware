@@ -5,7 +5,9 @@
 #include "host.h"
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
 WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
-WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; }
+int host_toy, host_waits, host_wait_toy;
+void host_wait(void) { host_waits++; if (host_toy > host_wait_toy) host_wait_toy = host_toy; }
+WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; host_toy = 0; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
 WEAK bool orgasm_control_session_running(void) { return host_mode != 0 || host_motor > 0; }
@@ -21,7 +23,7 @@ WEAK bool orgasm_control_is_recording(void) { return host_recording; }
 WEAK bool data_logger_is_recording(void) { return host_recording; }
 WEAK void data_logger_start_recording(void) { host_recording = true; }
 WEAK void data_logger_stop_recording(void) { host_recording = false; }
-WEAK bool update_mode_enter(void) { return true; }
+WEAK bool update_mode_enter(void) { host_wait(); return true; }
 WEAK bool accessory_driver_halt(void) { return true; }
 WEAK bool config_flush_for_restart(uint32_t timeout_ms) { return true; }
 /* The limit the screens show: the setting itself, as with Limit Scaling off. */
@@ -30,3 +32,9 @@ WEAK int orgasm_control_get_arousal_threshold_in_force(void) { return Config.sen
 WEAK int orgasm_control_get_effective_threshold(void) { return Config.sensitivity_threshold; }
 WEAK void orgasm_control_set_arousal_threshold(int t) { Config.sensitivity_threshold = t; }
 WEAK void orgasm_control_increment_arousal_threshold(int d) { Config.sensitivity_threshold += d; }
+/* The calls that make the main task wait (check_menu_wait() in render.c). Not weak: they replace the
+ * plain ones in radio.c. */
+bool host_bt_linked;
+bool bluetooth_manager_has_connections(void) { return host_bt_linked; }
+bool bluetooth_manager_disconnect_all(void) { host_wait(); host_bt_linked = false; return true; }
+int wifi_manager_connect_to_ap(const char* ssid, const char* key) { host_wait(); host_wifi_connected = true; return 0; }

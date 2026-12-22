@@ -546,7 +546,6 @@ void data_logger_init(void) {
     count_boot();
     logger_state.active = false;
     logger_state.recording_start_ms = 0;
-    sd_display_bus_init();
     last_mode = orgasm_control_get_output_mode();
 
     event_manager_register_handler(EVT_EDGE_START, on_event, NULL);

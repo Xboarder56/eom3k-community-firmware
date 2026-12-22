@@ -327,7 +327,7 @@ static void walk(void) {
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config);
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_plugins = 0;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -336,6 +336,7 @@ static bool apply_state(const char* set) {
         if (!strncmp(tok, "host:", 5)) {
             if (!strcmp(tok + 5, "recording")) host_recording = atoi(v);
             else if (!strcmp(tok + 5, "wifi")) host_wifi_connected = atoi(v);
+            else if (!strcmp(tok + 5, "toy")) host_bt_linked = atoi(v);
             else if (!strcmp(tok + 5, "plugins")) host_plugins = atoi(v);
             continue;
         }
@@ -429,7 +430,7 @@ static void check_stop_button(void) {
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
  * hardware meanwhile (`others_write`). */
-static bool open_row(const char* label) {
+static bool press_row(const char* label) {
     for (int i = 0; i < all_menus_n; i++) {
         open_main_screen(); ui_open_menu(all_menus[i], NULL); run_ms(50);
         if (uitest_current_menu() != all_menus[i]) continue;
@@ -437,10 +438,21 @@ static bool open_row(const char* label) {
         for (int r = 0; (it = ui_menu_get_nth_item(all_menus[i], r)); r++) {
             if (strcmp(it->label, label)) continue;
             cursor_to(r); click(EOM_HAL_BUTTON_OK); dismiss_toast();
-            return uitest_current_input() != NULL;
+            return true;
         }
     }
     return false;
+}
+static bool open_row(const char* label) { return press_row(label) && uitest_current_input() != NULL; }
+/* Rows that make the main task wait stop toys and wired accessories first, not only the motor. */
+static void check_menu_wait(const char* label, const char* set) {
+    reset_device();
+    if (!apply_state(set)) return;
+    host_motor = 150; host_toy = 150; host_waits = 0; host_wait_toy = 0;
+    if (!press_row(label)) { PROBLEM("%s: no such row", label); return; }
+    if (!host_waits || host_wait_toy || host_motor) PROBLEM("%s: %d waits, toys at %d meanwhile, motor %d", label, host_waits, host_wait_toy, host_motor);
+    host_toy = 0;
+    reset_device();
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
@@ -513,6 +525,9 @@ int main(int argc, char** argv) {
         check_stop_button();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_menu_wait("Check for Updates", "");
+        check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
+        check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
 
     printf("ui-render: default state\n");

@@ -24,6 +24,7 @@
 #include "util/json_scan.h"
 #include "util/file_replace.h"
 #include "util/list.h"
+#include "util/name_cut.h"
 #include "util/plugin_files.h"
 #include "util/i18n.h"
 #include "util/strcase.h"
@@ -953,6 +954,16 @@ bool action_manager_release_lock_of(const char* name) {
     }
     action_manager_read_end();
     return released;
+}
+
+bool action_manager_stop_motor_of(const char* name) {
+    if (!name) return false;
+    char cut[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
+    name_cut(cut, sizeof(cut), name);
+    orgasm_control_get_plugin_owner(owner, sizeof(owner)); // "" if no plugin has the motor
+    if (owner[0] == '\0' || strcasecmp(cut, owner) != 0) return false;
+    orgasm_control_stop();
+    return true;
 }
 
 int action_manager_invoke_plugin_event(mta_plugin_t* plugin, const char* event, int arg) {

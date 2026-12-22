@@ -88,10 +88,8 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     // Disconnecting accessories below blocks this task, so the control loop does not run
     // meanwhile: stop the motor and edging first, but only if there is anything to wait for, so a
     // refused update does not end a session for nothing.
-    if (bluetooth_manager_has_connections()) {
-        orgasm_control_set_motor_speed(0);
-        orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-    }
+    // Toys and wired accessories get speed 0 before the wait too.
+    if (bluetooth_manager_has_connections()) menu_stop_before_wait();
 
     // Some BLE drivers run independent patterns. There is no shared stop/ack command, so
     // disconnect them; losing the link is what stops them. Each plugin's disconnect handler runs
@@ -102,8 +100,7 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     // update_mode_enter() waits up to 2 s for background work (a WebSocket command, the plugin
     // task, a restart) and the buttons are not read meanwhile: nothing may be running then. A
     // refused update ("Device busy") so ends a session too; the user chose the update.
-    orgasm_control_set_motor_speed(0);
-    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    menu_stop_before_wait();
     if (!update_mode_enter()) {
         ui_toast("%s", _("Device busy. Try again."));
         return;
