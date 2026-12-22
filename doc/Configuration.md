@@ -666,7 +666,9 @@ to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one f
 several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
 screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
 waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
-"Screenshot failed." A write that fails later is shown when it ends.
+"Screenshot failed." A write that fails later is shown when it ends. For `config.json` that is "Not
+saved: check the SD card." (since 2.1.3): after every change in a menu, but only once for changes from
+the knob, a client or a plugin, until a save works again. The new value is in use until the restart.
 
 **A card taken out while the device runs** (*2.1.3*) is noticed at the next write to it: a settings
 save, a recording (every 15 seconds at the latest), a screenshot. The card's icon goes out, the

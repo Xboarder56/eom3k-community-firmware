@@ -1,4 +1,5 @@
 #include "ui/control_lock.h"
+#include "ui/ui.h"
 #include "eom-hal.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -61,6 +62,7 @@ static void report_send(const control_lock_snapshot_t* snap, void* ctx) {
 // After a change: reports the state as the change left it (copied in the same critical section),
 // and again if another task changed it meanwhile, so the last lock_changed out is the state.
 static void report(const control_lock_snapshot_t* changed) {
+    ui_redraw_all(); // the button labels read LOCKED while locked
     control_lock_snapshot_t snap = *changed;
     control_lock_publish(&snap, report_seq, report_take, report_send, NULL);
 }

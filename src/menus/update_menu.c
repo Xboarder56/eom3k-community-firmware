@@ -142,7 +142,7 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     um_update_status_t online_status = UM_UPDATE_NOT_CHECKED;
     um_update_status_t local_status = UM_UPDATE_NOT_CHECKED;
 
-    ui_toast_blocking("%s", _("Checking for updates..."));
+    menu_toast_wait(_("Checking for updates..."));
     online_status = update_manager_check_online_updates();
 
     if (online_status == UM_UPDATE_AVAILABLE) {
@@ -152,7 +152,12 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     local_status = update_manager_list_local_updates(on_local_update_found, (void*)m);
 
     if (online_status != UM_UPDATE_AVAILABLE && local_status != UM_UPDATE_AVAILABLE) {
-        ui_toast("%s", _("No updates found."));
+        // Not checked: the online check failed (no Wi-Fi, no answer, a feed it cannot read).
+        ui_toast(
+            "%s", online_status == UM_UPDATE_NOT_CHECKED
+                      ? _("Online check failed.\nNone on the SD card.")
+                      : _("No updates found.")
+        );
         return;
     }
 

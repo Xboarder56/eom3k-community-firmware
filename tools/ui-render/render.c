@@ -21,11 +21,13 @@
  */
 #include "config.h"
 #include "eom-hal.h"
+#include "ui/control_lock.h"
 #include "ui/input.h"
 #include "ui/menu.h"
 #include "ui/page.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
+#include "update_manager.h"
 #include "host.h"
 #include <signal.h>
 #include <stdarg.h>
@@ -327,7 +329,7 @@ static void walk(void) {
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config);
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -426,6 +428,214 @@ static void check_stop_button(void) {
     reset_device();
 }
 
+/* A button's release counts only on the screen it went down on. BACK and OK pushed together in a menu
+ * or on the chart page: BACK leaves it, and the release of OK must not start automatic mode on the
+ * main screen, nor end a session there. A message that comes up while a button is down stays. */
+static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button_event_t end) {
+    host_button_cb(first, EOM_HAL_BUTTON_DOWN); host_buttons = first;
+    run_ms(30);
+    host_button_cb(second, EOM_HAL_BUTTON_DOWN); host_buttons |= second;
+    run_ms(100);
+    host_button_cb(first, end); host_buttons = second;
+    host_button_cb(second, end); host_buttons = 0;
+    run_ms(60);
+}
+extern const ui_page_t EDGING_CHART_PAGE;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU, CONNECTED_ACCESSORIES_MENU;
+static void check_press_screen(void) {
+    for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
+        static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
+        reset_device(); open_main_screen();
+        if (start == 2) { ui_open_page(&EDGING_CHART_PAGE, NULL); run_ms(50); }
+        else click(start == 0 ? EOM_HAL_BUTTON_MENU : EOM_HAL_BUTTON_BACK);
+        host_mode = m; host_motor = m ? 120 : 0;
+        both(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+        if (uitest_current_menu() || uitest_current_page() != &PAGE_EDGING_STATS) PROBLEM("BACK with OK does not leave %s", from[start]);
+        if (host_mode != m) PROBLEM("BACK with OK in %s: mode %d became %d", from[start], m, host_mode);
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode == m) PROBLEM("OK does nothing on the main screen after BACK with OK in %s", from[start]);
+    }
+    static const eom_hal_button_t bs[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int i = 0; i < 4; i++) for (int before = 0; before < 2; before++) {
+        reset_device(); open_main_screen();
+        if (before) { ui_toast("%s", "First"); run_ms(50); }
+        host_mode = 1; host_motor = 120;
+        host_button_cb(bs[i], EOM_HAL_BUTTON_DOWN); run_ms(50);
+        ui_toast("%s", "Second"); run_ms(30);
+        if (bs[i] == EOM_HAL_BUTTON_MID) { host_mode = 1; host_motor = 120; } /* started again meanwhile */
+        host_button_cb(bs[i], EOM_HAL_BUTTON_PRESS); run_ms(30);
+        if (!ui_toast_is_active()) PROBLEM("button %d closes a message that came up while it was down", bs[i]);
+        if (uitest_current_menu()) PROBLEM("button %d opens a menu behind a message", bs[i]);
+        if (bs[i] == EOM_HAL_BUTTON_MID && (host_mode || host_motor)) PROBLEM("STOP let go over a new message leaves the motor on");
+        click(bs[i]);
+        if (ui_toast_is_active()) PROBLEM("button %d does not close the message at the next press", bs[i]);
+    }
+    reset_device();
+}
+
+/* Two buttons caught together on a dark screen only wake it, whichever is let go first; STOP still
+ * stops the motor, also as the second one; and BACK with OK for 5 s still unlocks. */
+static void go_dark(void) { Config.screen_timeout_seconds = 1; run_ms(3000); Config.screen_timeout_seconds = 0; }
+static void check_dark_grab(void) {
+    static const eom_hal_button_t b[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) for (int m = 0; m < 2; m++) {
+        if (i == j) continue;
+        reset_device(); open_main_screen(); host_mode = m; host_motor = m ? 120 : 0;
+        go_dark();
+        both(b[i], b[j], EOM_HAL_BUTTON_PRESS);
+        if (host_mode != m || uitest_current_menu()) PROBLEM("dark screen, buttons %d and %d together: mode %d became %d%s", b[i], b[j], m, host_mode, uitest_current_menu() ? ", a menu opened" : "");
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode == m) PROBLEM("dark screen, after buttons %d and %d together: OK does nothing", b[i], b[j]);
+    }
+    for (int i = 0; i < 3; i++) {
+        reset_device(); open_main_screen(); host_mode = 1; host_motor = 120;
+        go_dark();
+        host_button_cb(b[i], EOM_HAL_BUTTON_DOWN); host_buttons = b[i]; run_ms(30);
+        host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons |= EOM_HAL_BUTTON_MID;
+        if (host_mode || host_motor) PROBLEM("dark screen, button %d then STOP: the motor runs on", b[i]);
+        run_ms(100);
+        host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_PRESS); host_buttons = b[i];
+        host_button_cb(b[i], EOM_HAL_BUTTON_PRESS); host_buttons = 0; run_ms(60);
+        if (host_mode || host_motor) PROBLEM("dark screen, button %d with STOP: the motor starts again", b[i]);
+    }
+    reset_device(); open_main_screen(); control_lock_engage("test"); go_dark();
+    host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN);
+    host_buttons = EOM_HAL_BUTTON_BACK | EOM_HAL_BUTTON_OK; run_ms(5200); host_buttons = 0; run_ms(60);
+    if (control_lock_is_locked()) PROBLEM("dark screen: BACK and OK held for 5 s do not unlock");
+    if (host_mode || uitest_current_menu()) PROBLEM("dark screen: unlocking does something else too");
+    control_lock_release();
+    reset_device();
+}
+
+/* The main screen in manual mode with the motor off: the control loop has nothing new to report, but
+ * what changes must still be drawn at once: the pressure, the inflation check, and a message, also
+ * one posted by another task just then. */
+static void check_drawn(const char* what) {
+    uint8_t before[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    run_ms(30);
+    memcpy(before, buf, sizeof before);
+    ui_redraw_all(); run_ms(30);
+    if (memcmp(before, buf, sizeof before)) PROBLEM("idle main screen: %s is not drawn until something else is", what);
+}
+static void post_while_drawing(void) { host_on_draw = NULL; ui_toast("%s", "Posted meanwhile"); }
+static void check_idle_screen(void) {
+    uint16_t pressure = host_pressure;
+    reset_device(); Config.inflation_target_percent = 78; open_main_screen(); run_ms(5000);
+    host_arousal_still = true; run_ms(100);
+    check_drawn("nothing");
+    host_pressure = 3000; check_drawn("a pressure change");
+    host_inflation_percent = 80; host_inflation_status = 3; check_drawn("the inflation check");
+    host_inflation_status = 1; check_drawn("the inflation mark");
+    ui_toast("%s", "Message"); check_drawn("a message");
+    ui_toast_clear(); check_drawn("the end of a message");
+    ui_toast_multiline("Help\ntext"); check_drawn("a long message");
+    ui_toast_clear(); run_ms(30);
+    host_on_draw = post_while_drawing; ui_redraw_all(); run_ms(10); host_on_draw = NULL;
+    check_drawn("a message posted while the screen is drawn");
+    host_pressure = pressure; host_inflation_percent = host_inflation_status = 0;
+    reset_device();
+}
+
+/* A pressure sensor fault: the main screen shows no pressure (the last one is old: a change of it
+ * must not show), and AUTO, which the control loop stops again, says why. */
+static void check_sensor_fault(void) {
+    uint8_t shown[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    uint16_t pressure = host_pressure;
+    reset_device(); Config.inflation_target_percent = 78; host_inflation_percent = 70; host_inflation_status = 2;
+    open_main_screen(); run_ms(5000);
+    host_arousal_still = true; run_ms(100); memcpy(shown, buf, sizeof shown);
+    host_sensor_fault = true; check_drawn("a sensor fault");
+    if (!memcmp(shown, buf, sizeof shown)) PROBLEM("sensor fault: the main screen looks the same");
+    shot("main-screen", "Main screen", "Main screen  pressure sensor fault");
+    memcpy(shown, buf, sizeof shown);
+    host_pressure = 1000; host_inflation_percent = 24; ui_redraw_all(); run_ms(30);
+    if (memcmp(shown, buf, sizeof shown)) PROBLEM("sensor fault: the main screen still shows a pressure");
+    for (int i = 0; i < 2; i++) {
+        host_mode = 0; click(EOM_HAL_BUTTON_OK);
+        if (!strstr(ui_toast_get_str(), "sensor fault")) PROBLEM("sensor fault: AUTO is refused without a message");
+        dismiss_toast();
+    }
+    host_sensor_fault = false; host_mode = 0; click(EOM_HAL_BUTTON_OK);
+    if (ui_toast_is_active()) PROBLEM("AUTO shows \"%s\" without a sensor fault", ui_toast_get_str());
+    host_pressure = pressure; host_inflation_percent = host_inflation_status = 0;
+    reset_device();
+}
+
+/* While the controls are locked a message closes by itself after 5 s; a blocking one stays. */
+static void check_locked_message(void) {
+    reset_device(); open_main_screen();
+    ui_toast("%s", "Message"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("a message closes by itself although the controls are not locked");
+    control_lock_engage("test"); run_ms(4500);
+    if (!ui_toast_is_active()) PROBLEM("locked: the message closes too soon");
+    run_ms(1000);
+    if (ui_toast_is_active()) PROBLEM("locked: the message stays");
+    ui_toast_blocking("%s", "Busy"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("locked: a blocking message closes by itself");
+    ui_toast_clear();
+    Config.screen_timeout_seconds = 1; run_ms(3000);
+    ui_toast("%s", "Message"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("locked, screen off: the message closes unseen");
+    Config.screen_timeout_seconds = 0; click(EOM_HAL_BUTTON_OK); run_ms(5500);
+    if (ui_toast_is_active()) PROBLEM("locked, screen on again: the message stays");
+    control_lock_release();
+    reset_device();
+}
+
+/* The pause after a stop is shown with its seconds, and only in automatic mode. */
+static void check_pause(void) {
+    uint8_t running[1024], shown[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    reset_device(); open_main_screen(); host_mode = 1; run_ms(15000); /* the arousal peak mark fades */
+    host_arousal_still = true; run_ms(100); memcpy(running, buf, sizeof running);
+    host_pause_ms = 3000; check_drawn("the pause after a stop");
+    shot("main-screen", "Main screen", "Main screen  pause after a stop");
+    memcpy(shown, buf, sizeof shown);
+    if (!memcmp(running, shown, sizeof shown)) PROBLEM("the pause after a stop is not shown");
+    host_pause_ms = 2001; check_drawn("the pause");
+    if (memcmp(shown, buf, sizeof shown)) PROBLEM("pause: 3 s changes too early");
+    host_pause_ms = 2000; check_drawn("the pause's next second");
+    if (!memcmp(shown, buf, sizeof shown)) PROBLEM("pause: the seconds stand still");
+    host_pause_ms = -1; check_drawn("the end of the pause");
+    if (memcmp(running, buf, sizeof running)) PROBLEM("the pause is still shown after it has ended");
+    reset_device();
+}
+
+/* In automatic mode and in plugin control the right button switches to manual, and says so. */
+static void check_right_label(void) {
+    static bool label[2][43][9];
+    for (int m = 1; m <= 2; m++) {
+        reset_device(); open_main_screen(); host_mode = m; ui_redraw_all(); run_ms(30);
+        for (int x = 0; x < 42; x++) for (int y = 0; y < 9; y++) label[m - 1][x][y] = pixel(86 + x, 55 + y);
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode != 0) PROBLEM("the right button does not switch from mode %d to manual", m);
+    }
+    if (memcmp(label[0], label[1], sizeof label[0])) PROBLEM("plugin control: the right button does the same as in automatic mode but reads differently");
+    reset_device();
+}
+
+/* A bar never gets shorter as its value grows, and is full from full scale on. Nothing is drawn left of
+ * it but its letter. */
+static int bar_length(int y) { int n = 0; for (int x = 8; x < 127 && pixel(x, y + 1); x++) n++; return n; }
+static void check_bars(void) {
+    static const int limits[] = { 10, 158, 200, 600 }; /* full scale up to 3162 */
+    for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+        int last = 0;
+        reset_device(); Config.sensitivity_threshold = limits[i]; Config.motor_max_speed = 255;
+        open_main_screen(); host_mode = 1; host_motor = 0; run_ms(100);
+        bool letter[7][9];
+        for (int x = 0; x < 7; x++) for (int y = 0; y < 9; y++) letter[x][y] = pixel(x, 10 + y);
+        for (int a = 0; a <= 4095; a += 15) {
+            host_arousal = a; host_motor = a / 16; ui_redraw_all(); run_ms(10);
+            int n = bar_length(EOM_DISPLAY_HEIGHT - 18);
+            if (n < last) { PROBLEM("limit %d: the arousal bar shrinks from %d to %d px at arousal %d", limits[i], last, n, a); break; }
+            last = n;
+        }
+        if (last != 119) PROBLEM("limit %d: the arousal bar is %d px long at arousal 4095, not 119", limits[i], last);
+        for (int x = 0; x < 7; x++) for (int y = 0; y < 9; y++) if (letter[x][y] != pixel(x, 10 + y)) { PROBLEM("the speed bar draws over its letter"); x = 7; break; }
+    }
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -454,9 +664,204 @@ static void check_menu_wait(const char* label, const char* set) {
     host_toy = 0;
     reset_device();
 }
+/* Check for Updates tells a failed online check from an answer that there is nothing newer. */
+static void check_update_messages(void) {
+    static const struct { int online; const char* want; } c[] = {
+        { UM_UPDATE_NOT_AVAILABLE, "No updates found." }, { UM_UPDATE_NOT_CHECKED, "Online check failed." } };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); host_online_update = c[i].online;
+        open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        cursor_to(0); click(EOM_HAL_BUTTON_OK);
+        if (strncmp(ui_toast_get_str(), c[i].want, strlen(c[i].want))) PROBLEM("Check for Updates: \"%s\" where \"%s\" was expected", ui_toast_get_str(), c[i].want);
+        if (i) shot("update", "Update", "Update  the online check failed");
+    }
+    host_online_update = UM_UPDATE_NOT_AVAILABLE;
+    reset_device();
+}
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
+/* Holding a button does what pressing it does where nothing can start the motor (a row's ENTER, EDIT
+ * and HELP, an input's SAVE and HELP, closing a message, BACK on a page), and nothing elsewhere. */
+static void check_hold(void) {
+    static const eom_hal_button_t right[] = { EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    reset_device(); open_main_screen();
+    hold(EOM_HAL_BUTTON_OK);
+    if (host_mode != 0) PROBLEM("holding AUTO starts automatic mode");
+    hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_menu()) PROBLEM("holding MENU opens a menu");
+    ui_toast("%s", "Message"); run_ms(50); hold(EOM_HAL_BUTTON_OK);
+    if (ui_toast_is_active() || host_mode != 0) PROBLEM("holding OK over a message: message %s, mode %d", ui_toast_is_active() ? "stays" : "closed", host_mode);
+    ui_toast_blocking("%s", "Busy"); run_ms(50); hold(EOM_HAL_BUTTON_OK);
+    if (!ui_toast_is_active()) PROBLEM("holding OK closes a blocking message");
+    ui_toast_clear();
+    ui_open_page(&EDGING_CHART_PAGE, NULL); run_ms(50); hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_page() != &PAGE_EDGING_STATS) PROBLEM("holding BACK does not leave the chart page");
+    for (int i = 0; i < 2; i++) {
+        reset_device(); open_main_screen(); click(EOM_HAL_BUTTON_MENU);
+        const ui_menu_t* m = uitest_current_menu();
+        hold(right[i]);
+        if (!uitest_current_menu() || uitest_current_menu() == m) PROBLEM("holding button %d on a menu row does not open it", right[i]);
+        reset_device();
+        if (!open_row("Cooldown Delay")) { PROBLEM("no Cooldown Delay row"); return; }
+        int before = Config.cooldown_delay_ms;
+        turn(1); hold(EOM_HAL_BUTTON_MID);
+        if (!ui_toast_is_active()) PROBLEM("holding HELP shows nothing");
+        dismiss_toast(); hold(right[i]);
+        if (uitest_current_input() || Config.cooldown_delay_ms == before) PROBLEM("holding button %d does not save the input", right[i]);
+        dismiss_toast();
+        /* BACK and OK together (as to unlock), BACK let go early: OK alone is no SAVE. */
+        reset_device(); open_row("Cooldown Delay"); before = Config.cooldown_delay_ms; turn(1);
+        host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_BACK; run_ms(50);
+        host_button_cb(right[i], EOM_HAL_BUTTON_DOWN); host_buttons |= right[i]; run_ms(450);
+        host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_HOLD); run_ms(10); host_buttons = right[i]; run_ms(40);
+        host_button_cb(right[i], EOM_HAL_BUTTON_HOLD); run_ms(50); host_buttons = 0; run_ms(50);
+        if (!uitest_current_input() || Config.cooldown_delay_ms != before) PROBLEM("BACK with button %d, BACK let go first: the input was left or saved", right[i]);
+    }
+    /* A row with a button of its own (START) needs a press. */
+    reset_device(); ui_open_menu(&BLUETOOTH_SCAN_MENU, NULL); run_ms(50);
+    const ui_menu_item_t* it = ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0);
+    hold(EOM_HAL_BUTTON_OK);
+    if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
+    reset_device();
+}
+/* Networking: the Wi-Fi row says what it does although the link comes and goes by itself, and a press
+ * never does the opposite; a switch leaves the cursor on its row and says "Connecting..." */
+static bool row_reads(int r, const char* text) {
+    const ui_menu_item_t* it = ui_menu_get_nth_item(uitest_current_menu(), r);
+    return it && !strcmp(it->label, text);
+}
+static void check_wifi_row(void) {
+    enum { WIFI_ROW = 1, LINK_ROW = 2 };
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork");
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(200); cursor_to(LINK_ROW);
+    if (!row_reads(LINK_ROW, "Connect to HomeNetwork")) PROBLEM("Networking: row 3 is not \"Connect to ...\"");
+    host_wifi_connected = true; host_waits = 0; /* by itself, just before the press */
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+    if (!host_wifi_connected) PROBLEM("Networking: \"Connect to ...\" disconnects");
+    run_ms(200); dismiss_toast();
+    if (!row_reads(LINK_ROW, "Disconnect from HomeNetwork") || (int)ui_menu_get_idx() != LINK_ROW) PROBLEM("Networking: the row still says \"Connect to ...\" once connected");
+    host_wifi_connected = false;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+    if (host_waits || host_wifi_connected) PROBLEM("Networking: \"Disconnect from ...\" connects");
+    run_ms(200); dismiss_toast();
+    if (!row_reads(LINK_ROW, "Connect to HomeNetwork")) PROBLEM("Networking: the row still says \"Disconnect from ...\" once disconnected");
+    reset_device(); apply_state("wifi_ssid=HomeNetwork");
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100); cursor_to(WIFI_ROW);
+    click(EOM_HAL_BUTTON_OK); turn(1); click(EOM_HAL_BUTTON_OK);
+    if (!strstr(ui_toast_get_str(), "Saved!") || !strstr(ui_toast_get_str(), "Connecting...")) PROBLEM("Enable WiFi says \"%s\"", ui_toast_get_str());
+    dismiss_toast();
+    if (ui_menu_get_idx() != WIFI_ROW) PROBLEM("Enable WiFi: the cursor jumps to row %zu", ui_menu_get_idx() + 1);
+    reset_device();
+}
+/* Language offers the files the fonts can show, and no other .json file stops it. */
+static void check_languages(void) {
+    static const struct { const char* name; const char* text; } odd[] = {
+        { "a-number.json", "{\"language\": 5, \"keys\": {}}" }, { "b-broken.json", "{\"language\": \"Broken" },
+        { "c-list.json", "[\"language\"]" }, { "d-plugin.json", "{\"name\": \"x\"}" },
+        { "e-good.json", "{\"language\": \"Good\", \"keys\": {\"STOP\": \"HALT\", \"AUTO\": 5}}" },
+        { "f-cyrillic.json", "{\"language\": \"Latin name\", \"keys\": {\"STOP\": \"\u0421\u0422\u041e\u041f\"}}" } };
+    static const char* want[] = { "English", "Deutsch", "Espa\u00f1ol", "Fran\u00e7ais" };
+    const ui_menu_item_t* it; const char* root = host_sd_root;
+    reset_device(); open_main_screen();
+    /* From inside the folder: the menu holds paths of CONFIG_PATH_MAX characters. */
+    char cwd[1024];
+    if (!getcwd(cwd, sizeof cwd) || chdir(UIRENDER_LANGUAGES)) { PROBLEM("no " UIRENDER_LANGUAGES); return; }
+    host_sd_root = "."; ui_open_menu(&UI_LANGUAGE_MENU, NULL); run_ms(50);
+    for (size_t w = 0; w < sizeof want / sizeof want[0]; w++) {
+        bool found = false;
+        for (int r = 0; (it = ui_menu_get_nth_item(&UI_LANGUAGE_MENU, r)); r++) found |= !strcmp(it->label, want[w]);
+        if (!found) PROBLEM("Language: %s is not offered", want[w]);
+    }
+    int n = 0; while (ui_menu_get_nth_item(&UI_LANGUAGE_MENU, n)) n++;
+    if (chdir(cwd)) PROBLEM("cannot go back to %s", cwd);
+    if (n != 4) PROBLEM("Language offers %d languages, not 4 (one the fonts cannot show?)", n);
+    ui_close_all();
+    char dir[] = "/tmp/ui-render-sd-XXXXXX", path[100];
+    if (!mkdtemp(dir)) { PROBLEM("cannot make a temporary folder"); return; }
+    for (size_t i = 0; i < sizeof odd / sizeof odd[0]; i++) {
+        snprintf(path, sizeof path, "%s/%s", dir, odd[i].name);
+        FILE* f = fopen(path, "w"); if (f) { fputs(odd[i].text, f); fclose(f); }
+    }
+    host_sd_root = dir; ui_open_menu(&UI_LANGUAGE_MENU, NULL); run_ms(50);
+    it = ui_menu_get_nth_item(&UI_LANGUAGE_MENU, 1);
+    if (!it || strcmp(it->label, "Good") || ui_menu_get_nth_item(&UI_LANGUAGE_MENU, 2)) PROBLEM("Language: not only the usable file of the odd ones is offered");
+    ui_close_all();
+    for (size_t i = 0; i < sizeof odd / sizeof odd[0]; i++) { snprintf(path, sizeof path, "%s/%s", dir, odd[i].name); unlink(path); }
+    rmdir(dir);
+    host_sd_root = root;
+    reset_device();
+}
+/* "Saved!" is taken back if the save fails; the knob's saves say so only once. */
+static void end_save(int how) { host_save_ended = how; config_enqueue_save(-1); run_ms(30); }
+static void check_save_message(void) {
+    for (int failed = 0; failed < 2; failed++) {
+        reset_device(); open_row("Cooldown Delay"); turn(1); click(EOM_HAL_BUTTON_OK);
+        if (strcmp(ui_toast_get_str(), "Saved!")) PROBLEM("SAVE says \"%s\"", ui_toast_get_str());
+        end_save(failed ? -1 : 1);
+        if (strcmp(ui_toast_get_str(), failed ? "Not saved: check the SD card." : "Saved!")) PROBLEM("a save that %s leaves \"%s\"", failed ? "failed" : "worked", ui_toast_get_str());
+        if (failed) shot("save-failed", "Save failed", "A setting could not be saved");
+    }
+    dismiss_toast(); end_save(-1);
+    if (ui_toast_is_active()) PROBLEM("each failed save from the knob brings up a message");
+    end_save(1); reset_device();
+}
+/* Texts that did not fit, or did not say what was so. */
+static void check_texts(void) {
+    /* A long title moves through its bar, whole letters only, and back to its start. */
+    static int value = 1234567890;
+    static ui_input_numeric_t in = IntegerInput("", &value, "", NULL);
+    in.input.title = "Pattern \u00e9\u00e8 (1=Breathe 2=Tide 3=Pulse 4=Heart)"; in.input.flags.translate_title = 0;
+    reset_device(); open_main_screen(); ui_open_input((ui_input_t*)&in, NULL);
+    uint8_t first[128], *buf = u8g2_GetBufferPtr(&host_display); int changes = 0; bool back = false;
+    run_ms(50); memcpy(first, buf + 128, 128);
+    shot("texts", "Long texts", "An input with a long title and a 10-digit number");
+    uint8_t last[128]; memcpy(last, first, 128);
+    for (int i = 0; i < 1500; i++) { pass(); if (memcmp(last, buf + 128, 128)) { changes++; memcpy(last, buf + 128, 128); back |= !memcmp(first, last, 128); } if (i == 600) shot("texts", "Long texts", "The same, a while later"); }
+    if (changes < 20 || !back) PROBLEM("a long input title does not move through its bar and back (%d steps)", changes);
+    ui_close_all();
+    /* All digits of a large number: another last digit looks different. */
+    uint8_t a[1024];
+    value = 86400000; ui_open_input((ui_input_t*)&in, NULL); run_ms(20); memcpy(a, buf, sizeof a); ui_close_input();
+    value = 86400001; ui_open_input((ui_input_t*)&in, NULL); run_ms(20);
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("a number input cuts off the 8th digit");
+    ui_close_all();
+    reset_device(); Config.sensitivity_threshold = 12000; open_main_screen(); host_mode = 1; turn(1); memcpy(a, buf, sizeof a); turn(1); run_ms(20);
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("the main screen cuts off the limit's 5th digit");
+    /* A label of the full length keeps its end mark. */
+    char longest[UI_MENU_TITLE_MAX + 20]; memset(longest, 'x', sizeof longest); longest[sizeof longest - 1] = 0;
+    reset_device(); ui_open_menu(&UPDATE_MENU, NULL);
+    ui_menu_item_t* it = ui_menu_add_item(&UPDATE_MENU, longest, NULL, NULL);
+    if (!it || memchr(it->label, 0, UI_MENU_TITLE_MAX) == NULL) PROBLEM("a long label is stored without its end");
+    /* Why a row cannot be chosen; saving Denial Display; no accessories. */
+    static const struct { const char* set; const char* row; const char* want; } rows[] = {
+        { "wifi_on=1", "\x04 Enable Bluetooth", "Turn WiFi off first." }, { "bt_on=1", "\x04 Enable WiFi", "Turn Bluetooth off first." } };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); apply_state(rows[i].set); open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(50);
+        cursor_to(i); click(EOM_HAL_BUTTON_OK);
+        if (strcmp(ui_toast_get_str(), rows[i].want)) PROBLEM("Networking row %d says \"%s\", not \"%s\"", i + 1, ui_toast_get_str(), rows[i].want);
+        dismiss_toast();
+    }
+    reset_device(); open_row("Denial Display"); turn(1); click(EOM_HAL_BUTTON_OK);
+    if (strcmp(ui_toast_get_str(), "Saved!")) PROBLEM("Denial Display saves without a word");
+    reset_device(); ui_open_menu(&CONNECTED_ACCESSORIES_MENU, NULL); run_ms(50);
+    if (strcmp(ui_toast_get_str(), "Nothing connected.")) PROBLEM("Accessories is empty without a word");
+    /* A menu action that ends a session says so. */
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork"); host_motor = 120;
+    host_wait_text[0] = 0; press_row("Connect to HomeNetwork");
+    if (!strstr(host_wait_text, "Motor stopped") || !strstr(host_wait_text, "Connecting to HomeNetwork")) PROBLEM("Connect during a session says \"%s\"", host_wait_text);
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork"); press_row("Connect to HomeNetwork");
+    if (strstr(host_wait_text, "Motor stopped")) PROBLEM("Connect without a session says \"%s\"", host_wait_text);
+    /* The buttons read LOCKED while they are. */
+    reset_device(); open_main_screen(); host_arousal_still = true; run_ms(15000); memcpy(a, buf, sizeof a);
+    control_lock_engage("test"); check_drawn("the lock");
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("the main screen does not show that the controls are locked");
+    shot("main-screen", "Main screen", "Main screen  controls locked");
+    ui_toast("%s", "Message from a plugin"); run_ms(30); shot("main-screen", "Main screen", "A message  controls locked"); ui_toast_clear();
+    control_lock_release(); check_drawn("the unlock");
+    if (memcmp(a, buf, sizeof a)) PROBLEM("the main screen still shows the lock after the unlock");
+    reset_device();
+}
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
-    static const char* ways[] = { "BACK", "holding BACK", "holding MID (default)", "a client closing the menus", "another input opening", "SAVE" };
+    static const char* ways[] = { "BACK", "holding BACK", "holding MID (HELP), then BACK", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
     static int other_value; static ui_input_numeric_t other = IntegerInput("Other", &other_value, "", NULL);
     for (int others_write = 0; others_write < 2; others_write++) for (int w = 0; w < WAYS; w++) {
@@ -470,7 +875,7 @@ static void check_input_preview(const char* label, uint8_t* saved, int* applied)
         switch (w) {
         case BACK: click(EOM_HAL_BUTTON_BACK); break;
         case HOLD_BACK: hold(EOM_HAL_BUTTON_BACK); break;
-        case HOLD_MID: hold(EOM_HAL_BUTTON_MID); break;
+        case HOLD_MID: hold(EOM_HAL_BUTTON_MID); dismiss_toast(); click(EOM_HAL_BUTTON_BACK); break;
         case CLOSE_ALL: ui_close_all(); break;
         case OTHER_INPUT: ui_open_input((ui_input_t*)&other, NULL); break;
         default: click(EOM_HAL_BUTTON_OK); break;
@@ -561,9 +966,23 @@ int main(int argc, char** argv) {
         shot("main-screen", "Main screen", "Main screen  after MID");
         host_pressure = 2870;
         check_stop_button();
+        check_press_screen();
+        check_dark_grab();
+        check_idle_screen();
+        check_sensor_fault();
+        check_right_label();
+        check_bars();
+        check_pause();
+        check_hold();
+        check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_menu_ranges();
+        check_texts();
+        check_languages();
+        check_save_message();
+        check_wifi_row();
+        check_update_messages();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");

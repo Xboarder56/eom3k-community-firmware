@@ -7,6 +7,7 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
+#include "util/utf8.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -160,13 +161,14 @@ ui_menu_item_t* ui_menu_add_item(
     ui_menu_item_t* item = (ui_menu_item_t*)malloc(sizeof(ui_menu_item_t));
     if (item == NULL) return NULL;
 
-    strncpy(item->label, label, UI_MENU_TITLE_MAX);
+    strlcpy(item->label, label, UI_MENU_TITLE_MAX);
     item->arg = arg;
     item->flags.translate_title = 0;
     item->flags.opens_menu = 0;
     item->on_select = on_select;
     item->on_option = NULL;
     item->on_render = NULL;
+    item->why_disabled = NULL;
     item->option_str[0] = '\0';
     item->select_str[0] = '\0';
     item->freer = NULL;
@@ -217,12 +219,14 @@ ui_menu_item_t* ui_menu_add_input(const ui_menu_t* m, const ui_input_t* input) {
         );
 
     } else {
-        strncpy(title, input_title, UI_MENU_TITLE_MAX);
+        strlcpy(title, input_title, UI_MENU_TITLE_MAX);
     }
 
     ui_menu_item_t* item = ui_menu_add_item(m, title, ui_menu_cb_open_input, (void*)input);
 
-    strncpy(item->select_str, _("EDIT"), UI_BUTTON_STR_MAX);
+    if (item == NULL) return NULL;
+
+    strlcpy(item->select_str, _("EDIT"), UI_BUTTON_STR_MAX);
 
     if (input->type == INPUT_TYPE_TOGGLE) {
         item->on_render = ui_menu_cb_render_input;
@@ -254,20 +258,28 @@ ui_render_flag_t ui_menu_handle_button(
     const ui_menu_item_t* item = ui_menu_get_nth_item(m, _index);
     if (item == NULL) return PASS;
 
+    // A hold does what a press does on the rows that say HELP, ENTER or EDIT: none of them can start
+    // the motor. A row with a button of its own (START, DISC, ...) needs a press.
+    bool hold = event == EOM_HAL_BUTTON_HOLD;
+
     if (button == EOM_HAL_BUTTON_MID) {
-        if (event == EOM_HAL_BUTTON_PRESS) {
+        if (event == EOM_HAL_BUTTON_PRESS || (hold && item->on_option == ui_menu_cb_input_help)) {
             if (item->on_option != NULL) {
                 item->on_option(m, item, arg);
                 return RENDER;
             }
         }
     } else if (button == EOM_HAL_BUTTON_OK || button == EOM_HAL_BUTTON_MENU) {
-        if (event == EOM_HAL_BUTTON_PRESS) {
+        bool plain = item->select_str[0] == '\0' || strcmp(item->select_str, _("EDIT")) == 0;
+        if (event == EOM_HAL_BUTTON_PRESS || (hold && plain)) {
             if (item->on_select != NULL) {
                 item->on_select(m, item, arg);
                 return RENDER;
             } else {
-                ui_toast("%s", _("Option unavailable.\nPlease see manual."));
+                ui_toast(
+                    "%s", item->why_disabled != NULL ? item->why_disabled
+                                                     : _("Option unavailable.\nPlease see manual.")
+                );
                 return RENDER;
             }
         }
@@ -483,13 +495,13 @@ _render_menu_item(u8g2_t* d, uint8_t y, const char* label, struct _menu_item_ren
         u8g2_SetDrawColor(d, 0);
 
         // Handle scrolling thing:
-        size_t label_len = strlen(label);
+        size_t label_len = utf8_length(label);
 
         if (label_len < 20) {
             u8g2_DrawUTF8(d, text_x, 10 + text_y, label);
         } else {
             size_t offset = (_selected_char_idx / 6) % (label_len);
-            u8g2_DrawUTF8(d, text_x + (6 - (_selected_char_idx % 6)), 10 + text_y, label + offset);
+            u8g2_DrawUTF8(d, text_x + (6 - (_selected_char_idx % 6)), 10 + text_y, label + utf8_offset(label, offset));
             u8g2_SetDrawColor(d, 1);
             u8g2_DrawBox(d, text_x - 1, 10 + text_y, 7, 9);
             u8g2_SetDrawColor(d, 0);
@@ -533,7 +545,7 @@ void ui_menu_handle_render(const ui_menu_t* m, u8g2_t* d, UI_MENU_ARG_TYPE arg) 
     if (m == NULL) return;
     const ui_menu_item_t* current_item = NULL;
 
-    ui_draw_status(d, m->title);
+    ui_draw_status(d, m->flags.translate_title ? _(m->title) : m->title);
 
     u8g2_SetDrawColor(d, 1);
     u8g2_DrawHLine(d, 0, 9, EOM_DISPLAY_WIDTH);

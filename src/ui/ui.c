@@ -13,8 +13,10 @@
 #include "ui/graphics.h"
 #include "ui/screenshot.h"
 #include "ui/toast.h"
+#include "util/button_combo.h"
 #include "util/i18n.h"
 #include "util/oled_level.h"
+#include "util/press_screen.h"
 #include "util/stop_grab.h"
 #include "util/wake_press.h"
 #include <string.h>
@@ -123,18 +125,39 @@ static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_even
     return is_stop_button(button) && ui_stop_button(event);
 }
 
-// Presses that woke the screen: the rest of each is swallowed (util/wake_press.h). Main task.
-static wake_press_t wake_press = WAKE_PRESS_INIT;
-// Buttons caught together with STOP: ignored (util/stop_grab.h). Main task.
+// Three filters keep a button from doing what its push was not meant for. handle_button asks them in
+// this order; none ever keeps STOP from stopping the motor. Main task.
+// 1. Buttons caught together with STOP: ignored (util/stop_grab.h).
 static stop_grab_t stop_grab = STOP_GRAB_INIT;
+// 2. Presses that woke the screen: the rest of each is swallowed (util/wake_press.h).
+static wake_press_t wake_press = WAKE_PRESS_INIT;
+// 3. Releases that come on another screen than the one the button went down on
+//    (util/press_screen.h).
+static press_screen_t press_screen;
+// Buttons that have been down together with another: their HOLD is no hold (util/button_combo.h).
+static button_combo_t button_combo;
 _Static_assert(
     (int)EOM_HAL_BUTTON_PRESS == WAKE_EVENT_PRESS && (int)EOM_HAL_BUTTON_HOLD == WAKE_EVENT_HOLD &&
         (int)EOM_HAL_BUTTON_DOWN == WAKE_EVENT_DOWN,
     "wake_event_t follows the HAL's button events"
 );
 
+static press_screen_id_t screen_now(void) {
+    return (press_screen_id_t){
+        .page = UI.current_page,
+        .menu = UI.menu_history[UI.menu_history_depth],
+        .input = UI.current_input,
+        .message = ui_toast_get_id(),
+    };
+}
+
 static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     ui_render_flag_t rf = PASS;
+    press_screen_id_t screen = screen_now();
+    if (event == EOM_HAL_BUTTON_DOWN) {
+        press_screen_down(&press_screen, (uint8_t)button, &screen);
+        button_combo_down(&button_combo, (uint8_t)button, eom_hal_get_button_state());
+    }
     // Read before the wake below: dimmed, off or the screensaver.
     bool screen_off = UI.idle_state != UI_ACTIVE;
     ui_reset_idle_timer();
@@ -164,6 +187,14 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
         return;
     }
 
+    // The screen the button went down on is gone, or a message came up since: the release does
+    // nothing. On the main screen that of STOP still stops the motor, but closes no message.
+    if (event != EOM_HAL_BUTTON_DOWN &&
+        press_screen_changed(&press_screen, (uint8_t)button, &screen)) {
+        if (is_stop_button(button) && ui_stop_button(event)) UI.force_rerender = 1;
+        return;
+    }
+
     // Someone is at the device: any press but STOP ends a stop from a client, so plugins may take
     // the motor again (doc/WebSocket.md, "stop"). Every event of the press, before anything acts
     // on it.
@@ -184,12 +215,15 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
 
             return;
         }
+
+        // The other button of a combination was let go early: what is left is no hold.
+        if (button_combo_has(&button_combo, (uint8_t)button) && !is_stop_button(button)) return;
     }
 
     // Handle Toast Clearing. Other buttons only dismiss the toast; forwarding them could
     // trigger menu items unexpectedly. The motor stops are the exception: they act first, and
-    // the toast is then handled as for any other press (a click still dismisses a dismissable
-    // toast; a blocking toast stays).
+    // the toast is then handled as for any other press (a click or a
+    // hold still dismisses a dismissable toast; a blocking toast stays).
     if (ui_toast_is_active()) {
         if (handle_toast_stop_button(button, event)) UI.force_rerender = 1;
 
@@ -198,7 +232,7 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
             UI.force_rerender = 1;
         }
 
-        if (ui_toast_is_dismissable() && event == EOM_HAL_BUTTON_PRESS) {
+        if (ui_toast_is_dismissable() && event != EOM_HAL_BUTTON_DOWN) {
             ui_toast_dismiss();
             UI.force_rerender = 1;
         }
@@ -359,9 +393,13 @@ void ui_reenter_menu(void) {
     const ui_menu_t* current = UI.menu_history[UI.menu_history_depth];
 
     if (current != NULL) {
+        // The cursor stays on its row, or goes to the last one if there are fewer now.
+        size_t row = ui_menu_get_idx();
         UI.menu_idx_history[UI.menu_history_depth] = 0;
         ui_menu_handle_close(current, UI.menu_arg_history[UI.menu_history_depth]);
         ui_menu_handle_open(current, UI.menu_arg_history[UI.menu_history_depth]);
+        while (row > 0 && ui_menu_get_nth_item(current, row) == NULL) row--;
+        ui_menu_set_idx(row);
     }
 }
 
@@ -483,7 +521,7 @@ static void render_screensaver_frame() {
             direction ^= 0b10;
         }
 
-        int pressure_icon = orgasm_control_get_average_pressure() / 4095;
+        int pressure_icon = orgasm_control_get_average_pressure() / 1024;
 
         u8g2_SetDrawColor(display, 1);
         u8g2_DrawBitmap(display, pos_x, pos_y, 24 / 8, 24, PLUG_ICON[pressure_icon % 4]);
@@ -570,6 +608,29 @@ void ui_fade_to(uint8_t color) {
     }
 }
 
+enum { LOCKED_MESSAGE_MS = 5000 };
+
+/**
+ * While the controls are locked no button closes a message, and it would cover the main screen
+ * until the unlock: it closes by itself after 5 s. Not one that belongs to an operation going on
+ * (blocking), and not while the screen is off, where nobody has seen it.
+ */
+static void locked_message_tick(uint32_t millis) {
+    static uint32_t shown_id, since_ms;
+    uint32_t id = 0;
+    if (control_lock_is_locked() && UI.idle_state != UI_SCREENSAVER && ui_toast_is_dismissable()) {
+        id = ui_toast_get_id();
+    }
+    if (id != shown_id) {
+        shown_id = id;
+        since_ms = millis;
+    } else if (id != 0 && millis - since_ms >= LOCKED_MESSAGE_MS) {
+        shown_id = 0;
+        ui_toast_dismiss();
+        UI.force_rerender = RENDER;
+    }
+}
+
 void ui_tick(void) {
     int rendered = 0;
     u8g2_t* display = eom_hal_get_display_ptr();
@@ -584,9 +645,12 @@ void ui_tick(void) {
     // itself be locked out.
     control_lock_tick();
 
+    locked_message_tick(millis);
+
     // A waking press whose PRESS or HOLD never came must not swallow the next press.
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);
     stop_grab_tick(&stop_grab, eom_hal_get_button_state());
+    button_combo_tick(&button_combo, eom_hal_get_button_state());
 
     // Check idle. In 32 bits like millis: in 64 bits (last_input_ms) the difference became huge
     // once millis wrapped (after 49.7 days on), and the screen dimmed again at once after every wake.
@@ -614,6 +678,10 @@ void ui_tick(void) {
         return;
     }
 
+    // Taken before anything is drawn: a redraw asked for from here on (a message from another task
+    // while the frame goes out) is for the next pass, not lost.
+    bool force = __atomic_exchange_n(&UI.force_rerender, NORENDER, __ATOMIC_ACQ_REL) == RENDER;
+
     // Reset render conditions:
     u8g2_SetDrawColor(display, 1);
     u8g2_SetFont(display, UI_FONT_DEFAULT);
@@ -623,7 +691,7 @@ void ui_tick(void) {
         void* arg = UI.current_input_arg;
 
         ui_render_flag_t rf = ui_input_handle_loop(i, arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         if (!rendered) {
             if (rf == RENDER) {
@@ -652,7 +720,7 @@ void ui_tick(void) {
         void* arg = UI.menu_arg_history[UI.menu_history_depth];
 
         ui_render_flag_t rf = ui_menu_handle_loop(m, arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         if (!rendered) {
             if (rf == RENDER) {
@@ -671,7 +739,7 @@ void ui_tick(void) {
 
         // TODO: Swap pages to take an arg, not the current page.
         ui_render_flag_t rf = p->on_loop == NULL ? NORENDER : p->on_loop(arg);
-        if (UI.force_rerender == RENDER) rf = RENDER;
+        if (force) rf = RENDER;
 
         // The record dot blinks by the clock, but a page redraws only when its on_loop asks: the
         // edging pages in manual mode with the motor off ask for nothing, so the dot froze until
@@ -691,8 +759,6 @@ void ui_tick(void) {
             rendered = 1;
         }
     }
-
-    UI.force_rerender = NORENDER;
 }
 
 void ui_redraw_all(void) {

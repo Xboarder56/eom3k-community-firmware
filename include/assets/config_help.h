@@ -23,9 +23,9 @@ extern "C" {
 
 #define WIFI_SSID_HELP _HELPSTR("Your WiFi SSID.")
 #define WIFI_KEY_HELP _HELPSTR("Your WiFi Password.")
-#define WIFI_ON_HELP _HELPSTR("Enable WiFi and the Websocket server. Cannot be enabled if Bluetooth is on.")
+#define WIFI_ON_HELP _HELPSTR("Enable WiFi and the control page. While Bluetooth is on, turn that off first, unless force_bt_coex is set.")
 #define BT_DISPLAY_NAME_HELP _HELPSTR("Bluetooth device name, you might wanna change this.")
-#define BT_ON_HELP _HELPSTR("Enable Bluetooth connectivity. Cannot be enabled if WiFi is on.")
+#define BT_ON_HELP _HELPSTR("Enable Bluetooth, for toys. While WiFi is on, turn that off first, unless force_bt_coex is set.")
 #define FORCE_BT_COEX_HELP _HELPSTR("Allow Bluetooth and WiFi on at the same time. There may be too little memory for both.")
 #define LED_BRIGHTNESS_HELP _HELPSTR("Status LED maximum brightness.")
 #define WEBSOCKET_PORT_HELP _HELPSTR("Port to listen for incoming Websocket connections.")

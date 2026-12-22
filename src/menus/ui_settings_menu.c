@@ -17,6 +17,7 @@ void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         if (eom_hal_get_sd_size_bytes() > 0) {
             ui_toast_blocking(_("Saving..."));
             config_enqueue_save(0);
+            config_save_promised();
             ui_toast(_("Saved!"));
         } else {
             ui_toast(_("Temporary Change, no SD card inserted."));
@@ -50,8 +51,8 @@ static const ui_input_byte_t LED_BRIGHTNESS_INPUT = {
 static void on_denial_mode_save(const ui_input_select_option_t* option, int final, UI_INPUT_ARG_TYPE arg) {
     if (final) {
         Config.denial_count_mode = option->ival;
-        config_enqueue_save(0);
     }
+    on_config_save(option->ival, final, arg);
 }
 
 static const ui_input_select_option_t denial_count_modes[] = {

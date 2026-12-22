@@ -132,6 +132,8 @@ Bluetooth stack is short of buffers, and a real session.
   Device page shows "Bluetooth on in settings, not running" then (doc/WebSocket.md, doc/WebUI.md).
 
 ### Changed
+- **The main screen shows the pause after a stop:** "Paused 3 s" in place of "Auto Edging", counting down
+  to when the motor starts again by itself. Checked on the host; not yet tried on a device.
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
   env `eom3k-idf61` (doc/IDF61.md); it is also the default env. The ESP-IDF 4.4 build (`eom3k`)
   is still built by CI, so merges from upstream keep compiling, but is no longer published; the
@@ -274,6 +276,73 @@ Bluetooth stack is short of buffers, and a real session.
   motor, then the release of AUTO/MANUAL (right) switched automatic mode on. Any button that is
   down together with STOP is now ignored until it is let go; its next push works as usual. Checked
   on the host; not yet tried on a device.
+- **The left and right button pressed together in a menu could start the motor.** The left one closed
+  the menu (or left the chart page), then the release of the right one started automatic mode on the
+  main screen, or ended it with the motor left on. A button now acts only if the screen is still
+  the one it was pushed on. So a message that comes up while you are pressing a button is no
+  longer closed unseen either. Checked on the host; not yet tried on a device.
+- **The main screen stood still in manual mode with the motor off.** The pressure and the inflation mark
+  were drawn again only when arousal or the motor speed changed, so while you inflated the plug
+  or let air out they were seconds behind or stopped short (since 1.2.0). They now follow the pressure. A
+  message that came up then (from a plugin, "Screenshot saved.", "Update complete.") was not drawn
+  either, and the next button press closed it unseen; it now shows at once. Checked on the host;
+  not yet tried on a device.
+- **"Saved!" was shown although a setting could not be saved.** Settings are written in the
+  background, and a failed write (the card pulled out, full or broken) was only logged, so the
+  change was gone after the next restart. The screen now says "Not saved: check the SD card." A
+  setting changed with the knob on the main screen, by an app or by a plugin says so once, until a save
+  works again. The new value stays in use until the restart. UI Settings > Language no longer says
+  "Saved!" without a card. Checked on the host; not yet tried on a device.
+- **"No updates found." was shown when the online check had failed,** for example without Wi-Fi. It
+  now says "Online check failed. None on the SD card." Checked on the host; not yet tried on a device.
+- **Without a usable SD card the device started with default settings and did not say so,** so the
+  Arousal Limit was 600 instead of your own. It now shows "No usable SD card: default settings." at the
+  start. Checked on the host; not yet tried on a device.
+- **A push longer than half a second did nothing on most buttons.** ENTER, EDIT, SAVE, HELP, OK, BACK and
+  "Press any key..." now take a long push as they take a short one. AUTO/MANUAL and MENU on the main
+  screen, a row's START, STOP or DISC, and START, RUN and APPLY in Calibrate still need a short one.
+  Holding BACK in a menu still goes straight to the main screen, and the left and right button
+  held together still only unlock the controls. Holding HELP in a number or on/off input no longer puts
+  the saved value back without a word; BACK does that. Checked on the host; not yet tried on a device.
+- **A message covered the main screen for as long as the controls were locked,** because no button closes
+  it then. While they are locked, messages now close by themselves after 5 seconds, except one that
+  belongs to something still going on ("Connecting..."). Checked on the host; not yet tried on a device.
+- **In plugin control the right button read PLUGIN** but switched to manual. It now reads MANUAL.
+- **The arousal bar became short again at high arousal.** Above about twice its full scale it started from
+  the left again, so with an Arousal Limit of 158 or less, arousal 822 looked like 45 %. It now stays full. The
+  peak mark the same. Checked on the host; not yet tried on a device.
+- **Networking: "Connect to ..." could disconnect.** The row was not updated when the device got its link by
+  itself (new in 2.1.3) or lost it, and pressing it then did the opposite of what it said. It now
+  follows the link, and a press does what the row says. Turning Enable WiFi on says "Connecting...", and
+  the cursor stays on its row. Checked on the host; not yet tried on a device.
+- **UI Settings > Language used up memory** each time it was opened (about 3 KB with 200 files on the card)
+  and for each text a language file does not have (about 100 bytes; the example files have 16 of the texts).
+  A `.json` file on the card with a number where the language's name belongs crashed the device. All fixed; the
+  menu also opens faster, and menu titles are translated too. The French file showed no pressure.
+  Checked on the host; not yet tried on a device.
+- **Languages the screen cannot show are no longer offered.** The device's fonts have Western European
+  letters only, so with Russian or Japanese every label was blank, STOP included. A device set to one of
+  them now shows English.
+- **Texts on the device's screen:**
+  - While the controls are locked the button labels read LOCKED, as in earlier versions.
+  - Connect to Wi-Fi, pairing, turning Bluetooth off and Check for Updates say "Motor stopped, now in manual."
+    if they ended a session.
+  - A recording that cannot start says whether the SD card is missing or to check it (was "Error opening
+    logfile!"); "Preapring recording..." is spelled right.
+  - Greyed Enable WiFi and Enable Bluetooth say which one to turn off first (was "Please see manual").
+  - Accessories: a wired accessory is no longer struck through, an empty list says "Nothing connected.", and
+    a row stays selected after DISC.
+  - Motor speeds, Sensor Sensitivity and LED Brightness (0 to 255) also show the percentage.
+  - A setting's title that is too long for its bar moves through it (many plugin settings), numbers of 8 or more
+    digits and limits of 5 digits are shown whole, and scrolling rows no longer cut accented letters in half.
+  - Denial Display and plugin settings say "Saved!". Limit Scaling's left button reads CANCEL while it measures.
+  - The screensaver's plug follows the pressure again.
+
+  Checked on the host; not yet tried on a device.
+- **Two buttons pressed together on a dark screen could start the motor.** The first only woke the screen,
+  but the second still acted, so MENU with AUTO started automatic mode. A button that goes down while the one
+  that woke the screen is held is now ignored too. STOP always stops the motor, also then. Checked on the
+  host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
@@ -412,7 +481,8 @@ Bluetooth stack is short of buffers, and a real session.
   plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
   motor stopped." and an error in the log. Nothing restarts when the readings come back;
   automatic or plugin control started again before the fault has cleared (1 s of good
-  readings) is stopped again, without the message again. The 4.4 build
+  readings) is stopped again; pressing AUTO on the device then shows the message again. The main
+  screen shows "Pres: --" until the fault has cleared, not the last good value. The 4.4 build
   cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
   without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
   serial stream leaves those steps out), WebSocket clients and plugins get the event

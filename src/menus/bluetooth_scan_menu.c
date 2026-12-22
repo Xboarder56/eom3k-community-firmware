@@ -57,7 +57,7 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     // Connecting blocks this task (up to HTTP_REQUEST_MAX_MS for an HTTPS request, then about 30 s
     // for the link and its services).
     menu_stop_before_wait();
-    ui_toast_blocking("%s", _("Connecting..."));
+    menu_toast_wait(_("Connecting..."));
 
     _scanning = false;
     update_scan_item(m);

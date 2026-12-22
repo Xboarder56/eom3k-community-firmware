@@ -1,5 +1,6 @@
 #include "cJSON.h"
 #include "config.h"
+#include "eom-hal.h"
 #include "esp_log.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -23,7 +24,10 @@ static void on_language_select(
 
     if (err != ESP_OK) {
         ui_toast("Invalid language file.");
+    } else if (eom_hal_get_sd_size_bytes() <= 0) {
+        ui_toast(_("Temporary Change, no SD card inserted."));
     } else {
+        config_save_promised();
         ui_toast(_("Saved!"));
     }
 }
@@ -51,7 +55,7 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
             .menu = arg->menu,
         };
 
-        fs_read_dir(full_path, _dir_result, FS_READ_NO_HIDDEN | FS_READ_NO_FREE, &dir_arg);
+        fs_read_dir(full_path, _dir_result, FS_READ_NO_HIDDEN, &dir_arg);
         return;
     }
 
@@ -63,6 +67,11 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
     char* buffer = NULL;
     fs_read_file(full_path, &buffer);
     if (buffer == NULL) return;
+    // Most .json files on a card are plugins and settings: not worth parsing here, on the main task.
+    if (strstr(buffer, "\"language\"") == NULL) {
+        free(buffer);
+        return;
+    }
 
     cJSON* root = cJSON_Parse(buffer);
     free(buffer);
@@ -70,7 +79,8 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
     if (cJSON_IsObject(root)) {
         cJSON* lang = cJSON_GetObjectItem(root, "language");
 
-        if (lang != NULL) {
+        // Not a language the fonts cannot show: every label would be blank, STOP included.
+        if (cJSON_IsString(lang) && i18n_can_show(root)) {
             char* lang_file = NULL;
             // Dynamically allocate so we can add it as a menu arg, but also, skip the SD root to
             // save space.
@@ -83,7 +93,11 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
                     arg->menu, lang->valuestring, on_language_select, (void*)lang_file
                 );
 
-                item->freer = free;
+                if (item != NULL) {
+                    item->freer = free;
+                } else {
+                    free(lang_file);
+                }
             }
         }
     }
@@ -96,7 +110,7 @@ static void on_language_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 
     struct dir_result_arg dir_arg = { .menu = m, .path = fs_sd_root(), .depth = 0 };
 
-    fs_read_dir(fs_sd_root(), _dir_result, FS_READ_NO_HIDDEN | FS_READ_NO_FREE, &dir_arg);
+    fs_read_dir(fs_sd_root(), _dir_result, FS_READ_NO_HIDDEN, &dir_arg);
 }
 
 DYNAMIC_MENU(UI_LANGUAGE_MENU, "Language", on_language_open);

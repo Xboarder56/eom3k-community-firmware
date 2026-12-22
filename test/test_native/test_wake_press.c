@@ -66,13 +66,51 @@ void test_wake_press_stop_is_never_swallowed(void) {
     TEST_ASSERT_EQUAL_UINT8(0, w.buttons);
 }
 
-void test_wake_press_other_buttons_are_not_swallowed(void) {
-    // Only the press that woke the screen is swallowed; another button pressed meanwhile is normal.
+void test_wake_press_buttons_caught_with_it_are_swallowed(void) {
+    // Another button that goes down while the waking one is held is the same grab: on a dark main
+    // screen the release of AUTO, caught with MENU, started automatic mode. (Until 2.1.3 it counted
+    // as a normal press.)
     wake_press_t w = WAKE_PRESS_INIT;
     ev(&w, MENU, WAKE_EVENT_DOWN, true, 1000);
-    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 1050));
-    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_PRESS, false, 1100));
-    TEST_ASSERT_TRUE(ev(&w, MENU, WAKE_EVENT_PRESS, false, 1200));
+    wake_press_tick(&w, MENU, 1010);
+    TEST_ASSERT_TRUE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 1050));
+    wake_press_tick(&w, MENU | BACK, 1060);
+    // The waking one is let go first.
+    TEST_ASSERT_TRUE(ev(&w, MENU, WAKE_EVENT_PRESS, false, 1100));
+    wake_press_tick(&w, BACK, 1110);
+    TEST_ASSERT_TRUE(ev(&w, BACK, WAKE_EVENT_PRESS, false, 1200));
+    // The next push is a normal one.
+    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 1300));
+    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_PRESS, false, 1400));
+}
+
+void test_wake_press_caught_also_after_its_hold(void) {
+    // The HOLD ends the waking press's events, not the grab: the button is still down.
+    wake_press_t w = WAKE_PRESS_INIT;
+    ev(&w, MENU, WAKE_EVENT_DOWN, true, 1000);
+    ev(&w, MENU, WAKE_EVENT_HOLD, false, 1500);
+    wake_press_tick(&w, MENU, 2500);
+    TEST_ASSERT_TRUE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 2600));
+    TEST_ASSERT_TRUE(ev(&w, BACK, WAKE_EVENT_HOLD, false, 3100));
+    // Once the waking button is up, another one counts at once.
+    wake_press_tick(&w, 0, 3200);
+    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 3210));
+}
+
+void test_wake_press_other_button_after_a_short_tap_counts(void) {
+    // A tap too short for a PRESS wakes the screen; the button is up when the other goes down.
+    wake_press_t w = WAKE_PRESS_INIT;
+    ev(&w, MENU, WAKE_EVENT_DOWN, true, 1000);
+    wake_press_tick(&w, 0, 1010);
+    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_DOWN, false, 1100));
+    TEST_ASSERT_FALSE(ev(&w, BACK, WAKE_EVENT_PRESS, false, 1200));
+}
+
+void test_wake_press_stop_caught_with_it_still_stops(void) {
+    wake_press_t w = WAKE_PRESS_INIT;
+    ev(&w, MENU, WAKE_EVENT_DOWN, true, 1000);
+    TEST_ASSERT_FALSE(wake_press_swallow(&w, MID, WAKE_EVENT_DOWN, false, true, 1050));
+    TEST_ASSERT_FALSE(wake_press_swallow(&w, MID, WAKE_EVENT_PRESS, false, true, 1200));
 }
 
 void test_wake_press_lost_end_is_forgotten_once_up(void) {

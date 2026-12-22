@@ -62,9 +62,27 @@ python3 tools/ui-render/sheet.py --compare <before-out> <after-out> <file.png> \
 
 It also checks the main screen's STOP button (`check_stop_button()` in `render.c`): a very short tap,
 a press and a hold must each stop the motor as the button goes down, with and without a message up.
+And that a button let go on another screen than the one it was pushed on does nothing
+(`check_press_screen()`): BACK and OK together in a menu, or a message that comes up meanwhile.
+And that two buttons caught together on a dark screen only wake it (`check_dark_grab()`).
+And that the idle main screen draws what changes (`check_idle_screen()`): the pressure, the inflation
+check and messages, also with arousal and motor standing still.
+And that it shows no pressure during a pressure sensor fault, and says why AUTO is refused then
+(`check_sensor_fault()`).
+And that holding a button does what pressing it does, except where that could start the motor
+(`check_hold()`).
+And that messages close by themselves while the controls are locked (`check_locked_message()`).
+And that the pause after a stop is shown (`check_pause()`).
+And that the right button's label is what it does in plugin control (`check_right_label()`).
+And that the bars stay full above full scale (`check_bars()`).
+And that Networking's Wi-Fi row says and does what fits the link (`check_wifi_row()`).
+And that Language offers only files the fonts can show and survives odd ones (`check_languages()`), and
+that a failed settings save takes "Saved!" back (`check_save_message()`).
+And that long texts are shown whole and messages say what is so (`check_texts()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.
+And that Check for Updates says so when the online check failed (`check_update_messages()`).
 And the rows that make the device wait, Check for Updates and Connect to ... (`check_menu_wait()`):
 toys and wired accessories must have been sent speed 0 before the wait begins.
 
@@ -73,7 +91,7 @@ toys and wired accessories must have been sent speed 0 before the wait begins.
 | Status | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, or an input left without SAVE kept its trial value |
+| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, a button acted on the wrong screen, a change was not drawn, a text was wrong or cut off, or an input left without SAVE kept its trial value |
 | 2 | A file under `src/ui` or `src/menus` did not compile, or the link failed |
 | 3 | The render timed out (120 s) |
 

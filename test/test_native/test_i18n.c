@@ -42,6 +42,8 @@ static size_t i18n_read_file(const char* path, char** data) {
     const char* text = NULL;
     if (strstr(path, "de.json")) text = "{\"language\":\"Deutsch\",\"keys\":{\"Saved!\":\"Gespeichert!\"}}";
     if (strstr(path, "fr.json")) text = "{\"language\":\"Fran\",\"keys\":{\"Saved!\":\"Enregistre!\"}}";
+    if (strstr(path, "ru.json")) text = "{\"keys\":{\"Saved!\":\"\u0421\u043e\u0445\u0440\",\"STOP\":\"\u0421\u0442\u043e\u043f\",\"AUTO\":\"AUTO\"}}";
+    if (strstr(path, "numbers.json")) text = "{\"language\":5,\"keys\":{\"Saved!\":7}}";
     if (strstr(path, "old.json")) text = "{\"Saved!\":\"Alt!\"}";
     if (strstr(path, "array.json")) text = "[1,2]";
     if (strstr(path, "broken.json")) text = "{\"keys\":{";
@@ -59,9 +61,10 @@ static void pick(const char* file, esp_err_t want, const char* saved) {
     i18n_deinit();
     TEST_ASSERT_EQUAL_INT_MESSAGE(want, i18n_init(), file);
     TEST_ASSERT_EQUAL_STRING_MESSAGE(saved, _("Saved!"), file);
-    // A text the dictionary does not have, twice (the first adds it).
+    // A text the dictionary does not have, twice: it is not added.
     TEST_ASSERT_EQUAL_STRING("Not there", _("Not there"));
     TEST_ASSERT_EQUAL_STRING("Not there", _("Not there"));
+    TEST_ASSERT_NULL_MESSAGE(real_cJSON_GetObjectItem(keys, "Not there"), file);
     TEST_ASSERT_EQUAL_INT_MESSAGE(want == ESP_OK && file[0] != '\0' ? 1 : 0, trees, file);
 }
 
@@ -75,6 +78,7 @@ void test_i18n_changing_the_language(void) {
     pick("", ESP_OK, "Saved!");
     pick("old.json", ESP_OK, "Alt!");
     pick("badkeys.json", ESP_OK, "Sept!");
+    pick("numbers.json", ESP_OK, "Saved!");
     i18n_deinit();
     i18n_deinit();
     TEST_ASSERT_EQUAL_INT(0, trees);
@@ -86,6 +90,7 @@ void test_i18n_a_file_that_cannot_be_used_leaves_english(void) {
         { "gone.json", ESP_ERR_NOT_FOUND },
         { "array.json", ESP_ERR_INVALID_ARG },
         { "broken.json", ESP_FAIL },
+        { "ru.json", ESP_ERR_NOT_SUPPORTED }, // letters the fonts do not have
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         pick("de.json", ESP_OK, "Gespeichert!");

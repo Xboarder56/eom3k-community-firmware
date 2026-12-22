@@ -89,6 +89,36 @@ static void _end_mark_blink(bool now) {
     orgasm_control_refresh_led();
 }
 
+// The pressure as shown, in percent of the sensor's range; -1 during a pressure sensor fault, when
+// the last pressure is an old one.
+static int _pressure_percent(void) {
+    if (orgasm_control_sensor_fault()) return -1;
+    return orgasm_control_get_last_pressure() * 100 / 4095;
+}
+
+// Automatic mode waits after a stop: whole seconds left, 0 while arousal is still over a limit with no
+// Cooldown Delay; -1 when it is not waiting.
+static int _pause_seconds(void) {
+    if (orgasm_control_get_output_mode() != OC_AUTOMAITC_CONTROL) return -1;
+    orgasm_control_sample_info_t info;
+    orgasm_control_get_sample_info(&info);
+    if (info.ctl == NULL || strcmp(info.ctl, "cooldown") != 0) return -1;
+    return (int)((info.ctl_left_ms + 999) / 1000);
+}
+
+// The pressure or the inflation check has changed on the screen since the last call.
+static bool _pressure_moved(void) {
+    static int shown, shown_inflation, shown_status;
+    int pressure = _pressure_percent();
+    int inflation = orgasm_control_get_inflation_percent();
+    int status = orgasm_control_get_inflation_status();
+    bool moved = pressure != shown || inflation != shown_inflation || status != shown_status;
+    shown = pressure;
+    shown_inflation = inflation;
+    shown_status = status;
+    return moved;
+}
+
 static ui_render_flag_t on_loop(void* arg) {
     ui_render_flag_t render = NORENDER;
     uint32_t millis = esp_timer_get_time() / 1000UL;
@@ -114,6 +144,14 @@ static ui_render_flag_t on_loop(void* arg) {
         render = RENDER;
     }
 
+    // Arousal and motor speed may both stand still (manual, motor off) while the pressure moves.
+    if (_pressure_moved()) render = RENDER;
+
+    static int shown_pause;
+    int pause = _pause_seconds();
+    if (pause != shown_pause) render = RENDER;
+    shown_pause = pause;
+
     // Clear notices
     if (state.arousal_change_notice_ms > 0 && millis > state.arousal_change_notice_ms) {
         state.arousal_change_notice_ms = 0;
@@ -134,7 +172,8 @@ static void _draw_buttons(u8g2_t* d, orgasm_output_mode_t mode) {
     } else if (mode == OC_AUTOMAITC_CONTROL) {
         ui_draw_button_labels(d, btn1, btn2, _("MANUAL"));
     } else if (mode == OC_PLUGIN_CONTROL) {
-        ui_draw_button_labels(d, btn1, btn2, _("PLUGIN"));
+        // As in automatic mode: the button takes the motor from the plugin.
+        ui_draw_button_labels(d, btn1, btn2, _("MANUAL"));
     }
 }
 
@@ -147,7 +186,7 @@ static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
     inflation_status_t status = (inflation_status_t)orgasm_control_get_inflation_status();
     int percent = orgasm_control_get_inflation_percent();
     if (status != INFLATION_OK && status != INFLATION_LOW && status != INFLATION_HIGH) return;
-    if (percent < 0) return;
+    if (percent < 0 || orgasm_control_sensor_fault()) return;
 
     char text[12];
     snprintf(text, sizeof(text), "%d%%", percent);
@@ -183,7 +222,17 @@ static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
 
 static void _draw_status(u8g2_t* d, orgasm_output_mode_t mode) {
     const char* title;
-    if (mode == OC_AUTOMAITC_CONTROL) {
+    char paused[24];
+    int pause = _pause_seconds();
+    if (pause >= 0) {
+        // The motor starts again by itself after this.
+        if (pause > 0) {
+            snprintf(paused, sizeof(paused), _("Paused %d s"), pause);
+        } else {
+            strlcpy(paused, _("Paused"), sizeof(paused));
+        }
+        title = paused;
+    } else if (mode == OC_AUTOMAITC_CONTROL) {
         title = _("Auto Edging");
     } else if (mode == OC_MANUAL_CONTROL) {
         title = _("Manual");
@@ -239,7 +288,7 @@ static void _draw_meters(u8g2_t* d, orgasm_output_mode_t mode) {
 }
 
 static void _draw_speed_change(u8g2_t* d) {
-    char msg[15];
+    char msg[32];
     snprintf(msg, sizeof(msg), _("Speed: %0.0f%%"), (float)eom_hal_get_motor_speed() / 2.55f);
 
     u8g2_SetFont(d, UI_FONT_DEFAULT);
@@ -250,7 +299,7 @@ static void _draw_speed_change(u8g2_t* d) {
 }
 
 static void _draw_arousal_change(u8g2_t* d) {
-    char msg[16];
+    char msg[32];
     snprintf(msg, sizeof(msg), _("Threshold: %d"), orgasm_control_get_arousal_threshold());
 
     u8g2_SetFont(d, UI_FONT_DEFAULT);
@@ -265,20 +314,24 @@ static void _draw_pressure_icon(u8g2_t* d) {
     const uint8_t MID_HEIGHT = 20;
     const uint8_t BAR_LEFT = 26;
 
-    uint16_t pressure = orgasm_control_get_last_pressure();
+    int percent = _pressure_percent();
+    bool fault = percent < 0;
+    uint16_t pressure = fault ? 0 : orgasm_control_get_last_pressure();
     uint8_t pressure_idx = pressure / (PRESSURE_MAX / 4);
     float pressure_pct = (float)pressure / PRESSURE_MAX;
     float sensitivity_pct = (float)Config.sensor_sensitivity / 255.0f;
 
-    char pres_str[4];
+    char pres_str[13]; // room for any int, for the compiler's check
     char sens_str[4];
     char pres_str_full[16];
     char sens_str_full[16];
 
-    if (pressure_pct >= 1.0f) {
+    if (fault) {
+        strncpy(pres_str, "--", 4);
+    } else if (pressure_pct >= 1.0f) {
         strncpy(pres_str, _("MAX"), 4);
     } else {
-        snprintf(pres_str, 4, "%02d%%", (int)floor(pressure_pct * 100.0f));
+        snprintf(pres_str, sizeof(pres_str), "%02d%%", percent);
     }
 
     if (sensitivity_pct >= 1.0f) {
@@ -296,6 +349,8 @@ static void _draw_pressure_icon(u8g2_t* d) {
     u8g2_DrawBitmap(d, 0, 20, 24 / 8, 24, PLUG_ICON[pressure_idx]);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT, pres_str_full);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT + 16, sens_str_full);
+
+    if (fault) return; // no reading, so no bar
 
     // Draw Bar
     uint8_t line_width = u8g2_GetUTF8Width(d, pres_str_full);
@@ -398,6 +453,11 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 
         if (mode == OC_MANUAL_CONTROL) {
             orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+            // The control loop stops it again at its next step (orgasm_control.c,
+            // _sensor_fault_step) and only logs that: say why, or the button seems dead.
+            if (orgasm_control_sensor_fault()) {
+                ui_toast("%s", _("Pressure sensor fault: motor stopped."));
+            }
         } else {
             orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
         }

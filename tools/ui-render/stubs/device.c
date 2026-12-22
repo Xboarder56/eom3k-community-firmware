@@ -7,7 +7,9 @@
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
 WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
 int host_toy, host_waits, host_wait_toy;
-void host_wait(void) { host_waits++; if (host_toy > host_wait_toy) host_wait_toy = host_toy; }
+char host_wait_text[257];
+const char* ui_toast_get_str(void);
+void host_wait(void) { host_waits++; snprintf(host_wait_text, sizeof host_wait_text, "%s", ui_toast_get_str()); if (host_toy > host_wait_toy) host_wait_toy = host_toy; }
 WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; host_toy = 0; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
@@ -17,7 +19,16 @@ WEAK uint16_t orgasm_control_get_average_pressure(void) { return host_pressure; 
 WEAK uint16_t orgasm_control_get_arousal(void) { return (uint16_t)host_arousal; }
 WEAK unsigned long orgasm_control_get_last_update_ms(void) { return (unsigned long)(host_clock_us / 1000); }
 WEAK int orgasm_control_get_cal_scale_permille(void) { return 1000; }
-WEAK bool orgasm_control_updated(void) { return true; }
+/* The frame goes out over a bus shared with the SD card: ui.c asks for it here, drawing done. */
+void (*host_on_draw)(void);
+WEAK bool sd_display_bus_try_lock_for_display(void) { if (host_on_draw) host_on_draw(); return true; }
+bool host_sensor_fault;
+WEAK bool orgasm_control_sensor_fault(void) { return host_sensor_fault; }
+bool host_arousal_still;
+WEAK bool orgasm_control_updated(void) { return !host_arousal_still; }
+int host_inflation_percent, host_inflation_status;
+WEAK int orgasm_control_get_inflation_percent(void) { return host_inflation_percent; }
+WEAK int orgasm_control_get_inflation_status(void) { return host_inflation_status; }
 WEAK void orgasm_control_start_recording(void) { host_recording = true; }
 WEAK void orgasm_control_stop_recording(void) { host_recording = false; }
 WEAK bool orgasm_control_is_recording(void) { return host_recording; }

@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
@@ -80,6 +81,8 @@ static toast_place_t toast_post(bool blocking, const char* fmt, va_list args) {
     toast_unlock(held);
 
     if (place == TOAST_DROPPED) ESP_LOGW(TAG, "Toast dropped: too many waiting, or no memory");
+    // The page below may have nothing new to draw for a long time (the main screen, idle).
+    if (place == TOAST_SHOWN) ui_redraw_all();
     return place;
 }
 
@@ -98,6 +101,7 @@ void ui_toast_multiline(const char* msg) {
     SemaphoreHandle_t held = toast_lock();
     toast_state_post(&toast, toast_owner(), false, 0, msg, &buf);
     toast_unlock(held);
+    ui_redraw_all();
 }
 
 void ui_toast_append(const char* fmt, ...) {
@@ -162,8 +166,9 @@ void ui_toast_clear(void) {
     ESP_LOGD(TAG, "Toast clear.");
 
     SemaphoreHandle_t held = toast_lock();
-    toast_state_clear(&toast, toast_owner());
+    bool changed = toast_state_clear(&toast, toast_owner());
     toast_unlock(held);
+    if (changed) ui_redraw_all();
 }
 
 void ui_toast_dismiss(void) {
@@ -334,7 +339,7 @@ static void toast_render_locked(void) {
             display,
             EOM_DISPLAY_WIDTH / 2,
             EOM_DISPLAY_HEIGHT - UI_BUTTON_HEIGHT,
-            _("Press any key...")
+            control_lock_is_locked() ? _("Controls locked") : _("Press any key...")
         );
     }
 }
@@ -362,4 +367,17 @@ int ui_toast_is_dismissable(void) {
 
 const char* ui_toast_get_str(void) {
     return toast.multiline_msg == NULL ? toast.str : toast.multiline_msg;
+}
+
+uint32_t ui_toast_get_id(void) {
+    uint32_t id = 0;
+    SemaphoreHandle_t held = toast_lock();
+    if (toast_state_active(&toast)) {
+        // FNV-1a. Bit 0 set: never 0, which means no toast.
+        id = 2166136261u;
+        for (const char* c = ui_toast_get_str(); *c != '\0'; c++) id = (id ^ (uint8_t)*c) * 16777619u;
+        id |= 1;
+    }
+    toast_unlock(held);
+    return id;
 }

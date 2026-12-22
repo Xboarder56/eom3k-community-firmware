@@ -98,6 +98,8 @@ void storage_init() {
     if (cardSize == -1) {
         ui_set_icon(UI_ICON_SD, -1);
         config_load_default(&Config);
+        // The user's own Arousal Limit and motor speeds are on the card: do not start without a word.
+        ui_toast("%s", _("No usable SD card:\ndefault settings."));
         return;
     }
 

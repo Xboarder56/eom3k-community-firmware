@@ -1,3 +1,4 @@
+#include "eom-hal.h"
 #include "menus/index.h"
 #include "system/action_manager.h"
 #include "system/plugin_config_remote.h"
@@ -94,7 +95,12 @@ static void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
     cJSON_Delete(values);
 
     switch (report.result) {
-    case PLUGIN_CONFIG_OK: ESP_LOGD(TAG, "Saved config field '%s'", ctx->field_name); break;
+    case PLUGIN_CONFIG_OK:
+        ESP_LOGD(TAG, "Saved config field '%s'", ctx->field_name);
+        // Written in the background: "Save failed" replaces this if that goes wrong, and comes by
+        // itself without a card.
+        if (eom_hal_get_sd_size_bytes() > 0) ui_toast(_("Saved!"));
+        break;
     case PLUGIN_CONFIG_SAVE_FAILED:
         ESP_LOGE(TAG, "Failed to save plugin config to SD card");
         ui_toast(_("Save failed"));

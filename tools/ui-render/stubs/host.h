@@ -11,6 +11,15 @@ extern eom_hal_encoder_callback_t host_encoder_cb;
 extern uint8_t host_motor;
 extern uint8_t host_buttons;   /* the buttons that are down (eom_hal_button_t bits) */
 extern uint16_t host_pressure;
+extern void (*host_on_draw)(void); /* called as a frame is about to go out (the bus is asked for) */
+extern int host_online_update;   /* what the online update check answers (um_update_status_t) */
+extern char host_wait_text[257];  /* the message on screen at the last wait of the main task */
+extern const char* host_sd_root; /* the folder that is the SD card */
+extern int host_save_ended;       /* a settings save has ended: 1 written, -1 failed; 0: none has */
+extern int host_pause_ms;        /* automatic mode waits after a stop: ms left; -1: it does not */
+extern bool host_sensor_fault;   /* the pressure sensor gives no readings */
+extern bool host_arousal_still; /* the control loop reports nothing new: arousal and motor stand still */
+extern int host_inflation_percent, host_inflation_status; /* the at-rest pressure and its mark, as orgasm_control.h */
 extern int host_sensitivity;      /* the gain last written to the sensor, -1: none */
 extern int host_led_brightness;   /* the knob light's, -1: none */
 extern int host_toy;              /* the speed toys and wired accessories were told last */

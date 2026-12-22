@@ -19,6 +19,10 @@ extern "C" {
  * not only the event that woke the screen. The next press is a normal press, however soon it
  * comes (a quick second click after a waking click writes a knob mark).
  *
+ * A button that goes down while the one that woke the screen is still held is part of the same grab
+ * and is swallowed too: MENU and AUTO caught together on a dark main screen must not start automatic
+ * mode.
+ *
  * The motor stop (MID on the main screen) is never swallowed: it stops the motor with the screen
  * off too.
  */
@@ -36,10 +40,11 @@ typedef enum {
 
 typedef struct {
     uint8_t buttons;  // buttons (eom_hal_button_t bits) whose press is being swallowed
+    uint8_t waking;   // buttons that woke the screen and are still down
     uint32_t since_ms; // when the last of them went down
 } wake_press_t;
 
-#define WAKE_PRESS_INIT { 0, 0 }
+#define WAKE_PRESS_INIT { 0, 0, 0 }
 
 /**
  * One button event.
@@ -49,14 +54,14 @@ typedef struct {
  * @param screen_off the screen was dimmed, off or showing the screensaver before this event
  * @param exempt     never swallowed (the motor stop)
  * @param now_ms     the time
- * @return true if the event is swallowed: it only wakes the screen.
+ * @return true if the event is swallowed: it does nothing but wake the screen.
  */
 bool wake_press_swallow(
     wake_press_t* w, uint8_t button, wake_event_t event, bool screen_off, bool exempt, uint32_t now_ms
 );
 
 /**
- * Forgets a swallowed press whose button is up and which began WAKE_PRESS_FORGET_MS ago or more.
+ * Forgets the buttons that woke the screen once they are up, and a swallowed press whose button is up and which began WAKE_PRESS_FORGET_MS ago or more.
  * Called every UI tick.
  *
  * @param buttons_down the buttons down now (eom_hal_get_button_state())

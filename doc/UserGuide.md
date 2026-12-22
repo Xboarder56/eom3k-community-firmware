@@ -15,12 +15,20 @@ On the main screen (the one with the arousal bar):
   Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
   Auto CSV Record and Knob Marks.
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
-- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control. If you go
-  back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
+- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control, and from plugin
+  control to manual. The motor keeps its speed when you switch to manual, now without a limit: use
+  STOP to stop it. If you go back to AUTO before the pause after a stop is over, the motor stays off
+  for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
-In a menu, BACK goes up one level. A row that ends in ">" opens a submenu.
+After automatic mode has stopped the motor at the limit, the title reads **"Paused 3 s"**: the motor
+starts again by itself when the time is up (Cooldown Delay plus Cooldown Jitter; a squeeze that takes arousal
+over the limit again starts the time anew).
+
+In a menu, BACK goes up one level; hold it to go straight back to the main screen. The other buttons
+in menus and settings work the same with a short or a long push; AUTO / MANUAL and MENU on the main
+screen need a short one (under half a second). A row that ends in ">" opens a submenu.
 
 Arousal Limit, Motor Max Speed and Cooldown Delay are in both the Edging Menu and Edging Settings:
 the same settings, so a change in one shows in the other.
@@ -32,7 +40,8 @@ Main Menu > Update > **Check for Updates**
 The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
 (`.bin` or `.BIN`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
-If nothing is found you see "No updates found."
+If nothing is found you see "No updates found." If the online check failed (no Wi-Fi, no answer) and
+there is no file on the card either, you see "Online check failed. None on the SD card."
 
 Before it checks, the device stops the motor, switches to manual, disconnects any Bluetooth
 accessories (see [Bluetooth accessories](#bluetooth-accessories)), saves and ends any running
@@ -421,10 +430,12 @@ suggestion:
 If a message is on screen, the first click only closes the message and no mark is written.
 
 If the screen is dimmed, off or showing the screensaver, the first press of any button only wakes
-it: no mark is written, no menu opens and no message closes. Click again for the mark; a second
+it: no mark is written, no menu opens and no message closes. A button pressed together with it does nothing
+either. Click again for the mark; a second
 click counts however soon it comes (a quick double click wakes the screen and writes one mark).
 The exception is the motor stop: the middle button on the main screen stops the motor whether
-the screen is lit or not.
+the screen is lit or not. The knob keeps working too: see [Screen dim and
+timeout](#screen-dim-and-timeout).
 
 ### The record icon, files and columns
 
@@ -479,10 +490,12 @@ longer disconnects the first.
 
 Pairing, and Networking > **Connect to ...** for Wi-Fi, make the device wait, for up to about
 40 seconds. It first stops the motor, the toys already connected and wired accessories, and switches to
-manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). Wi-Fi
+manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). If anything was
+running, the message says "Motor stopped, now in manual." Wi-Fi
 reconnecting by itself stops nothing.
 
-To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC).
+To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC). A wired accessory is listed
+there too; unplug it to disconnect it.
 
 ### Turning Bluetooth off, and Check for Updates
 
@@ -506,11 +519,12 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 however long you hold it, even while a message is showing. Other buttons only close the message.
 Each press also sends toys and wired accessories a stop, even if the motor is off already (since
 2.1.3): if a toy keeps running, press STOP again.
-A button you catch together with STOP does nothing.
+A button you catch together with STOP does nothing. Neither does one you let go after the screen has
+changed, for example when you press the left and right button together in a menu.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
-controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does
-not show the lock, so if nothing responds, the controls may be locked. To unlock, **hold the left
+controls. While locked, **all buttons and the knob are ignored, including STOP**. Since 2.1.3 the three
+button labels then read **LOCKED**, and messages close by themselves after 5 seconds. To unlock, **hold the left
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the
@@ -524,8 +538,9 @@ or accessory was driving. A single missed reading changes nothing: the last good
 
 - Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
 - Until the fault has cleared, automatic mode or a plugin that is started again is stopped again
-  at once. The message is shown once per fault, not again for each of these. The motor in manual
-  mode stays yours to set.
+  at once. Pressing AUTO on the device then shows the message again. The motor in manual mode stays
+  yours to set.
+- Until then the main screen shows "Pres: --" instead of a pressure.
 - The fault clears after about 1 s of good readings in a row.
 - Only missed readings in a row count. A sensor that fails now and then, with good readings in
   between (even one in every two or three), never trips the stop: the missed readings are left
@@ -533,6 +548,16 @@ or accessory was driving. A single missed reading changes nothing: the last good
 - If it keeps happening, the sensor or its connection may be faulty: switch the device off and
   on, and report it if it comes back. Recordings mark the steps without a reading
   `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
+
+**"No usable SD card: default settings."** (since 2.1.3) The device found no SD card when it started, or
+could not read it. Your settings are on the card, so it runs with
+the default ones: check the Arousal Limit (600 by default) and Motor Max Speed before you start. Changes
+are lost at the next restart. The card is looked for only at the start: put it in, then switch the device
+off and on.
+
+**"Not saved: check the SD card."** (since 2.1.3) A changed setting could not be written to the card: it
+was pulled out, is full or is failing. The new value is in use until the next restart. After putting a
+card back, switch the device off and on.
 
 **"Motor stopped: the device was busy."** (since 2.1.3) Something held the device up for
 5 seconds while its motor was on: a plugin, a failing SD card, or a menu action that took too long.
@@ -641,8 +666,14 @@ without a button press or knob turn, and **Screen Timeout** (`screen_timeout_sec
 off, or shows the screensaver if that is on. 0 turns either off; both are 0 (off) unless you set
 them. If the timeout is shorter than the
 dim delay, the screen goes straight to off or the screensaver. The screensaver runs at the dim
-level. The first press of any button brings full brightness back (and does nothing else; see Knob
-Marks).
+level. The first press of any button brings full brightness back (and does nothing else, except STOP; see Knob
+Marks). **The knob keeps working while the screen is dimmed or off:** a turn wakes the screen and, on
+the main screen, also changes the motor speed in manual mode or the Arousal Limit in automatic mode.
+
+Also in UI Settings, **Language** lists the language files on the SD card
+([examples/languages](../examples/languages)), up to two folders deep. Texts a file does not have stay in
+English. The screen's fonts have Western European letters only, so files in other scripts, such as the
+Russian and Japanese examples, are not offered: their labels would be blank.
 
 Also in UI Settings, **Denial Display** (`denial_count_mode`) sets how the denial count on the main
 screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 000 again) or Hex
