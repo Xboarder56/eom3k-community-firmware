@@ -191,6 +191,9 @@ Bluetooth stack is short of buffers, and a real session.
   `setMotor` 0, the sensor fault, the motor watchdog and the menus that make the device wait. A toy
   or accessory that has just been connected gets the present speed once, so one that is still
   running stops. Checked on the host; not yet tried on a device.
+- **`setMode` to plugin control from a client left the motor running with nobody in charge.** With no
+  plugin holding the motor it kept its last speed, without a limit. It is now set to 0. If a plugin
+  has the motor, nothing changes. Checked on the host; not yet tried on a device.
 - **A plugin without the motor could end automatic mode, or drive another plugin's motor.** Any
   plugin's `release_motor_control` switched to manual mode at the present speed, also from automatic
   mode, where the motor then ran on without a limit; and while one plugin had the motor, another
@@ -198,9 +201,8 @@ Bluetooth stack is short of buffers, and a real session.
   toy's plugin: that toy, as two toys can use the same one). From any other, `release_motor_control`
   does nothing, and `set_motor_speed` is an error as before, but a plugin that has lost the motor
   gets it once, not on every call: each one put a message on the screen that took the next button
-  press. A second plugin that asks for the motor still takes it over. Plugin mode set by a client
-  (`setMode`) with no plugin holding the motor: a plugin must now ask for it before it can set a
-  speed. Checked on the host with the real plugin code and two tasks interrupting each other;
+  press. A second plugin that asks for the motor still takes it over. In plugin mode set by a
+  client (`setMode`), a plugin must now ask for the motor before it can set a speed. Checked on the host with the real plugin code and two tasks interrupting each other;
   not yet tried on a device.
 - **The motor kept running when the plugin that ran it was gone.** If a plugin had taken the motor
   and its toy disconnected, it was replaced by a new version, or it failed on every

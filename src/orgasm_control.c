@@ -1072,8 +1072,14 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         // No plugin has the motor any more. (A client's setMode plugin leaves the one that has it.)
         forget_owner();
     }
-    // A plugin starts from the speed the motor has.
-    if (mode == OC_PLUGIN_CONTROL && old == OC_MANUAL_CONTROL) {
+    if (mode == OC_PLUGIN_CONTROL && plugin_holder == NULL) {
+        // A client's setMode with no plugin to run the motor: nothing would ever stop it.
+        hand_speeds++;
+        output_state.motor_speed = 0;
+        eom_hal_set_motor_speed(0);
+        speed_report_due = true;
+    } else if (mode == OC_PLUGIN_CONTROL && old == OC_MANUAL_CONTROL) {
+        // A plugin starts from the speed the motor has.
         output_state.motor_speed = eom_hal_get_motor_speed();
     }
     output_state.output_mode = mode;
