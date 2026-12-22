@@ -428,6 +428,10 @@ Bluetooth stack is short of buffers, and a real session.
   the web page does not show them yet. Feature `configResult` (doc/WebSocket.md). Checked on the host
   with the real web server; not yet tried on a device.
 
+- **The Wi-Fi symbol showed full strength at any signal.** It has its four pictures again: a cross without a
+  connection, a dot below -80 dBm, one arc, and two from -60 dBm. It also follows a drop or a new connection
+  at once (before, up to 10 seconds later). Not yet tried on a device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.
