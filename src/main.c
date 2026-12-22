@@ -21,6 +21,7 @@
 #include "data_logger.h"
 #include "system/event_manager.h"
 #include "system/http_server.h"
+#include "system/motor_watchdog.h"
 #include "system/web_ui.h"
 #include "ui/knob_light.h"
 #include "ui/toast.h"
@@ -116,6 +117,17 @@ static void on_sensor_fault(
     (void)arg_ptr;
     (void)handler_arg;
     if (arg) ui_toast("%s", _("Pressure sensor fault: motor stopped."));
+}
+
+/** After a stop: says why, if the device made it itself. (A sensor fault has its own event.) */
+static void show_stop_cause(void) {
+    switch (orgasm_control_take_stop_cause()) {
+    case OC_STOP_WATCHDOG:
+        ESP_LOGE(TAG, "The control loop was held up for over 5 s with the motor on: motor stopped");
+        ui_toast("%s", _("Motor stopped:\nthe device was busy."));
+        break;
+    default: break;
+    }
 }
 
 static void orgasm_task(void* args) {
@@ -272,8 +284,8 @@ static void main_task(void* args) {
     bool pending = boot_pending_verification();
     TickType_t previous_loop = xTaskGetTickCount();
     TickType_t healthy_since = previous_loop;
-    uint32_t stops_seen = orgasm_control_stop_count();
-    uint32_t fault_stops_seen = orgasm_control_sensor_fault_stop_count();
+    uint32_t stops_seen, own_stops_seen;
+    orgasm_control_stop_counts(&stops_seen, &own_stops_seen);
     bool was_running = false;
 
     for (;;) {
@@ -289,18 +301,18 @@ static void main_task(void* args) {
         // seen on this pass or the last; read before the count) is reported as EVT_USER_STOP,
         // here and not by the command: resends find nothing running and are not reported.
         bool running = orgasm_control_session_running();
-        uint32_t stops = orgasm_control_stop_count();
+        uint32_t stops, own_stops;
+        orgasm_control_stop_counts(&stops, &own_stops);
         bool remote_stop = api_edging_take_remote_stop();
         if (stops != stops_seen) {
-            // A stop for a pressure sensor fault is not a user's: it has its own event
-            // (EVT_SENSOR_FAULT, the recording's sensor_fault). Counted, not compared with the
-            // last stop's number, so a user's stop in the same pass as a fault stop (before or
-            // after it) is still reported. Fault stops are made on this task only.
-            uint32_t fault_stops = orgasm_control_sensor_fault_stop_count();
-            bool user_stop = stops - stops_seen > fault_stops - fault_stops_seen;
+            // A stop the device made itself (a pressure sensor fault, the watchdog) is not a
+            // user's. Counted, not told by the last stop's cause, so a user's stop in the same
+            // pass as one of those (before or after it) is still reported.
+            bool user_stop = stops - stops_seen > own_stops - own_stops_seen;
             stops_seen = stops;
-            fault_stops_seen = fault_stops;
+            own_stops_seen = own_stops;
             calibration_stop_motor();
+            show_stop_cause();
             if ((was_running || running) && user_stop) remote_stop = true;
         }
         if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
@@ -485,6 +497,7 @@ void app_main() {
     );
 
     diagnostics_set_tasks(main_handle, plugin_handle);
+    motor_watchdog_start();
 
     // Initial memory diagnostics
     print_memory_diagnostics(heap_at_start);

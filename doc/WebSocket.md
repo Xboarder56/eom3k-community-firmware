@@ -657,6 +657,14 @@ Nothing else ends it: not `setMode` manual, `setMotor` 0, `configSet`, `pluginEv
 releasing motor control, or a reconnect. It is not saved: after a restart or a power cut the device
 starts as always, in manual mode with the motor off and nothing latched.
 
+**The device's own stops.** The device stops the motor in the same way, with the same hold
+(`stopLatched` `true`), when:
+- the pressure sensor gives no readings (event `sensor_fault`);
+- since 2.1.3, the control loop has not run for 5 s while the device's motor is on. A `mode_set` 0
+  follows when the loop runs again, and accessories get speed 0 then, not before.
+
+None of these is reported as `user_stop`.
+
 **Example:**
 ```json
 "stop": true
@@ -748,7 +756,7 @@ by one client also resets it for every other.
 |largestFreeBlock|Numeric|Since 2.1.1-dev.15: the largest block of internal (8-bit capable) heap one allocation can get now, bytes. Much less than `freeHeap` means the heap is fragmented|
 |wifiRssi|Numeric or null|Since 2.1.1-dev.15: the Wi-Fi signal, dBm; `null` when the device is not connected to a network|
 |resetReason|String|Since 2.1.1-dev.15: why the device last started: `poweron`, `sw` (a restart: menu, `restart`, an update), `panic` (a crash), `task_wdt`, `int_wdt`, `wdt` (watchdogs), `brownout` (supply voltage too low), `deepsleep`, `ext`, `sdio` or `unknown`|
-|controlGapMaxMs|Numeric|Since 2.1.1-dev.15: the longest time between two steps of the control loop (arousal, motor and detection; normally 1000 / `update_frequency_hz` + 1 ms, about 30 ms), ms, since its first step after power-on or since the last `resetControlGap`. 0 until there have been two steps. A long one means the loop stalled (the card, the display, a plugin). It also counts the time spent in the device's Update menu and in menu actions that keep the loop waiting (a blocking message such as "Saving...", disconnecting accessories), during which no control step runs|
+|controlGapMaxMs|Numeric|Since 2.1.1-dev.15: the longest time between two steps of the control loop (arousal, motor and detection; normally 1000 / `update_frequency_hz` + 1 ms, about 30 ms), ms, since its first step after power-on or since the last `resetControlGap`. 0 until there have been two steps. A long one means the loop stalled (the card, the display, a plugin). It also counts the time spent in the device's Update menu and in menu actions that keep the loop waiting (a blocking message such as "Saving...", disconnecting accessories), during which no control step runs. Since 2.1.3 the motor is stopped when a gap reaches 5 s with the motor on (see `stop`, "The device's own stops")|
 |controlGapMaxAt|Numeric|Since 2.1.1-dev.15: `millis` of the step that ended that longest gap; 0 if none yet|
 |stacks|Object|Since 2.1.1-dev.15: the least free stack there has been since power-on, in bytes, of each task: `main` (the control loop, which also runs the display and the hardware ticks), `plugin` (plugin drivers) and `httpd` (the web server task that runs WebSocket commands). `null` for a task not started yet. Close to 0 means that task nearly overflowed its stack|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|

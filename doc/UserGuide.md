@@ -510,6 +510,18 @@ or accessory was driving. A single missed reading changes nothing: the last good
   on, and report it if it comes back. Recordings mark the steps without a reading
   `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
 
+**"Motor stopped: the device was busy."** (since 2.1.3) Something held the device up for
+5 seconds while its motor was on: a plugin, a failing SD card, or a menu action that took too long.
+Meanwhile it could not watch your arousal or read the buttons, so it stopped the motor, the same
+way STOP does. The message appears once the device runs again.
+
+- Nothing restarts by itself. Start again as after STOP.
+- Only the device's own motor can be stopped while it is held up. A Bluetooth toy or a wired
+  accessory keeps its speed until the device runs again, and is then stopped too. If it takes long,
+  switch the toy off by hand.
+- A Wi-Fi drop or reconnect does not cause this.
+- If it keeps happening, remove the plugin you added last, or try another SD card, and report it.
+
 ## Plugin settings from the control page
 
 Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, can also be read and

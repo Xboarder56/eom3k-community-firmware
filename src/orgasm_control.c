@@ -130,6 +130,10 @@ static stop_latch_t stop_latch = STOP_LATCH_INIT;
 static volatile bool stop_latched;
 // The last stop (stop_latch.seq) the control task has applied. Control task only.
 static uint32_t stop_applied_seq;
+// Under stop_lock: how many stops were the device's own, and the last of those stops' cause until
+// the main loop has taken it.
+static uint32_t own_stops;
+static orgasm_stop_cause_t stop_cause;
 
 /*
  * The plugin that took the motor with request_motor_control (getState pluginControlBy). A copy of
@@ -1035,13 +1039,15 @@ void orgasm_control_resume_control() {
  * ---- User stop (WebSocket "stop") ----
  */
 
-// The stop itself (orgasm_control_stop); returns its number (stop_latch.seq).
-static uint32_t _stop(void) {
+void orgasm_control_stop_for(orgasm_stop_cause_t cause) {
     // Latch first: from here on _set_speed writes only 0 and plugins are refused.
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
     stop_latched = true;
-    uint32_t seq = stop_latch.seq;
+    if (cause != OC_STOP_USER) {
+        own_stops++;
+        stop_cause = cause; // kept if a user stops too before the main loop has taken it
+    }
     portEXIT_CRITICAL(&stop_lock);
 
     // What the device's STOP button does (manual mode, motor 0), with plain stores only: no
@@ -1055,19 +1061,10 @@ static uint32_t _stop(void) {
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
     arousal_state.update_flag = ocTRUE;
-    return seq;
 }
 
 void orgasm_control_stop(void) {
-    _stop();
-}
-
-// How many stops were made for a sensor fault. Written by the control task, read by the main loop
-// on the same task.
-static uint32_t sensor_fault_stops;
-
-uint32_t orgasm_control_sensor_fault_stop_count(void) {
-    return sensor_fault_stops;
+    orgasm_control_stop_for(OC_STOP_USER);
 }
 
 bool orgasm_control_sensor_fault(void) {
@@ -1107,8 +1104,7 @@ static void _sensor_fault_step(void) {
                 (unsigned long)PRESSURE_FAULT_TRIP_MS
             );
         }
-        _stop();
-        sensor_fault_stops++;
+        orgasm_control_stop_for(OC_STOP_SENSOR_FAULT);
         // The control task's part of the stop at once, not at the next pass.
         _apply_stop();
         if (!restart) event_manager_dispatch(EVT_SENSOR_FAULT, NULL, 1);
@@ -1128,11 +1124,19 @@ bool orgasm_control_stop_latched(void) {
     return stop_latched;
 }
 
-uint32_t orgasm_control_stop_count(void) {
+void orgasm_control_stop_counts(uint32_t* all, uint32_t* own) {
     portENTER_CRITICAL(&stop_lock);
-    uint32_t seq = stop_latch.seq;
+    *all = stop_latch.seq;
+    *own = own_stops;
     portEXIT_CRITICAL(&stop_lock);
-    return seq;
+}
+
+orgasm_stop_cause_t orgasm_control_take_stop_cause(void) {
+    portENTER_CRITICAL(&stop_lock);
+    orgasm_stop_cause_t cause = stop_cause;
+    stop_cause = OC_STOP_USER;
+    portEXIT_CRITICAL(&stop_lock);
+    return cause;
 }
 
 void orgasm_control_user_input(stop_input_t input, int value) {

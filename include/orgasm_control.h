@@ -174,6 +174,23 @@ bool orgasm_control_set_motor_speed_direct(uint8_t speed);
  * starts unlatched. doc/WebSocket.md, "stop".
  */
 void orgasm_control_stop(void);
+/** Why the motor was stopped by orgasm_control_stop_for(). All but the first are the device's own. */
+typedef enum {
+    OC_STOP_USER,         // orgasm_control_stop()
+    OC_STOP_SENSOR_FAULT, // no pressure readings (util/pressure_fault.h)
+    OC_STOP_WATCHDOG,     // no control step for 5 s with the motor on (system/motor_watchdog.h)
+} orgasm_stop_cause_t;
+/**
+ * The same stop for a reason of the device's own: it is not reported as a user's (EVT_USER_STOP),
+ * and orgasm_control_take_stop_cause() gives the reason. Any task, never waits.
+ */
+void orgasm_control_stop_for(orgasm_stop_cause_t cause);
+/**
+ * Stops since power-on, and how many of them were the device's own; both of the same moment.
+ */
+void orgasm_control_stop_counts(uint32_t* all, uint32_t* own);
+/** The cause of the device's own last stop, once: OC_STOP_USER if there was none since. */
+orgasm_stop_cause_t orgasm_control_take_stop_cause(void);
 /**
  * A session is running: automatic or plugin control, or the motor on. What a stop has to end
  * for it to be reported as EVT_USER_STOP (arg_ptr "button" or "remote"; doc/WebSocket.md,
@@ -186,8 +203,6 @@ bool orgasm_control_stop_latched(void);
  * log): false while the stop is latched. Only the first refusal after a stop is logged.
  */
 bool orgasm_control_plugin_allowed(const char* what);
-/** Stops since power-on; changes with each stop. */
-uint32_t orgasm_control_stop_count(void);
 /**
  * A user action, which clears the stop latch if stop_latch_input_clears() says so. Call it before
  * carrying the action out. Any task.
@@ -202,11 +217,6 @@ void orgasm_control_user_input(stop_input_t input, int value);
 bool orgasm_control_sensor_fault(void);
 /** The last control step's reading was a sensor fault (left out). Control task. */
 bool orgasm_control_sample_faulted(void);
-/**
- * How many of the stops (orgasm_control_stop_count) were made for a sensor fault: the main loop
- * does not report those as a user's (EVT_USER_STOP). Control task.
- */
-uint32_t orgasm_control_sensor_fault_stop_count(void);
 
 /// @deprecated Use data_logger_start_recording() from data_logger.h instead.
 __attribute__((deprecated("Use data_logger_start_recording() instead"))) void

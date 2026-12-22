@@ -56,6 +56,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   a "?". Layout and wording only: every control does and sends the same as before.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor.
+- **Motor watchdog:** if something holds the device up for 5 seconds while its motor is on, the
+  motor stops. Nothing restarts by itself.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
   Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
   whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
@@ -69,12 +71,20 @@ a new image keeping itself after 30 seconds.
 Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
 inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
-load, the pressure sensor fault stop on a device, Wi-Fi reconnecting by itself (router off at
+load, the pressure sensor fault stop and the motor watchdog on a device, Wi-Fi reconnecting by itself (router off at
 start-up and turned on later, a router restart with Bluetooth on), a toy write retried when the
 Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Motor watchdog.** If the control loop has not run for 5 seconds while the device's motor is on
+  (a plugin, the SD card or a menu action holds it up, or it hangs), the motor stops. Until now it
+  kept its speed, with no limit check and dead buttons. A timer outside the main loop stops it the
+  way the WebSocket `stop` does: manual mode, motor 0, plugins held off until a user action. When
+  the loop runs again, toys and wired accessories are told 0 and the screen says "Motor stopped:
+  the device was busy."; while it is held up they cannot be told, and keep their speed. It is not
+  reported as `user_stop`. Nothing restarts by itself. Checked on the host; not yet tried on a
+  device.
 - Plugin settings over the WebSocket: `pluginConfig` reads a plugin's settings (key, label, type,
   value, default, range) and `pluginConfigSet` changes them as Plugin Settings on the device does,
   all or nothing, saved to `/plugincfg/<name>.json`. While the controls are locked only turning a

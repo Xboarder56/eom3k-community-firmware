@@ -416,6 +416,9 @@ void test_config_recovery_path(void);
 void test_config_recovery_size_check(void);
 void test_reset_reason_name(void);
 void test_control_gap(void);
+void test_motor_watchdog_trips(void);
+void test_motor_watchdog_leaves_alone(void);
+void test_motor_watchdog_clock_wrap(void);
 void test_wall_clock_epoch_valid(void);
 void test_wall_clock_recording_name(void);
 
@@ -858,6 +861,9 @@ int main(void) {
     RUN_TEST(test_config_recovery_size_check);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
+    RUN_TEST(test_motor_watchdog_trips);
+    RUN_TEST(test_motor_watchdog_leaves_alone);
+    RUN_TEST(test_motor_watchdog_clock_wrap);
     RUN_TEST(test_detection_episode_off_loses_contractions_under_threshold);
     RUN_TEST(test_detection_episode_on_detects_them);
     RUN_TEST(test_detection_episode_counts_the_peak_that_starts_sustained);
