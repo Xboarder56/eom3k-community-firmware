@@ -238,6 +238,9 @@ typedef enum {
     OC_STOP_WATCHDOG,     // no control step for 5 s with the motor on (system/motor_watchdog.h)
     OC_STOP_PLUGIN_GONE,  // the plugin that had the motor is gone (orgasm_control_plugin_gone)
     OC_STOP_PLUGIN_ERRORS, // it keeps failing (orgasm_control_plugin_error)
+    // The phone that drove the motor went silent or its link was lost (system/phone_link.h). The
+    // main loop reports it as EVT_USER_STOP "link".
+    OC_STOP_PHONE_LOST,
 } orgasm_stop_cause_t;
 /**
  * The same stop for a reason of the device's own: it is not reported as a user's (EVT_USER_STOP),
@@ -248,11 +251,15 @@ void orgasm_control_stop_for(orgasm_stop_cause_t cause);
  * Stops since power-on, and how many of them were the device's own; both of the same moment.
  */
 void orgasm_control_stop_counts(uint32_t* all, uint32_t* own);
+/** Stops since power-on. Any task; a plain read. */
+uint32_t orgasm_control_stop_count(void);
+/** The cause of the last stop of any kind, a user's too. Any task. */
+orgasm_stop_cause_t orgasm_control_last_stop_cause(void);
 /** The cause of the device's own last stop, once: OC_STOP_USER if there was none since. */
 orgasm_stop_cause_t orgasm_control_take_stop_cause(void);
 /**
  * A session is running: automatic or plugin control, or the motor on. What a stop has to end
- * for it to be reported as EVT_USER_STOP (arg_ptr "button" or "remote"; doc/WebSocket.md,
+ * for it to be reported as EVT_USER_STOP (arg_ptr "button", "remote" or "link"; doc/WebSocket.md,
  * "user_stop"). Any task; plain reads.
  */
 bool orgasm_control_session_running(void);

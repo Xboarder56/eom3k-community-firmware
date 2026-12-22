@@ -32,7 +32,7 @@ More: [the Live page on a computer](images/webui-live.png),
 
 | Page | What it does |
 |---|---|
-| Live | The page for a session; everything that was on the Control page is here. At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode; a change is sent at once, one at a time per setting, and of several quick ones the newest; the box then shows the value the device has, or, if that could not be read back, the one sent). While the pressure sensor gives no readings (`getState` `sensorFault`, event `sensor_fault`) a line under the controls says that the motor was stopped for it. Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, Limit Scaling: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
+| Live | The page for a session; everything that was on the Control page is here. At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode; a change is sent at once, one at a time per setting, and of several quick ones the newest; the box then shows the value the device has, or, if that could not be read back, the one sent). While the pressure sensor gives no readings (`getState` `sensorFault`, event `sensor_fault`) a line under the controls says that the motor was stopped for it. Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, Limit Scaling: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open; over Bluetooth a poll also waits while another message is waiting, and for a second after the device answers `ble_busy`), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
 | Settings | Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard). In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options). The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once. A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Limit Scaling, Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device. Plugin Settings, Accessory Port, Accessories and Check for Updates are device-only and left out. **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view. A small "?" after a setting's name opens its help in a popover (a click or a tap, or the pointer resting on it for a moment; a click anywhere else, Escape, or the pointer leaving closes it): one help text (the device's, or the page's own line where the device's would mislead), then the setting's key, range and default. The popover opens under the "?", or over it when there is no room, and never covers STOP. A tap on the name goes to its field; a changed setting has a dot before its name. What each menu is for is in "What the page leaves to this document". Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together; a setting that needs a restart says so, and the page offers the restart |
 | Recordings | Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs), the recordings on the card, downloads (each 2 KB piece checked against its CRC-32; three pieces asked for ahead, and the readings stream paused while a download runs, so a 2 MB recording takes about as long as the device needs to read it), and for a recording its summary (length, denials, the average and the longest round, when an orgasm was reported, the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, stopped at 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round; "How to read this chart" is folded under the chart |
 | Plugins | The plugins loaded and those the start-up guard skipped, install a plugin file (at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart), remove one (takes effect at the next restart). Firmware 2.1.3 and later: **Settings**, one fold per plugin that has settings, read when it is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can only be edited here); a setting's "?" opens what the plugin says about it, its key, range and default. Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reloads. A number outside the range keeps Save off |
@@ -199,6 +199,65 @@ What it cannot do:
   under way can write its speed just after it. The resends and the check above catch the second; a
   plugin that keeps taking control back is shown as not confirmed.
 
+## Phone Link
+
+Firmware with Phone Link (the `phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over
+Bluetooth, from the same page hosted on this project's GitHub Pages:
+
+```
+https://<owner>.github.io/<repo>/phone/
+```
+
+That copy talks Bluetooth only: it never connects to a network address, and nothing in it reaches
+the device's own page, which stays as it is (built without any of the Bluetooth code) and keeps
+working over Wi-Fi. Opening the page needs the internet once; after that the page talks to the
+device over Bluetooth alone.
+
+| Start screen | Pairing: waiting for the knob |
+|---|---|
+| ![Phone Link start screen](images/phone-link-start.png) | ![Pairing, waiting for the knob](images/phone-link-pairing.png) |
+
+**Browsers.** Chrome on an Android phone, and Chrome or Edge on a computer (Windows, macOS, Linux,
+ChromeOS). No browser on an iPhone or iPad can use Bluetooth from a page (Apple allows none), and
+neither can Firefox or Safari: the page says so instead of the Connect button.
+
+**The first time.** On the device: Networking > Phone Link > Pair a Phone. On the page: Connect,
+pick "Edge-o-Matic 3000" in the browser's list, accept the phone's pairing request, then click the
+knob on the device when the page asks. The page shows each step as it happens (the step that waits
+on you is highlighted), and what to do when the device says no (BACK, or the knob not clicked in
+time). After that, Connect is all it takes; a reload connects by itself in browsers that remember
+Bluetooth devices for a page (otherwise tap Connect). The Device page has a Phone Link card: the link, Disconnect, and **Forget
+this device** (this browser forgets it; to remove the phone on the device: Networking > Phone Link >
+Paired Phones > Forget).
+
+**What is the same.** Every page: Live with its chart and events (the chart's readings come from the
+Live characteristic, as fast as the page asks, up to the device's limit of 20 a second; the rest of
+the card from the device's JSON readings, 2 a second), Settings, plugin settings, recording start, stop and marks, the device buttons lock,
+calibration, and STOP, which over Bluetooth writes the device's Stop characteristic ahead of
+anything else waiting; a motor, mode or lock command the page had not yet sent is then dropped, and the device drops
+what it had not yet run (each such request fails with "Not done: STOP came first").
+
+**What is not.** Downloading recordings and installing or removing plugins work over Wi-Fi only
+(the device refuses them over Bluetooth): their buttons are not shown, and a line says to use the
+device's own page. One tab at a time holds the link; another tab says so and does not connect.
+
+**The motor by hand needs the page in front.** While this phone sets the motor speed in manual mode,
+the device stops the motor when it hears nothing from the phone for its lease time (3 s by default),
+and at once if the link is lost; the page then says the device stopped it, and the events list shows
+"STOP (by the device: the phone link went quiet or was lost)". Automatic mode and plugins carry on
+without the phone. The page sends a keepalive every second while it is shown, and holds a screen
+wake lock while it drives the motor.
+
+Two choices made on purpose:
+
+- **No keepalives while the page is hidden.** A hidden page cannot show STOP, so it lets the lease
+  run out: the motor stops a few seconds after the phone's screen goes off or the page goes to the
+  background, if the phone set it by hand.
+- **A hidden page lets go of the link after two minutes** (20 s when the page is open in another
+  tab, so that tab can Connect), as the Wi-Fi page lets go of its WebSocket. On the device that is a lost link: a device buttons lock set from this page is
+  released with it (the device never keeps a lock with no remote, [BLE.md](BLE.md)). The page connects again when it
+  is shown.
+
 ## Developing
 
 The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `js/` (no
@@ -212,7 +271,32 @@ python3 web/ui/build_page.py                 # build into web/ui/build (sizes pr
 python3 web/ui/build_page.py --out /tmp/ui   # build elsewhere
 python3 web/ui/build_page.py --dev           # development build, into web/ui/build-dev
 python3 web/ui/build_page.py --demo          # standalone demo page, web/ui/dist/demo.html
+python3 web/ui/build_page.py --pages         # the Bluetooth page (Phone Link), web/ui/dist/phone/index.html
 ```
+
+**The Bluetooth build** (`--pages`) adds `js/ble_proto.js` (the frames and binary readings of
+[BLE.md](BLE.md)), `js/ble_conn.js` (`BleConn`, the connection, with the same interface as the
+WebSocket's `Conn`) and `js/ble_ui.js` (start screen, pairing, the Phone Link card, Wi-Fi-only
+notes), and `style_ble.css`. In the shared files the WebSocket connection is kept between
+`// @ws-begin` and `// @ws-end`, which only the Bluetooth build removes, and that build's own
+connection between `// @pages-begin` and `// @pages-end`, which every other build removes. The
+device's build fails if any of the Bluetooth code reaches it (`DEVICE_FORBIDDEN`), so the firmware's
+page is byte for byte what it was. The Bluetooth page has no size budget (it is not in the firmware;
+about 65 KB gzipped). Its tests, without a device or a phone:
+
+```
+node web/ui/tests/ble_proto_test.js          # the page's codec and the fake device against test/ble_vectors
+node web/ui/tests/ble_page_test.js           # the page in Chromium against a fake Bluetooth device (Playwright)
+```
+
+`web/ui/dev/fake_bluetooth.js` is that fake: a stand-in for `navigator.bluetooth` with the device's
+service, frames, pairing states, lease and Stop, wrapped around the demo device's simulated session
+(`dev/demo_device.js`). It is for tests only and never part of a build. `ble_page_test.js` takes
+`PLAYWRIGHT` (where the package is) and `CHROMIUM` (a browser to use) from the environment, and
+writes the screenshots above with `SHOTS=<folder>`. The page goes to GitHub Pages only by hand:
+Actions > Phone page (`.github/workflows/phone-page.yml`, "publish" unticked by default) runs
+the tests and `tools/publish_phone_page.sh`, which writes `phone/index.html` and nothing else.
+For the bench: `tools/ble-phone/ble_check.py` ([its README](../tools/ble-phone/README.md)).
 
 **The page always connects to the device it came from** (`ws://` or `wss://` plus its own address
 and `/`). Development-only code is kept between `// @dev-begin` and `// @dev-end` lines in the

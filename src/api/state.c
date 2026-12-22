@@ -17,6 +17,7 @@
 #include "system/sd_card_watch.h"
 #include "system/action_manager.h"
 #include "system/diagnostics.h"
+#include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/knob_light.h"
@@ -233,11 +234,17 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     // Readings this connection missed because it or the device could not keep up (2.1.1).
     if (client != NULL) cJSON_AddNumberToObject(response, "readingsDropped", client->readings_dropped);
     cJSON_AddNumberToObject(response, "readingsSkipped", websocket_readings_skipped());
-    // Who else is here (2.1.1, feature clientList): WebSocket connections, and readings subscribers.
-    cJSON_AddNumberToObject(response, "clients", websocket_client_count());
+    // Who else is here (2.1.1, feature clientList): WebSocket connections and a phone connected
+    // over Phone Link, and readings subscribers.
+    cJSON_AddNumberToObject(
+        response, "clients", websocket_client_count() + (phone_link_connected() ? 1 : 0)
+    );
     cJSON_AddNumberToObject(response, "readingsSubscribers", websocket_readings_subscriber_count());
     cJSON_AddStringToObject(response, "fwVersion", EOM_VERSION);
     cJSON_AddNumberToObject(response, "millis", esp_timer_get_time() / 1000);
+    // Phone Link (doc/BLE.md 11.1). Read over the link, it clears the broadcast-dropped flag.
+    phone_link_add_state(response);
+    phone_link_state_read(client);
     return CMD_OK;
 }
 
@@ -296,7 +303,13 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
         cJSON* reason = cJSON_GetObjectItem(command, "reason");
         const char* reason_str =
             (cJSON_IsString(reason) && reason->valuestring) ? reason->valuestring : "Remote lock";
-        control_lock_engage(reason_str);
+        if (client != NULL && client->transport == WS_TRANSPORT_BLE) {
+            // Released when the phone's link is lost (doc/BLE.md 10).
+            control_lock_engage_owned(reason_str, PHONE_LINK_LOCK_OWNER);
+            phone_link_lock_command(client, true);
+        } else {
+            control_lock_engage(reason_str);
+        }
     } else {
         control_lock_release();
     }

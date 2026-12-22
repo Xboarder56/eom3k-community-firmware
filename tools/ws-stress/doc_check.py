@@ -22,6 +22,9 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 API = os.path.join(ROOT, 'src', 'api')
 DOC = os.path.join(ROOT, 'doc', 'WebSocket.md')
 HANDLER = os.path.join(ROOT, 'src', 'system', 'websocket_handler.c')
+# Phone Link: its getState object and the error replies it sends over Bluetooth (doc/BLE.md).
+PHONE_LINK = os.path.join(ROOT, 'src', 'system', 'phone_link.c')
+PHONE_POLICY = os.path.join(ROOT, 'include', 'util', 'phone_policy.h')
 
 
 def read(path):
@@ -120,6 +123,9 @@ def main():
     # 3. getState keys (top level only: the objects inside are described in their row).
     body = function_body(src['state.c'], 'cmd_get_state')
     state_keys = re.findall(r'cJSON_Add\w+ToObject\(\s*response,\s*"(\w+)"', body)
+    if 'phone_link_add_state(response)' in body:
+        added = function_body(read(PHONE_LINK), 'phone_link_add_state')
+        state_keys += re.findall(r'cJSON_Add\w+ToObject\(\s*response,\s*"(\w+)"', added)
     table = section(doc, 'getState').split('**Example')[0]
     compare('getState', state_keys, table_names(table), problems)
 
@@ -147,9 +153,10 @@ def main():
 
     # 6. Error codes.
     codes = set()
-    for text in list(src.values()) + [read(HANDLER)]:
+    for text in list(src.values()) + [read(HANDLER), read(PHONE_LINK), read(PHONE_POLICY)]:
         codes |= set(re.findall(r'(?:websocket_add_error|_fail)\(\s*\w+,[^;]*?"(\w+)"\s*\)', text, re.S))
         codes |= set(re.findall(r'"code\\?":\s*\\?"(\w+)\\?"', text))
+        codes |= set(re.findall(r'#define \w+_CODE "(\w+)"', text))
     m = re.search(r'_command_err_code\(.*?\{(.*?)\n\}', read(HANDLER), re.S)
     codes |= set(re.findall(r'return "(\w+)"', m.group(1)))
     codes.discard('error')  # the default of _command_err_code: no command returns such a code

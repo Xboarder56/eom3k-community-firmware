@@ -35,6 +35,7 @@
 #include "wifi_manager.h"
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
+#include "system/phone_link.h"
 #include <esp_https_ota.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
@@ -124,8 +125,9 @@ static void on_sensor_fault(
 }
 
 /** After a stop: says why, if the device made it itself. (A sensor fault has its own event.) */
-static void show_stop_cause(void) {
-    switch (orgasm_control_take_stop_cause()) {
+static orgasm_stop_cause_t show_stop_cause(void) {
+    orgasm_stop_cause_t cause = orgasm_control_take_stop_cause();
+    switch (cause) {
     case OC_STOP_WATCHDOG:
         ESP_LOGE(TAG, "The control loop was held up for over 5 s with the motor on: motor stopped");
         ui_toast("%s", _("Motor stopped:\nthe device was busy."));
@@ -138,8 +140,13 @@ static void show_stop_cause(void) {
         ESP_LOGE(TAG, "The plugin that ran the motor keeps failing: motor stopped");
         ui_toast("%s", _("Motor stopped:\nits plugin failed."));
         break;
+    case OC_STOP_PHONE_LOST:
+        ESP_LOGW(TAG, "The phone that ran the motor went silent or is gone: motor stopped");
+        ui_toast("%s", _("Motor stopped:\nphone link lost."));
+        break;
     default: break;
     }
+    return cause;
 }
 
 static void orgasm_task(void* args) {
@@ -318,19 +325,25 @@ static void main_task(void* args) {
         uint32_t stops, own_stops;
         orgasm_control_stop_counts(&stops, &own_stops);
         bool remote_stop = api_edging_take_remote_stop();
+        const char* stopped_by = "remote";
         if (stops != stops_seen) {
             // A stop the device made itself (a pressure sensor fault, the watchdog) is not a
             // user's. Counted, not told by the last stop's cause, so a user's stop in the same
-            // pass as one of those (before or after it) is still reported.
+            // pass as one of those (before or after it) is still reported. One for a phone that
+            // was lost while it drove the motor is the device's own too, but reported, as "link"
+            // (doc/BLE.md 10).
             bool user_stop = stops - stops_seen > own_stops - own_stops_seen;
             stops_seen = stops;
             own_stops_seen = own_stops;
             calibration_stop_motor();
-            show_stop_cause();
-            if ((was_running || running) && user_stop) remote_stop = true;
+            bool phone_lost = show_stop_cause() == OC_STOP_PHONE_LOST;
+            if (phone_lost && !user_stop && !remote_stop) stopped_by = "link";
+            if ((was_running || running) && (user_stop || phone_lost)) remote_stop = true;
         }
-        if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)"remote", 0);
+        if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)stopped_by, 0);
         was_running = running && !remote_stop;
+        // Live readings to a phone, the lock release after a lost link, the status icon.
+        phone_link_main_tick();
         // Before the update check: it also ends a motor check when an update starts.
         calibration_tick();
         // A plugin installed over the WebSocket is loaded here, between main-loop passes
@@ -450,6 +463,9 @@ void app_main() {
     // Blue = loading plugins and drivers
     vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
     knob_light_set(0, 0, 255);
+
+    // The phone list, before Bluetooth starts (Phone Link, doc/BLE.md).
+    phone_link_init();
 
     // Enable Bluetooth if configured
     if (Config.bt_on) {

@@ -1,0 +1,269 @@
+// ble_ui.js: what the Bluetooth build (build_page.py --pages) changes in the page: the connection
+// (BleConn instead of the WebSocket), the start screen with pairing, the Device page's Phone Link
+// card, and the few things that work over Wi-Fi only. The other files are shared with the
+// firmware's page unchanged; this one adjusts them from outside, once they are defined (it comes
+// right before app.js):
+//   renderConn, renderBanners   wrapped: the start screen; the banner texts for Bluetooth
+//   ERR_TEXT                    the Bluetooth error codes
+//   calib.poll                  waits while the link is busy
+//   pageRecordings.renderList   no Chart and Download buttons, a note instead
+//   pagePlugins.build, .load    no Install card and Remove buttons, a note instead
+//   pageDevice.build            the Phone Link card; the Connections card's text
+
+const BLE_TEXT = {
+  chooser: 'The browser could not open its list of Bluetooth devices',
+  version: 'This device speaks a newer Phone Link than this page. Reload the page (it may be an old copy), or update the page.',
+  refused: 'Not allowed. The device did not allow this phone (BACK was pressed, or the knob was not clicked in time). To try again: on the device open Networking > Phone Link > Pair a Phone; on this phone forget "Edge-o-Matic 3000" in the Bluetooth settings; then Connect.',
+  knobTimeout: 'The device did not allow this phone in time. Open Pair a Phone on the device again, then Connect.',
+  pairFailed: 'Pairing did not work. On the device open Networking > Phone Link > Pair a Phone, then Connect again. If it still fails: forget "Edge-o-Matic 3000" in this phone\'s Bluetooth settings, and if this phone was paired before, Forget it on the device too (Networking > Phone Link > Paired Phones).',
+  connectFailed: 'Could not connect. Check that the device is on and near, with Bluetooth and Phone Link on (Networking > Phone Link). A new phone needs Pair a Phone on the device first.',
+  lease: 'Keep this page in front while this phone sets the motor speed by hand: when the page is in the background or the screen is off, the device stops the motor within a few seconds. Automatic mode and plugins carry on.',
+  wifiOnly: 'over Wi-Fi only: open the page the device serves on your network for this.',
+};
+
+// @pages-begin
+const conn = new BleConn();
+// @pages-end
+
+Object.assign(ERR_TEXT, {
+  not_over_ble: 'Not available over Bluetooth: use the page the device serves over Wi-Fi.',
+  ble_busy: 'The device was busy: try again.',
+  ble_frame_error: 'A Bluetooth message arrived incomplete: try again.',
+  reply_too_large: 'The reply was too large for Bluetooth.',
+  stopped: 'Not done: STOP came first.',
+});
+
+// Limit Scaling's status, polled every 250 ms while measuring: over Bluetooth one message at a
+// time, so a poll waits while anything else is waiting to be sent or answered, and for a second
+// after the device said it was busy; the others go first.
+const bleCalibPoll = calib.poll;
+calib.poll = function () {
+  if (conn.open && conn.busy() && this.watching()) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.poll(), 250);
+    return Promise.resolve();
+  }
+  return bleCalibPoll.call(this);
+};
+
+
+// ---- the start screen: no Bluetooth, Connect, pairing ----
+
+function bleUnsupported() {
+  if (!window.isSecureContext) return 'This page must be opened over https to use Bluetooth.';
+  if (navigator.bluetooth) return '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return ios
+    ? 'iPhone and iPad: no browser there can use Bluetooth from a web page, so Phone Link does not work on them yet. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the device serves works in any browser.'
+    : 'This browser cannot use Bluetooth from a web page. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the device serves works in any browser.';
+}
+
+const bleStart = {
+  el: null,
+  build() {
+    this.msg = h('div.ble-msg', { role: 'status', 'aria-live': 'polite' });
+    this.btn = h('button.primary.ble-connect', { type: 'button', text: 'Connect', onclick: () => this.connect() });
+    this.forgetBtn = h('button.small', { type: 'button', text: 'Forget this device', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') });
+    this.steps = h('ol.ble-steps', null,
+      h('li', null, 'On the device: ', h('b', { text: 'Networking > Phone Link > Pair a Phone' }), '.'),
+      h('li', null, 'Here: ', h('b', { text: 'Connect' }), ', pick ', h('b', { text: 'Edge-o-Matic 3000' }), ', and accept if this phone asks to pair.'),
+      h('li', null, 'On the device: ', h('b', { text: 'click the knob' }), ' to allow this phone.'));
+    const unsup = bleUnsupported();
+    this.el = h('section.ble-start', { id: 'ble-start', 'aria-label': 'Phone Link' },
+      h('div.card', null,
+        h('h1', { text: 'Phone Link' }),
+        h('p', { text: 'Control your Edge-o-Matic 3000 from this phone or computer over Bluetooth.' }),
+        unsup ? h('p.ble-msg.warn', { text: unsup }) : [
+          this.msg,
+          h('div.row', null, this.btn, this.forgetBtn),
+          h('h2', { text: 'The first time' }),
+          this.steps,
+          h('p.small.muted', { text: 'After that, Connect is all it takes.' }),
+        ],
+        h('p.small.muted', { text: BLE_TEXT.lease }),
+        h('p.small.muted', { text: 'Downloading recordings and installing or removing plugins work ' + BLE_TEXT.wifiOnly })));
+    document.body.insertBefore(this.el, $('#main'));
+    conn.on('link', () => this.render());
+    if (!unsup && navigator.bluetooth.getAvailability) {
+      navigator.bluetooth.getAvailability().then((ok) => {
+        this.noRadio = !ok;
+        this.render();
+      }, () => undefined);
+    }
+  },
+  connect() {
+    // Straight from the click: the browser opens its chooser only from one.
+    conn.choose().then(() => this.render());
+  },
+  shown() {
+    return !bleAvailable() || conn.state === 'idle' || (!everConnected && conn.state !== 'open');
+  },
+  render() {
+    if (!this.el) this.build();
+    const on = this.shown();
+    this.el.hidden = !on;
+    document.body.classList.toggle('ble-off', on);
+    if (!on || !this.msg) return;
+    const ph = conn.link.phase;
+    const name = conn.url || 'the device';
+    let text = '';
+    let warn = false;
+    if (this.noRadio) {
+      text = 'Bluetooth is off on this phone or computer: turn it on, then Connect.';
+      warn = true;
+    } else if (ph === 'connecting') text = 'Connecting to ' + name + '...';
+    else if (ph === 'pairing') text = 'Pairing. If this phone asks, accept. The device must show Pair a Phone.';
+    else if (ph === 'knob') text = 'Click the knob on the device to allow this phone.';
+    else if (ph === 'refused' || ph === 'error') {
+      text = conn.link.text;
+      warn = true;
+    } else if (ph === 'forgotten') text = 'Forgotten on this phone. To take this phone off the device\'s list too: Networking > Phone Link > Paired Phones > Forget.';
+    else if (ph === 'lost') text = 'Connecting again to ' + name + '...';
+    else if (ph === 'notFound') {
+      text = 'Could not reach ' + name + ': it may be off, out of range, or with Bluetooth off. Connect to try again.';
+      warn = true;
+    } else if (ph === 'otherTab') {
+      text = 'This page is connected in another tab. Close that tab, then Connect here.';
+      warn = true;
+    }
+    setText(this.msg, text);
+    this.msg.hidden = !text;
+    this.msg.classList.toggle('warn', warn);
+    const busyNow = conn.state === 'connecting';
+    this.btn.disabled = busyNow;
+    setText(this.btn, busyNow ? 'Connecting...' : 'Connect');
+    this.forgetBtn.hidden = !conn.kept;
+    this.el.classList.toggle('ble-waiting', ph === 'knob' || ph === 'pairing');
+  },
+};
+
+async function bleForget() {
+  const ok = await confirmDialog('Forget this device?',
+    'This browser forgets the device: Connect then asks to choose it again. To take this phone off the device\'s list too: Networking > Phone Link > Paired Phones > Forget, and forget the device in this phone\'s Bluetooth settings.',
+    'Forget', true);
+  if (ok) await conn.forget();
+}
+
+const bleRenderConn = renderConn;
+renderConn = function () {
+  bleRenderConn();
+  bleStart.render();
+  // On the start screen the connection pill has nothing to add.
+  if (bleStart.shown()) $('#conn-pill').hidden = true;
+};
+
+const bleRenderBanners = renderBanners;
+renderBanners = function () {
+  bleRenderBanners();
+  for (const b of $('#banners').children) {
+    const t = b.firstChild;
+    if (b.classList.contains('danger') && t) {
+      setText(t, 'Bluetooth link lost, connecting again. If this phone was setting the motor speed, the device has stopped the motor; anything else carries on as it was. Use the STOP button on the device if you need to stop it.');
+    } else if (t && /another tab/.test(t.textContent)) {
+      setText(t, 'This page is open in another tab too. Only one tab can use the Bluetooth link: close the others.');
+    }
+  }
+};
+
+// ---- what works over Wi-Fi only ----
+
+const bleRenderList = pageRecordings.renderList;
+pageRecordings.renderList = function () {
+  bleRenderList.call(this);
+  for (const b of this.list.querySelectorAll('li button')) b.remove();
+  if (this.logs && this.logs.length) this.list.appendChild(h('p.small.muted.ble-note', { text: 'Charts and downloads of recordings work ' + BLE_TEXT.wifiOnly }));
+};
+
+const blePluginsBuild = pagePlugins.build;
+pagePlugins.build = function (fs, free) {
+  blePluginsBuild.call(this, fs, free);
+  const card = this.file.closest('.card');
+  clear(card, h('h2', { text: 'Install or remove a plugin' }), h('p.small.muted', { text: 'Installing and removing plugins work ' + BLE_TEXT.wifiOnly + ' Plugin settings work here.' }));
+};
+const blePluginsLoad = pagePlugins.load;
+pagePlugins.load = async function () {
+  await blePluginsLoad.call(this);
+  for (const b of this.list.querySelectorAll('td.actions button')) b.remove();
+};
+
+// ---- the Device page: Phone Link ----
+
+const blePhoneCard = {
+  build(root) {
+    this.facts = h('dl.facts');
+    this.card = h('div.card', { id: 'phone-link' },
+      h('h2', { text: 'Phone Link' }),
+      this.facts,
+      h('p.small.muted', { text: BLE_TEXT.lease }),
+      h('div.row', null,
+        h('button.small', { type: 'button', text: 'Disconnect', onclick: () => conn.pause() }),
+        h('button.small.danger', { type: 'button', text: 'Forget this device', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') })));
+    root.insertBefore(this.card, root.firstChild ? root.firstChild.nextSibling : null);
+    conn.on('state', () => this.render());
+    this.render();
+  },
+  render() {
+    const i = conn.info;
+    const rows = [['Device', conn.url || '-'], ['Link', conn.open ? 'Bluetooth, connected' : 'Bluetooth, not connected']];
+    if (i) rows.push(['Lease', i.leaseMs / 1000 + ' s'], ['Frame size', conn.frame + ' bytes']);
+    clear(this.facts, rows.map(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })]));
+  },
+};
+
+const bleDeviceBuild = pageDevice.build;
+pageDevice.build = function (fs, free) {
+  bleDeviceBuild.call(this, fs, free);
+  for (const p of fs.querySelectorAll('p.small.muted')) {
+    if (/WebSocket connection/.test(p.textContent)) setText(p, 'Every connection to the device: this phone over Bluetooth, and any over Wi-Fi.');
+  }
+  blePhoneCard.build(fs);
+};
+
+// ---- while this phone drives the motor ----
+
+const bleDrive = {
+  told: false,
+  lock: null,
+  async set(on) {
+    if (on && !this.told) {
+      this.told = true;
+      toast(BLE_TEXT.lease, 'warn', 9000);
+    }
+    // The screen stays on while this phone drives: a screen that goes off stops the motor.
+    try {
+      if (on && !this.lock && navigator.wakeLock && !document.hidden) this.lock = await navigator.wakeLock.request('screen');
+      if (!on && this.lock) {
+        const l = this.lock;
+        this.lock = null;
+        await l.release();
+      }
+    } catch (e) {
+      this.lock = null;
+    }
+  },
+};
+conn.on('drives', (on) => bleDrive.set(on));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && conn.drives) {
+    bleDrive.lock = null;
+    bleDrive.set(true);
+  }
+});
+
+// A stop by the lease or a lost link: the user_stop event (source "link") when this page hears
+// it; when it could not (the link was down, the page hidden), the first reading after a connect
+// says so (Live flag linkStop) and the events list gets it here.
+const BLE_LINK_STOP = 'The device stopped the motor: this phone stopped keeping it on (page in the background, screen off, or the link lost).';
+let bleFresh = false;
+conn.on('open', () => {
+  bleFresh = true;
+});
+conn.on('readings', (r) => {
+  if (!bleFresh) return;
+  bleFresh = false;
+  if (r.live && r.live.linkStop && r.stopLatched) {
+    toast(BLE_LINK_STOP, 'warn', 10000);
+    ingestEvent({ name: 'user_stop', source: 'link', value: 0, millis: r.millis });
+  }
+});
+conn.on('linkStop', () => toast(BLE_LINK_STOP, 'warn', 10000));

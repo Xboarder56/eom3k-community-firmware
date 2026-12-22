@@ -1,6 +1,9 @@
 // app.js: start-up; the sync after every connect; polling; a hidden tab; other tabs; restart.
 
+// The Bluetooth build (build_page.py --pages) has its own connection instead (ble_ui.js).
+// @ws-begin
 const conn = new Conn(wsUrl());
+// @ws-end
 
 let readingsRate = 10;
 // Readings at 30 a second fall back to 10 when the device drops at least FAST_DROP_MAX of them

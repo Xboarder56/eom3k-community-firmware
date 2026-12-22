@@ -529,7 +529,7 @@ there too; unplug it to disconnect it.
 ### Turning Bluetooth off, and Check for Updates
 
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
-your accessories first**. You see "Disconnecting accessories..." for a moment. Losing the
+your accessories first** (and a phone connected over Phone Link). You see "Disconnecting accessories..." for a moment. Losing the
 connection is what stops an accessory that runs patterns on its own. If accessories are
 connected, the motor, the toys and wired accessories stop and the device switches to manual first,
 because edging pauses while it waits.
@@ -541,6 +541,28 @@ accessory off and retry.
 **"No accessory answer. Unplugged? Retry, or BACK to resume."** (since 2.1.3) A wired accessory you connected
 from Networking > Accessory Port does not answer the stop that is sent before the update. If you have
 unplugged it, choose Check for Updates again: it goes on. If it is still plugged in, switch it off first.
+
+### Phone Link (experimental)
+
+Phone Link lets a paired phone control the device over Bluetooth, without Wi-Fi. It needs
+Bluetooth on. Main Menu > Networking > **Phone Link**:
+
+- **Enable Phone Link**: off by default. While it is on, the device advertises so that a paired
+  phone can connect, and one of the three Bluetooth links is kept for the phone: at most two
+  accessories connect ("Phone Link keeps a link free: two toys at most.").
+- **Pair a Phone...**: for 60 s the device accepts a new phone. On the phone, open the page, tap
+  Connect, pick the device and accept the system's pairing request. The device then asks
+  **"Allow this phone?"**: click the knob within 30 s to allow it; BACK, or no click, refuses.
+  Only allow a phone when you have just tapped Connect on it. Two phones can be paired.
+- **Paired Phones**: "Phone 1", "Phone 2", with "(connected)" after the one connected now.
+  Choose one to Forget it (or Forget All). Also forget the device in the phone's Bluetooth
+  settings: both sides must forget each other before that phone can pair again.
+
+The Bluetooth icon gets a mark while a phone is connected, and Networking > Connection Status
+says "Phone connected". If the phone set the motor in manual mode and then goes quiet for 3 s
+(`phone_link_lease_ms`), or its link is lost, the motor stops; an automatic session keeps
+running. A lock the phone set is released when its link is lost. The STOP button and the knob
+work as always and take control back from the phone.
 
 ## The stop button and the controls lock
 

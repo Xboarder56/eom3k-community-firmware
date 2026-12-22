@@ -5,6 +5,7 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
+#include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "ui/knob_light.h"
 #include "wifi_manager.h"
@@ -189,7 +190,7 @@ void api_broadcast_knob_light(void) {
     // its first change after that. This runs on the main loop, so it reads the session counter:
     // the client list is the httpd task's alone (it frees a client when its session closes). A
     // plain HTTP session counts too; the event then just finds no subscriber.
-    if (websocket_session_count() <= 0) {
+    if (websocket_session_count() <= 0 && phone_link_client() == NULL) {
         report.sent_any = true;
         report.sent = colour;
         return;

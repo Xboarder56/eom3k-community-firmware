@@ -10,11 +10,13 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "orgasm_control.h"
+#include "system/phone_link.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
 #include "util/json_print.h"
 #include "util/json_scan.h"
 #include "util/list.h"
+#include "util/phone_policy.h"
 #include "util/redact.h"
 #include "util/web_ui_http.h"
 #include "util/ws_backpressure.h"
@@ -53,9 +55,28 @@ static void _log_payload(const char* what, const char* payload, size_t len) {
 
 static list_t _cmd_list = LIST_DEFAULT();
 
-// Connected clients. Only ever touched on the httpd task (open/close callbacks, request
-// handlers and queued broadcast work), so it needs no locking of its own.
+// Connected clients. Changed only on the httpd task (open/close callbacks), and read there
+// (request handlers, queued broadcast work) without a lock. Commands from the Phone Link client
+// can run on a task of their own (doc/BLE.md 13.7): the readers they use (client count and list)
+// take _list_lock, which the two changes take as well. The httpd frees a client after its close
+// callback, so a reader under the lock never sees a freed one.
 static list_t _client_list = LIST_DEFAULT();
+static SemaphoreHandle_t _list_lock = NULL;
+
+// Held around each command by both transports: a command never runs while another does,
+// whichever task each runs on (the web server's, or Phone Link's own while Wi-Fi is down).
+// Except "stop", which takes no lock and never waits (api/edging.c): a stop never queues behind a
+// long command (configSave, recordingStart). setMode and setMotor make a stop that came while
+// they ran win (_stop_wins), as if it had waited for them.
+static SemaphoreHandle_t _api_lock = NULL;
+
+static void _list_take(void) {
+    if (_list_lock != NULL) xSemaphoreTake(_list_lock, portMAX_DELAY);
+}
+
+static void _list_give(void) {
+    if (_list_lock != NULL) xSemaphoreGive(_list_lock);
+}
 
 // Running server, used to queue broadcasts onto the httpd task. Guarded by _server_lock so a
 // broadcast can never be queued on a server that is being stopped.
@@ -133,6 +154,8 @@ void websocket_server_stopping(void) {
     _lock();
     _server = NULL;
     _unlock();
+    // A phone command queued on this server would never run: hand it to Phone Link's own task.
+    phone_link_server_stopping();
 }
 
 bool _is_websocket(websocket_client_t* client) {
@@ -298,6 +321,18 @@ void websocket_client_set_readings(websocket_client_t* client, bool enable, uint
 
     bool was = (client->broadcast_flags & WS_BROADCAST_READINGS) != 0;
 
+    if (client->transport == WS_TRANSPORT_BLE) {
+        // Paced and counted by Phone Link (phone_link_readings_wanted), never sent from here.
+        if (enable) {
+            client->broadcast_flags |= WS_BROADCAST_READINGS;
+            client->readings_interval_ms = interval_ms;
+            client->readings_next_ms = 0;
+        } else {
+            client->broadcast_flags &= ~WS_BROADCAST_READINGS;
+        }
+        return;
+    }
+
     if (enable) {
         client->broadcast_flags |= WS_BROADCAST_READINGS;
         client->readings_interval_ms = interval_ms;
@@ -310,6 +345,8 @@ void websocket_client_set_readings(websocket_client_t* client, bool enable, uint
 }
 
 bool websocket_readings_wanted(void) {
+    // The phone takes readings from the same frame, at its own pace (doc/BLE.md 11.2).
+    if (phone_link_readings_wanted()) return true;
     if (_readings_subscribers <= 0) return false;
 
     // Skip building a frame while the previous one is still queued (it would be dropped anyway),
@@ -403,6 +440,9 @@ static void _broadcast_work(void* arg) {
 esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
     bool readings = (broadcast_flags & WS_BROADCAST_READINGS) != 0;
 
+    // The phone gets its copy whether or not a WebSocket server runs (doc/BLE.md 11.2).
+    phone_link_broadcast(root, broadcast_flags);
+
     _lock();
     bool skip = _server == NULL || _pending_jobs >= WS_BROADCAST_MAX_PENDING ||
                 (readings && _readings_pending);
@@ -454,9 +494,11 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
 int websocket_client_count(void) {
     int count = 0;
     websocket_client_t* client = NULL;
+    _list_take();
     list_foreach(_client_list, client) {
         if (_is_websocket(client)) count++;
     }
+    _list_give();
     return count;
 }
 
@@ -479,6 +521,9 @@ static bool _add_client(cJSON* array, const websocket_client_t* client, bool sel
 
     bool ok = cJSON_AddNumberToObject(entry, "id", client->id) != NULL &&
               (!self || cJSON_AddBoolToObject(entry, "you", true) != NULL) &&
+              cJSON_AddStringToObject(
+                  entry, "transport", client->transport == WS_TRANSPORT_BLE ? "ble" : "ws"
+              ) != NULL &&
               cJSON_AddStringToObject(entry, "ip", client->peer) != NULL &&
               cJSON_AddNumberToObject(entry, "port", client->port) != NULL &&
               cJSON_AddNumberToObject(entry, "connectedMs", now_ms - client->connected_ms) != NULL &&
@@ -501,11 +546,20 @@ static bool _add_client(cJSON* array, const websocket_client_t* client, bool sel
 bool websocket_add_client_list(cJSON* array, const websocket_client_t* self) {
     int64_t now_ms = esp_timer_get_time() / 1000;
     websocket_client_t* client = NULL;
+    bool ok = true;
+    _list_take();
     list_foreach(_client_list, client) {
         if (!_is_websocket(client)) continue;
-        if (!_add_client(array, client, client == self, now_ms)) return false;
+        if (!_add_client(array, client, client == self, now_ms)) {
+            ok = false;
+            break;
+        }
     }
-    return true;
+    _list_give();
+    // The phone, while it is connected and allowed (doc/BLE.md 11.1).
+    const websocket_client_t* phone = phone_link_client();
+    if (ok && phone != NULL) ok = _add_client(array, phone, phone == self, now_ms);
+    return ok;
 }
 
 static void _json_add_error(cJSON* root, const char* error) {
@@ -558,6 +612,9 @@ static const char* _command_err_code(command_err_t err) {
 }
 
 void websocket_register_command(const websocket_command_t* command) {
+    // Commands are registered at boot, on the main task, before any client can connect.
+    if (_api_lock == NULL) _api_lock = xSemaphoreCreateMutex();
+    if (_list_lock == NULL) _list_lock = xSemaphoreCreateMutex();
     list_node_t* node = list_add(&_cmd_list, command);
     if (node == NULL) {
         ESP_LOGE(TAG, "Command registration failed, NO MEM!");
@@ -576,6 +633,13 @@ void websocket_run_command(
         ESP_LOGD(TAG, "Checking %s", cmd->command);
         if (!strcmp(command, cmd->command)) {
             command_err_t err;
+            // Over Bluetooth only the commands of doc/BLE.md 11.3 run; a new command is refused
+            // until it is added there. Unknown commands keep unknown_command (below).
+            if (client != NULL && client->transport == WS_TRANSPORT_BLE &&
+                !phone_policy_command_allowed(command)) {
+                websocket_add_error(response, PHONE_ERR_NOT_OVER_BLE_TEXT, PHONE_ERR_NOT_OVER_BLE_CODE);
+                return;
+            }
             if (cmd->during_update) {
                 err = cmd->func(data, response, client);
             } else if (!update_mode_try_work()) {
@@ -633,7 +697,10 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
                 continue;
             }
 
+            bool locked = _api_lock != NULL && strcmp(key, "stop") != 0;
+            if (locked) xSemaphoreTake(_api_lock, portMAX_DELAY);
             websocket_run_command(key, el, cmd_rsp, client);
+            if (locked) xSemaphoreGive(_api_lock);
 
             if (cJSON_GetArraySize(cmd_rsp) == 0) {
                 cJSON_Delete(cmd_rsp);
@@ -649,6 +716,88 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
         ESP_LOGW(TAG, "Low memory: skipped the rest of a batch");
         websocket_add_error(response, "Out of memory", "no_memory");
     }
+}
+
+bool websocket_stop_unparsed(const char* payload, size_t len) {
+    bool has_stop;
+    bool valid = json_scan_member(payload, len, WS_MAX_JSON_DEPTH, "stop", &has_stop);
+    if (has_stop) orgasm_control_stop();
+    return valid;
+}
+
+char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory) {
+    *no_memory = false;
+
+    // The parser recurses once per level of nesting and would overflow the task's stack long
+    // before its own limit of 1000 levels, so a deeply nested frame is refused unparsed.
+    bool too_deep = json_scan_depth(payload, len) > WS_MAX_JSON_DEPTH;
+    // The parser allocates a node per value; bound what one frame can take of the heap.
+    bool too_many_values = !too_deep && json_scan_values(payload, len) > WS_MAX_JSON_VALUES;
+    // payload is zero-terminated after len bytes (both callers allocate one byte more).
+    cJSON* command = too_deep || too_many_values ? NULL : cJSON_Parse(payload);
+    cJSON* response = cJSON_CreateObject();
+
+    // No command of this message will run: the parser or the reply got no memory, or the text is
+    // not JSON. A stop runs all the same, found in the text. Only then, so it is never made twice:
+    // with both, websocket_run_commands() runs it.
+    bool out_of_memory = false;
+    if (!too_deep && !too_many_values && (command == NULL || response == NULL)) {
+        out_of_memory = websocket_stop_unparsed(payload, len);
+    }
+
+    if (response == NULL) {
+        // Nowhere to put a result: run nothing, and say so.
+    } else if (too_deep) {
+        websocket_add_error(response, "JSON nested too deeply", "nesting_too_deep");
+    } else if (too_many_values) {
+        websocket_add_error(response, "Too many values in one message", "too_many_values");
+    } else if (command == NULL && out_of_memory) {
+        websocket_add_error(response, "Out of memory", "no_memory");
+    } else if (command == NULL) {
+        const char* where = cJSON_GetErrorPtr();
+        websocket_add_error(response, where ? where : "Invalid JSON", "parse_error");
+    } else if (cJSON_IsObject(command) && cJSON_GetArraySize(command) > WS_MAX_COMMANDS) {
+        // Every reply is kept until the frame's reply goes out: run none of them.
+        websocket_add_error(response, "Too many commands in one message", "too_many_commands");
+    } else if (client != NULL) {
+        client->last_command_ms = esp_timer_get_time() / 1000;
+        websocket_run_commands(command, response, client);
+    }
+
+    char* text = NULL;
+    if (response == NULL) {
+        *no_memory = true;
+    } else if (cJSON_GetArraySize(response) > 0) {
+        text = json_print_compact(response);
+        if (text == NULL) {
+            ESP_LOGE(TAG, "Out of memory printing a reply");
+            *no_memory = true;
+        }
+    }
+
+    if (command != NULL) cJSON_Delete(command);
+    cJSON_Delete(response);
+    return text;
+}
+
+ws_job_result_t websocket_queue_job(void (*fn)(void*), void* arg) {
+    ws_job_result_t result = WS_JOB_NO_SERVER;
+    _lock();
+    if (_server != NULL) {
+        result = WS_JOB_BUSY;
+        if (_pending_jobs < WS_BROADCAST_MAX_PENDING && httpd_queue_work(_server, fn, arg) == ESP_OK) {
+            _pending_jobs++;
+            result = WS_JOB_QUEUED;
+        }
+    }
+    _unlock();
+    return result;
+}
+
+void websocket_job_done(void) {
+    _lock();
+    if (_pending_jobs > 0) _pending_jobs--;
+    _unlock();
 }
 
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
@@ -698,7 +847,10 @@ esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
     client->port = port;
     client->connected_ms = esp_timer_get_time() / 1000;
     client->last_command_ms = 0;
+    client->transport = WS_TRANSPORT_WS;
+    _list_take();
     if (list_add(&_client_list, client) != NULL) _sessions++;
+    _list_give();
     // Let ESP-IDF handle cleanup of client context on socket close:
     httpd_sess_set_ctx(hd, sockfd, client, free);
     return ESP_OK;
@@ -710,8 +862,10 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
     list_foreach(_client_list, client) {
         if (client->fd == sockfd) {
             websocket_client_set_readings(client, false, 0);
+            _list_take();
             list_remove(&_client_list, client);
             if (_sessions > 0) _sessions--;
+            _list_give();
             break;
         }
     }
@@ -805,78 +959,31 @@ esp_err_t websocket_handler(httpd_req_t* req) {
         ESP_LOGI(TAG, "Received PONG message");
     } else if (ws_pkt.type == HTTPD_WS_TYPE_TEXT) {
         _log_payload("data", (const char*)ws_pkt.payload, ws_pkt.len);
-        httpd_ws_frame_t resp_pkt;
-        memset(&resp_pkt, 0, sizeof(httpd_ws_frame_t));
-        resp_pkt.type = HTTPD_WS_TYPE_TEXT;
-        resp_pkt.final = true;
-
-        // The parser recurses once per level of nesting and would overflow this task's stack long
-        // before its own limit of 1000 levels, so a deeply nested frame is refused unparsed.
-        bool too_deep =
-            json_scan_depth((const char*)ws_pkt.payload, ws_pkt.len) > WS_MAX_JSON_DEPTH;
-        // The parser allocates a node per value; bound what one frame can take of the heap.
-        bool too_many_values =
-            !too_deep &&
-            json_scan_values((const char*)ws_pkt.payload, ws_pkt.len) > WS_MAX_JSON_VALUES;
-        cJSON* command =
-            too_deep || too_many_values ? NULL : cJSON_Parse((char*)ws_pkt.payload);
-        cJSON* response = cJSON_CreateObject();
-
-        // No command of this message will run: the parser or the reply got no memory, or the text
-        // is not JSON. A stop runs all the same, found in the text. Only then, so it is never made
-        // twice: with both, websocket_run_commands() runs it.
-        bool out_of_memory = false;
-        if (!too_deep && !too_many_values && (command == NULL || response == NULL)) {
-            bool has_stop;
-            out_of_memory = json_scan_member(
-                (const char*)ws_pkt.payload, ws_pkt.len, WS_MAX_JSON_DEPTH, "stop", &has_stop
-            );
-            if (has_stop) orgasm_control_stop();
+        if (req->sess_ctx == NULL) {
+            ESP_LOGE(TAG, "Request session context was NULL!");
         }
+        bool no_memory = false;
+        char* text = websocket_process_text(
+            (const char*)ws_pkt.payload, ws_pkt.len, (websocket_client_t*)req->sess_ctx, &no_memory
+        );
 
-        if (response == NULL) {
-            // Nowhere to put a result: run nothing, and say so below.
-        } else if (too_deep) {
-            websocket_add_error(response, "JSON nested too deeply", "nesting_too_deep");
-        } else if (too_many_values) {
-            websocket_add_error(response, "Too many values in one message", "too_many_values");
-        } else if (command == NULL && out_of_memory) {
-            websocket_add_error(response, "Out of memory", "no_memory");
-        } else if (command == NULL) {
-            const char* where = cJSON_GetErrorPtr();
-            websocket_add_error(response, where ? where : "Invalid JSON", "parse_error");
-        } else if (cJSON_IsObject(command) && cJSON_GetArraySize(command) > WS_MAX_COMMANDS) {
-            // Every reply is kept until the frame's reply goes out: run none of them.
-            websocket_add_error(response, "Too many commands in one message", "too_many_commands");
-        } else {
-            if (req->sess_ctx == NULL) {
-                ESP_LOGE(TAG, "Request session context was NULL!");
-            } else {
-                ((websocket_client_t*)req->sess_ctx)->last_command_ms =
-                    esp_timer_get_time() / 1000;
-                websocket_run_commands(command, response, (websocket_client_t*)req->sess_ctx);
-            }
-        }
-
-        if (response == NULL || cJSON_GetArraySize(response) > 0) {
+        if (text != NULL || no_memory) {
             // Without the memory to build or print the reply (the larger ones need a few KB), say
             // so instead of sending nothing. The commands have run by now; only their results are
             // lost (doc/WebSocket.md, Memory).
-            static const char no_memory[] = "{\"error\":\"Out of memory\",\"code\":\"no_memory\"}";
-            char* text = response != NULL ? json_print_compact(response) : NULL;
-            if (text == NULL) ESP_LOGE(TAG, "Out of memory printing a reply");
-
-            resp_pkt.payload = (uint8_t*)(text != NULL ? text : no_memory);
+            static const char no_memory_text[] =
+                "{\"error\":\"Out of memory\",\"code\":\"no_memory\"}";
+            httpd_ws_frame_t resp_pkt;
+            memset(&resp_pkt, 0, sizeof(httpd_ws_frame_t));
+            resp_pkt.type = HTTPD_WS_TYPE_TEXT;
+            resp_pkt.final = true;
+            resp_pkt.payload = (uint8_t*)(text != NULL ? text : no_memory_text);
             resp_pkt.len = strlen((const char*)resp_pkt.payload);
 
             _log_payload("Transmitting response", (const char*)resp_pkt.payload, resp_pkt.len);
             ret = httpd_ws_send_frame(req, &resp_pkt);
             cJSON_free(text);
         }
-
-        if (command != NULL) cJSON_Delete(command);
-
-        cJSON_Delete(response);
 
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Failed to send frame: %s", esp_err_to_name(ret));

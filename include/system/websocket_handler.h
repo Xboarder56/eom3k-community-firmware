@@ -32,7 +32,15 @@ struct websocket_client {
     uint16_t port;
     int64_t connected_ms;
     int64_t last_command_ms;
+    // WS_TRANSPORT_WS, or WS_TRANSPORT_BLE for the one Phone Link client (system/phone_link.c),
+    // which is never in the WebSocket client list and has no server or socket.
+    uint8_t transport;
 };
+
+#define WS_TRANSPORT_WS 0
+#define WS_TRANSPORT_BLE 1
+// JSON readings over Phone Link: at most this rate (doc/BLE.md 11.2).
+#define WS_BLE_READINGS_MAX_HZ 2
 
 typedef struct websocket_client websocket_client_t;
 
@@ -137,6 +145,34 @@ void websocket_server_stopping(void);
 bool websocket_close_all(uint32_t timeout_ms);
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd);
 void websocket_close_fd(httpd_handle_t hd, int sockfd);
+
+/**
+ * For a message whose commands will not run (no memory for them, or no place to wait): a "stop" at
+ * its top level is made all the same, found in the text. No memory, no lock, any task. Returns
+ * whether the text is valid JSON.
+ */
+bool websocket_stop_unparsed(const char* payload, size_t len);
+
+/**
+ * Handle one inbound text message as a WebSocket text frame is handled (nesting, value and command
+ * limits, parse errors, every command run under the API lock, which both transports take). Returns
+ * the reply to send (free with cJSON_free), or NULL: *no_memory true if there should have been a
+ * reply but no memory to make it, false if there is nothing to send.
+ */
+char* websocket_process_text(const char* payload, size_t len, websocket_client_t* client, bool* no_memory);
+
+typedef enum {
+    WS_JOB_QUEUED = 0,
+    WS_JOB_BUSY,      // the server runs, its work queue is full: try again shortly
+    WS_JOB_NO_SERVER, // no web server
+} ws_job_result_t;
+
+/**
+ * Run fn(arg) on the web server's task, if the server runs and its work queue has room (counted
+ * with the broadcasts). The job must call websocket_job_done() when it ends.
+ */
+ws_job_result_t websocket_queue_job(void (*fn)(void*), void* arg);
+void websocket_job_done(void);
 
 void websocket_register_command(const websocket_command_t* command);
 void websocket_run_command(const char* command, cJSON* data, cJSON* response,

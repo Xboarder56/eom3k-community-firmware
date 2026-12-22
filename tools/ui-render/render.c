@@ -49,6 +49,7 @@ static const struct { const char* name; const char* set; } states[] = {
     { "wifi-on", "wifi_on=1 wifi_ssid=HomeNetwork" },
     { "wifi-connected", "wifi_on=1 wifi_ssid=HomeNetwork host:wifi=1" },
     { "bt-on", "bt_on=1" },
+    { "phone-link", "bt_on=1 phone_link_on=1" },
     { "plugins", "host:plugins=2" },
 };
 

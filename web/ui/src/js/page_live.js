@@ -13,7 +13,8 @@ const EVENT_TEXT = {
   mode_set: (e) => 'Mode: ' + modeName(e.runMode || ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'][e.value]),
   lock_changed: (e) => (e.locked || e.value ? 'Device buttons locked' + (e.reason ? ': ' + e.reason : '') : 'Device buttons unlocked'),
   config_changed: () => 'Settings changed',
-  user_stop: (e) => 'STOP' + (e.source === 'button' ? ' (button on the device)' : e.source === 'remote' ? ' (a web page or app)' : ''),
+  user_stop: (e) => 'STOP' + (e.source === 'button' ? ' (button on the device)' : e.source === 'remote' ? ' (a web page or app)'
+    : e.source === 'link' ? ' (by the device: the phone link went quiet or was lost)' : ''),
   sensor_fault: (e) => (e.value ? 'Pressure sensor fault: motor stopped' : 'Pressure sensor working again'),
   mark: (e) => 'Mark ' + e.value + (e.recording ? '' : ' (no recording running)'),
   plugin_installed: (e) => 'Plugin installed: ' + (e.plugin || '') + (e.version ? ' ' + e.version : ''),

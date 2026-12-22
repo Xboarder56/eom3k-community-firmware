@@ -137,6 +137,8 @@ static uint32_t stop_applied_seq;
 // the main loop has taken it.
 static uint32_t own_stops;
 static orgasm_stop_cause_t stop_cause;
+// Under stop_lock: the last stop's cause, whoever made it.
+static orgasm_stop_cause_t last_stop_cause;
 
 /*
  * The plugin that took the motor with request_motor_control (getState pluginControlBy). A copy of
@@ -1289,6 +1291,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
     stop_latched = true;
+    last_stop_cause = cause;
     if (cause != OC_STOP_USER) {
         own_stops++;
         stop_cause = cause; // kept if a user stops too before the main loop has taken it
@@ -1383,6 +1386,17 @@ void orgasm_control_stop_counts(uint32_t* all, uint32_t* own) {
     *all = stop_latch.seq;
     *own = own_stops;
     portEXIT_CRITICAL(&stop_lock);
+}
+
+uint32_t orgasm_control_stop_count(void) {
+    return stop_latch.seq;
+}
+
+orgasm_stop_cause_t orgasm_control_last_stop_cause(void) {
+    portENTER_CRITICAL(&stop_lock);
+    orgasm_stop_cause_t cause = last_stop_cause;
+    portEXIT_CRITICAL(&stop_lock);
+    return cause;
 }
 
 orgasm_stop_cause_t orgasm_control_take_stop_cause(void) {
