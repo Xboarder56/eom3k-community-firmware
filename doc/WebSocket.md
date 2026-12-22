@@ -105,13 +105,18 @@ connection stays open. Each value takes device memory while the message is handl
 command's reply is kept until the message is answered, so the limits keep one message from using
 up the device's memory. Send one command per message where you can, as the web page does.
 
+**One frame per message.** A message split into WebSocket fragments is not put together: the first
+fragment is taken as the whole message (normally answered `parse_error`), the others are ignored. A
+`stop` sent that way does not run. Browsers and the usual libraries send short messages in one frame.
+
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
 "no_memory"}`, at the top level or under the command's name. This does not mean nothing ran:
 a command is skipped only when the device cannot set up its reply before running it, or (since
 2.1.3) when it is not the first command of its message and free memory is below 20 KB, the level
-at which readings pause. `stop` is never skipped (since 2.1.3 also not without memory to read the
-message or for its reply; keep it alone in its message: up to 63 bytes need no memory to arrive).
-Its reply may then be missing, or be `no_memory`. Skipped commands have no reply of their
+at which readings pause. `stop` is not skipped (since 2.1.3 also not without memory to parse the
+message or for its reply), and its reply may then be missing, or be `no_memory`. Send it alone: a
+message of up to 63 bytes needs no memory to arrive; for a longer one without memory the connection is
+closed and nothing runs. Skipped commands have no reply of their
 own, and the top-level `no_memory` says some were skipped. If the
 commands ran but the finished reply could not be built or printed, their results are lost and a
 single top-level `no_memory` is sent instead. Before repeating a command that is not safe to run

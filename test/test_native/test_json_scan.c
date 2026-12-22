@@ -355,3 +355,44 @@ void test_json_values_of_a_frame_full_of_values(void) {
     TEST_ASSERT_EQUAL(1 + 1 + (n - 3) / 2, json_scan_values(text, n));
     TEST_ASSERT_TRUE(json_scan_values(text, n) > 2000);
 }
+
+static int stop_in(const char* text) {
+    bool has = true;
+    bool valid = json_scan_member(text, strlen(text), 8, "stop", &has);
+    TEST_ASSERT_FALSE(has && !valid);
+    return valid ? (has ? 1 : 0) : -1; // -1: not JSON
+}
+
+// A stop is looked for in the text when the parser has no memory (websocket_handler.c).
+void test_json_scan_member_finds_a_top_level_stop(void) {
+    TEST_ASSERT_EQUAL_INT(1, stop_in("{\"stop\":true}"));
+    TEST_ASSERT_EQUAL_INT(1, stop_in(" { \"stop\" : { \"nonce\" : 7 } } "));
+    TEST_ASSERT_EQUAL_INT(1, stop_in("{\"stop\":null}"));
+    TEST_ASSERT_EQUAL_INT(1, stop_in("{\"setMotor\":5,\"stop\":true}"));
+    TEST_ASSERT_EQUAL_INT(1, stop_in("{\"a\":[{\"b\":\"}\"}],\"stop\":1,\"c\":2}"));
+    TEST_ASSERT_EQUAL_INT(1, stop_in("{\"s\\u0074op\":true}")); // as the parser reads it
+}
+
+void test_json_scan_member_is_not_fooled(void) {
+    // Inside a string, as a value, nested, part of a name, in an array.
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"configSet\":{\"hostname\":\"stop\"}}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"mark\":\"{\\\"stop\\\":true}\"}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"a\":\"\\\\\",\"b\":\",\\\"stop\\\":1\"}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"pluginEvent\":{\"stop\":true}}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"a\":[{\"stop\":true}]}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("[{\"stop\":true}]"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("[\"stop\"]"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("\"stop\""));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{\"stopAll\":1,\"sto\":2,\"recordingStop\":3}"));
+    TEST_ASSERT_EQUAL_INT(0, stop_in("{}"));
+    // Not JSON: refused as before, whatever it holds. A first fragment is such a text.
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\":true"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\":"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\"}"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\":true}{"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\":true,}"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in(":true}"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("stop"));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in(""));
+    TEST_ASSERT_EQUAL_INT(-1, stop_in("{\"stop\":[[[[[[[[1]]]]]]]]}")); // nested too deeply
+}

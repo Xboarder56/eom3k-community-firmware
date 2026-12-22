@@ -523,9 +523,15 @@ static void _json_add_error(cJSON* root, const char* error) {
     }
 
     if (!cJSON_IsArray(err_obj)) {
+        // Replacing the item would free it: take it out, then put it into the array.
         cJSON* err_array = cJSON_CreateArray();
-        cJSON_ReplaceItemViaPointer(root, err_obj, err_array);
-        cJSON_AddItemToArray(err_array, err_obj);
+        if (err_array == NULL) return; // the first error stands
+        cJSON_AddItemToArray(err_array, cJSON_DetachItemViaPointer(root, err_obj));
+        if (!cJSON_AddItemToObject(root, err_key, err_array)) {
+            cJSON_Delete(err_array);
+            return;
+        }
+        err_obj = err_array;
     }
 
     cJSON* err_item = cJSON_CreateString(error);
@@ -643,20 +649,6 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
         ESP_LOGW(TAG, "Low memory: skipped the rest of a batch");
         websocket_add_error(response, "Out of memory", "no_memory");
     }
-}
-
-/**
- * A message that could not be parsed: is it valid JSON all the same (the parser ran out of
- * memory), and does it hold a "stop"? Needs no memory.
- */
-static bool _valid_unparsed(const char* text, size_t len, bool* has_stop) {
-    json_check_t check;
-    json_capture_t stop = { .key = "stop" };
-    json_check_init(&check, WS_MAX_JSON_DEPTH, false);
-    json_check_capture(&check, &stop, 1);
-    bool valid = json_check_feed(&check, text, len) && json_check_complete(&check);
-    *has_stop = valid && stop.seen;
-    return valid;
 }
 
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
@@ -830,12 +822,15 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             too_deep || too_many_values ? NULL : cJSON_Parse((char*)ws_pkt.payload);
         cJSON* response = cJSON_CreateObject();
 
-        // Out of memory before any command could run: a stop runs all the same.
+        // No command of this message will run: the parser or the reply got no memory, or the text
+        // is not JSON. A stop runs all the same, found in the text. Only then, so it is never made
+        // twice: with both, websocket_run_commands() runs it.
         bool out_of_memory = false;
         if (!too_deep && !too_many_values && (command == NULL || response == NULL)) {
             bool has_stop;
-            out_of_memory =
-                _valid_unparsed((const char*)ws_pkt.payload, ws_pkt.len, &has_stop);
+            out_of_memory = json_scan_member(
+                (const char*)ws_pkt.payload, ws_pkt.len, WS_MAX_JSON_DEPTH, "stop", &has_stop
+            );
             if (has_stop) orgasm_control_stop();
         }
 

@@ -47,6 +47,8 @@ void test_json_depth_ignores_brackets_inside_strings(void);
 void test_json_depth_of_a_frame_full_of_brackets(void);
 void test_json_depth_counts_the_deepest_point_not_the_total(void);
 void test_json_check_accepts_well_formed_json(void);
+void test_json_scan_member_finds_a_top_level_stop(void);
+void test_json_scan_member_is_not_fooled(void);
 void test_json_check_refuses_broken_json(void);
 void test_json_check_numbers_follow_the_grammar(void);
 void test_json_check_numbers_no_longer_than_the_parser_reads(void);
@@ -669,6 +671,8 @@ int main(void) {
     RUN_TEST(test_json_depth_of_a_frame_full_of_brackets);
     RUN_TEST(test_json_depth_counts_the_deepest_point_not_the_total);
     RUN_TEST(test_json_check_accepts_well_formed_json);
+    RUN_TEST(test_json_scan_member_finds_a_top_level_stop);
+    RUN_TEST(test_json_scan_member_is_not_fooled);
     RUN_TEST(test_json_check_refuses_broken_json);
     RUN_TEST(test_json_check_numbers_follow_the_grammar);
     RUN_TEST(test_json_check_numbers_no_longer_than_the_parser_reads);

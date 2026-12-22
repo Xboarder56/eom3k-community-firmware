@@ -187,11 +187,14 @@ Bluetooth stack is short of buffers, and a real session.
   until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
   saved value is now always the one in use. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
-- **The WebSocket `stop` could be skipped when memory ran out.** If the device had no memory to
-  read the message or set up its reply, the stop did not run. It now stops first, whatever
-  happens to the reply; a message of up to 63 bytes needs no memory at all. Valid JSON that could not
-  be read for lack of memory is answered `no_memory`, not `parse_error`. Checked on the host with every
-  allocation failing in turn; not yet tried on a device.
+- **The WebSocket `stop` could be skipped when memory ran out.** Reading the message, parsing it and
+  setting up its reply each need memory; if any of it was missing the stop did not run. It now
+  runs in all these cases, and is counted and reported once. A message of up to 63 bytes, as the web
+  page's STOP is, needs no memory to arrive; a longer one that finds none still ends the connection,
+  so send `stop` alone. The reply may be missing. Valid JSON that could not be read for lack of memory is
+  answered `no_memory`, not `parse_error`. Two errors in one reply no longer use freed memory.
+  Checked on the host with the real web server and every allocation failing in turn; not yet tried on
+  a device.
 - **A toy that missed its stop could not be stopped from the device.** Speed 0 went to toys and wired
   accessories only when the speed changed. If a toy missed it (a write given up, an error reply),
   the motor was already at 0 and pressing STOP again sent nothing; a wired accessory ignored the

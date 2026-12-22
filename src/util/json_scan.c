@@ -449,3 +449,15 @@ bool json_check_complete(const json_check_t* check) {
     return check->state == JS_DONE ||
            (check->state == JS_NUMBER && check->depth == 0 && number_can_end(check->number));
 }
+
+bool json_scan_member(
+    const char* text, size_t len, uint8_t max_depth, const char* key, bool* has_key
+) {
+    json_check_t check;
+    json_capture_t member = { .key = key };
+    json_check_init(&check, max_depth, false);
+    json_check_capture(&check, &member, 1);
+    bool valid = json_check_feed(&check, text, len) && json_check_complete(&check);
+    *has_key = valid && member.seen;
+    return valid;
+}

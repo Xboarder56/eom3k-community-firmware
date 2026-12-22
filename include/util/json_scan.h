@@ -99,6 +99,16 @@ bool json_check_feed(json_check_t* check, const char* data, size_t len);
 /** @return true if everything fed so far is exactly one complete JSON value. */
 bool json_check_complete(const json_check_t* check);
 
+/**
+ * For a text the parser had no memory for: is it one complete, valid JSON value of at most
+ * `max_depth` levels, and is it an object with a member `key` at its top level? A `key` inside a
+ * string, or in a nested object or array, does not count. Names are compared as in json_capture_t.
+ * `has_key` is false if the text is not valid. Needs no memory.
+ */
+bool json_scan_member(
+    const char* text, size_t len, uint8_t max_depth, const char* key, bool* has_key
+);
+
 #ifdef __cplusplus
 }
 #endif
