@@ -40,3 +40,9 @@ endif()
 if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
     target_compile_definitions(tfpsacrypto PRIVATE MBEDTLS_PSA_KEY_SLOT_COUNT=2)
 endif()
+
+# Our lwIP options (port/lwip/lwipopts.h) before ESP-IDF's, for lwIP and everything that uses it.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    idf_component_get_property(lwip_lib lwip COMPONENT_LIB)
+    target_include_directories(${lwip_lib} BEFORE PUBLIC "${CMAKE_CURRENT_LIST_DIR}/port/lwip")
+endif()

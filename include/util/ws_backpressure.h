@@ -16,9 +16,9 @@ extern "C" {
  * Readings are the only frames ever held back here: events and command replies always go out.
  * The memory a stream can hold is not in our queue (at most one readings frame waits there) but
  * in the network stack: every frame becomes a TCP segment of its own (TCP_NODELAY), and lwIP
- * keeps a full-MSS buffer of about 1.5 KB for each until the client acknowledges it, plus the
- * Wi-Fi driver's copy while it waits for air time. doc/WebSocket.md, "Memory and dropped
- * readings".
+ * keeps a buffer for each until the client acknowledges it (of the frame's own length since
+ * 2.1.3, port/lwip/lwipopts.h; about 1.5 KB for any length on ESP-IDF 4.4), plus the Wi-Fi
+ * driver's copy while it waits for air time. doc/WebSocket.md, "Memory and dropped readings".
  */
 
 /**
