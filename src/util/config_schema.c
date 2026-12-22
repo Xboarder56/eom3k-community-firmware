@@ -146,7 +146,7 @@ static const struct {
     const char* names;
 } ENUM_NAMES[] = {
     { "od_mode", "auto,rhythmic,sustained,series" },
-    { "vibration_mode", "global_sync,ramp_stop,depletion,enhancement,pattern" },
+    { "vibration_mode", "global_sync,ramp_stop,depletion,enhancement,pattern,tide,staircase,heartbeat,surge" },
     { "denial_count_mode", "decimal,8bit,hex" },
 };
 

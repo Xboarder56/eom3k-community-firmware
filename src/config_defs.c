@@ -371,7 +371,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     }
 
     CLAMP(od_mode, OD_MODE_AUTO, OD_MODE_SERIES);
-    CLAMP(vibration_mode, GlobalSync, Pattern);
+    CLAMP(vibration_mode, GlobalSync, Surge);
     CLAMP(denial_count_mode, DENIAL_COUNT_DECIMAL, DENIAL_COUNT_HEX);
     CLAMP(od_sustained_threshold, 0, INT_MAX);
     CLAMP(od_sustained_fallback_ms, 0, INT_MAX);

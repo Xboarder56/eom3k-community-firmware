@@ -83,7 +83,8 @@ const LABELS = {
 
 const ENUM_LABELS = {
   od_mode: ['Auto', 'Rhythmic Only', 'Sustained Only'],
-  vibration_mode: ['Global Sync', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern'],
+  vibration_mode: ['Global Sync', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern', 'Tide', 'Staircase',
+    'Heartbeat', 'Surge'],
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
 

@@ -53,6 +53,26 @@ static const ui_input_select_option_t vibration_modes[] = {
         .ival = Pattern,
         .value = NULL,
     },
+    {
+        .label = "Tide",
+        .ival = Tide,
+        .value = NULL,
+    },
+    {
+        .label = "Staircase",
+        .ival = Staircase,
+        .value = NULL,
+    },
+    {
+        .label = "Heartbeat",
+        .ival = Heartbeat,
+        .value = NULL,
+    },
+    {
+        .label = "Surge",
+        .ival = Surge,
+        .value = NULL,
+    },
 };
 
 static const ui_input_select_t VIBRATION_MODE_INPUT = {

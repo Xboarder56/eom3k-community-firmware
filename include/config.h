@@ -41,7 +41,18 @@ static const char* LEGACY_REMOTE_UPDATE_URL =
 // Vibration Modes
 // See vibration_mode_controller.h for more.
 
-enum vibration_mode { RampStop = 1, Depletion = 2, Enhancement = 3, Pattern = 4, GlobalSync = 0 };
+// New modes go at the end: a saved config keeps the number, not the name.
+enum vibration_mode {
+    GlobalSync = 0,
+    RampStop = 1,
+    Depletion = 2,
+    Enhancement = 3,
+    Pattern = 4,
+    Tide = 5,
+    Staircase = 6,
+    Heartbeat = 7,
+    Surge = 8,
+};
 
 typedef enum vibration_mode vibration_mode_t;
 

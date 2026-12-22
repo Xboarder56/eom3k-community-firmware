@@ -11,8 +11,13 @@
 
 enum { REPLAY_CTL_RUNNING, REPLAY_CTL_COOLDOWN, REPLAY_CTL_RESUMING };
 
-/** The firmware's random(), which it uses for the random part of a cooldown only. */
+/** The control loop's random(), which it uses for the random part of a cooldown only. */
 long replay_random(void);
+
+// ---- wrap_waves.c: src/vibration_modes/waveform_controller.c ----
+
+/** Surge's random(): a fixed sequence of its own, the same in every replay. */
+long replay_wave_random(void);
 
 /** Make the next orgasm_control_tick() a control step, whatever the time since the last. */
 void replay_force_due(void);

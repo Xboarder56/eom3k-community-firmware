@@ -21,6 +21,7 @@ python3 tools/replay/test_web.py                             # the web page's te
 | `tolerant.py` | The reading with repairs that `run`, `sweep` and `report` use (not `check`, not `--strict`): what it repairs, skips, splits into parts and refuses is listed at its top and in [doc/Replay.md](../../doc/Replay.md#damaged-recordings). `web/src/lib.js` does the same for the page. |
 | `host.c` | The host program: clock, pressure, motor and events for the control code; `replay`, and `record` for test data. |
 | `wrap_control.c`, `wrap_detection.c`, `wrap_config.c` | Each includes one firmware source file (`src/orgasm_control.c`, `src/orgasm_detection.c`, `src/config.c`) unchanged, and adds access to its private state. |
+| `wrap_waves.c` | Includes `src/vibration_modes/waveform_controller.c` unchanged, with a fixed random sequence for Surge's times in place of `random()`. |
 | `replay_math.c`, `replay_math.h` | `expf`, `logf` and `powf` for every build, so that all computers and browsers give the same rows. |
 | `stubs/` | Stand-ins for the device headers the control code includes. |
 | `make_fixture.py` | Writes a synthetic recording and its `config.json`. |
