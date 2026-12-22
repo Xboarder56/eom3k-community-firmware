@@ -232,10 +232,17 @@ void ui_draw_status(u8g2_t* d, const char* status) {
     ui_draw_icons(d);
 }
 
+// The part of a bar's `width` that value is of max, at most all of it: a larger value would not fit
+// the 8 bits it is drawn with and wrap around to a short bar.
+static uint8_t bar_part(float value, float max, uint8_t width) {
+    if (max <= 0 || value >= max) return width;
+    return value > 0 ? (uint8_t)floorf((value / max) * width) : 0;
+}
+
 void ui_draw_bar_graph(u8g2_t* d, uint8_t y, const char label, float value, float max) {
     uint8_t x = 0;
     uint8_t width = EOM_DISPLAY_WIDTH;
-    uint8_t fill_width = max > 0 ? floor((value / max) * (width - 9)) : width - 9;
+    uint8_t fill_width = bar_part(value, max, width - 9);
 
     u8g2_SetDrawColor(d, 1);
 
@@ -258,11 +265,11 @@ void ui_draw_shaded_bar_graph(
     uint8_t x = 0;
     uint8_t width = EOM_DISPLAY_WIDTH;
     uint8_t fill_width = width - 9;
-    uint8_t shade_width = max > 0 ? floor((shade_max / max) * fill_width) : fill_width;
+    uint8_t shade_width = bar_part(shade_max, max, fill_width);
 
     ui_draw_bar_graph(d, y, label, value, max);
 
-    if (shade_max > 0) {
+    if (shade_max > 0 && shade_width + 1 < fill_width) {
         ui_draw_shaded_rect(d, x + shade_width + 8, y + 2, fill_width - shade_width - 1, 5, 1);
     }
 }
@@ -273,10 +280,12 @@ void ui_draw_shaded_bar_graph_with_peak(
     uint8_t x = 0;
     uint8_t width = EOM_DISPLAY_WIDTH;
     uint8_t fill_width = width - 9;
-    uint8_t peak_width = max > 0 ? floor((peak_val / max) * fill_width) : fill_width;
+    uint8_t peak_width = bar_part(peak_val, max, fill_width);
 
     ui_draw_shaded_bar_graph(d, y, label, value, max, shade_max);
 
+    // Inside the frame, also at full scale.
+    if (peak_width >= fill_width) peak_width = fill_width - 1;
     if (peak_val > 0) {
         u8g2_DrawVLine(d, x + peak_width + 8, y + 1, 7);
     }

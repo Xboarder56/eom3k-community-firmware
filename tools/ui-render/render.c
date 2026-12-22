@@ -551,7 +551,7 @@ static void check_locked_message(void) {
 /* The pause after a stop is shown with its seconds, and only in automatic mode. */
 static void check_pause(void) {
     uint8_t running[1024], shown[1024], *buf = u8g2_GetBufferPtr(&host_display);
-    reset_device(); open_main_screen(); host_mode = 1; run_ms(100);
+    reset_device(); open_main_screen(); host_mode = 1; run_ms(15000); /* the arousal peak mark fades */
     host_arousal_still = true; run_ms(100); memcpy(running, buf, sizeof running);
     host_pause_ms = 3000; check_drawn("the pause after a stop");
     shot("main-screen", "Main screen", "Main screen  pause after a stop");
@@ -576,6 +576,29 @@ static void check_right_label(void) {
         if (host_mode != 0) PROBLEM("the right button does not switch from mode %d to manual", m);
     }
     if (memcmp(label[0], label[1], sizeof label[0])) PROBLEM("plugin control: the right button does the same as in automatic mode but reads differently");
+    reset_device();
+}
+
+/* A bar never gets shorter as its value grows, and is full from full scale on. Nothing is drawn left of
+ * it but its letter. */
+static int bar_length(int y) { int n = 0; for (int x = 8; x < 127 && pixel(x, y + 1); x++) n++; return n; }
+static void check_bars(void) {
+    static const int limits[] = { 10, 158, 200, 600 }; /* full scale up to 3162 */
+    for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+        int last = 0;
+        reset_device(); Config.sensitivity_threshold = limits[i]; Config.motor_max_speed = 255;
+        open_main_screen(); host_mode = 1; host_motor = 0; run_ms(100);
+        bool letter[7][9];
+        for (int x = 0; x < 7; x++) for (int y = 0; y < 9; y++) letter[x][y] = pixel(x, 10 + y);
+        for (int a = 0; a <= 4095; a += 15) {
+            host_arousal = a; host_motor = a / 16; ui_redraw_all(); run_ms(10);
+            int n = bar_length(EOM_DISPLAY_HEIGHT - 18);
+            if (n < last) { PROBLEM("limit %d: the arousal bar shrinks from %d to %d px at arousal %d", limits[i], last, n, a); break; }
+            last = n;
+        }
+        if (last != 119) PROBLEM("limit %d: the arousal bar is %d px long at arousal 4095, not 119", limits[i], last);
+        for (int x = 0; x < 7; x++) for (int y = 0; y < 9; y++) if (letter[x][y] != pixel(x, 10 + y)) { PROBLEM("the speed bar draws over its letter"); x = 7; break; }
+    }
     reset_device();
 }
 
@@ -738,6 +761,7 @@ int main(int argc, char** argv) {
         check_idle_screen();
         check_sensor_fault();
         check_right_label();
+        check_bars();
         check_pause();
         check_hold();
         check_locked_message();

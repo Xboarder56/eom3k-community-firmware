@@ -230,6 +230,9 @@ Bluetooth stack is short of buffers, and a real session.
   it then. While they are locked, messages now close by themselves after 5 seconds, except one that
   belongs to something still going on ("Connecting..."). Checked on the host; not yet tried on a device.
 - **In plugin control the right button read PLUGIN** but switched to manual. It now reads MANUAL.
+- **The arousal bar became short again at high arousal.** Above about twice its full scale it started from
+  the left again, so with an Arousal Limit of 158 or less, arousal 822 looked like 45 %. It now stays full. The
+  peak mark the same. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s
