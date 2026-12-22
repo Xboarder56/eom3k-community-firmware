@@ -123,6 +123,10 @@ ui_menu_item_t* ui_menu_add_item(
 ui_menu_item_t* ui_menu_add_page(const ui_menu_t* m, const ui_page_t* page);
 ui_menu_item_t* ui_menu_add_menu(const ui_menu_t* m, const ui_menu_t* menu);
 ui_menu_item_t* ui_menu_add_input(const ui_menu_t* m, const ui_input_t* input);
+/** Hold these around several changes to a list that belong together. Can be nested. Never hold them
+ * while calling into the Bluetooth stack: its task may be waiting for the lock. */
+void ui_menu_lock(void);
+void ui_menu_unlock(void);
 void ui_menu_clear(const ui_menu_t* m);
 void ui_menu_clear_at(const ui_menu_t* m, size_t n);
 void ui_menu_free(const ui_menu_t* m, ui_menu_item_free_callback_t free_cb);

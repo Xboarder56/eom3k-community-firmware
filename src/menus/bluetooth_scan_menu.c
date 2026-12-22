@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+// Changed under ui_menu_lock(): once it is false, no late scan result gets into the list.
 static bool _scanning = false;
 static const char* TAG = "bluetooth_scan_menu";
 
@@ -70,8 +71,10 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     menu_stop_before_wait();
     menu_toast_wait(_("Connecting..."));
 
+    ui_menu_lock();
     _scanning = false;
     update_scan_item(m);
+    ui_menu_unlock();
 
     // Connecting and discovering services need memory; an HTTPS request can take most of it.
     // Keep new HTTPS requests from starting and let a running one finish first.
@@ -131,6 +134,17 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     action_http_hold_tls(false);
 }
 
+// Whether the list has a row for this address already. Under ui_menu_lock().
+static bool is_listed(const ui_menu_t* m, const ble_addr_t* addr) {
+    for (const ui_menu_item_node_t* node = m->dynamic_items->first; node != NULL; node = node->next) {
+        if (node->item == NULL || node->item->on_select != on_pair_start) continue;
+        const peer_t* listed = (const peer_t*)node->item->arg;
+        if (listed != NULL && ble_addr_cmp(&listed->addr, addr) == 0) return true;
+    }
+    return false;
+}
+
+// Runs on the Bluetooth task, also for a moment after the scan was stopped.
 static void on_scan_result(peer_t* peer, void* arg) {
     const ui_menu_t* m = (const ui_menu_t*)arg;
 
@@ -146,21 +160,30 @@ static void on_scan_result(peer_t* peer, void* arg) {
 
     memcpy(peer_cpy, peer, sizeof(peer_t));
 
-    ui_menu_item_t* item = ui_menu_add_item(m, peer->name, on_pair_start, peer_cpy);
-    if (item == NULL) return;
-    item->freer = free;
+    ui_menu_lock();
+    ui_menu_item_t* item = NULL;
+    if (_scanning && !is_listed(m, &peer->addr)) {
+        item = ui_menu_add_item(m, peer->name, on_pair_start, peer_cpy);
+        if (item != NULL) item->freer = free;
+    }
+    ui_menu_unlock();
+    if (item == NULL) free(peer_cpy);
 }
 
 static void on_scan_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    ui_menu_lock();
     _scanning = true;
     ui_menu_clear(m);
     update_scan_item(m);
+    ui_menu_unlock();
     bluetooth_manager_start_scan(on_scan_result, (void*)m);
 }
 
 static void on_scan_stop(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    ui_menu_lock();
     _scanning = false;
     update_scan_item(m);
+    ui_menu_unlock();
     bluetooth_manager_stop_scan();
 }
 
@@ -189,6 +212,9 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 }
 
 static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
+    ui_menu_lock();
+    _scanning = false;
+    ui_menu_unlock();
     bluetooth_manager_stop_scan();
     bluetooth_manager_stop_advertising();
 }

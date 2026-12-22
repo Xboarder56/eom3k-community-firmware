@@ -67,7 +67,17 @@ void ui_menu_cb_input_help(
     ui_toast_multiline(input->help);
 }
 
-// Dynamic menu manipulation
+// Dynamic menu manipulation. The main task changes and draws a list, and the Bluetooth task adds scan
+// results to it: every change holds the lock. The draw does not: a row is only ever added at the end
+// by another task, and only the main task takes rows away.
+void ui_menu_lock(void) {
+    if (_insert_mutex != NULL) xSemaphoreTakeRecursive(_insert_mutex, portMAX_DELAY);
+}
+
+void ui_menu_unlock(void) {
+    if (_insert_mutex != NULL) xSemaphoreGiveRecursive(_insert_mutex);
+}
+
 ui_menu_item_node_t*
 ui_menu_add_node(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     if (m == NULL) return NULL;
@@ -78,7 +88,7 @@ ui_menu_add_node(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYP
     ui_menu_item_node_t* node = (ui_menu_item_node_t*)malloc(sizeof(ui_menu_item_node_t));
     if (node == NULL) return NULL;
 
-    if (xSemaphoreTake(_insert_mutex, portMAX_DELAY) != pdTRUE) return NULL;
+    ui_menu_lock();
 
     node->item = item;
     node->next = NULL;
@@ -98,7 +108,7 @@ ui_menu_add_node(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYP
 
     list->count++;
 
-    xSemaphoreGive(_insert_mutex);
+    ui_menu_unlock();
     return node;
 }
 
@@ -107,9 +117,10 @@ void ui_menu_clear_at(const ui_menu_t* m, size_t n) {
     ESP_LOGD(TAG, "ui_menu_clear(\"%s\")", m->title);
 
     ui_menu_item_list_t* list = m->dynamic_items;
-    ui_menu_item_node_t** ptr = &list->first;
     if (list == NULL) return;
 
+    ui_menu_lock();
+    ui_menu_item_node_t** ptr = &list->first;
     while (*ptr != NULL) {
         // advance to offset:
         if (n > 0) {
@@ -135,6 +146,7 @@ void ui_menu_clear_at(const ui_menu_t* m, size_t n) {
         free(node);
         list->count--;
     }
+    ui_menu_unlock();
 
     ESP_LOGD(TAG, "Menu cleared.");
 }
@@ -321,7 +333,7 @@ void ui_menu_add_static_items(const ui_menu_t* m) {
 
 void ui_menu_handle_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     if (_insert_mutex == NULL) {
-        _insert_mutex = xSemaphoreCreateMutex();
+        _insert_mutex = xSemaphoreCreateRecursiveMutex();
     }
 
     if (m == NULL) return;
@@ -439,10 +451,10 @@ void ui_menu_add_item_at(const ui_menu_t* m, size_t idx, const ui_menu_item_t* i
 }
 
 void ui_menu_replace_item_at(const ui_menu_t* m, size_t idx, const ui_menu_item_t* item) {
-    if (xSemaphoreTake(_insert_mutex, portMAX_DELAY) != pdTRUE) return;
+    ui_menu_lock();
     ui_menu_remove_item_at(m, idx);
     ui_menu_add_item_at(m, idx, item);
-    xSemaphoreGive(_insert_mutex);
+    ui_menu_unlock();
 }
 
 const ui_menu_item_t* ui_menu_get_current_item(const ui_menu_t* m) {
