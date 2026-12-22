@@ -215,6 +215,9 @@ Bluetooth stack is short of buffers, and a real session.
   "Saved!" without a card. Checked on the host; not yet tried on a device.
 - **"No updates found." was shown when the online check had failed,** for example without Wi-Fi. It
   now says "Online check failed. None on the SD card." Checked on the host; not yet tried on a device.
+- **Without a usable SD card the device started with default settings and did not say so,** so the
+  Arousal Limit was 600 instead of your own. It now shows "No usable SD card: default settings." at the
+  start. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

@@ -521,6 +521,16 @@ or accessory was driving. A single missed reading changes nothing: the last good
   on, and report it if it comes back. Recordings mark the steps without a reading
   `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
 
+**"No usable SD card: default settings."** (since 2.1.3) The device found no SD card when it started, or
+could not read it. Your settings are on the card, so it runs with
+the default ones: check the Arousal Limit (600 by default) and Motor Max Speed before you start. Changes
+are lost at the next restart. The card is looked for only at the start: put it in, then switch the device
+off and on.
+
+**"Not saved: check the SD card."** (since 2.1.3) A changed setting could not be written to the card: it
+was pulled out, is full or is failing. The new value is in use until the next restart. After putting a
+card back, switch the device off and on.
+
 **"Motor stopped: the device was busy."** (since 2.1.3) Something held the device up for
 5 seconds while its motor was on: a plugin, a failing SD card, or a menu action that took too long.
 Meanwhile it could not watch your arousal or read the buttons, so it stopped the motor, the same
