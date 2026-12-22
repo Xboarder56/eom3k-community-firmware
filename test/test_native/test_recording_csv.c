@@ -224,3 +224,35 @@ void test_carried_markers_leave_out_sensor_fault(void) {
     TEST_ASSERT_EQUAL_UINT32(events, recording_csv_carried_markers(events));
     TEST_ASSERT_EQUAL_UINT32(0, recording_csv_carried_markers(REC_MARK_SENSOR_FAULT));
 }
+
+static const char* pulse_said(recording_pulse_t* state, unsigned long ms, unsigned bpm, unsigned duty) {
+    static char text[REC_PULSE_EVENT_SIZE];
+    recording_sample_t row = SAMPLE;
+    row.elapsed_ms = ms;
+    row.pulse = recording_csv_pulse(bpm, duty);
+    return recording_csv_pulse_event(state, &row, text) ? text : "";
+}
+
+// The motor's pulses: said when they begin and end, and at most once a second in between.
+void test_recording_csv_pulse_event(void) {
+    recording_pulse_t state = { 0 };
+    TEST_ASSERT_EQUAL_STRING("", pulse_said(&state, 0, 0, 0));
+    TEST_ASSERT_EQUAL_STRING("pulse=40/50", pulse_said(&state, 100, 40, 50));
+    TEST_ASSERT_EQUAL_STRING("", pulse_said(&state, 130, 40, 50));
+    TEST_ASSERT_EQUAL_STRING("", pulse_said(&state, 160, 41, 50));
+    TEST_ASSERT_EQUAL_STRING("", pulse_said(&state, 1099, 42, 50));
+    TEST_ASSERT_EQUAL_STRING("pulse=43/50", pulse_said(&state, 1100, 43, 50)); // the latest
+    TEST_ASSERT_EQUAL_STRING("pulse=0", pulse_said(&state, 1130, 0, 0));       // the end at once
+    TEST_ASSERT_EQUAL_STRING("", pulse_said(&state, 1160, 0, 0));
+    TEST_ASSERT_EQUAL_STRING("pulse=1000/80", pulse_said(&state, 1190, 1000, 80));
+    TEST_ASSERT_EQUAL_STRING("pulse=20/20", pulse_said(&state, 5000, 20, 20));
+    // Every rhythm comes out as it went in.
+    for (unsigned bpm = 20; bpm <= 1000; bpm++) {
+        for (unsigned duty = 20; duty <= 80; duty += 4) {
+            char expected[REC_PULSE_EVENT_SIZE];
+            snprintf(expected, sizeof(expected), "pulse=%u/%u", bpm, duty);
+            recording_pulse_t first = { 0 };
+            TEST_ASSERT_EQUAL_STRING(expected, pulse_said(&first, 7, bpm, duty));
+        }
+    }
+}

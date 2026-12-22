@@ -56,6 +56,18 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(response, "motorMax", Config.motor_max_speed);
     // A plugin's speed scale for automatic mode, percent; `motor` has it applied (2.1.3).
     cJSON_AddNumberToObject(response, "motorScale", orgasm_control_get_motor_scale());
+    // A plugin's pulses of the motor output, or null; `motor` is the speed of their time on (2.2.0).
+    motor_output_pulse_t pulse = motor_output_pulse();
+    cJSON* pulses = pulse.bpm > 0 ? cJSON_AddObjectToObject(response, "motorPulse") : NULL;
+    if (pulses != NULL) {
+        char by[NAME_CUT_PLUGIN_MAX + 1];
+        orgasm_control_get_pulse_owner(by, sizeof(by));
+        cJSON_AddNumberToObject(pulses, "bpm", pulse.bpm);
+        cJSON_AddNumberToObject(pulses, "duty", pulse.duty);
+        cJSON_AddStringToObject(pulses, "by", by);
+    } else {
+        cJSON_AddNullToObject(response, "motorPulse");
+    }
     cJSON_AddNumberToObject(response, "arousal", orgasm_control_get_arousal());
     cJSON_AddNumberToObject(response, "threshold", orgasm_control_get_arousal_threshold_in_force());
     cJSON_AddNumberToObject(response, "pressure", orgasm_control_get_last_pressure());

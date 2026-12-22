@@ -130,6 +130,9 @@ def _is_repeated_header(fields, info):
 # The first row's "recording_start=<version>" (2.1.1-dev.17 and later): the firmware that wrote the
 # recording. Not an event: never given to the control code, never "unknown".
 START_PREFIX = "recording_start="
+# A plugin's pulses of the motor output (2.2.0): "pulse=100/50", "pulse=0" at their end. The motor
+# column has the speed of their time on, which is what automatic mode worked out: nothing to replay.
+PULSE_PREFIX = "pulse="
 # Events of later firmware that this tool knows to leave out without a note (the control code of an
 # older tree has no marker for them): "series" marks an orgasm report of the series rule.
 QUIET_EVENTS = ("series",)
@@ -144,7 +147,7 @@ def event_names(text, known, unknown_events):
             version = name[len(START_PREFIX):]
         elif name in known:
             names.append(name)
-        elif name not in QUIET_EVENTS:
+        elif name not in QUIET_EVENTS and not name.startswith(PULSE_PREFIX):
             unknown_events[name] = unknown_events.get(name, 0) + 1
     return tuple(names), version
 

@@ -182,3 +182,35 @@ void test_ring_write_csv_first_tags_only_the_first_row(void) {
     TEST_ASSERT_NULL(strstr(tag + strlen("mode_manual|recording_start"), "recording_start"));
     TEST_ASSERT_NOT_NULL(strstr(got, ",edge\n"));
 }
+
+// The motor's pulses are said on the row they began at, after its other names, and ended the same way.
+void test_ring_write_csv_says_the_pulses(void) {
+    sample_ring_init(&ring, rows, CAP);
+    char got[512] = { 0 };
+    FILE* via = fmemopen(got, sizeof(got), "w");
+    TEST_ASSERT_NOT_NULL(via);
+    const char* first = "recording_start=9.9.9";
+    bool ok = true;
+    static const struct {
+        unsigned long ms;
+        uint32_t markers;
+        unsigned bpm;
+    } in[] = {
+        { 0, REC_MARK_MODE_AUTO, 60 },
+        { 30, REC_MARK_EDGE, 60 },
+        { 60, 0, 60 },
+        { 90, REC_MARK_USER_STOP, 0 },
+    };
+    for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
+        recording_sample_t r = row(in[i].ms, 0);
+        r.markers = in[i].markers;
+        r.pulse = recording_csv_pulse(in[i].bpm, 50);
+        sample_ring_push(&ring, &r);
+    }
+    TEST_ASSERT_EQUAL_UINT32(4, sample_ring_write_csv_first(&ring, via, &ok, &first));
+    fclose(via);
+    TEST_ASSERT_NOT_NULL(strstr(got, ",mode_auto|recording_start=9.9.9\n30,"));
+    TEST_ASSERT_NOT_NULL(strstr(got, ",edge|pulse=60/50\n60,"));
+    TEST_ASSERT_NOT_NULL(strstr(got, ",user_stop|pulse=0\n"));
+    TEST_ASSERT_NULL(strstr(strstr(got, "pulse=60/50") + 1, "pulse=60"));
+}

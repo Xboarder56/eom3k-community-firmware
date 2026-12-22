@@ -5,6 +5,7 @@ bool sample_ring_init(sample_ring_t* ring, recording_sample_t* rows, uint32_t ca
     ring->rows = rows;
     ring->mask = capacity - 1;
     ring->head = ring->tail = ring->dropped = 0;
+    ring->pulses = (recording_pulse_t){ 0 };
     return true;
 }
 
@@ -46,6 +47,9 @@ sample_ring_write_csv_first(sample_ring_t* ring, FILE* file, bool* ok, const cha
             extra = *first_event;
             *first_event = NULL;
         }
+        // Pulses that run at the start of a recording: in its second row.
+        char pulse[REC_PULSE_EVENT_SIZE];
+        if (extra == NULL && recording_csv_pulse_event(&ring->pulses, &row, pulse)) extra = pulse;
         if (*ok && recording_csv_write_row_with(file, &row, extra) < 0) *ok = false;
     }
     return taken;

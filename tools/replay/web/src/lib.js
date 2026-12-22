@@ -17,6 +17,9 @@ var ReplayLib = (function () {
     var START_PREFIX = "recording_start=";
     // Events of later firmware left out without a note: "series" marks a report of the series rule.
     var QUIET_EVENTS = ["series"];
+    // A plugin's pulses of the motor output (2.2.0), "pulse=100/50": the motor column has the speed of
+    // their time on, so there is nothing to replay.
+    var PULSE_PREFIX = "pulse=";
 
     /** The known events of an events column, and the version a recording_start token names. */
     function eventNames(text, markers, unknown) {
@@ -24,7 +27,8 @@ var ReplayLib = (function () {
         text.split("|").forEach(function (event) {
             if (event.indexOf(START_PREFIX) === 0) version = event.slice(START_PREFIX.length);
             else if (markers.indexOf(event) >= 0) names.push(event);
-            else if (QUIET_EVENTS.indexOf(event) < 0) unknown[event] = (unknown[event] || 0) + 1;
+            else if (QUIET_EVENTS.indexOf(event) < 0 && event.indexOf(PULSE_PREFIX) !== 0)
+                unknown[event] = (unknown[event] || 0) + 1;
         });
         return { names: names, version: version };
     }

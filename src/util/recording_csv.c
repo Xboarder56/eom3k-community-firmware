@@ -66,6 +66,35 @@ int recording_csv_write_row(FILE* file, const recording_sample_t* sample) {
     return recording_csv_write_row_with(file, sample, NULL);
 }
 
+// 10 bits for up to 1000 beats a minute, 6 for 20 to 80 percent.
+#define PULSE_DUTY_LOWEST 20
+
+uint16_t recording_csv_pulse(unsigned bpm, unsigned duty) {
+    if (bpm == 0) return 0;
+    if (bpm > 0x3FF) bpm = 0x3FF;
+    if (duty < PULSE_DUTY_LOWEST) duty = PULSE_DUTY_LOWEST;
+    if (duty > PULSE_DUTY_LOWEST + 0x3F) duty = PULSE_DUTY_LOWEST + 0x3F;
+    return (uint16_t)((duty - PULSE_DUTY_LOWEST) << 10 | bpm);
+}
+
+bool recording_csv_pulse_event(recording_pulse_t* state, const recording_sample_t* row, char* out) {
+    uint16_t pulse = row->pulse;
+    if (pulse == state->said) return false;
+    bool change = pulse != 0 && state->said != 0;
+    if (change && row->elapsed_ms - state->said_ms < REC_PULSE_EVERY_MS) return false;
+    state->said = pulse;
+    state->said_ms = row->elapsed_ms;
+    if (pulse == 0) {
+        snprintf(out, REC_PULSE_EVENT_SIZE, "pulse=0");
+    } else {
+        snprintf(
+            out, REC_PULSE_EVENT_SIZE, "pulse=%u/%u", pulse & 0x3FFu,
+            PULSE_DUTY_LOWEST + (pulse >> 10)
+        );
+    }
+    return true;
+}
+
 void recording_csv_start_event(char* out, size_t size, const char* version) {
     static const char NAME[] = "recording_start=";
     size_t n = 0;

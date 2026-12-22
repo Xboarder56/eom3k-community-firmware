@@ -932,6 +932,8 @@ void data_logger_tick(unsigned long tick_ms) {
         return;
     }
 
+    motor_output_pulse_t pulse = motor_output_pulse();
+    sample.pulse = recording_csv_pulse(pulse.bpm, pulse.duty);
     sample.elapsed_ms = recording_csv_elapsed_ms(&logger_state.recording_start_ms, tick_ms);
     sample.pressure = orgasm_control_get_last_pressure();
     sample.markers = take_markers();

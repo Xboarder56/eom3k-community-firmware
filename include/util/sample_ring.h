@@ -26,6 +26,7 @@ typedef struct {
     uint32_t head;    // rows pushed; written by the producer only
     uint32_t tail;    // rows taken; written by the consumer only
     uint32_t dropped; // rows the producer could not push; written by the producer only
+    recording_pulse_t pulses; // what the file says of the motor's pulses; the consumer's only
 } sample_ring_t;
 
 /** `capacity` must be a power of two. Returns false otherwise. */
@@ -48,6 +49,8 @@ uint32_t sample_ring_dropped(const sample_ring_t* ring);
 uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok);
 
 /**
+ * A row that begins, changes or ends the motor's pulses says so (recording_csv_pulse_event).
+ *
  * The same, and the first row it writes gets one more event name, *first_event (see
  * recording_csv_write_row_with); *first_event is then set to NULL. Nothing is added if it is NULL
  * or no row is taken. After a write error the name is dropped with the row.

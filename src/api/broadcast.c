@@ -51,6 +51,9 @@ void api_broadcast_readings(void) {
     ok = ok && _add_number(root, "pressure", orgasm_control_get_last_pressure());
     ok = ok && _add_number(root, "pavg", orgasm_control_get_average_pressure());
     ok = ok && _add_number(root, "motor", motor_output_speed());
+    // Only while a plugin pulses the motor (2.2.0): beats a minute.
+    unsigned bpm = motor_output_pulse().bpm;
+    if (bpm > 0) ok = ok && _add_number(root, "motorPulse", bpm);
     ok = ok && _add_number(root, "arousal", orgasm_control_get_arousal());
     ok = ok && _add_number(root, "denials", edging_stats_page_get_denial_count());
     ok = ok && _add_number(root, "millis", esp_timer_get_time() / 1000);

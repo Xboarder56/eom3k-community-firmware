@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -46,7 +47,8 @@ typedef struct {
     unsigned long elapsed_ms;
     long baseline;
     long sustained_ms;
-    int sensitivity_threshold;
+    uint16_t sensitivity_threshold; // at most 65535, as arousal
+    uint16_t pulse;                 // recording_csv_pulse(): motor_speed is that of their time on
     uint32_t markers;
     uint16_t pressure;
     uint16_t avg_pressure;
@@ -84,6 +86,27 @@ int recording_csv_write_row(FILE* file, const recording_sample_t* sample);
  * NULL or ""). Used for the recording_start event of a recording's first row.
  */
 int recording_csv_write_row_with(FILE* file, const recording_sample_t* sample, const char* extra);
+
+/** The pulses of the motor output (set_motor_pulse) in one word: 0 for none. */
+uint16_t recording_csv_pulse(unsigned bpm, unsigned duty);
+
+// Pulses are said again after a change at most this often: a plugin may change them at every beat.
+#define REC_PULSE_EVERY_MS 1000
+// Room for recording_csv_pulse_event's text, its terminator included.
+#define REC_PULSE_EVENT_SIZE 16
+
+/** What a recording has said of the pulses so far. All zero at its start. */
+typedef struct {
+    uint16_t said;
+    unsigned long said_ms;
+} recording_pulse_t;
+
+/**
+ * The event of a row whose pulses are not those said last: "pulse=100/50" (beats a minute, percent
+ * on), or "pulse=0" once they have ended. The beginning and the end are said at once, a change at
+ * most every REC_PULSE_EVERY_MS. @return false if there is nothing to say.
+ */
+bool recording_csv_pulse_event(recording_pulse_t* state, const recording_sample_t* row, char* out);
 
 // Room for recording_csv_start_event's text, its terminator included.
 #define REC_START_EVENT_SIZE 64
