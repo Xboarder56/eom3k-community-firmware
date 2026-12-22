@@ -53,6 +53,19 @@ into `managed_components/`, which git ignores).
     192 bytes of 1024 left on 6.1 (4.4: 584), and flash writes (updates, NVS) go through it. It
     costs 2 x 512 bytes of heap.
 
+  Also for 2.1.3: settings that give back memory nothing used, each explained in `sdkconfig.idf61`
+  with what it saves, and a few in the top-level `CMakeLists.txt` where ESP-IDF has no setting. Of
+  these, a developer should know:
+  - **No FreeRTOS software timers** (`xTimerCreate` does not link): use `esp_timer`. The first one
+    would bring back a task of its own (2.4 KB).
+  - **A failed assertion prints its address, not its text** (`assert failed: 0x...` and the
+    backtrace). `xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf <addresses>` with the ELF of
+    the same build gives file and line, so keep the ELF of every image you hand out.
+  - **No IPv6 and no Wi-Fi access point** in this build.
+  - **lwIP:** `port/lwip/lwipopts.h` changes one option on top of ESP-IDF's, so that a small TCP
+    segment waits for its acknowledgement in a buffer of its own size. PlatformIO does not rebuild
+    lwIP when only that folder's place in the include path changes; build from scratch then.
+
   The generated config is `sdkconfig.eom3k-idf61`. An existing generated file wins over a changed
   defaults file, so **delete `sdkconfig.eom3k-idf61` after you change `sdkconfig.idf61`** (PlatformIO
   only notices a change to `sdkconfig.defaults`).
