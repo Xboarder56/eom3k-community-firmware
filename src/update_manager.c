@@ -398,7 +398,6 @@ esp_err_t update_manager_update_from_web(
             .user_data = &callback_data,
             .event_handler = _http_update_event_handler,
             .keep_alive_enable = true,
-            .skip_cert_common_name_check = true,
             .buffer_size_tx = 4096,
             .crt_bundle_attach = esp_crt_bundle_attach,
         };
