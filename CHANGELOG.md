@@ -446,8 +446,10 @@ Bluetooth stack is short of buffers, and a real session.
   (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
 
 - **Use SSL without a certificate locked you out.** Without `cert.pem` and `key.pem` on the SD card no web
-  server started and nothing said so; the setting could then be turned off only in `config.json`. The
-  device now starts the plain HTTP server instead and says so on its screen. **The port setting now
+  server started and nothing said so. `configSet`, and so the web page, now leaves `use_ssl` out
+  when the files are missing or are not PEM files (`ignored` in the reply). If HTTPS still cannot
+  start, there is no web page, as before, but the device's screen says why and what to do; it
+  never uses plain HTTP instead. How to turn SSL off on the card is in doc/Configuration.md. **The port setting now
   counts with SSL too:** it always listened on 443. Port 80, the default, still means 443; if you have
   another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
   yet tried on a device.

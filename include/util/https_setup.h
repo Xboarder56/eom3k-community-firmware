@@ -18,9 +18,6 @@ extern "C" {
  */
 uint16_t https_setup_port(int websocket_port);
 
-/** The port for plain HTTP when HTTPS cannot start: as set, but 80 for 443 (https://'s own). */
-uint16_t https_setup_fallback_port(int websocket_port);
-
 /**
  * Whether a file read from the card holds a PEM certificate and a PEM private key at all: a
  * missing or empty file, or one of another kind, would start a server no browser can connect to.
@@ -28,6 +25,22 @@ uint16_t https_setup_fallback_port(int websocket_port);
  */
 bool https_setup_is_certificate(const char* text);
 bool https_setup_is_private_key(const char* text);
+
+/**
+ * What configSet leaves out so that HTTPS is not set up without its files, which would leave the
+ * device without a web page at its next start.
+ */
+typedef enum {
+    HTTPS_SETUP_TAKE,       // everything
+    HTTPS_SETUP_DROP_SSL,   // use_ssl, which would turn it on
+    HTTPS_SETUP_DROP_PATHS, // the file names, while HTTPS is on and stays on
+} https_setup_drop_t;
+
+/** Whether the files must be looked at: HTTPS is on afterwards, and it or a file name changes. */
+bool https_setup_must_check(bool was_on, bool on, bool paths_change);
+/** files_ok: the files it would use afterwards are on the card and usable. */
+https_setup_drop_t
+https_setup_check(bool was_on, bool on, bool paths_change, bool files_ok);
 
 #ifdef __cplusplus
 }

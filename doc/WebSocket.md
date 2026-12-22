@@ -193,7 +193,7 @@ says so with two more members, each absent when there is nothing to report. They
 
 |Member|Type|Description|
 |---|---|---|
-|ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
+|ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `use_ssl` is listed when turning it on would leave no web page: the certificate or key is missing from the SD card or unusable; with it on already, so are `ssl_cacert_path` and `ssl_prvtkey_path` for files that cannot be used ([Configuration.md](Configuration.md#https-use_ssl)). `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
 |notSaved|String|The values are in use, but are gone after a restart: `no_sd` (there is no SD card) or `save_failed` (the last save could not write the card; this one is still tried)|
 
 ```json

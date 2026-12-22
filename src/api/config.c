@@ -5,9 +5,11 @@
 #include "eom-hal.h"
 #include "esp_err.h"
 #include "system/config_saver.h"
+#include "system/http_server.h"
 #include "system/websocket_handler.h"
 #include "ui/ui.h"
 #include "util/config_schema.h"
+#include "util/https_setup.h"
 #include "util/json_print.h"
 #include "util/wall_clock.h"
 #include <stdio.h>
@@ -106,6 +108,53 @@ static const cJSON* _local_only_change(const cJSON* command) {
     return NULL;
 }
 
+// Take every member of this name (any letter case) out of the command, and list it as ignored.
+static void _drop_member(cJSON* command, const char* key, cJSON* ignored) {
+    cJSON* member;
+    while ((member = cJSON_GetObjectItem(command, key)) != NULL) {
+        cJSON_DetachItemViaPointer(command, member);
+        if (ignored != NULL) cJSON_AddItemToArray(ignored, cJSON_CreateString(member->string));
+        cJSON_Delete(member);
+    }
+}
+
+// The file name a setting has after the command: *change is set if it is another one than now.
+// NULL and "" are the same, the default name.
+static const char* _path_after(cJSON* command, const char* key, const char* now, bool* change) {
+    const cJSON* member = cJSON_GetObjectItem(command, key);
+    const char* after = now;
+    if (cJSON_IsNull(member)) after = NULL;
+    if (cJSON_IsString(member)) after = member->valuestring;
+    if (strcmp(after != NULL ? after : "", now != NULL ? now : "") != 0) *change = true;
+    return after;
+}
+
+/**
+ * use_ssl without a usable certificate and key would leave no web server at the next start, and
+ * then the setting could be undone only in config.json on a computer: leave it out. The files are
+ * looked for under the names this same command sets, wherever in it they stand. With use_ssl on
+ * already, names of files that cannot be used are left out instead. No card: no files.
+ */
+static void _drop_unusable_ssl(cJSON* command, cJSON* ignored) {
+    const cJSON* member = cJSON_GetObjectItem(command, "use_ssl");
+    bool on = Config.use_ssl, change = false;
+    if (cJSON_IsBool(member)) on = cJSON_IsTrue(member);
+    if (cJSON_IsNumber(member)) on = member->valueint != 0; // as cfg_json_bool() reads it
+    const char* cert = _path_after(command, "ssl_cacert_path", Config.ssl_cacert_path, &change);
+    const char* key = _path_after(command, "ssl_prvtkey_path", Config.ssl_prvtkey_path, &change);
+    if (!https_setup_must_check(Config.use_ssl, on, change)) return;
+
+    bool files_ok = eom_hal_get_sd_size_bytes() > 0 && http_server_ssl_files_ok(cert, key);
+    switch (https_setup_check(Config.use_ssl, on, change, files_ok)) {
+    case HTTPS_SETUP_DROP_SSL: _drop_member(command, "use_ssl", ignored); break;
+    case HTTPS_SETUP_DROP_PATHS:
+        _drop_member(command, "ssl_cacert_path", ignored);
+        _drop_member(command, "ssl_prvtkey_path", ignored);
+        break;
+    default: break;
+    }
+}
+
 static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (!cJSON_IsObject(command)) return CMD_ARG_ERR;
 
@@ -129,6 +178,9 @@ static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_c
         return CMD_FAIL;
     }
 
+    cJSON* ignored = cJSON_CreateArray();
+    _drop_unusable_ssl(command, ignored);
+
     // Settings read only at start-up (CFG_RESTART in config.c) are listed when their value
     // changed; the members are left out otherwise. If the list cannot be built for lack of
     // memory, restartNeeded is still given.
@@ -142,7 +194,6 @@ static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_c
     ui_redraw_all();
 
     // Members only when there is something to say, as with restartNeeded.
-    cJSON* ignored = cJSON_CreateArray();
     config_ignored_keys(command, ignored);
     if (cJSON_GetArraySize(ignored) == 0 || !cJSON_AddItemToObject(response, "ignored", ignored)) {
         cJSON_Delete(ignored);

@@ -64,7 +64,15 @@ void test_wifi_level_does_not_flicker_at_a_limit(void);
 // test_https_setup.c
 void test_https_setup_ports(void);
 void test_https_setup_knows_a_certificate_and_a_key(void);
+void test_https_setup_refuses_ssl_without_its_files(void);
 // end of test_https_setup.c
+
+// test_http_server.c
+void test_http_server_ssl_without_usable_files_starts_nothing(void);
+void test_http_server_ssl_start_failing_starts_nothing(void);
+void test_http_server_ports(void);
+void test_http_server_ssl_files_by_name(void);
+// end of test_http_server.c
 
 // test_plugin_title.c
 void test_plugin_title(void);
@@ -1092,6 +1100,13 @@ int main(void) {
     // test_https_setup.c
     RUN_TEST(test_https_setup_ports);
     RUN_TEST(test_https_setup_knows_a_certificate_and_a_key);
+    RUN_TEST(test_https_setup_refuses_ssl_without_its_files);
+
+    // test_http_server.c
+    RUN_TEST(test_http_server_ssl_without_usable_files_starts_nothing);
+    RUN_TEST(test_http_server_ssl_start_failing_starts_nothing);
+    RUN_TEST(test_http_server_ports);
+    RUN_TEST(test_http_server_ssl_files_by_name);
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);

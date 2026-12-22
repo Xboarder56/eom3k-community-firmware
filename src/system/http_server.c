@@ -40,12 +40,45 @@ static void init_routes(httpd_handle_t server) {
 }
 
 // A file named by a setting, or by its default, from the card. NULL if there is none; free() it.
+// An empty setting is the default too: configList gives one that is not set as "".
 static char* read_pem(const char* setting, const char* default_name, size_t* len) {
     char path[CONFIG_PATH_MAX];
     char* text = NULL;
-    sniprintf(path, sizeof(path), "%s/%s", fs_sd_root(), setting ? setting : default_name);
+    const char* name = setting != NULL && setting[0] != '\0' ? setting : default_name;
+    sniprintf(path, sizeof(path), "%s/%s", fs_sd_root(), name);
     *len = fs_read_file(path, &text);
     return text;
+}
+
+typedef struct {
+    char *cert, *key;
+    size_t cert_len, key_len;
+} ssl_files_t;
+
+static void free_ssl_files(ssl_files_t* files) {
+    free(files->cert);
+    free(files->key);
+}
+
+// Both files, or false (and nothing to free) if one is missing or is not what it should be.
+static bool read_ssl_files(const char* cert_setting, const char* key_setting, ssl_files_t* files) {
+    files->cert = read_pem(cert_setting, DEFAULT_CACERT_PATH, &files->cert_len);
+    files->key = read_pem(key_setting, DEFAULT_PRVTKEY_PATH, &files->key_len);
+    bool cert_ok = https_setup_is_certificate(files->cert);
+    bool key_ok = https_setup_is_private_key(files->key);
+    if (cert_ok && key_ok) return true;
+
+    if (!cert_ok) ESP_LOGE(TAG, "The SSL certificate is missing or is not a PEM certificate");
+    if (!key_ok) ESP_LOGE(TAG, "The SSL key is missing or is not a PEM key without a password");
+    free_ssl_files(files);
+    return false;
+}
+
+bool http_server_ssl_files_ok(const char* cert_setting, const char* key_setting) {
+    ssl_files_t files;
+    if (!read_ssl_files(cert_setting, key_setting, &files)) return false;
+    free_ssl_files(&files);
+    return true;
 }
 
 // HTTPS with the settings of the plain server. ESP_ERR_NOT_FOUND: no usable certificate or key.
@@ -70,29 +103,19 @@ static esp_err_t start_ssl(httpd_handle_t* server, const httpd_config_t* config)
         esp_get_free_heap_size()
     );
 
-    size_t cert_len = 0, key_len = 0;
-    char* cert = read_pem(Config.ssl_cacert_path, DEFAULT_CACERT_PATH, &cert_len);
-    char* key = read_pem(Config.ssl_prvtkey_path, DEFAULT_PRVTKEY_PATH, &key_len);
-    esp_err_t err = ESP_ERR_NOT_FOUND;
-
-    if (!https_setup_is_certificate(cert)) {
-        ESP_LOGE(TAG, "Error reading CA Certificate.");
-    } else if (!https_setup_is_private_key(key)) {
-        ESP_LOGE(TAG, "Error reading SSL Private Key.");
-    } else {
-        ESP_LOGI(TAG, "%s", cert);
-        ESP_LOGI(TAG, "SSL private key loaded (%d bytes).", (int)key_len);
-        ssl_config.EOM_SSL_CERT = (const uint8_t*)cert;
-        ssl_config.EOM_SSL_CERT_LEN = cert_len;
-        ssl_config.prvtkey_pem = (const uint8_t*)key;
-        ssl_config.prvtkey_len = key_len;
-        ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
-        err = httpd_ssl_start(server, &ssl_config); // keeps copies of both
-        if (err != ESP_OK) *server = NULL;
+    ssl_files_t files;
+    if (!read_ssl_files(Config.ssl_cacert_path, Config.ssl_prvtkey_path, &files)) {
+        return ESP_ERR_NOT_FOUND;
     }
+    ESP_LOGI(TAG, "%s", files.cert);
+    ssl_config.EOM_SSL_CERT = (const uint8_t*)files.cert;
+    ssl_config.EOM_SSL_CERT_LEN = files.cert_len;
+    ssl_config.prvtkey_pem = (const uint8_t*)files.key;
+    ssl_config.prvtkey_len = files.key_len;
+    ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
 
-    free(cert);
-    free(key);
+    esp_err_t err = httpd_ssl_start(server, &ssl_config); // keeps copies of both
+    free_ssl_files(&files);
     return err;
 }
 
@@ -134,19 +157,21 @@ static httpd_handle_t start_webserver(void) {
     if (Config.use_ssl) {
         err = start_ssl(&server, &config);
         if (err != ESP_OK) {
-            // Plain HTTP instead. Without any server the page and the WebSocket are gone, STOP
-            // included, and "Use SSL" can then be turned off only in config.json on a computer.
-            // It gives nothing away that HTTPS kept: neither asks for a password.
-            config.server_port = https_setup_fallback_port(Config.websocket_port);
-            ESP_LOGE(TAG, "No HTTPS (%s): starting plain HTTP instead", esp_err_to_name(err));
+            // Never plain HTTP instead, whatever went wrong. Whoever turned this on chose
+            // encryption: what clients send and read includes the Wi-Fi password (configSet,
+            // configList), and anyone who can make the start fail could have it in the clear.
+            // Without a server the device's own STOP, menus and toys go on working. The start is
+            // tried again at the next connect. configSet refuses use_ssl without the files
+            // (api/config.c), so this is a config.json edited by hand, a changed card, or memory.
+            ESP_LOGE(TAG, "HTTPS did not start (%s): no web server", esp_err_to_name(err));
             if (err == ESP_ERR_NOT_FOUND) {
-                ui_toast("%s", _("No certificate on\nthe SD card:\nusing http, not SSL"));
+                ui_toast("%s", _("SSL: no certificate.\nNo web page. Add it\nor set use_ssl false\nin config.json."));
             } else {
-                ui_toast("%s", _("SSL did not start:\nusing http instead."));
+                ui_toast("%s", _("SSL did not start.\nNo web page. Restart\nor set use_ssl false\nin config.json."));
             }
+            return NULL;
         }
-    }
-    if (server == NULL) {
+    } else {
         ESP_LOGI(TAG, "Starting server on port: %d", config.server_port);
         err = httpd_start(&server, &config);
     }
