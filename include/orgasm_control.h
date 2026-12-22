@@ -47,6 +47,7 @@ float orgasm_control_get_arousal_percent(void);
 #endif
 /** Seconds the current control tick stands for (0 on the first tick, capped after a stall). */
 float orgasm_control_get_tick_seconds(void);
+/** The speed the motor is to have: in automatic mode, with a plugin's scale (below) applied. */
 uint8_t orgasm_control_get_motor_speed(void);
 float orgasm_control_get_motor_speed_percent(void);
 uint16_t orgasm_control_get_last_pressure(void);
@@ -181,7 +182,8 @@ orgasm_output_mode_t orgasm_control_str_to_output_mode(const char* str);
 bool orgasm_control_request_plugin_control(const char* owner, const void* holder);
 /**
  * `holder` is gone (a driver plugin's toy has disconnected, a plugin was unloaded): if it was the
- * last to take the motor and still has it, the motor stops (OC_STOP_PLUGIN_GONE). Any task.
+ * last to take the motor and still has it, the motor stops (OC_STOP_PLUGIN_GONE). A speed scale it
+ * set ends. Any task.
  */
 void orgasm_control_plugin_gone(const void* holder);
 /**
@@ -209,6 +211,17 @@ typedef enum {
 } oc_plugin_speed_t;
 /** `holder` sets the motor speed; nothing changes unless it has the motor. Any task. */
 oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint8_t speed);
+
+/**
+ * A plugin's speed scale for automatic mode (set_motor_scale; util/motor_scale.h), 0 to 100 percent,
+ * for this session: 100 again in manual mode and after every stop. The last plugin to set it counts;
+ * `owner` is its name and `holder` what stands for it (orgasm_control_request_plugin_control).
+ * Nothing changes in manual mode, so not after a stop either. Any task.
+ */
+void orgasm_control_set_motor_scale(const char* owner, const void* holder, int percent);
+int orgasm_control_get_motor_scale(void);
+/** Plugin `owner` was turned off or removed: 100 again if it set the scale. Any task. */
+void orgasm_control_drop_motor_scale(const char* owner);
 
 /**
  * The user stop (WebSocket "stop"). Any task; never waits on anything. Latches, then sets manual

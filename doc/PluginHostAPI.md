@@ -67,6 +67,27 @@ until it is released, lost (below) or the user or another plugin takes it:
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
 took the motor has it.
 
+## Lowering automatic mode's speed (since 2.1.3)
+
+`set_motor_scale(percent)` (`motor:write`) lowers the motor in automatic mode without taking it: 85
+means 85 % of every speed automatic mode works out. `get_motor_scale()` (`motor:read`) returns the
+percentage in use, 100 when there is none.
+
+- It only ever lowers. Values are held at 0 to 100, and 100 is no change.
+- The motor, toys, accessories, recordings and the web page get the lowered speed. The ramp, the
+  Arousal Limit, stops and cooldown work as without it: the ramp takes as long and has a lower top.
+- The motor is not taken below Motor Min Speed. 0 turns it off; automatic mode goes on behind it.
+  Orgasm detection then sees a motor that is off, as in a cooldown (`od_series_context_gate`).
+- It is not applied in manual mode or while a plugin has the motor. Manual mode and a plugin that
+  takes the motor start from the lowered speed, so the motor does not go up.
+- It is for this session. It is 100 again in manual mode, after every stop, and when the plugin that
+  set it is turned off, removed or replaced, or its toy disconnects. It stays through a plugin's turn
+  with the motor (`request_motor_control`, then `start_automatic_control`).
+- In manual mode the call does nothing, with no error. For a whole session, set it on `mode_set` 1.
+- The last plugin to set it counts, and it is one value: two plugins do not add up.
+
+Older firmware does not have these functions: calling one there is an error.
+
 ## Losing the motor (since 2.1.3)
 
 A plugin that took the motor (`request_motor_control`) loses it, and the motor stops, when:

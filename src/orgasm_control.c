@@ -19,6 +19,7 @@
 #include "util/i18n.h"
 #include "util/inflation.h"
 #include "util/motor_holders.h"
+#include "util/motor_scale.h"
 #include "util/name_cut.h"
 #include "util/plugin_errors.h"
 #include "util/pressure_fault.h"
@@ -158,6 +159,26 @@ static motor_holders_t motor_holders;
 // Speeds set by hand (orgasm_control_set_motor_speed), counted: a change to manual mode under way on
 // another task must not write its speed over a later one, STOP's 0 above all.
 static uint32_t hand_speeds;
+
+/*
+ * A plugin's speed scale for automatic mode, percent (util/motor_scale.h). Only the speed written to
+ * the motor is scaled, never output_state.motor_speed: the vibration mode works out its next step
+ * from that. With who set it: scale_holder and scale_owner are to it what plugin_holder and
+ * plugin_owner are to the motor. Written under owner_lock; a single byte, so it can be read without.
+ */
+static volatile uint8_t motor_scale = MOTOR_SCALE_NONE;
+static const void* scale_holder;
+static char scale_owner[NAME_CUT_PLUGIN_MAX + 1];
+// The scale automatic mode had when a plugin took the motor: it stays on the speed left from there
+// until the plugin sets its own. Without it the motor would go up to the speed behind the scale.
+static volatile uint8_t carried_scale = MOTOR_SCALE_NONE;
+
+// Under owner_lock.
+static void forget_scale(void) {
+    motor_scale = MOTOR_SCALE_NONE;
+    scale_holder = NULL;
+    scale_owner[0] = '\0';
+}
 
 // Under owner_lock.
 static bool has_motor(const void* holder) {
@@ -808,15 +829,48 @@ void orgasm_control_clear_update_flag(void) {
 }
 
 /**
- * Returns a normalized motor speed from 0..255
+ * Returns a normalized motor speed from 0..255: the speed the motor is to have, so in automatic mode
+ * with a plugin's scale applied.
  * @return normalized motor speed byte
  */
 uint8_t orgasm_control_get_motor_speed() {
-    if (output_state.motor_speed < 0) return 0;
-    if (output_state.motor_speed > 255)
-        return 255;
-    else
-        return (uint8_t)floor(output_state.motor_speed);
+    float stored = output_state.motor_speed; // read once: another task may set it
+    uint8_t speed = stored < 0 ? 0 : stored > 255 ? 255 : (uint8_t)floor(stored);
+    orgasm_output_mode_t mode = output_state.output_mode;
+    if (mode == OC_MANUAL_CONTROL) return speed;
+    uint8_t scale = mode == OC_AUTOMAITC_CONTROL ? motor_scale : carried_scale;
+    return motor_scale_apply(speed, scale, Config.motor_min_speed);
+}
+
+void orgasm_control_set_motor_scale(const char* owner, const void* holder, int percent) {
+    char name[sizeof(scale_owner)];
+    name_cut(name, sizeof(name), owner);
+    uint8_t scale = motor_scale_clamp(percent);
+    portENTER_CRITICAL(&owner_lock);
+    // Not in manual mode (a stop has set it before anything else): the scale belongs to a session, and
+    // one set late by a plugin that has not heard of the stop yet would be there in the next.
+    if (output_state.output_mode != OC_MANUAL_CONTROL) {
+        forget_scale();
+        if (scale != MOTOR_SCALE_NONE) {
+            motor_scale = scale;
+            scale_holder = holder;
+            memcpy(scale_owner, name, sizeof(scale_owner));
+        }
+    }
+    portEXIT_CRITICAL(&owner_lock);
+    // The control step writes the new speed.
+}
+
+int orgasm_control_get_motor_scale(void) {
+    return motor_scale;
+}
+
+void orgasm_control_drop_motor_scale(const char* owner) {
+    char name[sizeof(scale_owner)];
+    name_cut(name, sizeof(name), owner);
+    portENTER_CRITICAL(&owner_lock);
+    if (name[0] != '\0' && strcasecmp(name, scale_owner) == 0) forget_scale();
+    portEXIT_CRITICAL(&owner_lock);
 }
 
 float orgasm_control_get_motor_speed_percent() {
@@ -998,6 +1052,7 @@ void orgasm_control_plugin_gone(const void* holder) {
     _stop(OC_STOP_PLUGIN_GONE, holder);
     portENTER_CRITICAL(&owner_lock);
     if (plugin_holder == holder) forget_owner();
+    if (scale_holder == holder) forget_scale();
     motor_holders_gone(&motor_holders, holder);
     portEXIT_CRITICAL(&owner_lock);
 }
@@ -1072,6 +1127,7 @@ oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint
                                                               : OC_PLUGIN_SPEED_NOT_HOLDER_AGAIN;
     } else if (!updating) {
         output_state.motor_speed = speed;
+        carried_scale = MOTOR_SCALE_NONE;
         plugin_errors_clear(&plugin_errors);
         motor_holders_drove(&motor_holders, holder);
     }
@@ -1130,8 +1186,14 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         // A plugin starts from the speed the motor has.
         output_state.motor_speed = eom_hal_get_motor_speed();
     }
+    if (mode != OC_PLUGIN_CONTROL || old != OC_PLUGIN_CONTROL) {
+        carried_scale = mode == OC_PLUGIN_CONTROL && old == OC_AUTOMAITC_CONTROL ? motor_scale
+                                                                                 : MOTOR_SCALE_NONE;
+    }
     output_state.output_mode = mode;
     output_state.control_motor = mode != OC_MANUAL_CONTROL;
+    // A session ends when control returns to manual. The speed the motor had is in `commanded`.
+    if (mode == OC_MANUAL_CONTROL) forget_scale();
     portEXIT_CRITICAL(&owner_lock);
 
     // A plugin that takes the motor ends the pause after a denial.
@@ -1246,6 +1308,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
     speed_report_due = true;
+    forget_scale();
     portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
 }
@@ -1401,6 +1464,9 @@ static void _apply_stop(void) {
     output_state.motor_speed = 0;
     // A session ends when control returns to manual (as set_output_mode does).
     threshold_offset = 0;
+    portENTER_CRITICAL(&owner_lock);
+    forget_scale();
+    portEXIT_CRITICAL(&owner_lock);
 
     eom_hal_set_motor_speed(0);
     // Tell the accessories even if the last speed they were sent was already 0.
