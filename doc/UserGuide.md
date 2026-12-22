@@ -488,6 +488,7 @@ accessory off and retry.
 
 **The middle button (STOP) on the main screen always stops the motor**, as soon as it goes down and
 however long you hold it, even while a message is showing. Other buttons only close the message.
+A button you catch together with STOP does nothing.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
 controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does

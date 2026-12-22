@@ -15,6 +15,7 @@
 #include "ui/toast.h"
 #include "util/i18n.h"
 #include "util/oled_level.h"
+#include "util/stop_grab.h"
 #include "util/wake_press.h"
 #include <string.h>
 
@@ -124,6 +125,8 @@ static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_even
 
 // Presses that woke the screen: the rest of each is swallowed (util/wake_press.h). Main task.
 static wake_press_t wake_press = WAKE_PRESS_INIT;
+// Buttons caught together with STOP: ignored (util/stop_grab.h). Main task.
+static stop_grab_t stop_grab = STOP_GRAB_INIT;
 _Static_assert(
     (int)EOM_HAL_BUTTON_PRESS == WAKE_EVENT_PRESS && (int)EOM_HAL_BUTTON_HOLD == WAKE_EVENT_HOLD &&
         (int)EOM_HAL_BUTTON_DOWN == WAKE_EVENT_DOWN,
@@ -141,6 +144,15 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
     // escape-hatch combo (polled continuously in control_lock_tick()) or a
     // power cycle can get out.
     if (control_lock_is_locked()) return;
+
+    // A button caught together with STOP does nothing: it must not start the motor again.
+    if (stop_grab_swallow(
+            &stop_grab, (uint8_t)button,
+            event == EOM_HAL_BUTTON_DOWN ? STOP_GRAB_DOWN : STOP_GRAB_END, is_stop_button(button),
+            eom_hal_get_button_state()
+        )) {
+        return;
+    }
 
     // A press that wakes the screen only wakes it: no knob mark, no menu, no toast dismissed, and
     // it does not count as someone at the device for a client's stop. The DOWN wakes the screen,
@@ -574,6 +586,7 @@ void ui_tick(void) {
 
     // A waking press whose PRESS or HOLD never came must not swallow the next press.
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);
+    stop_grab_tick(&stop_grab, eom_hal_get_button_state());
 
     // Check idle. In 32 bits like millis: in 64 bits (last_input_ms) the difference became huge
     // once millis wrapped (after 49.7 days on), and the screen dimmed again at once after every wake.

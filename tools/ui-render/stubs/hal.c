@@ -18,7 +18,8 @@ WEAK int eom_hal_get_display_width(void) { return 128; }
 WEAK int eom_hal_get_display_height(void) { return 64; }
 WEAK eom_hal_err_t eom_hal_register_button_handler(eom_hal_button_callback_t cb) { host_button_cb = cb; return 0; }
 WEAK void eom_hal_register_encoder_handler(eom_hal_encoder_callback_t cb) { host_encoder_cb = cb; }
-WEAK uint8_t eom_hal_get_button_state(void) { return 0; }
+uint8_t host_buttons;
+WEAK uint8_t eom_hal_get_button_state(void) { return host_buttons; }
 WEAK const char* eom_hal_get_device_serial_const(void) { return "HOST-RENDER"; }
 WEAK uint8_t eom_hal_get_motor_speed(void) { return host_motor; }
 WEAK void eom_hal_set_motor_speed(uint8_t s) { host_motor = s; }
