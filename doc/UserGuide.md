@@ -78,6 +78,28 @@ recording, and pauses Bluetooth. Bluetooth starts again when you leave the Updat
 If an install fails you see "Failed: ..." and can retry, or press BACK to carry on with the
 version you have.
 
+### Updating the plugins
+
+Main Menu > Update > **Update Plugins** (since 2.1.3; Wi-Fi must be connected)
+
+The device reads the project's list of plugins on GitHub and shows which of the installed ones have a newer
+version. Select a plugin to see its old and new version; **Update now** updates them all. A plugin
+with a "!" is not updated here; select it to see why:
+
+- **"asks for more"**: the new version wants a permission the installed one does not have, for example the
+  network. **"has a new warning"**: there is something to read first. Update it on the
+  [web page](WebUI.md#browse-plugins), which shows it. A plugin that was installed before 2.1.3 and comes with a
+  warning is always one of these the first time.
+- **"needs firmware"**: update the firmware first.
+
+It never ends a session or a recording: stop them first, it says so. As Check for Updates does, it disconnects
+Bluetooth accessories and pauses Bluetooth until you leave the menu, and nothing can start the motor
+meanwhile. A new version runs at once if it can, otherwise after a restart (**Restart now** is then in the
+list). Settings stay, and a plugin that is turned off stays off. If the power or the network goes in the middle, each
+plugin is either the old version or the new one; start it again to do the rest.
+
+"Low memory" means that there was no room for the secure connection: restart and try again, or use the web page.
+
 ### Automatic rollback
 
 After a new version starts for the first time, **leave the device on for 30 seconds**. Once it
@@ -558,6 +580,8 @@ there too; unplug it to disconnect it.
 
 ### Turning Bluetooth off, and Check for Updates
 
+(Update Plugins does the same as Check for Updates here.)
+
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
 your accessories first** (and a phone connected over Phone Link). You see "Disconnecting
 accessories..." for a moment. Losing the
@@ -681,7 +705,8 @@ Since 2.1.3 the control page's Plugins page can show the project's plugins and i
 plugins**, **Show**, then **Install** beside the plugin. It needs manual mode with the motor off, and the
 internet on the computer or phone you use (the device does not go online). Read what it shows before you
 confirm: what the plugin may do, and any warning. Feature plugins usually ship turned off: turn
-them on in their settings, on the same page. Details: [WebUI.md](WebUI.md#browse-plugins).
+them on in their settings, on the same page. Later versions: **Update** or **Update all** there, or
+[Update Plugins](#updating-the-plugins) on the device. Details: [WebUI.md](WebUI.md#browse-plugins).
 
 ## Plugin settings from the control page
 

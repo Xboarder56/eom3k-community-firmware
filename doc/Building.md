@@ -53,7 +53,8 @@ Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
   stand-in repository.
 - **The plugin list** that the web page's Browse plugins reads is not on this site: the plugin
   repository publishes it on its own ([WebUI.md](WebUI.md#browse-plugins)). Its address is built into the
-  firmware (`STORE_URL` in `web/ui/src/js/plugin_store.js`), so it must stay.
+  firmware (`STORE_URL` in `web/ui/src/js/plugin_store.js`, `PLUGIN_UPDATE_SITE` in
+  `include/system/plugin_update.h`), so it must stay.
 - To look at them on your computer: `tools/build_site_pages.sh 2.1.3 site`, then
   `python3 -m http.server --directory site` and `http://localhost:8000/start/`. Bluetooth works there
   too (Chrome). `node web/start/test.js` tests the pages together.

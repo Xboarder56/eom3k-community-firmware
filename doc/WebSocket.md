@@ -102,7 +102,7 @@ ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature 
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
-During a firmware update every command but `stop` is answered `busy`; `updating`, which some commands
+During a firmware update, or while the device updates its plugins (Update > Update Plugins), every command but `stop` is answered `busy`; `updating`, which some commands
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
@@ -815,7 +815,7 @@ by one client also resets it for every other.
 |lock|Object|`{"locked": bool, "reason": string}`: the button/encoder lock|
 |detection|Object|`{"armed": bool, "state": string, "mode": string, "source": string}`: orgasm detection. `mode` (2.1.1-dev.17+): `od_mode` by name, `"auto"`, `"rhythmic"`, `"sustained"` or `"series"`. `source` (2.1.1-dev.17+): the rule of the last detection since power-on, armed or not: `"rhythm"`, `"sustained"`, `"series"`, or `""` before any|
 |wifiOn, btOn|Boolean|Configured radio state|
-|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates has paused it. Always present|
+|btRunning|Boolean|Since 2.1.3: Bluetooth is actually running. `btOn` is the setting, which stays `true` when Bluetooth did not start (too little free memory, or the Bluetooth stack failed to start) and while Check for Updates or Update Plugins has paused it. Always present|
 |freeHeap|Numeric|Free internal heap, bytes|
 |minFreeHeap|Numeric|Since 2.1.1-dev.15: the least free internal heap there has been since power-on, bytes|
 |largestFreeBlock|Numeric|Since 2.1.1-dev.15: the largest block of internal (8-bit capable) heap one allocation can get now, bytes. Much less than `freeHeap` means the heap is fragmented|
