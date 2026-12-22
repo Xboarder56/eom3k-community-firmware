@@ -213,6 +213,10 @@ Bluetooth stack is short of buffers, and a real session.
 - **Web page: tall clenches were cut off in the charts.** The top of the pressure lane was rounded to the
   nearest step, so it could end up to 28 % below the highest clench, on Live and in recordings; the
   figure read out was right. It is now always at or above the highest value.
+- **Web page: time without readings was drawn as a straight line.** After a hidden tab or a lost connection
+  the Live chart joined the last reading to the next one: a motor that had stopped at once looked as if
+  it had slowed down gradually, and a cooldown could stretch over the gap. The lines now stop where there
+  were no readings for more than 2 seconds, and the limit line starts with the first reading.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

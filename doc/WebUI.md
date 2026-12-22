@@ -77,7 +77,9 @@ with the limit as a red step line (its value in a pill at the left, a faint red 
 each denial), the motor in percent (dashed: 80 %), and pressure above rest on its own scale (the
 Pressure switch hides this lane; the choice is kept in the browser). Each lane has its name above
 it and nothing else written in it; the legend under the chart names only the marks (limit, denial,
-cooldown, orgasm, STOP, a knob mark). Cooldowns are grey bands across all lanes. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second row if
+cooldown, orgasm, STOP, a knob mark). Cooldowns are grey bands across all lanes. Where there were no
+readings for more than 2 seconds (the page was hidden, or not connected) the lines stop and go on after
+the gap. Along the top: numbered denials (D1, D2; "D4-5" when close together, on a second row if
 needed), knob marks (M1), a calibration, a change of the limit (→175), the orgasm, and "STOP"
 (amber, with a line through the lanes) where a STOP ended a running session: the device's STOP
 button, this or another page's STOP, or `setMotor` 0 in automatic or plugin control (event
@@ -254,7 +256,7 @@ before `getState` `sensorFault`);
 `/_mock/drop` and `/_mock/down?s=5` drop the connections; `/_mock/log` lists the commands received.
 
 **Tests of the page** (`web/ui/tests/`) open it in a browser against a mock device of their own and
-ask nothing of the network: `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
+ask nothing of the network: `page_test.js` (single behaviours, each on its own), `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
 theme; about 3 minutes) and `phone_test.js` (the layout at phone widths). They need Node, Playwright
 with its Chromium and the Python package `websockets`; `lib.js` says how to point them at copies you have.
 
