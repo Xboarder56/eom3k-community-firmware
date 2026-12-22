@@ -97,7 +97,7 @@
         },
         {
             title: "Motor speed (the motor line only)",
-            note: "The replay's pressure is the recorded one, so the motor's speed does not change when it stops or when an orgasm is reported: these only change the motor line. Exception: with Max Speed at 0, or below Min Speed, the motor hardly runs, and nothing is stopped.",
+            note: "The replay's pressure is the recorded one, so the motor's speed does not change when it stops or when an orgasm is reported: these only change the motor line. Exception: with Max Speed at 0 the motor never runs, so nothing is stopped.",
             items: [
                 { key: "motor_max_speed", label: "Motor Max Speed", min: 0, max: 255, note: "Top of the automatic ramp (0-255)." },
                 { key: "motor_min_speed", label: "Motor Min Speed", min: 0, max: 255, note: "Bottom of the automatic ramp (0-255)." },
@@ -655,7 +655,7 @@
         };
         say("Orgasm reports (orgasm_start): " + outcome.reports.length + " in the replay" +
             times(outcome.reports.map(function (i) {
-                return L.clock(rec.ms[i]) + " (" + (res.modeUsed[i] === 82 ? "rhythm" : "hold") + ")";
+                return L.clock(rec.ms[i]) + " (" + (res.events[i].indexOf("series") >= 0 ? "series" : res.modeUsed[i] === 82 ? "rhythm" : "hold") + ")";
             })) + ", " + outcome.recordedReports.length + " in the recording" +
             times(outcome.recordedReports.map(function (item) {
                 return L.clock(rec.ms[item[0]]);
@@ -950,8 +950,10 @@
             special.inForce = el("div", { class: "note" });
             node.appendChild(special.inForce);
         }
+        var device = el("div", { class: "note device" });
+        node.appendChild(device);
         node.appendChild(bad);
-        controls[key] = { node: node, show: show, undo: undo };
+        controls[key] = { node: node, show: show, undo: undo, device: device };
         return node;
     }
 
@@ -1003,6 +1005,8 @@
             var control = controls[key];
             var value = settings.get(key), was = base.get(key);
             control.show(value, was);
+            var used = L.deviceValue(key, settings);
+            control.device.textContent = used === value ? "" : "The device would use " + used + ": it takes 0 or " + used + " and more. The replay uses " + value + ".";
             var isChanged = Object.prototype.hasOwnProperty.call(state.overrides, key);
             control.node.classList.toggle("changed", isChanged);
             var shown = state.info.settings[key].kind === "bool" ? (was ? "on" : "off") : String(was);

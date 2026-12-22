@@ -82,8 +82,8 @@ const LABELS = {
 };
 
 const ENUM_LABELS = {
-  od_mode: ['Auto', 'Rhythmic Only', 'Sustained Only'],
-  vibration_mode: ['Global Sync', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern', 'Tide', 'Staircase',
+  od_mode: ['Auto', 'Rhythmic Only', 'Sustained Only', 'Series (exp.)'],
+  vibration_mode: ['Global Sync (runs as Depletion)', 'Ramp / Stop', 'Depletion', 'Enhancement', 'Pattern', 'Tide', 'Staircase',
     'Heartbeat', 'Surge'],
   denial_count_mode: ['Decimal', '8-Bit', 'Hex'],
 };
@@ -94,6 +94,7 @@ const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for other software. The first column of 0.x, the raw pressure, is not sent.',
   time_zone: 'Time zone of the clock that names recordings (a POSIX TZ string).',
+  bt_on: 'Bluetooth, for toys. While WiFi is on, the device turns it off again unless Bluetooth With WiFi (under Advanced) is on too.',
   remote_console_enabled: 'Lets programs on your network run read-only console commands.',
   arousal_drift_follow_s: 'Lets the resting level follow a slow pressure drift, so it is not counted as arousal. 0 is off.',
   motor_max_speed: 'The fastest the motor goes in automatic mode (255 is full speed).',
@@ -114,7 +115,7 @@ const HINTS = {
   arousal_decay_rate: 'How slowly arousal fades between squeezes. Higher fades more slowly.',
   arousal_peak_min_amplitude: 'Smallest pressure rise that adds to arousal. 0: a tenth of the limit.',
   od_detection_armed: 'Report what the detector sees (events for recordings, plugins and apps).',
-  od_mode: 'Which rules may report an orgasm: both, rhythm only, or long clench only.',
+  od_mode: 'Which rules may report an orgasm: both (Auto), rhythm only, long clench only, or the experimental Series rule alone (its settings are under Series).',
   od_arousal_gate_percent: 'The detector only wakes, and only reports a long clench, while arousal is this share of the Arousal Limit (half of it for a rhythm).',
   od_sustained_threshold: 'How far pressure must rise above rest to count as a clench.',
   od_peak_min_amplitude: 'Smallest contraction (rise and fall) that counts toward a rhythm.',
@@ -240,7 +241,7 @@ const QUICK = {
 // names the wrong thing (motor_max_speed: "auto-ramp mode"; sensitivity_threshold: "orgasm
 // detection"), sends to the manual, or uses other names than this page's choices.
 const PAGE_HELP = new Set(['motor_max_speed', 'sensitivity_threshold', 'sensor_sensitivity', 'pressure_smoothing',
-  'classic_serial', 'od_detection_armed', 'od_mode', 'od_clench_arousal_boost', 'od_sustained_dropout_ms']);
+  'classic_serial', 'bt_on', 'od_detection_armed', 'od_mode', 'od_clench_arousal_boost', 'od_sustained_dropout_ms']);
 
 function labelOf(key) {
   return LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -373,7 +374,8 @@ function infoBtn(id, name, kids) {
  * One row with the name, a "?" and the control. The "?" opens the help (infoBtn): one text (the
  * device's help, or HINTS where PAGE_HELP says so), then the key, the range and the default. A tap
  * on the name goes to its field.
- * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
+ * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled. An empty box
+ * is no change; "No password" next to it is the way to save an empty one (an open network).
  * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
  * shown as text.
  * opts.event: the input event that calls onChange ('input' by default, 'change' to apply at once).
@@ -393,7 +395,7 @@ function makeField(it, onChange, opts) {
   } else if (it.type === 'enum') {
     input = h('select', { id }, (it.values || []).map((v, i) => h('option', { value: String(i), text: enumLabel(key, i, v) })));
   } else if (it.type === 'int') {
-    input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, id });
+    input = noWheel(h('input', { type: 'number', inputmode: 'numeric', step: 1, min: it.min, max: it.max, id }));
   } else if (it.secret) {
     input = h('input', { type: 'password', autocomplete: 'new-password', maxlength: it.maxLen, placeholder: 'Hidden: type to replace', id });
   } else {
@@ -401,6 +403,13 @@ function makeField(it, onChange, opts) {
   }
 
   const f = { key, item: it, input, base: undefined };
+  // "No password" pressed: the empty box is to be saved.
+  let none = null;
+  const setNone = (on) => {
+    if (!none) return;
+    none.setAttribute('aria-pressed', String(on));
+    input.placeholder = on ? 'None: open network' : 'Hidden: type to replace';
+  };
   const note = it.unit === 'ms' || it.unit === 's' ? h('span.unit.conv') : null;
   const renote = () => note && setText(note, unitNote(it, input ? f.get() : f.base));
   f.get = () => {
@@ -413,7 +422,10 @@ function makeField(it, onChange, opts) {
   f.put = (v) => {
     f.shown = v; // what the page put there: another value in the box is the user's
     if (ro) setText(ro, valueText(it, v));
-    else if (it.secret) input.value = '';
+    else if (it.secret) {
+      input.value = '';
+      setNone(false);
+    }
     else if (it.type === 'bool') input.checked = !!v;
     else input.value = v == null || Number.isNaN(v) ? '' : String(v);
     renote();
@@ -424,7 +436,7 @@ function makeField(it, onChange, opts) {
   };
   f.dirty = () => {
     if (!input) return false;
-    if (it.secret) return input.value !== '';
+    if (it.secret) return input.value !== '' || none.getAttribute('aria-pressed') === 'true';
     const b = f.base == null && it.type === 'string' ? '' : f.base;
     return f.get() !== b;
   };
@@ -434,6 +446,16 @@ function makeField(it, onChange, opts) {
   if (input) {
     input.addEventListener(opts.event || (it.type === 'bool' || it.type === 'enum' ? 'change' : 'input'), () => onChange(f));
     input.addEventListener('input', renote);
+  }
+  if (input && it.secret) {
+    none = h('button.small', { type: 'button', text: 'No password', 'aria-pressed': 'false', onclick: () => {
+      const on = none.getAttribute('aria-pressed') !== 'true';
+      input.value = '';
+      setNone(on);
+      onChange(f);
+    } });
+    input.addEventListener('input', () => setNone(false));
+    ctl = [input, none];
   }
   if (input && it.type === 'int' && opts.step) {
     const bump = (d) => {

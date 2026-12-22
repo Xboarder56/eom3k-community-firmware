@@ -14,7 +14,7 @@ const CAL_FAIL = {
   locked: 'The device buttons were locked.',
   installing: 'A plugin install started.',
   button: 'Stopped by a button on the device.',
-  aborted: 'Stopped from this page.',
+  aborted: 'Stopped from a web page or app.',
   too_fast: 'The clenches came too fast. One at a time, at least 2 s apart.',
 };
 
@@ -130,13 +130,16 @@ const calib = {
     }
   },
 
+  // The views below are polled: each is built once and then only its texts and the bar change, so
+  // its buttons stay (renew).
+
   // What has to hold before a start, from the readings and the state (the device checks again).
   // Only what does not hold yet is shown (style.css).
   checks() {
     const r = store.reading || {};
     const s = store.state || {};
     return [
-      ['Limit Scaling on', !!(this.st && this.st.enabled), 'in Settings, Sensor & Scaling'],
+      ['Limit Scaling on', !!(this.st && this.st.enabled), 'in Settings, Advanced: Edging Settings, Sensor & Scaling'],
       ['Manual mode', r.runMode === 'MANUAL_CONTROL', 'choose Manual or press STOP'],
       ['Motor off', r.motor === 0, 'set the speed to 0 or press STOP'],
       ['Device buttons unlocked', !(s.lock && s.lock.locked), 'unlock on the Device page'],
@@ -145,8 +148,8 @@ const calib = {
   renderChecks() {
     if (!this.checkList) return;
     const list = this.checks();
-    clear(this.checkList, list.map(([text, ok, how]) => h('li', { 'data-ok': String(ok), text: (ok ? '✓ ' : '✗ ') + text + (ok ? '' : ': ' + how) })));
-    if (this.startBtn) this.startBtn.disabled = !list.every((c) => c[1]);
+    renew(this.checkList, String(list.map((c) => c[1])), () => list.map(([text, ok, how]) => h('li', { 'data-ok': String(ok), text: (ok ? '✓ ' : '✗ ') + text + (ok ? '' : ': ' + how) })));
+    this.startBtn.disabled = this.blocked || !!this.startBtn.dataset.busy || !list.every((c) => c[1]);
   },
 
   render() {
@@ -165,11 +168,14 @@ const calib = {
     // While the device measures, and on its result or failure, the steps are what matters (and the
     // result lists the same figures): the summary is not shown then.
     const st = this.st;
-    const phase = st && st.scaleRun && this.supported() ? st.phase : 'off';
+    // Not a run with Limit Scaling, but one that was to be: the page just opened on the device, or a
+    // start that failed at once.
+    this.fresh = !!st && !st.scaleRun && st.enabled && (st.phase === 'ready' || st.phase === 'failed');
+    const phase = st && (st.scaleRun || (this.fresh && st.phase === 'failed')) && this.supported() ? st.phase : 'off';
     const view = phase === 'rest' || phase === 'squeeze' ? 'Run' : phase === 'result' && st.result ? 'Result' : phase === 'failed' ? 'Failed' : '';
     this.summary.hidden = !!view;
     if (!this.supported()) {
-      clear(this.body, h('p.small.muted', { text: 'Calibrate on the device: Edging Settings > Calibrate Limit.' }));
+      renew(this.body, 'device', () => h('p.small.muted', { text: 'Calibrate on the device: Edging Settings > Calibrate Limit.' }));
       return;
     }
     if (view) return this['render' + view](st);
@@ -189,11 +195,6 @@ const calib = {
   buttons(...b) {
     return h('div.row.cal-actions', null, b);
   },
-  // What to do now, large, and the rest of it under that, small: two lines whatever the prompt, so
-  // the bar and Stop below do not move when it changes.
-  prompt(kind, head, tail) {
-    return h('p.cal-prompt', { 'data-prompt': kind, 'aria-live': kind ? 'polite' : null }, h('b', { text: head }), ' ', h('span', { text: tail }));
-  },
   abortBtn(label) {
     return h('button', { type: 'button', text: label || 'Stop', onclick: (e) => busy(e.currentTarget, () => this.send('abort', 'Stop calibration'), 'Stop') });
   },
@@ -207,58 +208,71 @@ const calib = {
   },
 
   renderIdle(st, cs) {
-    this.checkList = h('ul.cal-checks');
-    const pending = st && st.pending;
-    this.startBtn = h('button.primary', { type: 'button', text: pending ? 'Starting...' : 'Calibrate', disabled: true,
-      onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') });
-    const other = st && !st.scaleRun && phase_open(st.phase);
-    clear(this.body,
-      h('p.small.muted', { text: 'Stay still for 20 s, then clench firmly three times.' }),
-      this.checkList,
-      other ? h('p.small', { text: 'The device shows a Calibrate Limit without Limit Scaling: finish or close it there first.' }) : null,
-      this.buttons(this.startBtn, pending ? this.abortBtn('Cancel') : null, cs.enabled ? this.refBtn() : null));
+    const pending = !!(st && st.pending);
+    const other = !!st && !st.scaleRun && !this.fresh && phase_open(st.phase);
+    const ref = cs.enabled && !!cs.clench;
+    this.blocked = pending || other;
+    renew(this.body, 'idle' + [pending, other, ref], () => {
+      this.checkList = h('ul.cal-checks');
+      this.startBtn = h('button.primary', { type: 'button', text: pending ? 'Starting...' : 'Calibrate', disabled: true,
+        onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') });
+      return [h('p.small.muted', { text: 'Stay still for 20 s, then clench firmly three times.' }),
+        this.checkList,
+        other ? h('p.small', { text: 'The device shows a Calibrate Limit without Limit Scaling: finish or close it there first.' }) : null,
+        this.buttons(this.startBtn, pending ? this.abortBtn('Cancel') : null, ref ? this.refBtn() : null)];
+    });
     this.renderChecks();
-    if (pending || other) this.startBtn.disabled = true;
   },
 
   renderRun(st) {
+    const rest = st.phase === 'rest';
     this.checkList = null;
-    this.startBtn = null;
+    renew(this.body, 'run' + st.phase, () => {
+      const v = (this.run = { step: h('p.cal-step'), head: h('b'), tail: h('span'), fill: h('div.meter-fill' + (rest ? '' : '.cal-rise')), left: h('p.small.muted') });
+      // What to do now, large, and the rest of it under that, small: two lines whatever the prompt,
+      // so the bar and Stop below do not move when it changes.
+      v.prompt = h('p.cal-prompt', { 'aria-live': 'polite' }, v.head, ' ', v.tail);
+      v.need = rest ? null : h('div.cal-need', { title: 'counts as a clench from here' });
+      v.bar = h('div.meter' + (rest ? '' : '.cal-bar'), { role: rest ? 'progressbar' : 'meter', 'aria-label': rest ? 'Rest step' : 'Clench', 'aria-valuemin': 0 }, v.fill, v.need);
+      return [v.step, v.prompt, v.bar, v.left, this.buttons(this.abortBtn('Stop'))];
+    });
+    const v = this.run;
     const secs = Math.ceil((st.remainingMs || 0) / 1000);
-    const kids = [];
-    if (st.phase === 'rest') {
-      const done = Math.max(0, Math.min(1, 1 - (st.remainingMs || 0) / 20000));
-      kids.push(h('p.cal-step', { text: '1/3 Rest' }),
-        this.prompt('', 'Stay relaxed', 'do not clench.'),
-        h('div.meter', { role: 'progressbar', 'aria-label': 'Rest step', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(done * 100) },
-          h('div.meter-fill', { style: 'width:' + (done * 100).toFixed(1) + '%' })),
-        h('p.small.muted', { text: secs + ' s left' }));
+    const bar = (now, top) => {
+      v.fill.style.width = ((now * 100) / top).toFixed(1) + '%';
+      v.bar.setAttribute('aria-valuemax', top);
+      v.bar.setAttribute('aria-valuenow', now);
+    };
+    let pr = ['Stay relaxed', 'do not clench.'];
+    if (rest) {
+      setText(v.step, '1/3 Rest');
+      bar(Math.round(100 * clamp(1 - (st.remainingMs || 0) / 20000, 0, 1)), 100);
+      setText(v.left, secs + ' s left');
     } else {
-      const n = Math.min(3, (st.squeezes || 0) + 1);
-      const pr = CAL_PROMPT[st.prompt] || CAL_PROMPT.clench;
+      pr = CAL_PROMPT[st.prompt] || CAL_PROMPT.clench;
       const need = st.riseNeeded || 50;
       const rise = Math.max(0, st.rise || 0);
       const top = Math.max(need * 6, rise);
-      const fill = h('div.meter-fill.cal-rise', { style: 'width:' + (rise * 100 / top).toFixed(1) + '%' });
-      if (rise >= need) fill.classList.add('on');
-      kids.push(h('p.cal-step', { text: '2/3 Clench ' + n + ' of 3' }),
-        this.prompt(st.prompt || 'clench', pr[0], pr[1]),
-        h('div.meter.cal-bar', { role: 'meter', 'aria-label': 'Clench', 'aria-valuemin': 0, 'aria-valuemax': top, 'aria-valuenow': rise },
-          fill, h('div.cal-need', { style: 'left:' + (need * 100 / top).toFixed(1) + '%', title: 'counts as a clench from here' })),
-        h('p.small.muted', { text: 'Clench ' + rise + ', counts from ' + need + ' \u00b7 ' + secs + ' s left' }));
+      setText(v.step, '2/3 Clench ' + Math.min(3, (st.squeezes || 0) + 1) + ' of 3');
+      bar(rise, top);
+      v.fill.classList.toggle('on', rise >= need);
+      v.need.style.left = ((need * 100) / top).toFixed(1) + '%';
+      setText(v.left, 'Clench ' + rise + ', counts from ' + need + ' \u00b7 ' + secs + ' s left');
     }
-    kids.push(this.buttons(this.abortBtn('Stop')));
-    clear(this.body, kids);
+    v.prompt.dataset.prompt = rest ? '' : st.prompt || 'clench';
+    setText(v.head, pr[0]);
+    setText(v.tail, pr[1]);
   },
 
   renderResult(st) {
     this.checkList = null;
-    this.startBtn = null;
-    const r = st.result;
-    const c = store.config || {};
+    const c = this.cal();
+    const limit = store.config && store.config.sensitivity_threshold;
+    renew(this.body, 'result' + JSON.stringify([st.result, c.ref, !!c.clench, limit, store.notSaved]), () => this.resultView(st.result, limit));
+  },
+  resultView(r, limit) {
     const ref = this.cal().ref;
     const permille = r.scalePermille != null ? r.scalePermille : 1000;
-    const limit = c.sensitivity_threshold;
     const held = Math.max(500, Math.min(2000, permille));
     const actsAs = limit != null ? Math.max(1, Math.round((limit * held) / 1000)) : null;
     const ok = !r.reject;
@@ -281,33 +295,38 @@ const calib = {
       kids.push(h('p.cal-reject', { role: 'alert', text: 'Not used: ' + (CAL_REJECT[r.reject] || r.reject) + ' Nothing was changed.' }));
       kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Try again', onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') }), this.abortBtn('Close')));
     } else if (r.applied) {
-      kids.push(h('p.cal-ok', { text: '✓ Applied and saved.' }));
+      kids.push(h('p.cal-ok', { text: store.notSaved ? '✓ Applied, but not saved: ' + NOT_SAVED[store.notSaved] + '.' : '✓ Applied and saved.' }));
       kids.push(this.buttons(this.abortBtn('Close'), this.refBtn()));
     } else {
       kids.push(this.buttons(h('button.primary', { type: 'button', text: 'Use this adjustment', onclick: () => this.apply(r, limit, actsAs) }), this.abortBtn('Discard')));
     }
-    clear(this.body, kids);
+    return kids;
   },
 
   renderFailed(st) {
     this.checkList = null;
-    this.startBtn = null;
-    clear(this.body,
+    renew(this.body, 'failed' + st.failure, () => [
       h('p.cal-reject', { role: 'alert', text: 'Calibration stopped: ' + (CAL_FAIL[st.failure] || st.failure || 'unknown reason') + ' Nothing was changed.' }),
-      this.buttons(h('button.primary', { type: 'button', text: 'Try again', onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') }), this.abortBtn('Close')));
+      this.buttons(h('button.primary', { type: 'button', text: 'Try again', onclick: (e) => busy(e.currentTarget, () => this.send('start', 'Calibrate'), 'Calibrate') }), this.abortBtn('Close'))]);
   },
 
   async apply(r, limit, actsAs) {
     const go = await confirmDialog('Use this adjustment?',
       'The device saves today\'s clench (' + r.squeeze + ').' +
       (actsAs != null ? ' Your Arousal Limit of ' + limit + (actsAs === limit ? ' then works as set.' : ' then works as ' + actsAs + '.') : ''), 'Use this adjustment');
-    if (go && (await this.send('apply', 'Use this adjustment'))) await this.refresh();
+    if (!go || !(await this.send('apply', 'Use this adjustment'))) return;
+    // The device closes its result at once: said here.
+    await this.refresh();
+    this.done('Adjustment in use' + (actsAs != null ? ': your limit works as ' + (actsAs === limit ? 'set' : actsAs) : ''));
   },
   // After apply or setReference: the scale and the stored values, which the device saves.
   async refresh() {
     await sleep(400);
     await refreshState().catch(() => undefined);
     await refreshConfig().catch(() => undefined);
+  },
+  done(text) {
+    toast(text + (store.notSaved ? ', but not saved: ' + notSavedText() : '.'), store.notSaved ? 'warn' : 'ok', 6000);
   },
   async setReference() {
     const saved = store.config && store.config.sensitivity_threshold;
@@ -317,7 +336,7 @@ const calib = {
     if (!go) return;
     if (!(await this.send('setReference', 'Make this my reference'))) return;
     await this.refresh();
-    toast('Reference set: your limit works as set.', 'ok');
+    this.done('Reference set: your limit works as set');
   },
 };
 

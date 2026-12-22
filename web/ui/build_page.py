@@ -13,7 +13,7 @@ fails if it does (PROD_FORBIDDEN).
 
 The minifier is deliberately simple and line-based, so it cannot change what the code means:
   - JS: lines are trimmed; blank lines, whole-line // comments and block comments that start a
-    line are dropped. Lines stay separate (no reliance on semicolons). A template literal may not
+    line are dropped, and a // comment after code when it is plainly one (_TAIL_COMMENT). Lines stay separate (no reliance on semicolons). A template literal may not
     span lines (checked: the build fails rather than corrupt one).
   - CSS: comments removed, whitespace collapsed.
   - HTML: lines trimmed, comments removed.
@@ -162,6 +162,11 @@ def check_production(html, pages=False):
         raise BuildError("the production page contains development-only code: " + ", ".join(found))
 
 
+# A comment after code: " // " after the end of a statement or of a list's line, with no quote, slash
+# or backslash in it. Anything else stays: a few bytes, never a changed string.
+_TAIL_COMMENT = re.compile(r"(?<=[;{},()]) +// [^'\"`/\\]*$")
+
+
 def minify_js(text, name="js"):
     out = []
     in_block = False
@@ -186,7 +191,8 @@ def minify_js(text, name="js"):
             if not rest:
                 continue
             line = rest
-        out.append(line)
+        cut = _TAIL_COMMENT.sub("", line)
+        out.append(cut if all(cut.count(q) % 2 == 0 for q in "'\"`") else line)
     if in_block:
         raise BuildError(f"{name}: unterminated block comment")
     return "\n".join(out)

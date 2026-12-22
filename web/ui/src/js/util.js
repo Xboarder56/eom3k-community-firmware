@@ -38,9 +38,28 @@ function clear(el, ...kids) {
   return add(el, kids);
 }
 
+// As clear(el, build()), but only when key is another one than the last time: a button that is
+// replaced between press and release gets no click, and one with the focus loses it.
+function renew(el, key, build) {
+  if (el.renewKey === key) return;
+  el.renewKey = key;
+  clear(el, build());
+}
+
 function setText(el, v) {
   const s = v == null ? '' : String(v);
   if (el.textContent !== s) el.textContent = s;
+}
+
+// The mouse wheel over a number box that has the focus changes its value in some browsers: it
+// scrolls the page instead.
+function noWheel(input) {
+  input.addEventListener('wheel', (e) => {
+    if (document.activeElement !== input || e.ctrlKey) return;
+    e.preventDefault();
+    window.scrollBy(0, e.deltaMode ? e.deltaY * 16 : e.deltaY);
+  }, { passive: false });
+  return input;
 }
 
 function icon(name) {
@@ -61,7 +80,8 @@ function fmtBytes(n) {
   if (n == null) return '-';
   if (n < 1024) return n + ' B';
   if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
-  return (n / 1048576).toFixed(2) + ' MB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(1) + ' GB';
 }
 
 function fmtDur(ms) {

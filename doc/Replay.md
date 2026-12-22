@@ -276,8 +276,11 @@ What is on the page, from top to bottom:
     the Limit Floor while the limit is taken from the recording. A setting changed on the page
     stays shown.
   - Motor Max Speed, Min Speed and Ramp Time sit apart: with the recorded pressure, they change
-    only the motor line, not when the device stops or reports an orgasm (unless Max Speed is 0
-    or below Min Speed: the motor then hardly runs and nothing is stopped).
+    only the motor line, not when the device stops or reports an orgasm (unless Max Speed is 0:
+    the motor then never runs and nothing is stopped).
+  - Drift follow and Auto Re-zero have a lowest value other than 0 on the device (5 s; 30000 ms, or more with Re-zero
+    before an orgasm and a long Sustained Fallback). The replay takes a lower one as typed, and the page
+    says what the device would use.
   - `update_frequency_hz` (the replay steps once per recorded row) and
     `inflation_target_percent` (the inflation check on the screen) are not offered. A changed setting is marked and shows a button that puts it back;
   "Undo all changes" puts back all of them. The box above the groups lists what is changed.

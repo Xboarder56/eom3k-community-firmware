@@ -68,6 +68,10 @@ jobs:
       - name: Device menus render (tools/ui-render --check)
         run: tools/ui-render/build.sh --check
 
+      # The settings the web page's tests and demo use, asked of the firmware's own code on the host.
+      - name: Settings list of the page's mock device is the firmware's (device.json)
+        run: python3 web/ui/dev/fixtures/make_fixture.py --check
+
       - name: Build firmware (ESP-IDF 4.4, not released)
         run: pio run -e eom3k
 
@@ -194,6 +198,45 @@ jobs:
 
       - name: Recording download tool (which recording is the latest)
         run: python3 tools/test_recording_download.py
+
+  # The device's web page in a browser, against a mock device on the runner (doc/WebUI.md,
+  # "Developing"). About 7 minutes, most of it waiting for the pretend sessions.
+  web-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # No submodules: the page, its mock and its tests are all in web/ui.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: WebSocket server for the mock device
+        run: pip install websockets==17.4
+
+      - name: Browser for the page's test (Playwright with Chromium, on the runner only)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright@1.65.2
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: The page builds within its size, the demo page too
+        run: |
+          python3 web/ui/build_page.py --out "$RUNNER_TEMP/page"
+          python3 web/ui/build_page.py --demo --out "$RUNNER_TEMP/demo.html"
+
+      - name: Tests of the page (nothing asked of the network)
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright
+        run: |
+          node web/ui/tests/page_test.js
+          node web/ui/tests/live_test.js
+          node web/ui/tests/phone_test.js
 
   # The replay tool and its web page compile the firmware's control code (src/orgasm_control.c and
   # others): a firmware change that breaks the replay or the page fails here.

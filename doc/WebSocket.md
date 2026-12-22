@@ -39,14 +39,28 @@ arguments to that command. Responses streamed from the device should be handled 
 
 Multiple commands can be sent in either direction, but only one of each command type can be specified. It is recommended
 that you send only one command per request. To track responses to commands, you can use the “nonce” parameter, which 
-some commands support. This is a numeric identifier that is returned with the associated response and can be used to 
-filter duplicate responses.
+every command that takes an object supports. This is a number or a text that is returned with the associated response
+and can be used to filter duplicate responses. A number may have up to 15 digits; send a longer one as text. Before 2.1.3 only whole numbers up to 2147483647 came back as sent.
 
 **Replies.** Every command's reply comes back under the command's name. A `nonce` is returned
 only when the command's value is an object that has one (`"getState": {"nonce": 7}`; a bare value
 such as `"setMotor": 128` cannot carry one). A command whose reply would be empty (for example a
 `configSet` that worked, sent without a `nonce`) sends no reply at all. A failed command's reply
 has `error` and/or `errno` and `code` (below).
+
+**Text.** Everything the device sends is valid UTF-8 (since 2.1.3). A setting or plugin text that is
+not, such as a network name in a `config.json` saved in another encoding, has its bad bytes sent as `?`;
+do not send such a value back with `configSet`.
+
+**Who hears of a change.** A client is told of what others do only by the messages it subscribes to
+(`streamReadings`, `streamEvents`). No event says that another client, or someone at the device, started or
+stopped a recording, changed a plugin's settings, removed a plugin or reset the denial count: ask
+`getState` (or `pluginConfig`, `logList`) now and then if your client shows these.
+
+**Four connections.** The server has room for four, page loads included. A fifth is let in, and the one that has
+**sent** nothing for the longest time is closed for it, also if it is receiving readings. A client that only listens
+should send a WebSocket ping or a small command (`time`, `getState`) every 10 seconds or so, and reconnect when
+it is closed.
 
 ### Compatibility, errors and limits
 
@@ -66,7 +80,8 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation", "knobLight", "statePlugins", "pluginConfig", "phoneLink"],
+                 "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
+                 "phoneLink"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -87,13 +102,15 @@ ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature 
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
+During a firmware update every command but `stop` is answered `busy`; `updating`, which some commands
+list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
 (except turning a plugin off) and starting `calibrate` are refused with `locked` while it holds.
 
 **Frame size.** Inbound frames larger than `maxFrame` bytes (4096) are answered with
 `{"error": "Frame too large", "code": "frame_too_large"}` and the connection is closed. A full
-`configSet` is about 1.5 KB.
+`configSet` is about 2 KB.
 
 **Nesting.** A message with more than `maxDepth` levels (8) of nested objects and arrays is
 answered with `{"error": "JSON nested too deeply", "code": "nesting_too_deep"}` and is not
@@ -111,7 +128,8 @@ up the device's memory. Send one command per message where you can, as the web p
 
 **One frame per message.** A message split into WebSocket fragments is not put together: the first
 fragment is taken as the whole message (normally answered `parse_error`), the others are ignored. A
-`stop` sent that way does not run. Browsers and the usual libraries send short messages in one frame.
+`stop` sent that way does not run. A binary message, and valid JSON that is not an object
+(`"stop"`, `["stop"]`), get no answer, and nothing runs. Browsers and the usual libraries send short messages in one frame.
 
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
 "no_memory"}`, at the top level or under the command's name. This does not mean nothing ran:
@@ -167,12 +185,31 @@ accepted, so a client that sends back everything `configList` gave it keeps work
 A `time_zone` that is not a POSIX TZ string is refused the same way, with `"code":
 "invalid_argument"` (since 2.1.1; see `setTime`). A value that is not an object is refused with
 `invalid_argument`. Out-of-range numbers are corrected, not refused (see `configSchema`). A
-`configSet` that worked replies only with its `nonce` (nothing without one); the settings are
-saved to the card shortly after, and then every client subscribed with `streamReadings` gets a
+`configSet` that worked replies only with its `nonce` (nothing without one), unless there is
+something to report (below); the settings are saved to the card shortly after, and then every client subscribed with `streamReadings` gets a
 `configList` message and every `streamEvents` subscriber a `config_changed` event. Since
 2.1.1-dev.15 the save runs on a task of its own, so neither the reply nor the control loop waits
 for the card (a save used to pause the control loop for about 100 ms); a burst of `configSet`s is
 one save, and a change that comes in while a save runs is saved again after it.
+
+**What was not taken or not saved** (since 2.1.3; `info.features` has `configResult`). The reply
+says so with two more members, each absent when there is nothing to report. They are no error: there is no
+`error`, `errno` or `code`, and the other values of the same `configSet` are in use.
+
+|Member|Type|Description|
+|---|---|---|
+|ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `use_ssl` is listed when turning it on would leave no web page: the certificate or key is missing from the SD card or unusable; with it on already, so are `ssl_cacert_path` and `ssl_prvtkey_path` for files that cannot be used ([Configuration.md](Configuration.md#https-use_ssl)). `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
+|notSaved|String|The values are in use, but are gone after a restart: `no_sd` (there is no SD card) or `save_failed` (the last save could not write the card; this one is still tried)|
+
+```json
+"configSet": { "nonce": 7, "ignored": ["motor_max_sped"], "notSaved": "no_sd" }
+```
+
+The reply does not wait for the card, so the first write that fails is not in it. It is in what
+follows the save: the `configList` message and the `config_changed` event have the same `notSaved`
+(`no_sd` or `save_failed`) when that save did not work, and lack it when it did. To be certain, send
+[`configSave`](#configsave) and read its answer. Without a `nonce` a reply is sent only when it has
+one of these members or the next ones.
 
 **Settings that need a restart** (since 2.1.1-dev.15; `info.features` has `configRestart`). Most settings apply at once. The ones `configSchema`
 marks `"restart": true` are read only when the device starts (Wi-Fi, Bluetooth, the server's port
@@ -187,7 +224,7 @@ adds nothing):
 
 `restartKeys` lists the settings that changed, also one the device changed itself while checking
 the values; it is left out if the device ran out of memory building it, `restartNeeded` is not.
-Without a `nonce` a reply is sent only when it has these members. To apply them, send
+To apply them, send
 [`restart`](#restart), which is refused while a session is running. The device menus apply the
 Wi-Fi and Bluetooth switches and the language at once; a Wi-Fi reconnect from
 the Networking menu also applies the network settings.
@@ -246,7 +283,7 @@ firmware, `store_command_history` and `console_basic_mode` (read only by the ser
 it never starts), are left out since 2.1.1-dev.17; `configList` still lists them and `configSet`
 still accepts them.
 
-The whole description is about 11 KB, more than the device should hold in memory at once, so
+The whole description is about 17 KB (74 settings, 6 pages; 6 KB in 2 pages without the help), more than the device should hold in memory at once, so
 it comes in pages of at most 3 KB. Ask for the first page, then for the page at `next` until a
 reply has no `next`.
 
@@ -300,9 +337,9 @@ ignored, not corrected: the setting keeps its value.
 
 ```json
 "configSchema": {
-    "nonce": 5, "total": 62, "offset": 0, "count": 26, "next": 26,
+    "nonce": 5, "total": 74, "offset": 0, "count": 26, "next": 26,
     "items": [
-        {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 64, "help": "Your WiFi SSID."},
+        {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 32, "help": "Your WiFi SSID."},
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
         {"key": "motor_max_speed", "type": "int", "default": 128, "min": 0, "max": 255, "help": "…"},
         {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 10, "max": 100, "unit": "Hz", "help": "…"},
@@ -665,7 +702,7 @@ A command from Phone Link that runs on its own task (doc [BLE.md](BLE.md) 13.7) 
 does not end the hold: the stop is made again after it.
 
 Commands from **different** clients are not run in the order they arrived. After the server has
-been busy, ESP-IDF 4.4 serves the connections with something waiting in the order of their slots
+been busy, ESP-IDF serves the connections with something waiting in the order of their slots
 (`httpd_main.c`, `httpd_server` and `httpd_process_session`), not by arrival. So a `setMotor` above 0
 sent by another client before the `stop` can still run after it, and end the hold. Commands on one
 connection always run in the order sent.
@@ -675,7 +712,7 @@ connection always run in the order sent.
   buttons are not locked (`setLock`): someone is at the device. The STOP button itself does not end
   it;
 - `setMode` to automatic or plugin control;
-- `setMotor` with a speed above 0 (also a TS-code vibrate command on the serial console).
+- `setMotor` with a speed above 0.
 
 Nothing else ends it: not `setMode` manual, `setMotor` 0, `configSet`, `pluginEvent`, a plugin
 releasing motor control, or a reconnect. It is not saved: after a restart or a power cut the device
@@ -990,7 +1027,7 @@ same moment, an extra `lock_changed` may come; the last one always matches the l
 |Argument|Type|Description|
 |---|---|---|
 |locked|Boolean|Required|
-|reason|String|Optional, shown with the lock (default `Remote lock`)|
+|reason|String|Optional, shown with the lock (default `Remote lock`). At most 63 bytes are kept; since 2.1.3 never cut inside a character|
 
 A lock taken over Phone Link is released when that phone's link is lost.
 
@@ -1273,7 +1310,8 @@ to it but did not finish within 0.5 s more, which should not happen: read the se
 ### `logList`
 Since 2.1.1 (`info.features` has `logGet`). Lists the recordings on the SD card: the `.csv`
 files in its top folder, where the device writes them. Works at any time except during a
-firmware update.
+firmware update. Files whose name `logGet` would not take are left out: only letters, digits, `-`,
+`_` and `.` are allowed, so a copy named `log (1).csv` is not listed.
 
 |Argument|Type|Description|
 |---|---|---|
@@ -1336,7 +1374,8 @@ this is a printed document and not live documentation. See GitHub for more up-to
 ### `configList`
 A listing of the current configuration: the reply to `configList`, and, without a `nonce` or
 `_filename`, a message to clients subscribed with `streamReadings` each time changed settings
-have been saved to the card.
+have been saved to the card. That message has `notSaved` (since 2.1.3: `no_sd` or `save_failed`) when
+the save did not work; the settings are then in use, but not on the card (see `configSet`).
 
 **Parameters:**
 
@@ -1477,8 +1516,14 @@ stream over a slow or busy Wi-Fi link holds memory for as long as the link lags.
 
 Dropped frames show as a gap in `seq` and are counted in `getState` (`readingsDropped` for your
 connection, `readingsSkipped` for samples no one got). `event` messages and command replies are
-never dropped this way; an `event` is lost only if the connection's send buffer is completely full
-at that moment, which keeping readings back makes rare. If you see `readingsDropped` climb, ask for
+never dropped this way. An `event` can be lost in two cases: the connection's send buffer is
+completely full at that moment, which keeping readings back makes rare; or the server is busy (with
+one of the commands listed under [`stop`](#stop), or loading the page) and four messages for clients
+already wait for it, counting all clients together. Of these at most one is a `readings` frame and, since 2.1.3, one a
+`knob_light` event, so at least two places are for the others; before, `knob_light` could take all
+of them in automatic mode, and denials were lost. The device's log says when an event was not sent. A
+client that must not miss a denial compares `denials` in `readings` or `getState`, which counts
+them all. If you see `readingsDropped` climb, ask for
 a lower `hz`.
 
 
@@ -1500,6 +1545,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |millis|Numeric|Millisecond timestamp|
 |runMode|String|`mode_set` only: the new run mode (e.g. `MANUAL_CONTROL`)|
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
+|notSaved|String|`config_changed` (2.1.3+), only when the save did not work: `"no_sd"` or `"save_failed"` (see `configSet`). Plugins receive the event unchanged.|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
 |source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). `"link"` (feature `phoneLink`): Phone Link stopped the motor because the phone that drives it went silent or its link was lost ([BLE.md](BLE.md) section 10). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Plugins receive it too (`user_stop`, value 0; `ble_driver` plugins since 2.1.3).|

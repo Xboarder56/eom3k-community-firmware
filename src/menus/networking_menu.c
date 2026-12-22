@@ -150,10 +150,20 @@ on_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE
             ui_toast(_("Connected!"));
             ui_reenter_menu();
         } else {
-            char* errstr = NULL;
+            const char* errstr = NULL;
+            wifi_join_failure_t failure = wifi_manager_get_failure();
 
-            if (err == ESP_ERR_WIFI_TIMEOUT) {
-                errstr = _("WiFi connection took too long, gave up.");
+            // What an attempt found out first, also when the time ran out before the last one.
+            if (failure == WIFI_JOIN_WRONG_PASSWORD) {
+                errstr = _("Wrong password?");
+            } else if (failure == WIFI_JOIN_NEEDS_PASSWORD) {
+                errstr = _("The network needs a password.");
+            } else if (failure == WIFI_JOIN_SECURITY) {
+                errstr = _("Network has no WPA2 or WPA3.");
+            } else if (failure == WIFI_JOIN_NOT_FOUND) {
+                errstr = _("Network not found.");
+            } else if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_WIFI_TIMEOUT) {
+                errstr = _("No connection yet, still trying.");
             } else if (err == ESP_ERR_WIFI_NOT_CONNECT) {
                 errstr = _("WiFi connection unstable?");
             } else {

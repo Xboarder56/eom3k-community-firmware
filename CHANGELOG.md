@@ -97,13 +97,17 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restarts by itself.
 - **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
   reconnect (before, it gave up after five tries and the control page stayed unreachable until a
-  restart).
+  restart). With several access points it now joins the strongest one, and the web page also
+  connects on iPhones when the device's name is long.
 - **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
   set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
   kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
   slow connection. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
-  a "?". Apart from the quick settings fix, every control does and sends the same as before.
+  a "?". Apart from the fixes, every control does and sends the same as before. It now says when settings are in
+  use but not saved (no SD card), keeps unsaved changes, lists the newest recording first, and its
+  charts no longer cut off tall clenches or draw lines where there were no readings. Checked in
+  a browser against a mock device; not yet tried on a device or an iPhone.
 - **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
   limit like Ramp/Stop. Not yet tried on a device.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
@@ -134,6 +138,11 @@ Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
+  Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
+  run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
+  open or weaker network of the same name. WEP and WPA1 stay unsupported. Checked with a
+  simulated radio; not yet tried on a device.
 - **Four new vibration modes, experimental** (Edging Settings > Vibration Mode; `vibration_mode` 5 to
   8; the web page's Vibration Mode). Not yet tried on a device. Each stays between Motor Min Speed and
   Motor Max Speed and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench
@@ -246,6 +255,63 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Web page: tall clenches were cut off in the charts.** The top of the pressure lane was rounded to the
+  nearest step, so it could end up to 28 % below the highest clench, on Live and in recordings; the
+  figure read out was right. It is now always at or above the highest value.
+- **Web page: time without readings was drawn as a straight line.** After a hidden tab or a lost connection
+  the Live chart joined the last reading to the next one: a motor that had stopped at once looked as if
+  it had slowed down gradually, and a cooldown could stretch over the gap. The lines now stop where there
+  were no readings for more than 2 seconds, and the limit line starts with the first reading.
+- **Web page: denials and rounds had different numbers in different places.** On Live the chart numbered
+  denials from the start of the session and the figures above it used the device's count, so one
+  denial could be "Denial 1" and "8". The chart now has the device's numbers, the legend says so, and in a
+  recording with several sessions a round has the number of the denial that ends it. A round's chip says "limit 176"
+  instead of "stopped at 176": with Early Stop the motor stops before the limit is reached.
+- **Web page: a session that began while the page was hidden or not connected had a wrong time,** without
+  the "+" that marks one the page did not see begin, and a stop and a new start in a hidden tab
+  counted as one session. A hidden tab now follows starts, stops and denials; after a lost connection
+  the time has a "+" or, if the connection was away for more than 10 seconds during a session, a "~".
+- **Web page: a recording just made could be missing from the list.** The device lists its files in the card's
+  order, about 58 at a time, so with more files a new one showed only after "Load more". The page now
+  reads the whole list and shows the newest first.
+- **Web page: a page load that was cut off left a STOP button that did nothing** and did not say so. Until the
+  page has loaded completely, the button now says "Loading: use the STOP button on the device".
+- **Web page: Stop in the calibration missed about half of all mouse clicks,** because the card was built anew
+  four times a second and a button replaced under the pointer gets no click. (Touch worked, and the motor
+  is off during a calibration.) The buttons of the calibration, the Save bar and the "Not connected" banner now stay
+  in place, so they also keep the keyboard focus.
+- **Web page: the mouse wheel changed a number box that had the focus.** In Chrome, scrolling with the
+  pointer over the Arousal Limit just typed changed it, and Quick settings applied that. The wheel now
+  scrolls the page there, in Quick settings, Settings and the plugins' settings.
+- **Web page: typed settings could disappear.** On Settings, what was typed while a save was under way was
+  thrown away without a word. On Plugins (new in this release), a short loss of the connection, Refresh, or
+  a look at another page closed the form and dropped what was typed. Unsaved changes now stay.
+- **Web page: "Not installed" although the plugin was installed.** If the connection was lost while the device
+  was loading a new plugin, the page could not know the outcome but said "Not installed". It now says that
+  the install is not confirmed, looks at the device's list once it is connected again, and says what it
+  finds.
+- **Web page: turning Wi-Fi off had no real warning.** The page said it would connect again by itself. It now
+  asks, and says that after the restart only the device can turn Wi-Fi on again.
+- **Web page: Bluetooth turned on beside Wi-Fi went off again "for the device's limits".** The page now gives the
+  reason, Wi-Fi is on, and names the setting that allows both (Bluetooth With WiFi, under Advanced).
+- **Web page: "Saved" although nothing was saved.** Without an SD card, or with one that cannot be written,
+  changed settings are in use only until the next restart. The page now waits for the device to say how
+  the save went, says "In use, but not saved" with the reason, and shows a banner as long as it is so. A
+  value the device did not take, such as a password that is too long or Use SSL without its certificate,
+  is named and stays in its box.
+- **Web page: small corrections.** Vibration Mode says that Global Sync runs as Depletion, and Detection
+  Mode names Series, in its choices and its help. The calibration no longer says "without Limit
+  Scaling" when Calibrate Limit was only just opened on the device, says why a start failed at once and
+  what your limit works as after "Use this adjustment". One notice for a mark instead of two, the card's size in GB, an offer
+  to reload the page after a firmware update, readable red labels in light mode, the Tab key stays
+  in a dialog, and notices no longer cover STOP on a very low screen.
+- **Tests of the web page are part of the repository** (`web/ui/tests`) and run in CI, and the settings that its mock device and the
+  demo page have are now made from the firmware's own code: they had missed Series mode and the newer
+  help texts.
+- **Replay page: three texts were wrong or missing.** With Motor Max Speed below Min Speed the stops stay the
+  same; only at 0 is nothing stopped. Orgasm reports in Series mode are labelled "series", not "rhythm".
+  Where the device would use another value than the one typed (Auto Re-zero 1000 is 30000 there, Drift
+  follow 2 is 5), the page says so.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
@@ -613,6 +679,12 @@ Bluetooth stack is short of buffers, and a real session.
   online feed before using it, and refuses an answer that is too large (over 8 KB) or too deeply
   nested, instead of halting on an unexpected value.
 
+- **Check for Updates crashed on versions of 40 characters or more,** such as a build of your own from a
+  branch with a long name; releases are shorter. Their length no longer matters.
+- **Updates from your own server:** a `version.txt` that ends in a line break, as editors write it, is
+  understood again (it was in 0.6.4), and an error page is no longer read as a version ("404" was
+  offered as an update). Checked on the host; not yet tried on a device.
+
 - **Update via Internet stayed offered after a failed check.** Each check now starts afresh, so
   an earlier "update available" no longer stands when the next check fails.
 
@@ -626,6 +698,71 @@ Bluetooth stack is short of buffers, and a real session.
 
 - **Going back in the menus after many submenus** could open the wrong menu once the menu history
   had wrapped around (after ten levels).
+
+- **With several access points, Wi-Fi settled on a weak one.** The device joined the first access
+  point of your network it found, starting on the channel it had used last, so after a drop it went back
+  to the same one, however far away. It now listens on all channels and joins the strongest, at
+  every connect and reconnect. That makes a connect up to 2 seconds longer; while the network is
+  away nothing changes, also for Bluetooth toys. It still stays with an access point for as long
+  as the link holds. Checked with a simulated radio; not yet tried on a device.
+
+- **The web page stayed on "connecting" on iPhones when the device's address was long.** The web server
+  refused requests with more than about 510 bytes of headers. Safari's request for the page's
+  connection has about 494 at `eom3k.local`, and the address counts twice, so a name of 20 characters
+  or more (`edge-o-matic-3000.local`) was too long: the page loaded but never connected, STOP
+  included. The limit is now 1024 bytes. Checked on the host with the real web server; not yet tried with an
+  iPhone.
+
+- **Networks with a 32-character name, and keys of 64 hex digits, could not be joined.** Both lost
+  their last character on the way to the Wi-Fi driver. A name (`wifi_ssid`) can now have at most 32
+  bytes, the longest there is; the setting used to take 64. Checked with a simulated radio; not yet
+  tried on a device.
+
+- **Networking > Connect says why it failed:** "Wrong password?", "Network not found.", "The
+  network needs a password." or "Network has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
+  networks work (doc/UserGuide.md). Not yet tried on a device.
+
+- **A lock text cut inside an accented letter or emoji took every browser offline.** A reason longer than
+  63 bytes (`setLock`, or a plugin's `lock_controls`) could be cut in the middle of a character; browsers
+  must close a connection that sends such text, so the page stayed offline, STOP and Unlock included, until
+  the lock was released at the device. The cut now falls between characters. Likewise a text the
+  device cannot read, such as an accented network name in a `config.json` saved in an old Windows encoding:
+  its bad bytes are now sent as `?`. Checked on the host with the real web server; not yet tried on a
+  device.
+
+- **The WebSocket `configSet` answered like a success when nothing was saved or taken.** Its reply now has
+  `notSaved` (`no_sd` without a card, `save_failed` when the last save could not write it) and
+  `ignored`, the names it left out: not a setting, a wrong type, or a text too long, such as a 65-character
+  Wi-Fi password. The `configList` message and the `config_changed` event that follow a save
+  have `notSaved` too. Both members are absent when all is well, so existing clients see no difference;
+  the web page shows them (above). Feature `configResult` (doc/WebSocket.md). Checked on the host
+  with the real web server; not yet tried on a device.
+
+- **The Wi-Fi symbol showed full strength at any signal.** It has its four pictures again: a cross without a
+  connection, a dot below -80 dBm, one arc, and two from -60 dBm. It also follows a drop or a new connection
+  at once (before, up to 10 seconds later). Not yet tried on a device.
+
+- **WebSocket clients missed events, denials included, while the server was busy** (starting a recording, a
+  settings save, a slow page load). Only four messages can wait for it, and in automatic mode the knob's
+  colour (`knob_light`, up to 5 a second) took the places. Only one `knob_light` waits now, and the
+  latest colour always follows. In a test with the server busy half of the time 18 to 19 of 19 denials
+  arrived (before, 11 to 13). One can still be lost when several events come at once; the log then says so
+  (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
+
+- **Use SSL without a certificate locked you out.** Without `cert.pem` and `key.pem` on the SD card no web
+  server started and nothing said so. `configSet`, and so the web page, now leaves `use_ssl` out
+  when the files are missing or are not PEM files (`ignored` in the reply). If HTTPS still cannot
+  start, there is no web page, as before, but the device's screen says why and what to do; it
+  never uses plain HTTP instead. How to turn SSL off on the card is in doc/Configuration.md. **The port setting now
+  counts with SSL too:** it always listened on 443. Port 80, the default, still means 443; if you have
+  another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
+  yet tried on a device.
+
+- **Small things for apps and lists.** A WebSocket `nonce` comes back as it was sent, also a number above
+  2147483647 (a clock in milliseconds) or a text. A plugin without a `display_name` is listed by its
+  name instead of `<untitled>`, on the device too. Update files on the SD card are also found with
+  `.BIN` in capitals. doc/WebSocket.md now describes the limit of four connections and what gets no
+  answer; doc/Serial.md is no longer empty.
 
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and

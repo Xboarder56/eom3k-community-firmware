@@ -51,4 +51,6 @@ bool host_bt_linked;
 bool bluetooth_manager_has_connections(void) { return host_bt_linked; }
 bool bluetooth_manager_disconnect_all(void) { host_wait(); host_bt_linked = false; return true; }
 int maus_bus_scan_bus_full(void* cb, void* arg) { host_wait(); return 0; }
-int wifi_manager_connect_to_ap(const char* ssid, const char* key) { host_wait(); host_wifi_connected = true; return 0; }
+int host_wifi_error, host_wifi_failure;
+int wifi_manager_connect_to_ap(const char* ssid, const char* key) { host_wait(); host_wifi_connected = !host_wifi_error; return host_wifi_error; }
+int wifi_manager_get_failure(void) { return host_wifi_failure; }

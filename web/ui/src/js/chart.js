@@ -16,9 +16,10 @@ function chartColors() {
 }
 
 // The legend under a chart: only what the lanes and the flags do not name themselves.
-function chartLegend() {
+// counted: what the denials' numbers count.
+function chartLegend(counted) {
   const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
-  return h('div.legend', null, key('--c-limit', 'Limit'), key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown', '.blk'),
+  return h('div.legend', null, key('--c-limit', 'Limit'), key('--c-limit', 'Denial (' + counted + ')', '.dot'), key('--c-cool', 'Cooldown', '.blk'),
     key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'), h('span', { text: 'M1 knob mark' }));
 }
 
@@ -26,6 +27,12 @@ function niceStep(x) {
   const p = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1e-9))));
   const f = x / p;
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+
+// The top of a scale: the next round number at or above x, so that x is never cut off.
+function niceTop(x) {
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  return [1, 1.5, 2, 3, 4, 6, 8, 10].find((s) => s * p >= x) * p;
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -56,6 +63,13 @@ function sampleAt(d, t) {
   return lo;
 }
 
+// Readings further apart than this are not joined: what happened between them is not known (a
+// hidden tab, a lost connection).
+const GAP_MS = 2000;
+const gapBefore = (d, i) => i > 0 && d.t[i] - d.t[i - 1] > GAP_MS;
+// No reading near t; i is sampleAt(d, t).
+const inGap = (d, i, t) => Math.abs(t - d.t[i]) > GAP_MS;
+
 function prepCanvas(cv) {
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth;
@@ -82,22 +96,29 @@ function rrect(x, l, t, w, h, r) {
   else x.rect(l, t, w, h);
 }
 
-// One point per 2 px: the mean, or the highest value (so a short clench still shows).
-function lanePoints(arr, d, i0, i1, X, Y, useMax) {
+// One point per 2 px: the mean, or the highest value (so a short clench still shows). A list of
+// lines, one per stretch of readings without a gap.
+function laneLines(arr, d, i0, i1, X, Y, useMax) {
   const out = [];
+  let line = null;
   let bx = null;
   let s = 0;
   let c = 0;
   let mx = -Infinity;
   let sx = 0;
+  const flush = () => {
+    if (c) line.push([sx / c, Y(useMax ? mx : s / c)]);
+    s = c = sx = 0;
+    mx = -Infinity;
+  };
   for (let i = i0; i < i1; i++) {
     const px = X(d.t[i]);
     const b = Math.floor(px / 2);
-    if (b !== bx) {
-      if (c) out.push([sx / c, Y(useMax ? mx : s / c)]);
+    const gap = i === i0 || gapBefore(d, i);
+    if (b !== bx || gap) {
+      flush();
+      if (gap) out.push((line = []));
       bx = b;
-      s = c = sx = 0;
-      mx = -Infinity;
     }
     const v = arr[i];
     s += v;
@@ -105,12 +126,32 @@ function lanePoints(arr, d, i0, i1, X, Y, useMax) {
     if (v > mx) mx = v;
     sx += px;
   }
-  if (c) out.push([sx / c, Y(useMax ? mx : s / c)]);
+  flush();
+  for (const l of out) if (l.length === 1) l.push([l[0][0] + 1, l[0][1]]); // a reading on its own
   return out;
 }
 
-function pathTo(x, pts, cont) {
-  pts.forEach((p, k) => (k || cont ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
+function pathTo(x, pts) {
+  pts.forEach((p, k) => (k ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
+}
+
+// The area under the lines (down to base), then the lines.
+function drawLines(x, lines, base, color, alpha, width) {
+  x.fillStyle = x.strokeStyle = color;
+  x.lineWidth = width;
+  for (const l of lines) {
+    x.beginPath();
+    pathTo(x, l);
+    x.lineTo(l[l.length - 1][0], base);
+    x.lineTo(l[0][0], base);
+    x.closePath();
+    x.globalAlpha = alpha;
+    x.fill();
+    x.globalAlpha = 1;
+    x.beginPath();
+    pathTo(x, l);
+    x.stroke();
+  }
 }
 
 /*
@@ -168,7 +209,7 @@ function drawLanes(cv, d, ev, o) {
   const P = lane.p;
   const Ya = (v) => A.y + A.h - clamp(v / ymax, 0, 1) * A.h;
   const Ym = (v) => M.y + M.h - clamp(v / 255, 0, 1) * M.h;
-  const pTop = niceStep(Math.max(100, pmax * 1.08) / 2) * 2;
+  const pTop = niceTop(Math.max(100, pmax * 1.08));
   const Yp = P ? (v) => P.y + P.h - clamp(v / pTop, 0, 1) * P.h : null;
   const vline = (px, color, dash, width) => {
     x.save();
@@ -193,9 +234,9 @@ function drawLanes(cv, d, ev, o) {
   for (let i = i0; i < i1; i++) {
     if (d.st[i] !== ST_COOL) continue;
     let j = i;
-    while (j + 1 < i1 && d.st[j + 1] === ST_COOL) j++;
+    while (j + 1 < i1 && d.st[j + 1] === ST_COOL && !gapBefore(d, j + 1)) j++;
     const a = Math.max(X(d.t[i]), G);
-    const b = Math.min(X(j + 1 < n ? d.t[j + 1] : d.t[j]), Rt);
+    const b = Math.min(X(j + 1 < n && !gapBefore(d, j + 1) ? d.t[j + 1] : d.t[j]), Rt);
     if (b > a) for (const l of lanes) x.fillRect(a, l.y, b - a, l.h);
     i = j;
   }
@@ -215,68 +256,32 @@ function drawLanes(cv, d, ev, o) {
   x.beginPath();
   x.rect(G, 0, pw, h);
   x.clip();
+  // The limit in use: [from, to, limit, joined to the one before]. None where there are no readings.
   const segs = [];
-  if (i1 > i0) {
-    let s0 = o.t0;
-    let lv = d.lim[i0];
-    for (let i = i0 + 1; i < i1; i++) {
-      if (d.lim[i] !== lv) {
-        segs.push([s0, d.t[i], lv]);
-        s0 = d.t[i];
-        lv = d.lim[i];
-      }
-    }
-    segs.push([s0, Math.min(o.t1, d.t[i1 - 1]), lv]);
+  for (let i = i0; i < i1; i++) {
+    const gap = i === i0 || gapBefore(d, i);
+    const last = segs[segs.length - 1];
+    if (last && !gap) last[1] = Math.min(o.t1, d.t[i]);
+    if (gap || d.lim[i] !== last[2]) segs.push([d.t[i], d.t[i], d.lim[i], !gap]);
   }
   x.fillStyle = C.limit;
   x.globalAlpha = 0.09;
   for (const [a, b, v] of segs) x.fillRect(X(a), A.y, X(b) - X(a), Ya(v) - A.y);
   x.globalAlpha = 1;
-  const ap = lanePoints(d.a, d, i0, i1, X, Ya, false);
-  if (ap.length) {
-    x.beginPath();
-    pathTo(x, ap);
-    x.lineTo(ap[ap.length - 1][0], A.y + A.h);
-    x.lineTo(ap[0][0], A.y + A.h);
-    x.closePath();
-    x.fillStyle = C.arousal;
-    x.globalAlpha = 0.1;
-    x.fill();
-    x.globalAlpha = 1;
-  }
+  const al = laneLines(d.a, d, i0, i1, X, Ya, false);
   x.strokeStyle = C.limit;
   x.lineWidth = 1.75;
   x.beginPath();
-  segs.forEach(([a, b, v], k) => {
-    if (k) x.lineTo(X(a), Ya(v));
+  for (const [a, b, v, joined] of segs) {
+    if (joined) x.lineTo(X(a), Ya(v));
     else x.moveTo(X(a), Ya(v));
     x.lineTo(X(b), Ya(v));
-  });
+  }
   x.stroke();
-  x.strokeStyle = C.arousal;
-  x.lineWidth = 2.25;
-  x.beginPath();
-  pathTo(x, ap);
-  x.stroke();
+  drawLines(x, al, A.y + A.h, C.arousal, 0.1, 2.25);
 
   // Motor, and pressure above rest.
-  const mp = lanePoints(d.m, d, i0, i1, X, Ym, false);
-  if (mp.length) {
-    x.beginPath();
-    x.moveTo(mp[0][0], M.y + M.h);
-    pathTo(x, mp, true);
-    x.lineTo(mp[mp.length - 1][0], M.y + M.h);
-    x.closePath();
-    x.fillStyle = C.motor;
-    x.globalAlpha = 0.3;
-    x.fill();
-    x.globalAlpha = 1;
-    x.beginPath();
-    pathTo(x, mp);
-    x.strokeStyle = C.motor;
-    x.lineWidth = 1.75;
-    x.stroke();
-  }
+  drawLines(x, laneLines(d.m, d, i0, i1, X, Ym, false), M.y + M.h, C.motor, 0.3, 1.75);
   x.save();
   x.setLineDash([5, 4]);
   x.strokeStyle = C.muted;
@@ -286,25 +291,7 @@ function drawLanes(cv, d, ev, o) {
   x.lineTo(Rt, Ym(204));
   x.stroke();
   x.restore();
-  if (P) {
-    const pp = lanePoints(d.p, d, i0, i1, X, Yp, true);
-    if (pp.length) {
-      x.beginPath();
-      x.moveTo(pp[0][0], P.y + P.h);
-      pathTo(x, pp, true);
-      x.lineTo(pp[pp.length - 1][0], P.y + P.h);
-      x.closePath();
-      x.fillStyle = C.pressure;
-      x.globalAlpha = 0.22;
-      x.fill();
-      x.globalAlpha = 1;
-      x.beginPath();
-      pathTo(x, pp);
-      x.strokeStyle = C.pressure;
-      x.lineWidth = 1.5;
-      x.stroke();
-    }
-  }
+  if (P) drawLines(x, laneLines(d.p, d, i0, i1, X, Yp, true), P.y + P.h, C.pressure, 0.22, 1.5);
   x.restore();
 
   // Marks, orgasms and STOPs as lines; a dot where each denial and orgasm met the arousal line.
@@ -317,7 +304,10 @@ function drawLanes(cv, d, ev, o) {
     if (e.k !== 'denial' && e.k !== 'orgasm') continue;
     x.beginPath();
     const si = sampleAt(d, e.t);
-    x.arc(X(e.t), Ya(e.k === 'denial' ? d.lim[si] || 0 : d.a[si] || 0), 5, 0, 7); // a denial on the limit it reached
+    // A denial on the limit it reached; one before the limit (Early Stop) where arousal was.
+    const a = d.a[si] || 0;
+    const lim = d.lim[si] || 0;
+    x.arc(X(e.t), Ya(e.k !== 'denial' ? a : inGap(d, si, e.t) ? lim : Math.min(a, lim)), 5, 0, 7);
     x.fillStyle = e.k === 'denial' ? C.limit : C.orgasm;
     x.fill();
     x.lineWidth = 2;
@@ -408,9 +398,11 @@ function drawLanes(cv, d, ev, o) {
       x.strokeStyle = C.bg;
       x.stroke();
     };
-    dot(Ya(d.a[i]), C.arousal);
-    dot(Ym(d.m[i]), C.motor);
-    if (P) dot(Yp(d.p[i]), C.pressure);
+    if (!inGap(d, i, o.cross)) {
+      dot(Ya(d.a[i]), C.arousal);
+      dot(Ym(d.m[i]), C.motor);
+      if (P) dot(Yp(d.p[i]), C.pressure);
+    }
   }
   return { G, pw, t0: o.t0, t1: o.t1, tAt: (px) => clamp(o.t0 + ((px - G) / pw) * span, o.t0, o.t1) };
 }
@@ -587,6 +579,10 @@ function chartReadout(el, d, t, timeText, roundAt) {
     return;
   }
   const i = sampleAt(d, t);
+  if (inGap(d, i, t)) {
+    clear(el, h('b', { text: timeText(t) }), h('span.muted', { text: 'no readings' }));
+    return;
+  }
   const key = (c, label, v, rest) => h('span', null, h('i', { style: 'background:var(' + c + ')' }), label + ' ', h('b', { text: v }), rest ? h('span.muted', { text: rest }) : null);
   const r = roundAt ? roundAt(d.t[i]) : '';
   clear(el, h('b', { text: timeText(d.t[i]) }), h('span.st', { 'data-st': d.st[i], text: ST_NAMES[d.st[i]] }), r ? h('span.muted', { text: r }) : null,
@@ -625,7 +621,8 @@ class LiveChart {
     this.d = newSeries();
     this.ev = [];
     this.lastT = null;
-    this.stops = 0;
+    this.count = null; // the device's count of denials, and its time
+    this.countT = -1;
     this.lastLim = null;
   }
 
@@ -646,6 +643,8 @@ class LiveChart {
     if (this.lastLim != null && lim !== this.lastLim && auto) this.ev.push({ t, k: 'limit', n: lim });
     this.lastLim = lim;
     this.lastT = t;
+    this.count = r.denials || 0;
+    this.countT = r.millis;
     // Keep the longest window (5 min, page_live.js LIVE_WINDOWS) and a little more; trim in blocks.
     if (d.t.length > 500 && t - d.t[500] > 340000) {
       for (const k in d) d[k].splice(0, 500);
@@ -655,21 +654,22 @@ class LiveChart {
     this.redraw();
   }
 
-  // An event from the device: a denial (numbered by the session), an orgasm, a mark, a STOP that
+  // An event from the device: a denial (numbered by the device's count, as on its
+  // screen and in the Live page's Denials), an orgasm, a mark, a STOP that
   // ended a running session (user_stop: the device's STOP button, this or another page or app), a
   // pressure sensor fault.
   event(e) {
     if (typeof e.millis !== 'number') return;
     let ev = null;
     if (e.name === 'orgasm_denial') {
-      // Numbered within the session this page counts (as the Live page's Denials).
-      if (session.cur !== this.sess) {
-        this.sess = session.cur;
-        this.stops = session.cur ? session.cur.denials : 0;
+      // A reading made after it has it in its count already.
+      if (this.count == null) this.count = store.state ? store.state.denials || 0 : 0;
+      if (this.countT < e.millis) {
+        this.count++;
+        this.countT = e.millis;
       }
-      ev = { k: 'denial', n: ++this.stops };
-    }
-    else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
+      ev = { k: 'denial', n: this.count };
+    } else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
     else if (e.name === 'mark') ev = { k: 'mark', label: 'M' + e.value };
     else if (e.name === 'user_stop') ev = { k: 'stop' };
     else if (e.name === 'sensor_fault' && e.value) ev = { k: 'fault' };

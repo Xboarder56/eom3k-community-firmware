@@ -27,6 +27,19 @@ bool update_feed_length_ok(long length);
 /** Whether `len` bytes of feed text may be handed to the parser (nesting within the limit). */
 bool update_feed_text_ok(const char* text, size_t len);
 
+/** Whether an HTTP answer is the file asked for (after redirects) and not an error page. */
+bool update_feed_status_ok(int status);
+
+// Longest version text taken from version.txt. A release's has 5 to 20 characters.
+#define UPDATE_FEED_VERSION_MAX 100
+
+/**
+ * The version in the text of version.txt, in place: without the line break an editor or echo puts
+ * at the end, spaces, a byte order mark, and a leading "v". NULL if nothing is left or it is longer
+ * than UPDATE_FEED_VERSION_MAX.
+ */
+const char* update_feed_version(char* text);
+
 /**
  * The URL of the first asset whose role is "image", or NULL if there is none or the feed is not
  * shaped as expected (a member of the wrong type is skipped, never read).

@@ -49,6 +49,8 @@ void test_update_feed_reads_the_image_url_of_a_real_feed(void);
 void test_update_feed_skips_members_of_the_wrong_type(void);
 void test_update_feed_version_and_date_only_as_strings(void);
 void test_update_feed_length_is_capped_before_allocating(void);
+void test_update_feed_version_text(void);
+void test_update_feed_only_status_200_is_the_file(void);
 void test_update_feed_deep_nesting_is_refused_before_parsing(void);
 // end of test_update_feed.c
 
@@ -77,6 +79,34 @@ void test_wifi_backoff_starts_at_5_s_and_doubles(void);
 void test_wifi_backoff_stays_at_60_s(void);
 void test_wifi_backoff_never_shrinks(void);
 // end of test_wifi_backoff.c
+
+// test_wifi_join.c
+void test_wifi_join_a_full_name_and_key_are_copied_whole(void);
+void test_wifi_join_shorter_texts_are_followed_by_zeros(void);
+void test_wifi_join_tells_a_wrong_password_from_a_missing_network(void);
+void test_wifi_join_the_most_telling_failure_stands(void);
+// end of test_wifi_join.c
+
+// test_wifi_level.c
+void test_wifi_level_four_levels(void);
+void test_wifi_level_does_not_flicker_at_a_limit(void);
+// end of test_wifi_level.c
+
+// test_https_setup.c
+void test_https_setup_ports(void);
+void test_https_setup_knows_a_certificate_and_a_key(void);
+void test_https_setup_refuses_ssl_without_its_files(void);
+// end of test_https_setup.c
+
+// test_http_server.c
+void test_http_server_ssl_without_usable_files_starts_nothing(void);
+void test_http_server_ssl_start_failing_starts_nothing(void);
+void test_http_server_ports(void);
+void test_http_server_ssl_files_by_name(void);
+// end of test_http_server.c
+
+// test_plugin_title.c
+void test_plugin_title(void);
 
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
@@ -127,6 +157,8 @@ void test_schema_lists_every_setting_once(void);
 void test_schema_types_and_defaults_come_from_the_list(void);
 void test_schema_opt_in_calibration_settings_default_off(void);
 void test_schema_storage_matches_the_config_struct(void);
+void test_schema_takes_only_values_that_fit_the_setting(void);
+void test_schema_members_that_are_no_settings(void);
 void test_schema_units_come_from_the_key(void);
 void test_schema_only_the_wifi_password_is_secret(void);
 void test_schema_every_help_text_belongs_to_a_setting(void);
@@ -574,6 +606,8 @@ void test_control_lock_other_plugin_turned_off_keeps_lock(void);
 void test_control_lock_without_owner_never_released_by_owner(void);
 void test_control_lock_escape_clears_owner(void);
 void test_control_lock_long_names_compare_cut(void);
+void test_control_lock_reason_is_never_cut_inside_a_character(void);
+void test_control_lock_owner_cut_inside_a_character_still_matches(void);
 void test_control_lock_seq_moves_on_each_change(void);
 void test_control_lock_held_by(void);
 void test_control_lock_snapshot_is_a_copy(void);
@@ -708,6 +742,8 @@ int main(void) {
     RUN_TEST(test_schema_types_and_defaults_come_from_the_list);
     RUN_TEST(test_schema_opt_in_calibration_settings_default_off);
     RUN_TEST(test_schema_storage_matches_the_config_struct);
+    RUN_TEST(test_schema_takes_only_values_that_fit_the_setting);
+    RUN_TEST(test_schema_members_that_are_no_settings);
     RUN_TEST(test_schema_units_come_from_the_key);
     RUN_TEST(test_schema_only_the_wifi_password_is_secret);
     RUN_TEST(test_schema_every_help_text_belongs_to_a_setting);
@@ -1073,6 +1109,8 @@ int main(void) {
     RUN_TEST(test_control_lock_without_owner_never_released_by_owner);
     RUN_TEST(test_control_lock_escape_clears_owner);
     RUN_TEST(test_control_lock_long_names_compare_cut);
+    RUN_TEST(test_control_lock_reason_is_never_cut_inside_a_character);
+    RUN_TEST(test_control_lock_owner_cut_inside_a_character_still_matches);
     RUN_TEST(test_control_lock_seq_moves_on_each_change);
     RUN_TEST(test_control_lock_held_by);
     RUN_TEST(test_control_lock_snapshot_is_a_copy);
@@ -1121,6 +1159,8 @@ int main(void) {
     RUN_TEST(test_update_feed_skips_members_of_the_wrong_type);
     RUN_TEST(test_update_feed_version_and_date_only_as_strings);
     RUN_TEST(test_update_feed_length_is_capped_before_allocating);
+    RUN_TEST(test_update_feed_version_text);
+    RUN_TEST(test_update_feed_only_status_200_is_the_file);
     RUN_TEST(test_update_feed_deep_nesting_is_refused_before_parsing);
     // test_ble_tx_retry.c
     RUN_TEST(test_ble_tx_sent);
@@ -1172,5 +1212,29 @@ int main(void) {
     RUN_TEST(test_phone_store_guard);
     RUN_TEST(test_phone_store_delete_guard);
     RUN_TEST(test_phone_addr_eq);
+
+    // test_wifi_join.c
+    RUN_TEST(test_wifi_join_a_full_name_and_key_are_copied_whole);
+    RUN_TEST(test_wifi_join_shorter_texts_are_followed_by_zeros);
+    RUN_TEST(test_wifi_join_tells_a_wrong_password_from_a_missing_network);
+    RUN_TEST(test_wifi_join_the_most_telling_failure_stands);
+
+    // test_wifi_level.c
+    RUN_TEST(test_wifi_level_four_levels);
+    RUN_TEST(test_wifi_level_does_not_flicker_at_a_limit);
+
+    // test_https_setup.c
+    RUN_TEST(test_https_setup_ports);
+    RUN_TEST(test_https_setup_knows_a_certificate_and_a_key);
+    RUN_TEST(test_https_setup_refuses_ssl_without_its_files);
+
+    // test_http_server.c
+    RUN_TEST(test_http_server_ssl_without_usable_files_starts_nothing);
+    RUN_TEST(test_http_server_ssl_start_failing_starts_nothing);
+    RUN_TEST(test_http_server_ports);
+    RUN_TEST(test_http_server_ssl_files_by_name);
+
+    // test_plugin_title.c
+    RUN_TEST(test_plugin_title);
     return UNITY_END();
 }

@@ -17,22 +17,21 @@ const pageRecordings = {
     // Marks go into a running recording: not shown without one.
     this.marksBox = h('div', { hidden: true, title: 'Writes mark1 to mark9 into the recording, to note a moment' }, h('h3', { text: 'Marks' }), this.marks);
     this.list = h('div.table-wrap');
-    this.more = h('button', { type: 'button', text: 'Load more', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.load(true), 'Recordings') });
     this.jobCard = h('div.card', { hidden: true });
     this.chartCard = h('div.card', { hidden: true });
     add(fs,
       h('div.card', null, h('div.row.rec-row', null, this.startBtn, this.stopBtn, this.status), this.marksBox),
       h('div.card', null,
-        h('div.row', null, h('h2.grow', { text: 'On the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(false), 'Recordings') })),
-        this.list, this.more));
+        h('div.row', null, h('h2.grow', { text: 'On the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Recordings') })),
+        this.list));
     // Outside the fieldset: Cancel must work while the connection is down.
     add(free, this.jobCard, this.chartCard);
     store.on('state', () => this.renderStatus());
-    store.on('event', (e) => e.name === 'mark' && onPage('recordings') && toast('Mark ' + e.value + (e.recording ? ' written.' : ': no recording running.')));
+    store.on('event', (e) => e.name === 'mark' && onPage('recordings') && toast('Mark ' + e.value + (e.recording ? ' written.' : ' not written: no recording running.'), e.recording ? 'ok' : 'warn'));
   },
   show() {
     this.renderStatus();
-    if (conn.open) this.load(false).catch((e) => toastError(e, 'Recordings'));
+    if (conn.open) this.load().catch((e) => toastError(e, 'Recordings'));
   },
 
   renderStatus() {
@@ -72,22 +71,27 @@ const pageRecordings = {
     } finally {
       this.pending = null;
       await refreshState();
-      await this.load(false);
+      await this.load();
     }
   },
   async mark(i) {
-    const r = await conn.request('mark', { id: i });
-    if (!onPage('recordings')) return;
-    toast(r.recording ? 'Mark ' + i + ' written.' : 'No recording running: mark not written.', r.recording ? 'ok' : 'warn');
+    // Its event says that it was written (build): it comes for every mark, also the knob's.
+    await conn.request('mark', { id: i });
   },
 
   // ---- list ----
-  async load(more) {
-    const offset = more && this.next ? this.next : 0;
-    const r = await conn.request('logList', { offset });
-    this.logs = more ? (this.logs || []).concat(r.logs || []) : r.logs || [];
-    this.next = r.next;
-    this.more.hidden = r.next == null;
+  // The device lists the files in the card's order, about 58 at a time: all of them are read, then
+  // shown newest first.
+  async load() {
+    const run = (this.loading = {});
+    let logs = [];
+    for (let offset = 0; offset != null; ) {
+      const r = await conn.request('logList', { offset });
+      if (this.loading !== run) return; // asked for again meanwhile
+      logs = logs.concat(r.logs || []);
+      offset = r.next > offset ? r.next : null;
+    }
+    this.logs = logs.sort(newestFirst);
     this.renderList();
   },
   renderList() {
@@ -161,11 +165,22 @@ const pageRecordings = {
   },
 };
 
+// By the time in the name (log-20261204-093000.csv). Without a clock the name has the number of the
+// device's start and the seconds since (log-boot12-000345.csv): those come after the dated ones, or
+// before them while the clock is not set, when a new recording gets such a name. Other names last.
+function newestFirst(a, b) {
+  const noClock = store.state && store.state.timeValid === false;
+  const rank = (l) => (l.recording ? 0 : /^log-boot\d/.test(l.name) ? (noClock ? 1 : 3) : /^log-\d{8}-/.test(l.name) ? 2 : 4);
+  const stem = (l) => l.name.replace(/\.csv$/i, '');
+  return rank(a) - rank(b) || stem(b).localeCompare(stem(a), 'en', { numeric: true });
+}
+
 /*
  * A recording's CSV as the chart draws it. The rounds of an automatic (or plugin) session: each
  * runs from the start, or the end of a cooldown, to its denial; the cooldown lasts until the motor
  * runs again. The device writes a denial row on every check while arousal stays over the limit,
- * so those rows count as one denial until the motor has run again. "orgasm|series" (the experimental
+ * so those rows count as one denial until the motor has run again. A round has the number of the
+ * denial that ends it, counted from the start of the file. "orgasm|series" (the experimental
  * series detector) is one orgasm; "recording_start=<version>" in the first row names the
  * firmware and is no event. Older files without the mode in their first row: automatic if they
  * have denials. sensor_fault is on every row without a reading: one mark where the device stops the
@@ -193,7 +208,7 @@ function parseRecording(text) {
   let goodT = null; // while a fault lasts: the first good row since
   let fault = false;
   const startRound = (t) => {
-    round = { n: rounds.length + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
+    round = { n: stops + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
   };
   const endSession = (t) => {
     if (cool && rounds.length) rounds[rounds.length - 1].end = t;
@@ -357,7 +372,7 @@ function recordingChart(card, rec, name, close) {
       setView(r.start - 4000, (r.end || end) - r.start + 7000, true);
     } },
     h('b', { text: (fin ? (stopped.length ? 'Final run' : 'Session') : 'Round ' + r.n) + ' \u00b7 ' + fmtRound((fin ? r.end : r.stop) - r.start) }),
-    h('span', { text: fin ? (r.orgasm != null ? 'orgasm at ' + tt(r.orgasm) : 'peak ' + Math.round(r.peak) + ', no stop') : 'peak ' + Math.round(r.peak) + ', stopped at ' + r.limit })));
+    h('span', { text: fin ? (r.orgasm != null ? 'orgasm at ' + tt(r.orgasm) : 'peak ' + Math.round(r.peak) + ', no stop') : 'peak ' + Math.round(r.peak) + ', limit ' + r.limit })));
   });
   const pSwitch = h('input.switch', { type: 'checkbox', checked: view.showP, onchange: (e) => {
     view.showP = e.target.checked;
@@ -376,10 +391,10 @@ function recordingChart(card, rec, name, close) {
     canvas,
     readEl,
     chips,
-    chartLegend(),
+    chartLegend('in this recording'),
     h('details.fhelp.howto', null, h('summary', { text: 'How to read this chart.' }), h('p', { text:
-      (stopped.length ? 'Arousal climbs to the red limit; there the motor stops (a numbered denial), a grey cooldown follows, and the next round starts. Tap a round to zoom to it.'
-        : rec.rounds.length ? 'Arousal never reached the red limit: no denial in this recording.'
+      (stopped.length ? 'When arousal reaches the red limit (with Early Stop, a little before), the motor stops: a numbered denial. A grey cooldown follows, and the next round starts. Tap a round to zoom to it.'
+        : rec.rounds.length ? 'No denial in this recording.'
           : 'No automatic session in this recording, so no rounds.') +
       ' Each bump of pressure is a clench. Tap or hover over the chart to read a moment.' })));
   requestAnimationFrame(draw);

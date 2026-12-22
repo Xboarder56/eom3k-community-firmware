@@ -85,6 +85,30 @@ typedef struct {
 /** Called for every setting, in list order: notes or compares the ones that need a restart. */
 void config_restart_pass_item(config_restart_pass_t* pass, const config_schema_item_t* item);
 
+/**
+ * Whether configSet takes a value for a setting, or leaves the setting as it is (config_defs.h, the
+ * CFG_* macros in a merge). A number out of the setting's range is taken, and then corrected.
+ */
+typedef enum {
+    CONFIG_VALUE_OTHER, // an array or object
+    CONFIG_VALUE_NULL,
+    CONFIG_VALUE_BOOL,
+    CONFIG_VALUE_NUMBER,
+    CONFIG_VALUE_STRING,
+} config_value_kind_t;
+/** number: a number's value. text: a string's text. item: as the CFG_* list gives it, with the
+ * limits of the field's type (not those of config_schema_get). */
+bool config_schema_takes(
+    const config_schema_item_t* item, config_value_kind_t kind, double number, const char* text
+);
+
+/**
+ * True for a member of configSet that is no setting and is not reported as an unknown one: the
+ * command's own nonce, and what else configList gives (_filename, $version, notSaved), so that a
+ * client can send all of that back.
+ */
+bool config_schema_is_not_a_setting(const char* key);
+
 /** True for settings whose value must not be shown or logged (the Wi-Fi password). */
 bool config_schema_is_secret(const char* key);
 

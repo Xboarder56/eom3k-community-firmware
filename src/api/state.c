@@ -23,6 +23,7 @@
 #include "ui/knob_light.h"
 #include "util/inflation.h"
 #include "util/name_cut.h"
+#include "util/plugin_title.h"
 #include "util/wall_clock.h"
 #include "version.h"
 #include "wifi_manager.h"
@@ -340,7 +341,7 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         if (plugin == NULL) continue;
 
         const char* name = mta_plugin_get_name(plugin);
-        const char* display = mta_plugin_get_display_name(plugin);
+        const char* display = plugin_title(mta_plugin_get_display_name(plugin), name);
         const char* type = mta_plugin_get_type(plugin);
         const char* description = mta_plugin_get_description(plugin);
 
@@ -350,7 +351,7 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
             return CMD_FAIL;
         }
         cJSON_AddStringToObject(entry, "name", name ? name : "");
-        cJSON_AddStringToObject(entry, "displayName", display ? display : (name ? name : ""));
+        cJSON_AddStringToObject(entry, "displayName", display);
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
         // From the plugin's config block, which does not change while it is loaded (its values

@@ -19,6 +19,10 @@ each answering JSON:
                                      the page arrives this much later, as over Wi-Fi; commands
                                      still run one at a time), biglog=rows (adds
                                      log-20261205-200000.csv with that many rows; 48000 is 2.1 MB),
+                                     manylogs=N (N small recordings, one a day from 2026-01-01),
+                                     savefail=1 (the settings cannot be written to the card:
+                                     notSaved), noconfigresult=1 (firmware before configSet's
+                                     ignored and notSaved),
                                      noload=<code> (pluginInstall does not load the plugin now:
                                      loaded false with that loadError; empty: loads again),
                                      loadms (the load after the last piece takes that long, and
@@ -53,6 +57,9 @@ each answering JSON:
                                      calreject=<reason> (the next result is rejected with it:
                                      clipped, small, noisy, uneven, out_of_range), calclench=0
                                      (no clenches at all: no_squeeze after 15 s)
+                                     calnomem=1 (the next start fails at once, short of memory),
+                                     calopen=1 (Calibrate Limit just opened on the device; 0: closed)
+                                     fw=<version> (the firmware it reports)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -90,6 +97,7 @@ FEATURES = [
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
+    "configResult",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -289,7 +297,9 @@ class Device:
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
-                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
+                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False}
+        self.fw = "2.1.3+mock"
+        self.not_saved = None  # the last save: None, "no_sd" or "save_failed"
         self.busy_until = 0.0
         self.race_write = None  # the race hook: the speed the automatic step under way writes next
         self.quiet_until = 0.0  # no readings or status frames until then (the loadms hook)
@@ -484,6 +494,11 @@ class Device:
             w = c["want"]
             c["want"] = None
             c["pending"] = False
+            if w == "start" and self.hooks["calnomem"]:
+                # As calibration_begin(): opened, then failed before it was a run with Limit Scaling.
+                self.hooks["calnomem"] = False
+                c.update(phase="failed", scaleRun=False, failure="no_memory")
+                return
             if w == "start":
                 c.update(phase="rest", scaleRun=True, squeezes=0, stepStart=now, result=None, failure="",
                          sizes=[], peak=0, max=0, rest=[], rise=0, onset=None, last_onset=-10 ** 9,
@@ -501,6 +516,7 @@ class Device:
                 if not self.config.get("cal_ref_clench"):
                     self.config["cal_ref_clench"] = r["squeeze"]
                 r["applied"] = True
+                c["phase"] = "off"  # the device leaves the page
                 self.mark_row("calibration")
                 asyncio.get_running_loop().call_later(0.3, self.saved)
         if not self.cal_measuring():
@@ -749,9 +765,10 @@ class Device:
 
     def cmd_info(self, arg, c):
         return {"device": "Edge-o-Matic 3000", "serial": "MOCK0001", "hwVersion": "2.4.1",
-                "fwVersion": "2.1.1-dev.15+mock", "apiLevel": 1,
+                "fwVersion": self.fw, "apiLevel": 1,
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
                              and not (f == "statePlugins" and self.hooks["nostateplugins"])
+                             and not (f == "configResult" and self.hooks["noconfigresult"])
                              and not (f == "pluginConfig" and self.hooks["nopluginconfig"])], "readingsMaxHz": 50,
                 "maxFrame": 4096, "maxDepth": 8}
 
@@ -778,7 +795,7 @@ class Device:
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
             "clients": len(self.clients), "readingsSubscribers": sum(1 for x in self.clients if x.readings_ms),
-            "fwVersion": "2.1.1-dev.15+mock", "millis": self.millis(),
+            "fwVersion": self.fw, "millis": self.millis(),
             **({} if self.hooks["nostateplugins"] else {
                 # The names of the plugins loaded, and which of them took the motor (statePlugins).
                 "plugins": [p["name"] for p in self.plugins][:16],
@@ -834,18 +851,29 @@ class Device:
             out["next"] = offset + len(page)
         return out
 
+    def takes(self, key, v):
+        """As config_schema_takes: the right type, and one the setting's field can hold."""
+        it = self.by_key.get(key)
+        if it is None:
+            return key in self.config  # one of the settings configSchema leaves out
+        t = it["type"]
+        if t == "bool":
+            return isinstance(v, (bool, int, float))
+        if t in ("int", "enum"):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                return False
+            byte = it.get("max") is not None and it["max"] <= 255 and it.get("min", 0) >= 0
+            return 0 <= v <= 255 if byte else -2**31 <= v < 2**31
+        return isinstance(v, str) and len(v.encode()) <= it.get("maxLen", 255)
+
     def coerce(self, key, v):
         it = self.by_key.get(key)
         if it is None:
-            return None
+            return v
         t = it["type"]
         if t == "bool":
-            if not isinstance(v, bool):
-                raise Refused("invalid_argument", errno=1)
-            return v
+            return bool(v)
         if t in ("int", "enum"):
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
-                raise Refused("invalid_argument", errno=1)
             v = int(v)
             lo = it.get("min")
             hi = it.get("max")
@@ -857,10 +885,7 @@ class Device:
                 v = hi
             if it.get("minNonZero") and 0 < v < it["minNonZero"]:
                 v = it["minNonZero"]
-            return v
-        if not isinstance(v, str):
-            raise Refused("invalid_argument", errno=1)
-        return v[: it.get("maxLen", 255)]
+        return v
 
     def cmd_configSet(self, arg, c):
         if not isinstance(arg, dict):
@@ -871,28 +896,42 @@ class Device:
         if "time_zone" in vals and not re.match(r"^[A-Za-z]{3,}[-+]?\d", str(vals["time_zone"])):
             raise Refused("invalid_argument", "time_zone is not a POSIX TZ string", errno=1)
         new = {}
+        ignored = []
         for k, v in vals.items():
-            cv = self.coerce(k, v)
-            if cv is not None or k in self.by_key:
-                new[k] = cv
+            # The mock's card has no certificate: use_ssl cannot be turned on.
+            if self.takes(k, v) and not (k == "use_ssl" and v):
+                new[k] = self.coerce(k, v)
+            elif not k.startswith(("_", "$")) and k != "notSaved":
+                ignored.append(k)
+        after = dict(self.config, **new)
+        if after["wifi_on"] and after["bt_on"] and not after["force_bt_coex"]:
+            new["bt_on"] = False  # config_defs.c, _validate_config
         changed = [k for k, v in new.items() if self.config.get(k) != v]
         restart = [k for k in changed if self.by_key[k].get("restart")]
         self.config.update(new)
-        if changed:
-            asyncio.get_running_loop().call_later(0.3, self.saved)
+        asyncio.get_running_loop().call_later(0.3, self.saved)
         out = {}
         if restart:
             out = {"restartNeeded": True, "restartKeys": restart}
+        if not self.hooks["noconfigresult"]:
+            if ignored:
+                out["ignored"] = ignored
+            if not self.hooks["sd"] or self.not_saved:
+                out["notSaved"] = self.not_saved if self.hooks["sd"] else "no_sd"
         return out
 
     def saved(self):
-        msg = dict(self.config)
-        self.broadcast_system({"configList": msg})
-        self.emit_event("config_changed", 0)
+        self.not_saved = "no_sd" if not self.hooks["sd"] else "save_failed" if self.hooks["savefail"] else None
+        why = {"notSaved": self.not_saved} if self.not_saved and not self.hooks["noconfigresult"] else {}
+        self.broadcast_system({"configList": dict(self.config, **why)})
+        self.emit_event("config_changed", 0, **why)
 
     def cmd_configSave(self, arg, c):
         if not self.hooks["sd"]:
             raise Refused("no_sd")
+        if self.hooks["savefail"]:
+            raise Refused("save_failed", "Could not write the settings file (ESP_FAIL)")
+        self.not_saved = None
         return {"saved": True, "path": "/config.json"}
 
     def knob_report(self, now):
@@ -1066,7 +1105,7 @@ class Device:
         offset = arg.get("offset", 0) if isinstance(arg, dict) else 0
         if not isinstance(offset, int) or offset < 0:
             raise Refused("invalid_argument", errno=1)
-        names = sorted(self.logs)
+        names = sorted(self.logs, key=lambda n: zlib.crc32(n.encode()))  # the card's order: any
         if self.recording:
             names.append(self.recording["name"])
         page = names[offset:offset + 60]
@@ -1393,7 +1432,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):
@@ -1411,10 +1450,18 @@ def mock_hook(path, q):
                 d.logs["fixture-%s.csv" % v] = fixture_csv(v)
             elif k == "knobcolor":
                 d.knob = int(v.lstrip("#"), 16) & 0xFFFFFF  # a plugin's set_led_color
+            elif k == "fw":
+                d.fw = v
+            elif k == "calopen":
+                d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
             elif k == "calreject":
                 d.hooks[k] = v
             elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):
                 d.hooks[k] = int(v)
+            elif k == "manylogs":
+                # So many small recordings, one a day, in no particular order on the card.
+                for i in range(int(v)):
+                    d.logs[time.strftime("log-%Y%m%d-120000.csv", time.gmtime(1767225600 + 86400 * i))] = CSV_HEADER.encode()
             elif k == "biglog":
                 d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)
             elif k == "denials":

@@ -68,6 +68,10 @@ enum {
     // Broadcast device events as they happen (orgasm_denial, orgasm_permit, orgasm_start,
     // mode_set). Opt-in via {"streamEvents": true}.
     WS_BROADCAST_EVENTS = (1 << 2),
+
+    // With WS_BROADCAST_EVENTS, for the knob_light event: only one waits for the server at a time
+    // (websocket_knob_light_wanted), so that it cannot take the places of the other events.
+    WS_BROADCAST_KNOB_LIGHT = (1 << 3),
 };
 
 // Default readings rate for {"streamReadings": true} (unchanged since 1.x: ~15 Hz).
@@ -113,6 +117,11 @@ bool websocket_readings_wanted(void);
 // Control samples for which no readings frame was built or queued although a client was
 // subscribed (heap below the floor, or the previous frame still waiting), since power-on.
 uint32_t websocket_readings_skipped(void);
+
+// True if a knob_light event may be queued now: none waits for the server yet, and a place is left
+// for another event after it. Otherwise ask again later: the colour then current is sent. The main
+// loop; two plain reads.
+bool websocket_knob_light_wanted(void);
 
 // WebSocket connections open now (plain HTTP sessions are not counted), and how many of them are
 // subscribed to readings. Call on the httpd task.

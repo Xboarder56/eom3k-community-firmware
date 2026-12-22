@@ -646,6 +646,36 @@ the serial console starts, which this firmware does not do, so they have no effe
 Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
 load from and save to config.json, `configList` lists them and `configSet` accepts them.
 
+### HTTPS (`use_ssl`)
+
+`use_ssl` makes the device's web page and WebSocket use HTTPS (`https://`, `wss://`). It needs a certificate
+and its private key on the SD card, as PEM files: `cert.pem` and `key.pem` in the card's root, or the
+names in `ssl_cacert_path` and `ssl_prvtkey_path` (the key without a password). Browsers warn about a certificate you made
+yourself. HTTPS takes a lot of the device's memory.
+
+- **Port** (since 2.1.3): `websocket_port`, except that 80, its default, means 443. Before, it was always 443.
+- **Turning it on needs the files** (since 2.1.3): `configSet` (the web page's Settings too) leaves
+  `use_ssl` out, and names it in `ignored`, if the certificate or the key is missing from the card or is not a
+  PEM file. File names sent in the same message count. While HTTPS is on, new file names are left out
+  the same way if those files cannot be used. Copy the files to the card first. A `config.json` edited by hand is
+  checked only at the start.
+- **HTTPS or nothing:** if `use_ssl` is on and HTTPS cannot start (a file is gone, too little memory),
+  the device starts **no web server** and says so on its screen; the log has the reason. It never uses plain HTTP
+  instead: what goes over the connection includes the Wi-Fi password. It tries again at the next
+  Wi-Fi connect. The device's own STOP button, its menus and Bluetooth toys work without the web page.
+
+**Turning HTTPS off without the web page**, if it does not start, or the browser cannot use the
+certificate (expired, or not the key's; the device does not notice that):
+
+1. Turn the device off, take the SD card out and put it in a computer.
+2. Open `config.json` in the card's top folder with a text editor, change `"use_ssl": true` to
+   `"use_ssl": false` (keep the comma) and save it as plain text.
+3. Put the card back and turn the device on. The page is at `http://<name>/` again.
+
+HTTPS encrypts the connection. It adds no password: anyone who can reach the device can still use the page.
+Without it everything is readable to others on the same network, the Wi-Fi password in
+`configList` and `configSet` included.
+
 ## Writing to the SD card
 
 The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD

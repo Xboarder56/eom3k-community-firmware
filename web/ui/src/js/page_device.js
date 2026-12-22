@@ -186,6 +186,7 @@ const pageDevice = {
   },
   async configSave() {
     const r = await conn.request('configSave');
+    setNotSaved(null);
     toast('Settings written to ' + (r.path || 'the card') + '.', 'ok');
   },
 };

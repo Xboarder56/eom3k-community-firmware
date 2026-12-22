@@ -166,6 +166,16 @@ const check = function (good, what) {
     check(await page.locator("#set-od_series_min_rise").isVisible(), "the series settings stay hidden in series mode");
     check(await page.locator("#set-od_sustained_fallback_ms").isVisible(), "the sustained fallback, which ends Clench Boost, is hidden in series mode with the boost on");
     await page.evaluate(() => { document.querySelector("#controls details:has(#set-od_clench_arousal_boost)").open = true; });
+    check(!expect.seriesReports || (await summary()).indexOf(expect.seriesReports) >= 0,
+        "series mode: expected \"" + expect.seriesReports + "\", the page says: " + (await summary()));
+    // A value the device would not take as it is: said, with the one it would use.
+    const device = (key) => page.locator(".item[data-key=" + key + "] .device").innerText();
+    await afterRun(() => page.fill("#set-od_auto_rezero_ms", "1000"));
+    check((await device("od_auto_rezero_ms")).indexOf("The device would use 30000") === 0, "Auto Re-zero 1000: the page says: " + await device("od_auto_rezero_ms"));
+    await afterRun(() => page.fill("#set-od_auto_rezero_ms", "40000"));
+    check((await device("od_auto_rezero_ms")) === "", "Auto Re-zero 40000 is said to be another value on the device");
+    await afterRun(() => page.fill("#set-arousal_drift_follow_s", "2"));
+    check((await device("arousal_drift_follow_s")).indexOf("The device would use 5") === 0, "Drift follow 2: the page says: " + await device("arousal_drift_follow_s"));
     await afterRun(() => page.uncheck("#set-od_clench_arousal_boost"));
     check(await page.locator("#set-od_sustained_fallback_ms").isHidden(), "the sustained fallback shows in series mode without Clench Boost");
     await afterRun(() => page.click("#reset"));

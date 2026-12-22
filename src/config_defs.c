@@ -484,6 +484,38 @@ size_t config_restart_changes(
     return visitor.pass.changed;
 }
 
+// configSet: is there a setting of this name, and would it take this value?
+typedef struct {
+    cfg_visitor_t base;
+    const cJSON* member;
+    bool taken;
+} accept_visitor_t;
+
+static void accept_visit(cfg_visitor_t* self, const config_schema_item_t* item) {
+    accept_visitor_t* v = (accept_visitor_t*)self;
+    const cJSON* m = v->member;
+    if (strcasecmp(m->string, item->key) != 0) return;
+    config_value_kind_t kind = cJSON_IsBool(m)     ? CONFIG_VALUE_BOOL
+                               : cJSON_IsNumber(m) ? CONFIG_VALUE_NUMBER
+                               : cJSON_IsString(m) ? CONFIG_VALUE_STRING
+                               : cJSON_IsNull(m)   ? CONFIG_VALUE_NULL
+                                                   : CONFIG_VALUE_OTHER;
+    v->taken = config_schema_takes(item, kind, m->valuedouble, m->valuestring);
+}
+
+void config_ignored_keys(const cJSON* root, cJSON* ignored) {
+    if (ignored == NULL) return; // no memory for it
+    const cJSON* member = NULL;
+    cJSON_ArrayForEach(member, root) {
+        if (config_schema_is_not_a_setting(member->string)) continue;
+        accept_visitor_t visitor = { .base = { accept_visit }, .member = member };
+        _config_defs(CFG_SCHEMA, NULL, NULL, NULL, NULL, (char*)&visitor, 0, NULL);
+        // Of two members with one name (in any letter case) the settings code reads the first.
+        if (visitor.taken && cJSON_GetObjectItem(root, member->string) == member) continue;
+        cJSON_AddItemToArray(ignored, cJSON_CreateString(member->string));
+    }
+}
+
 size_t config_schema_count(void) {
     schema_visitor_t visitor = { .base = { schema_visit }, .wanted = SIZE_MAX };
     _config_defs(CFG_SCHEMA, NULL, NULL, NULL, NULL, (char*)&visitor, 0, NULL);
@@ -747,6 +779,13 @@ void config_enqueue_save(long delay) {
     event_manager_dispatch(EVT_CONFIG_CHANGED, NULL, 0);
 }
 
+// The result of the last save, in the words clients get. Written by the settings saver's task.
+static const char* volatile sNotSaved = NULL;
+
+const char* config_not_saved(void) {
+    return sNotSaved;
+}
+
 esp_err_t config_saver_write(bool changed) {
     esp_err_t err;
     if (Config._filename[0] == '\0') {
@@ -755,7 +794,11 @@ esp_err_t config_saver_write(bool changed) {
     } else {
         err = config_save_to_sd(Config._filename, &Config);
     }
-    // Clients hear of a change even if the card failed, as before the save moved here.
+    sNotSaved = err == ESP_OK                      ? NULL
+                : eom_hal_get_sd_size_bytes() <= 0 ? "no_sd"
+                                                   : "save_failed";
+    // Clients hear of a change even if the card failed, as before the save moved here; the
+    // message then has notSaved.
     if (changed) api_broadcast_config();
     return err;
 }

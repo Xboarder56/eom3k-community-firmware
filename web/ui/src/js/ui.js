@@ -25,14 +25,23 @@ function toastError(e, what) {
 function dialog(title, body, buttons) {
   return new Promise((resolve) => {
     let back = null;
+    const before = document.activeElement;
     const onKey = (e) => {
       if (e.key === 'Escape') close(null);
+      if (e.key !== 'Tab') return;
+      // Tab stays in the dialog, with STOP.
+      e.preventDefault();
+      const all = [...box.querySelectorAll('button, input, select, summary, a[href]'), $('#stop')];
+      all[(all.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
     };
     const close = (v) => {
       if (!back) return;
       back.remove();
       back = null;
       document.removeEventListener('keydown', onKey);
+      // Back to where it was; a button that is busy (off) takes it when it is done (busy).
+      document.activeElement.blur();
+      if (before) before.focus({ preventScroll: true });
       resolve(v);
     };
     const box = h('div.modal', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
@@ -57,6 +66,7 @@ function confirmDialog(title, body, okLabel, danger) {
 // Runs fn with the button disabled, and shows its error.
 async function busy(btn, fn, what) {
   if (btn.dataset.busy) return undefined;
+  const had = document.activeElement === btn;
   btn.dataset.busy = '1';
   btn.disabled = true;
   try {
@@ -67,6 +77,7 @@ async function busy(btn, fn, what) {
   } finally {
     delete btn.dataset.busy;
     btn.disabled = false;
+    if (had && document.activeElement === document.body) btn.focus({ preventScroll: true });
   }
 }
 
@@ -279,11 +290,23 @@ async function setDeviceLock(locked) {
 // Not connected: what to do about it (the STOP button on the device) is on this page's STOP
 // button, which is always on screen (stopCtl.show); the banner does not repeat it.
 function renderBanners() {
-  const root = clear($('#banners'));
-  if (conn.state !== 'open' && everConnected && conn.state !== 'paused') {
+  const off = conn.state !== 'open' && everConnected && conn.state !== 'paused';
+  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs, store.notSaved, store.newFw]), () => bannerList(off));
+}
+
+function bannerList(off) {
+  const root = document.createDocumentFragment();
+  if (off) {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
       h('button.small', { type: 'button', text: 'Reconnect', onclick: () => conn.now() })));
+  }
+  if (store.newFw) {
+    root.appendChild(h('div.banner', null, h('span.grow', { text: 'The device has another firmware now. Reload to get its page.' }),
+      h('button.small', { type: 'button', text: 'Reload', onclick: () => location.reload() })));
+  }
+  if (store.notSaved) {
+    root.appendChild(h('div.banner', { role: 'alert' }, h('span.grow', { text: 'The settings are in use but not saved: ' + notSavedText() })));
   }
   if (store.restartKeys.length) {
     const names = store.restartKeys.map((k) => (k.startsWith('plugin:') ? 'plugin ' + k.slice(7) : k === '?' ? 'changes' : labelOf(k)));
@@ -295,6 +318,7 @@ function renderBanners() {
   if (store.otherTabs) {
     root.appendChild(h('div.banner', null, h('span.grow', { text: 'Open in another tab too. Each tab uses one of the device\'s four connections.' })));
   }
+  return root;
 }
 
 // The knob's light: from getState knobLight, and the knob_light event between polls (app.js). A
@@ -326,7 +350,7 @@ function renderStatusPills() {
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;
   if (locked) {
-    clear(lock, icon('lock'), h('span', { text: 'Locked' }));
+    if (!lock.firstChild) add(lock, icon('lock'), h('span', { text: 'Locked' }));
     const t = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Opens the Device page, where Unlock is.';
     lock.title = t;
     lock.setAttribute('aria-label', t);

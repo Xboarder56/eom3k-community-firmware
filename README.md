@@ -40,7 +40,7 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
 * *2.1.1* **A control page served by the device:** the Live page (arousal against the limit, a
   chart, Manual / Automatic, motor speed, an Orgasm button), every setting in the device's menu
   order, recordings, plugins, and a STOP button on every page. Like the WebSocket API, it has no
-  password: anyone on your network can use it.
+  password: anyone on your network can use it (on an open Wi-Fi network: anyone nearby).
 * **Safety stops:** *2.1.1* the stop button on the main screen always stops the motor, even while
   a message is showing. *2.1.2* A crash no longer leaves the motor running (tried on a bench unit).
   *2.1.3* If the pressure sensor stops giving readings, the motor stops as with STOP (not yet

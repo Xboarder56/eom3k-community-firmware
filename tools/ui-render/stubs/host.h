@@ -32,4 +32,5 @@ extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */
 extern bool host_recording;
 extern bool host_wifi_connected;
+extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_err_t), and why (wifi_join_failure_t) */
 extern int host_plugins;       /* pretend plugins loaded (stubs/plugins.c) */

@@ -52,6 +52,7 @@ const pagePlugins = {
       h('ul.small.skips', null, sk.map((s) => h('li', null, s.path + ': ' + (s.reason === 'crash' ? 'the last start crashed while loading it' : s.reason === 'powerOff' ? 'the last two starts were cut off while loading it' : s.reason) +
         (s.turnedOff ? '. Turned off (renamed to .off).' : '. Could not be renamed; skipped at every start.')))),
       h('p.small.muted', { text: 'To have one back, install it again.' })] : null);
+    if (this.unsure) this.settle();
   },
   async remove(name) {
     if (!(await confirmDialog('Remove ' + name + '?', 'It runs until the device restarts. Its file is renamed to .off, not deleted, and its settings stay.', 'Remove', true))) return;
@@ -87,11 +88,28 @@ const pagePlugins = {
       const r = await uploadPlugin(name, bytes, this.upCard);
       // Older firmware has no "loaded": it loads plugins only at a restart.
       if (r.loaded !== true) markRestart(['plugin:' + name]);
+    } catch (e) {
+      if (e.unsure) {
+        this.unsure = { name, before: loaded };
+        // Not connected: the page reads the list after the reconnect (show).
+        if (conn.open) this.load().catch(() => undefined);
+      }
+      throw e;
     } finally {
       this.uploading = false;
     }
     this.file.value = '';
     await this.load();
+  },
+  // After an install whose end the page did not hear: what the list says about it.
+  settle() {
+    const { name, before } = this.unsure;
+    this.unsure = null;
+    const on = this.plugins.some((p) => p.name.toLowerCase() === name.toLowerCase());
+    clear(this.upCard, h('p' + (on && !before ? '.ok-text' : '.warn-text'), { text: !on
+      ? name + ' is not loaded. It may be on the card and load at the next restart: install it again to be sure.'
+      : before ? name + ' is loaded, but the page cannot tell whether it is the new file or the one from before: install it again to be sure.'
+        : 'Installed ' + name + ': it is loaded now.' }));
   },
 };
 
@@ -107,48 +125,73 @@ const pluginCfg = {
     const f = store.info && store.info.features;
     return !!f && f.indexOf('pluginConfig') >= 0;
   },
+  // Called at every read of the list (the page shown, Refresh, a reconnect): the forms stay as they
+  // are, open and with what is typed in them; an open one reads its values again.
   render(card, plugins) {
-    this.forms = [];
     const list = (plugins || []).filter((p) => p.hasSettings);
     card.hidden = !this.supported() || !list.length;
-    if (card.hidden) return clear(card);
-    clear(card, h('h2', { text: 'Settings' }),
-      list.map((p) => this.form(p)),
-      h('details.fhelp', null, h('summary', { text: 'Saved to the SD card, as on the device.' }),
-        h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
-        h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' })));
+    if (card.hidden) {
+      this.forms = [];
+      return renew(card, '', () => null);
+    }
+    renew(card, JSON.stringify(list.map((p) => [p.name, p.displayName])), () => {
+      this.forms = list.map((p) => this.forms.find((fm) => fm.name === p.name) || this.form(p));
+      list.forEach((p, i) => setText(this.forms[i].el.firstChild, p.displayName || p.name));
+      return [h('h2', { text: 'Settings' }),
+        this.forms.map((fm) => fm.el),
+        h('details.fhelp', null, h('summary', { text: 'Saved to the SD card, as on the device.' }),
+          h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
+          h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }))];
+    });
+    for (const fm of this.forms) {
+      if (fm.el.open) this.load(fm).catch((e) => toastError(e, fm.name));
+      else fm.loaded = false;
+    }
     this.sync();
   },
   form(p) {
     const fm = { name: p.name, fields: [], loaded: false };
+    const what = p.displayName || p.name;
     fm.body = h('div.body', null, h('p.muted', { text: 'Loading...' }));
-    fm.save = h('button.primary', { type: 'button', text: 'Save', disabled: true, onclick: (e) => busy(e.currentTarget, () => this.save(fm), p.displayName || p.name).then(() => this.sync()) });
-    fm.reload = h('button', { type: 'button', text: 'Reload', onclick: (e) => busy(e.currentTarget, () => this.load(fm), p.displayName || p.name).then(() => this.sync()) });
-    fm.el = h('details.group.pcfg', { 'data-plugin': p.name }, h('summary', { text: p.displayName || p.name }), fm.body);
+    fm.save = h('button.primary', { type: 'button', text: 'Save', disabled: true, onclick: (e) => busy(e.currentTarget, () => this.save(fm), what).then(() => this.sync()) });
+    fm.reload = h('button', { type: 'button', text: 'Reload', title: 'Reads the values again; unsaved changes are dropped', onclick: (e) => busy(e.currentTarget, () => this.load(fm, true), what).then(() => this.sync()) });
+    fm.el = h('details.group.pcfg', { 'data-plugin': p.name }, h('summary', { text: what }), fm.body);
     fm.el.addEventListener('toggle', () => {
-      if (fm.el.open && !fm.loaded && conn.open) this.load(fm).catch((e) => toastError(e, p.displayName || p.name));
+      if (fm.el.open && !fm.loaded && conn.open) this.load(fm).catch((e) => toastError(e, what));
     });
-    this.forms.push(fm);
-    return fm.el;
+    return fm;
   },
-  async load(fm) {
-    const r = await conn.request('pluginConfig', { name: fm.name });
+  // The plugin's settings and their values. What is typed and not saved stays, unless drop.
+  async load(fm, drop) {
+    const list = (await conn.request('pluginConfig', { name: fm.name })).settings || [];
     fm.loaded = true;
-    fm.fields = (r.settings || []).map((s) => this.field(s, fm));
-    clear(fm.body, fm.fields.length ? fm.fields.map((f) => f.el) : h('p.muted', { text: 'This plugin has no settings the page can show.' }),
-      h('div.row.pcfg-actions', null, fm.save, fm.reload));
+    // The same settings as before (the plugin is not another version): the same boxes.
+    renew(fm.body, JSON.stringify(list.map((s) => Object.assign({}, s, { value: 0 }))), () => {
+      fm.fields = list.map((s) => this.field(s));
+      return [fm.fields.length ? fm.fields.map((f) => f.el) : h('p.muted', { text: 'This plugin has no settings the page can show.' }),
+        h('div.row.pcfg-actions', null, fm.save, fm.reload)];
+    });
+    list.forEach((s, i) => fm.fields[i].fill(s.value, drop));
     this.sync();
   },
   // One setting: a switch, a number field with the device's range, or a text box.
-  field(s, fm) {
+  field(s) {
     const id = 'pc' + ++fieldSeq;
     let input;
     if (s.type === 'bool') input = h('input.switch', { type: 'checkbox', role: 'switch', id, checked: !!s.value });
-    else if (s.type === 'int') input = h('input', { type: 'number', inputmode: 'numeric', step: 1, min: s.min, max: s.max, id, value: String(s.value) });
+    else if (s.type === 'int') input = noWheel(h('input', { type: 'number', inputmode: 'numeric', step: 1, min: s.min, max: s.max, id, value: String(s.value) }));
     else input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: s.maxLength, id, value: s.value == null ? '' : String(s.value) });
     const f = { key: s.key, item: s, input, base: s.value };
     f.get = () => (s.type === 'bool' ? input.checked : s.type === 'int' ? (input.value.trim() === '' ? NaN : Number(input.value)) : input.value);
     f.dirty = () => f.get() !== f.base;
+    // The device's value: into the box too, unless something unsaved is in it.
+    f.fill = (v, drop) => {
+      const keep = !drop && f.dirty();
+      f.base = v;
+      if (keep) return;
+      if (s.type === 'bool') input.checked = !!v;
+      else if (f.dirty()) input.value = v == null ? '' : String(v);
+    };
     f.valid = () => s.type !== 'int' || (Number.isInteger(f.get()) && (s.min == null || f.get() >= s.min) && (s.max == null || f.get() <= s.max));
     const range = s.type === 'int' && (s.min != null || s.max != null) ? (s.min != null ? s.min : '') + ' to ' + (s.max != null ? s.max : '') : '';
     const meta = [s.key, range, 'default ' + (s.type === 'bool' ? (s.default ? 'on' : 'off') : s.default === '' ? '(empty)' : s.default)].filter(Boolean).join(' · ');
@@ -156,10 +199,7 @@ const pluginCfg = {
     const [info, help] = infoBtn(id, s.label || s.key, [s.description ? h('p', { text: s.description }) : null, h('p.key', { text: meta })]);
     f.el = h('div.field' + (s.type === 'string' ? '.wide' : ''), { 'data-key': s.key },
       h('div.frow', null, h('label.name', { for: id, text: s.label || s.key }), info, h('div.ctl', null, input)), help);
-    input.addEventListener(s.type === 'bool' ? 'change' : 'input', () => {
-      f.el.classList.toggle('dirty', f.dirty());
-      this.sync();
-    });
+    input.addEventListener(s.type === 'bool' ? 'change' : 'input', () => this.sync());
     return f;
   },
   // What may be used now: nothing while disconnected; under the lock only an "enabled" switch
@@ -170,6 +210,7 @@ const pluginCfg = {
       for (const f of fm.fields) {
         const offOnly = f.key === 'enabled' && f.item.type === 'bool' && f.base === true;
         f.input.disabled = !conn.open || (locked && !offOnly);
+        f.el.classList.toggle('dirty', f.dirty());
       }
       const dirty = fm.fields.filter((f) => f.dirty());
       const ok = dirty.length && dirty.every((f) => f.valid()) &&
@@ -215,7 +256,8 @@ function installNote(r) {
 /*
  * pluginInstall: begin {name, size, crc32}, then the file in pieces of the size the device gives
  * (2048 bytes, base64), one at a time. A bad_offset goes on from the offset the device expects.
- * Anything else that fails ends the upload (and tells the device, if it still has it open).
+ * Anything else that fails ends the upload (and tells the device, if it still has it open). With no
+ * answer to the last piece the plugin may be installed: the error then has "unsure".
  */
 async function uploadPlugin(name, bytes, card) {
   const bar = h('progress', { max: bytes.length, value: 0 });
@@ -227,6 +269,7 @@ async function uploadPlugin(name, bytes, card) {
   } }));
   const crc = crc32(bytes);
   let begun = false;
+  let last = false; // the last piece is sent, its answer not here
   try {
     const b = await conn.request('pluginInstall', { name, size: bytes.length, crc32: crc });
     begun = true;
@@ -240,7 +283,7 @@ async function uploadPlugin(name, bytes, card) {
       try {
         // The reply to the last piece comes once the device has tried to load the plugin: up to
         // about 25 s if its main task is held up.
-        const last = offset + piece.length >= bytes.length;
+        last = offset + piece.length >= bytes.length;
         r = await conn.request('pluginInstall', { name, offset, data: b64encode(piece) }, { timeout: last ? 30000 : 10000 });
       } catch (e) {
         if (e.code === 'bad_offset' && e.reply && typeof e.reply.next === 'number' && ++bad < 5) {
@@ -260,6 +303,11 @@ async function uploadPlugin(name, bytes, card) {
     }
     throw new DeviceError('failed', 'the device did not confirm the install');
   } catch (e) {
+    if (last && (e.code === 'disconnected' || e.code === 'no_answer')) {
+      const why = 'Not confirmed: ' + (e.code === 'no_answer' ? 'no answer' : 'the connection was lost') + ' while the device was loading ' + name + '.';
+      clear(card, h('p.warn-text', { text: why + ' It may be installed: the page looks once it is connected again.' }));
+      throw Object.assign(new Error(why), { unsure: true });
+    }
     if (begun && conn.open) conn.request('pluginInstall', { name, abort: true }).catch(() => undefined);
     clear(card, h('p.danger-text', { text: (e.code === 'cancelled' ? 'Cancelled. ' : 'Not installed: ' + e.message + ' ') + 'The plugin that was installed before (if any) is still in place.' }));
     throw e.code === 'cancelled' ? new Error('Install cancelled.') : e;

@@ -21,6 +21,8 @@ void api_broadcast_config(void) {
     cJSON* root = cJSON_AddObjectToObject(payload, "configList");
 
     config_to_json(root, &Config);
+    const char* not_saved = config_not_saved();
+    if (not_saved != NULL) cJSON_AddStringToObject(root, "notSaved", not_saved);
 
     websocket_broadcast(payload, WS_BROADCAST_SYSTEM);
     cJSON_Delete(payload);
@@ -141,6 +143,10 @@ static void _on_device_event(
         // Which rule reported: set only while the detector dispatches, which is when this runs.
         const char* source = orgasm_detection_get_report_source();
         if (source != NULL) cJSON_AddStringToObject(root, "source", source);
+    } else if (!strcmp(event, EVT_CONFIG_CHANGED)) {
+        // Sent after the save, whatever came of it.
+        const char* not_saved = config_not_saved();
+        if (not_saved != NULL) cJSON_AddStringToObject(root, "notSaved", not_saved);
     } else if (!strcmp(event, EVT_USER_STOP)) {
         cJSON_AddStringToObject(root, "source", event_arg_ptr ? (const char*)event_arg_ptr : "");
     } else if (!strcmp(event, EVT_LOCK_CHANGED)) {
@@ -195,7 +201,10 @@ void api_broadcast_knob_light(void) {
         report.sent = colour;
         return;
     }
-    if (!phone_link_knob_light_wanted()) return;
+    // In automatic mode the colour changes at every step. Only one report waits for a busy server
+    // or a phone; more would take the places of events such as a denial. The colour is looked at
+    // again at the next pass, so the latest always follows.
+    if (!websocket_knob_light_wanted() || !phone_link_knob_light_wanted()) return;
     if (!knob_light_report_due(&report, colour, (uint32_t)(esp_timer_get_time() / 1000))) return;
 
     char text[8];
@@ -209,7 +218,7 @@ void api_broadcast_knob_light(void) {
     ok = ok && cJSON_AddNumberToObject(root, "millis", esp_timer_get_time() / 1000) != NULL;
     ok = ok && cJSON_AddStringToObject(root, "knobLight", text) != NULL;
     if (ok) {
-        websocket_broadcast(payload, WS_BROADCAST_EVENTS);
+        websocket_broadcast(payload, WS_BROADCAST_EVENTS | WS_BROADCAST_KNOB_LIGHT);
     } else {
         // Short of memory: not sent. A value no colour has (bit 24), so it counts as changed and
         // is tried again after KNOB_LIGHT_REPORT_MIN_MS, not at every pass of the loop.

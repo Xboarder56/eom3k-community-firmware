@@ -96,6 +96,7 @@ static SemaphoreHandle_t _server_lock = NULL;
 #define WS_BROADCAST_MAX_PENDING 4
 static uint8_t _pending_jobs = 0;
 static bool _readings_pending = false;
+static bool _knob_light_pending = false;
 
 // Next connection's clientList id. Only the httpd task opens connections.
 static uint32_t _next_client_id = 1;
@@ -148,6 +149,7 @@ void websocket_server_started(httpd_handle_t server) {
     _server = server;
     _pending_jobs = 0;
     _readings_pending = false;
+    _knob_light_pending = false;
     _unlock();
 }
 
@@ -161,21 +163,6 @@ void websocket_server_stopping(void) {
 
 bool _is_websocket(websocket_client_t* client) {
     return httpd_ws_get_fd_info(client->server, client->fd) == HTTPD_WS_CLIENT_WEBSOCKET;
-}
-
-esp_err_t websocket_send_to_client(websocket_client_t* client, const char* msg) {
-    if (!_is_websocket(client)) {
-        return ESP_ERR_HTTPD_INVALID_REQ;
-    }
-
-    httpd_ws_frame_t ws_pkt;
-    memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
-    ws_pkt.payload = (uint8_t*)msg;
-    ws_pkt.len = strlen(msg);
-    ws_pkt.type = HTTPD_WS_TYPE_TEXT;
-    ws_pkt.final = true;
-
-    return httpd_ws_send_frame_async(client->server, client->fd, &ws_pkt);
 }
 
 /**
@@ -361,6 +348,10 @@ bool websocket_readings_wanted(void) {
     return true;
 }
 
+bool websocket_knob_light_wanted(void) {
+    return !_knob_light_pending && _pending_jobs < WS_BROADCAST_MAX_PENDING - 1;
+}
+
 uint32_t websocket_readings_skipped(void) {
     return _readings_skipped;
 }
@@ -427,6 +418,7 @@ static void _broadcast_work(void* arg) {
     _lock();
     if (_pending_jobs > 0) _pending_jobs--;
     if (job->broadcast_flags & WS_BROADCAST_READINGS) _readings_pending = false;
+    if (job->broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = false;
     _unlock();
 
     cJSON_free(job->payload);
@@ -449,7 +441,13 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
                 (readings && _readings_pending);
     _unlock();
     if (skip) {
-        if (readings && _server != NULL) _readings_skipped++;
+        if (_server == NULL) return ESP_OK;
+        if (readings) {
+            _readings_skipped++;
+        } else if (_sessions > 0) {
+            // Clients see no gap for it (readings have seq), so the log says it.
+            ESP_LOGW(TAG, "Web server busy: an event or status message was not sent");
+        }
         return ESP_OK;
     }
 
@@ -457,6 +455,10 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
     if (str == NULL) {
         return ESP_ERR_NO_MEM;
     }
+    // A text frame that is not valid UTF-8 makes every browser close the connection (RFC 6455,
+    // 8.1), again at each reconnect. A setting from a file in another encoding, or a plugin's
+    // text, can hold anything: its bad bytes go out as "?".
+    console_sanitize_utf8(str);
 
     if (!cJSON_HasObjectItem(root, "readings")) {
         ESP_LOGD(TAG, "Broadcasting: %s", str);
@@ -480,6 +482,7 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
         if (err == ESP_OK) {
             _pending_jobs++;
             if (readings) _readings_pending = true;
+            if (broadcast_flags & WS_BROADCAST_KNOB_LIGHT) _knob_light_pending = true;
         }
     }
     _unlock();
@@ -663,6 +666,18 @@ void websocket_run_command(
     websocket_add_error(response, "NOT IMPLEMENTED", "unknown_command");
 }
 
+// The nonce goes back as it was sent, a number or a text. (Numbers used to be cut to a 32-bit
+// integer, so a client that uses its clock in ms could not match its replies. cJSON prints 15
+// digits.) Anything else, which
+// was never of use, as a number as before.
+static bool _add_nonce(cJSON* reply, const cJSON* nonce) {
+    if (cJSON_IsString(nonce)) {
+        return cJSON_AddStringToObject(reply, "nonce", nonce->valuestring) != NULL;
+    }
+    double value = cJSON_IsNumber(nonce) ? nonce->valuedouble : nonce->valueint;
+    return cJSON_AddNumberToObject(reply, "nonce", value) != NULL;
+}
+
 void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t* client) {
     cJSON* el = NULL;
     char* key = NULL;
@@ -688,9 +703,7 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
 
             // A command that could not report its result, or whose reply the client could not
             // match to its request, is not run at all.
-            if (cmd_rsp == NULL || (nonce != NULL && cJSON_AddNumberToObject(
-                                                         cmd_rsp, "nonce", nonce->valueint
-                                                     ) == NULL)) {
+            if (cmd_rsp == NULL || (nonce != NULL && !_add_nonce(cmd_rsp, nonce))) {
                 cJSON_Delete(cmd_rsp);
                 // Except a stop: it needs no memory, only its reply does.
                 if (strcmp(key, "stop") == 0) orgasm_control_stop();

@@ -1106,6 +1106,18 @@ async def schema(url):
                   reply.get("nonce") == 32 and "restartNeeded" not in reply
                   and "restartKeys" not in reply and "error" not in reply, reply)
 
+        # What a configSet left out is named; what configList gave may be sent back whole.
+        if "configResult" in info.get("features", []):
+            reply = await ask(ws, "configSet", {"no_such_setting": 1, "motor_max_speed": "fast",
+                                                "wifi_ssid": "n" * 33, "nonce": 33})
+            check("configSet names what it ignored",
+                  sorted(reply.get("ignored", [])) == ["motor_max_speed", "no_such_setting",
+                                                       "wifi_ssid"], reply)
+            back = {k: v for k, v in config.items() if k != "nonce"}
+            reply = await ask(ws, "configSet", dict(back, nonce=34))
+            check("configSet takes back what configList gave",
+                  reply.get("nonce") == 34 and "ignored" not in reply, reply)
+
         after = await ask(ws, "configList")
         check("asking changed no setting", after == config, "same" if after == config else "differs")
     return check.ok

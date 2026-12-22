@@ -21,6 +21,7 @@
   --danger: #ff4d4f;
   --danger-press: #c9262b;
   --danger-text: #ffffff;
+  --danger-ink: var(--danger); /* red words on the page or a button */
   --offline: #5c5f64;
   /* chart */
   --c-arousal: #4cc2ff;
@@ -68,6 +69,7 @@
     --c-limit: #e0474c;
     --ok: #1c9a63;
     --warn: #a86a00;
+    --danger-ink: #c62828;
     --offline: #7d8188;
   }
 }
@@ -88,6 +90,7 @@
   --c-limit: #e0474c;
   --ok: #1c9a63;
   --warn: #a86a00;
+  --danger-ink: #c62828;
   --offline: #7d8188;
 }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -117,7 +120,7 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .warn-text { color: var(--warn); }
-.danger-text { color: var(--danger); }
+.danger-text { color: var(--danger-ink); }
 .ok-text { color: var(--ok); }
 .ic { width: 22px; height: 22px; flex: none; }
 [hidden] { display: none !important; }
@@ -169,7 +172,7 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pill.conn[data-state="open"]::before { background: var(--ok); }
 .pill.conn[data-state="connecting"]::before { background: var(--warn); }
 .pill.conn[data-state="waiting"]::before, .pill.conn[data-state="paused"]::before { background: var(--danger); }
-.pill.rec { color: var(--danger); font-variant-numeric: tabular-nums; }
+.pill.rec { color: var(--danger-ink); font-variant-numeric: tabular-nums; }
 /* The record symbol: a ring whose centre blinks, so it is not read as a status light. */
 .pill.rec::before { content: ""; box-sizing: border-box; width: 12px; height: 12px; padding: 2px; border: 1.5px solid var(--danger); border-radius: 50%; background: var(--danger) content-box; animation: rec-blink 1s steps(1, end) infinite; }
 @keyframes rec-blink { 50% { background-color: transparent; } }
@@ -385,7 +388,7 @@ button, .btn {
   touch-action: manipulation;
 }
 button.primary { background: var(--text); color: var(--bg); font-weight: 600; }
-button.danger { color: var(--danger); }
+button.danger { color: var(--danger-ink); }
 button.small { min-height: var(--tap); padding: 4px 12px; font-size: var(--fs-small); }
 button:disabled { opacity: 0.4; cursor: default; }
 /* A press shows at once (STOP has its own). */
@@ -431,6 +434,7 @@ input:invalid { border-color: var(--danger); }
 .seg { display: inline-flex; border-radius: var(--radius-s); background: var(--surface-2); overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: none; min-width: 6.5em; }
 .seg button[aria-pressed="true"] { background: var(--border); background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); font-weight: 600; }
+button.small[aria-pressed="true"] { background: var(--border); background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); font-weight: 600; }
 
 /* live */
 /* The ring: the figure and "limit N" under it stay clear of the stroke (four digits get a
@@ -720,6 +724,10 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
   gap: 8px;
   width: min(92vw, 520px);
   pointer-events: none;
+  /* Never over the top bar (STOP is there on a phone held sideways): the oldest is cut off. */
+  max-height: calc(100vh - var(--dock-real, 130px) - var(--top-real, 48px) - 28px);
+  overflow: hidden;
+  justify-content: flex-end;
 }
 .toast { pointer-events: auto; max-width: 100%; background: var(--text); color: var(--bg); border-radius: var(--radius-s); padding: 8px 14px; font-size: var(--fs-small); }
 .toast.error { background: var(--danger); color: var(--danger-text); }

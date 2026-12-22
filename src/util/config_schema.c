@@ -1,5 +1,6 @@
 #include "util/config_schema.h"
 #include "assets/config_help.h"
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -130,6 +131,28 @@ const char* config_schema_help(const char* key) {
         if (equal_nocase(key, HELP_TEXTS[i].key)) return HELP_TEXTS[i].text;
     }
     return NULL;
+}
+
+bool config_schema_takes(
+    const config_schema_item_t* item, config_value_kind_t kind, double number, const char* text
+) {
+    switch (item->type) {
+    case CONFIG_SCHEMA_STRING:
+        // Without a fixed length (CFG_STRING_PTR), null puts the default back.
+        if (kind == CONFIG_VALUE_NULL) return item->max_len == 0;
+        return kind == CONFIG_VALUE_STRING && text != NULL &&
+               (item->max_len == 0 || strlen(text) <= item->max_len);
+    case CONFIG_SCHEMA_BOOL: return kind == CONFIG_VALUE_BOOL || kind == CONFIG_VALUE_NUMBER;
+    default:
+        // Rounded towards 0 before it is compared with the field's limits, as cJSON does.
+        return kind == CONFIG_VALUE_NUMBER && number >= INT_MIN && number <= INT_MAX &&
+               (int)number >= item->min && (int)number <= item->max;
+    }
+}
+
+bool config_schema_is_not_a_setting(const char* key) {
+    return key == NULL || key[0] == '_' || key[0] == '$' || equal_nocase(key, "nonce") ||
+           equal_nocase(key, "notSaved");
 }
 
 bool config_schema_is_secret(const char* key) {

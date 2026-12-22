@@ -7,7 +7,10 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "system/websocket_handler.h"
+#include "ui/toast.h"
 #include "util/fs.h"
+#include "util/https_setup.h"
+#include "util/i18n.h"
 #include "util/idf_compat.h"
 
 #define DEFAULT_CACERT_PATH "cert.pem"
@@ -34,6 +37,86 @@ static void init_routes(httpd_handle_t server) {
         ESP_LOGI(TAG, "* Route: %s", route.uri);
         httpd_register_uri_handler(server, &route);
     }
+}
+
+// A file named by a setting, or by its default, from the card. NULL if there is none; free() it.
+// An empty setting is the default too: configList gives one that is not set as "".
+static char* read_pem(const char* setting, const char* default_name, size_t* len) {
+    char path[CONFIG_PATH_MAX];
+    char* text = NULL;
+    const char* name = setting != NULL && setting[0] != '\0' ? setting : default_name;
+    sniprintf(path, sizeof(path), "%s/%s", fs_sd_root(), name);
+    *len = fs_read_file(path, &text);
+    return text;
+}
+
+typedef struct {
+    char *cert, *key;
+    size_t cert_len, key_len;
+} ssl_files_t;
+
+static void free_ssl_files(ssl_files_t* files) {
+    free(files->cert);
+    free(files->key);
+}
+
+// Both files, or false (and nothing to free) if one is missing or is not what it should be.
+static bool read_ssl_files(const char* cert_setting, const char* key_setting, ssl_files_t* files) {
+    files->cert = read_pem(cert_setting, DEFAULT_CACERT_PATH, &files->cert_len);
+    files->key = read_pem(key_setting, DEFAULT_PRVTKEY_PATH, &files->key_len);
+    bool cert_ok = https_setup_is_certificate(files->cert);
+    bool key_ok = https_setup_is_private_key(files->key);
+    if (cert_ok && key_ok) return true;
+
+    if (!cert_ok) ESP_LOGE(TAG, "The SSL certificate is missing or is not a PEM certificate");
+    if (!key_ok) ESP_LOGE(TAG, "The SSL key is missing or is not a PEM key without a password");
+    free_ssl_files(files);
+    return false;
+}
+
+bool http_server_ssl_files_ok(const char* cert_setting, const char* key_setting) {
+    ssl_files_t files;
+    if (!read_ssl_files(cert_setting, key_setting, &files)) return false;
+    free_ssl_files(&files);
+    return true;
+}
+
+// HTTPS with the settings of the plain server. ESP_ERR_NOT_FOUND: no usable certificate or key.
+static esp_err_t start_ssl(httpd_handle_t* server, const httpd_config_t* config) {
+    httpd_ssl_config_t ssl_config = HTTPD_SSL_CONFIG_DEFAULT();
+
+    // Take our server settings, but keep the task stack the TLS default asks for: a TLS
+    // handshake does not fit the plain server's stack, which this assignment used to set.
+    size_t ssl_stack_size = ssl_config.httpd.stack_size;
+    ssl_config.httpd = *config;
+
+    if (ssl_config.httpd.stack_size < ssl_stack_size) {
+        ssl_config.httpd.stack_size = ssl_stack_size;
+    }
+
+    // httpd_ssl_start() listens on this one, whatever httpd.server_port says.
+    ssl_config.port_secure = https_setup_port(Config.websocket_port);
+    ESP_LOGI(
+        TAG,
+        "Starting SSL server on port: %d (%d bytes free)",
+        ssl_config.port_secure,
+        esp_get_free_heap_size()
+    );
+
+    ssl_files_t files;
+    if (!read_ssl_files(Config.ssl_cacert_path, Config.ssl_prvtkey_path, &files)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    ESP_LOGI(TAG, "%s", files.cert);
+    ssl_config.EOM_SSL_CERT = (const uint8_t*)files.cert;
+    ssl_config.EOM_SSL_CERT_LEN = files.cert_len;
+    ssl_config.prvtkey_pem = (const uint8_t*)files.key;
+    ssl_config.prvtkey_len = files.key_len;
+    ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
+
+    esp_err_t err = httpd_ssl_start(server, &ssl_config); // keeps copies of both
+    free_ssl_files(&files);
+    return err;
 }
 
 static httpd_handle_t start_webserver(void) {
@@ -71,70 +154,26 @@ static httpd_handle_t start_webserver(void) {
     config.open_fn = websocket_open_fd;
     config.close_fn = websocket_close_fd;
 
-    if (!Config.use_ssl) {
+    if (Config.use_ssl) {
+        err = start_ssl(&server, &config);
+        if (err != ESP_OK) {
+            // Never plain HTTP instead, whatever went wrong. Whoever turned this on chose
+            // encryption: what clients send and read includes the Wi-Fi password (configSet,
+            // configList), and anyone who can make the start fail could have it in the clear.
+            // Without a server the device's own STOP, menus and toys go on working. The start is
+            // tried again at the next connect. configSet refuses use_ssl without the files
+            // (api/config.c), so this is a config.json edited by hand, a changed card, or memory.
+            ESP_LOGE(TAG, "HTTPS did not start (%s): no web server", esp_err_to_name(err));
+            if (err == ESP_ERR_NOT_FOUND) {
+                ui_toast("%s", _("SSL: no certificate.\nNo web page. Add it\nor set use_ssl false\nin config.json."));
+            } else {
+                ui_toast("%s", _("SSL did not start.\nNo web page. Restart\nor set use_ssl false\nin config.json."));
+            }
+            return NULL;
+        }
+    } else {
         ESP_LOGI(TAG, "Starting server on port: %d", config.server_port);
         err = httpd_start(&server, &config);
-    } else {
-        ESP_LOGI(
-            TAG,
-            "Starting SSL server on port: %d (%d bytes free)",
-            config.server_port,
-            esp_get_free_heap_size()
-        );
-
-        httpd_ssl_config_t ssl_config = HTTPD_SSL_CONFIG_DEFAULT();
-
-        // Take our server settings, but keep the task stack the TLS default asks for: a TLS
-        // handshake does not fit the plain server's stack, which this assignment used to set.
-        size_t ssl_stack_size = ssl_config.httpd.stack_size;
-        ssl_config.httpd = config;
-
-        if (ssl_config.httpd.stack_size < ssl_stack_size) {
-            ssl_config.httpd.stack_size = ssl_stack_size;
-        }
-
-        char path[CONFIG_PATH_MAX];
-
-        sniprintf(
-            path,
-            CONFIG_PATH_MAX,
-            "%s/%s",
-            fs_sd_root(),
-            Config.ssl_cacert_path ? Config.ssl_cacert_path : DEFAULT_CACERT_PATH
-        );
-
-        ssl_config.EOM_SSL_CERT_LEN = fs_read_file(path, (char**)&ssl_config.EOM_SSL_CERT);
-
-        if (ssl_config.EOM_SSL_CERT_LEN <= 0) {
-            ESP_LOGE(TAG, "Error reading CA Certificate.");
-            return NULL;
-        } else {
-            ESP_LOGI(TAG, "%s", ssl_config.EOM_SSL_CERT);
-        }
-
-        sniprintf(
-            path,
-            CONFIG_PATH_MAX,
-            "%s/%s",
-            fs_sd_root(),
-            Config.ssl_prvtkey_path ? Config.ssl_prvtkey_path : DEFAULT_PRVTKEY_PATH
-        );
-
-        ssl_config.prvtkey_len = fs_read_file(path, (char**)&ssl_config.prvtkey_pem);
-
-        if (ssl_config.prvtkey_len <= 0) {
-            ESP_LOGE(TAG, "Error reading SSL Private Key.");
-            free(ssl_config.EOM_SSL_CERT);
-            return NULL;
-        } else {
-            ESP_LOGI(TAG, "SSL private key loaded (%d bytes).", (int)ssl_config.prvtkey_len);
-        }
-
-        ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
-        err = httpd_ssl_start(&server, &ssl_config);
-
-        free(ssl_config.EOM_SSL_CERT);
-        free(ssl_config.prvtkey_pem);
     }
 
     if (err != ESP_OK) {

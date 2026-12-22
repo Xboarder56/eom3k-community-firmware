@@ -201,7 +201,7 @@ same calibration. It lists what has to hold first (Limit Scaling on, manual mode
 it measures it shows the step, the device's prompt ("Clench now", "Relax", "Too fast") and a bar
 with your clench against the rise that counts. The device shows it on its screen at the same time,
 and any button there stops it. The result shows the same values as the device's screen, with the
-reason if it is not used; **Apply** and **Set Reference** each ask before they change anything,
+reason if it is not used; **Use this adjustment** and **Make this my reference** each ask before they change anything,
 and **Stop** ends the measurement at any time. Details,
 including what plugins see: [Configuration.md](Configuration.md), "Pressure calibration".
 
@@ -493,6 +493,32 @@ Each row is one control step (about 35 a second). The columns, in short:
   The first row also says which firmware made the recording, for instance
   `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
 
+## Which Wi-Fi networks work
+
+The device needs a 2.4 GHz network with WPA2 or WPA3, or one without a password (since 2.1.3).
+**Old networks with WEP or only WPA (WPA1) are not supported**, nor are ones that ask for a user name or
+show a login page in the browser. The name can have up to 32 bytes (accented letters
+and emoji take more than one) and the password up to 63 characters; a WPA2 key of 64 hex digits
+works too.
+
+**A network without a password:** leave the password (`wifi_key`) empty; on the web page, Settings >
+WiFi Password > **No password**, then Save and restart. **Think twice: the control page and the
+WebSocket have no password of their own, so on an open network anyone nearby can open them, run the
+motor, change every setting and read what they show.** Nothing sent over such a network is encrypted
+either. With a password set, the device never joins an open or weaker network of the same name.
+
+When Networking > **Connect to ...** fails it says why (since 2.1.3):
+
+| Message | Meaning |
+|---|---|
+| Wrong password? | The network is there, but the password did not work. A very weak signal can look the same. |
+| Network not found. | No 2.4 GHz network of this name in range. Names are case-sensitive. |
+| The network needs a password. | No password is set, but the network has one. |
+| Network has no WPA2 or WPA3. | A password is set, but the network is open, or uses WEP or WPA1. |
+| No connection yet, still trying. | It took longer than 30 seconds, for instance because the router gave no address. |
+
+After any of these the device goes on trying by itself (next section).
+
 ## Wi-Fi reconnects by itself
 
 When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
@@ -501,6 +527,10 @@ from then on every minute. When it is back, the control page and the `.local` na
 without a restart. To stop the attempts, turn Networking > **Enable WiFi** off; turning it on
 starts connecting at once, without waiting on the device. Networking > **Disconnect** (shown while
 connected) keeps the device off the network until you connect again or restart it.
+
+With several access points (a mesh, repeaters) under one name the device joins the strongest one, at
+every connect and reconnect (since 2.1.3; before, the first one it found). It does not change over
+while the link holds, even if another one is stronger by then.
 
 ## Bluetooth accessories
 
@@ -684,7 +714,8 @@ The device has its own control page: open `http://<device address>/` (for exampl
 mode, the motor and every setting, starts recordings and downloads them, installs plugins, and has
 a STOP button on every page. Its Orgasm button (Live page) switches to manual mode and runs the
 motor at Motor Max Speed with one click. While the device's buttons are locked, the page's
-controls that change the device are off too, except STOP; Unlock is on its Device page. No password: anyone on your network can open it. See
+controls that change the device are off too, except STOP; Unlock is on its Device page. No password: anyone on your network can open it,
+and on a Wi-Fi network without a password anyone nearby. See
 [WebUI.md](WebUI.md).
 
 **STOP on the page (or an app's `stop` command)** switches to manual mode, turns the motor off and

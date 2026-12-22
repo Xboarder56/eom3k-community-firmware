@@ -8,6 +8,7 @@
 #include "ui/ui.h"
 #include "util/i18n.h"
 #include "util/plugin_config.h"
+#include "util/plugin_title.h"
 #include <esp_log.h>
 #include <stdlib.h>
 #include <string.h>
@@ -247,8 +248,9 @@ static void on_plugin_config_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         return;
     }
 
-    const char* plugin_name = mta_plugin_get_display_name(plugin);
-    if (plugin_name) {
+    const char* plugin_name =
+        plugin_title(mta_plugin_get_display_name(plugin), mta_plugin_get_name(plugin));
+    if (plugin_name[0] != '\0') {
         ESP_LOGI(TAG, "Opening config menu for plugin: %s", plugin_name);
         // Safe to write to title since PLUGIN_CONFIG_MENU is non-const
         snprintf(PLUGIN_CONFIG_MENU.title, UI_MENU_TITLE_MAX, "%s Config", plugin_name);
@@ -306,9 +308,10 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 
     for (size_t i = 0; i < count; i++) {
         mta_plugin_t* plugin = action_manager_get_plugin(i);
-        const char* name = mta_plugin_get_display_name(plugin);
+        const char* name =
+            plugin_title(mta_plugin_get_display_name(plugin), mta_plugin_get_name(plugin));
 
-        if (name) {
+        if (name[0] != '\0') {
             ESP_LOGD(TAG, "Adding plugin to menu: %s", name);
             ui_menu_item_t* item = ui_menu_add_item(m, name, on_plugin_select, plugin);
             // A plugin with settings opens a submenu of them.

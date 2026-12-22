@@ -134,7 +134,7 @@ const pageSettings = {
     for (const x of this.highs) top = Math.max(top, x[1]);
     setText(this.now, 'Now ' + (DETECT_NAMES[r.detectState] || r.detectState || '-').toLowerCase() + ' \u00b7 pressure +' + above + ' \u00b7 highest in 10 s +' + top);
   },
-  // all: also over what has been edited (after a save, or on first render).
+  // all: also over what has been edited (on first render).
   fill(c, all) {
     for (const f of Object.values(this.fields).concat(this.twins || [])) {
       const k = f.key;
@@ -185,10 +185,13 @@ const pageSettings = {
     bar.hidden = !d.length || !onPage('settings') || isLocked();
     document.body.classList.toggle('has-savebar', !bar.hidden);
     if (bar.hidden) return;
-    clear(bar,
-      h('span.grow', { text: d.length + (d.length === 1 ? ' unsaved change' : ' unsaved changes') }),
-      h('button', { type: 'button', text: 'Discard', onclick: () => this.discard() }),
-      h('button.primary', { type: 'button', text: 'Save', disabled: !conn.open, onclick: (e) => busy(e.currentTarget, () => this.save(), 'Not saved') }));
+    // Built once: this runs at every key typed and every poll, and its buttons keep the focus.
+    if (!bar.firstChild) {
+      this.saveBtn = h('button.primary', { type: 'button', text: 'Save', onclick: (e) => busy(e.currentTarget, () => this.save(), 'Not saved').then(() => this.updateBar()) });
+      add(bar, h('span.grow'), h('button', { type: 'button', text: 'Discard', onclick: () => this.discard() }), this.saveBtn);
+    }
+    setText(bar.firstChild, d.length + (d.length === 1 ? ' unsaved change' : ' unsaved changes'));
+    this.saveBtn.disabled = !conn.open || !!this.saveBtn.dataset.busy;
   },
   discard() {
     for (const f of this.dirty()) for (const g of this.copies(f.key)) g.set(f.base);
@@ -207,19 +210,47 @@ const pageSettings = {
       out[f.key] = f.get();
     }
     if (!d.length) return;
-    const r = await conn.request('configSet', out);
-    if (r.restartNeeded) markRestart(r.restartKeys || d.filter((f) => f.item.restart).map((f) => f.key));
-    const c = await conn.request('configList');
-    ingestConfig(c);
-    this.fill(store.config, true);
-    const fixed = d.filter((f) => !f.item.secret && f.key in store.config && store.config[f.key] !== out[f.key]);
-    if (fixed.length) {
-      toast('Saved. The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, store.config[f.key])).join(', '), 'warn', 10000);
-    } else {
-      toast('Saved.', 'ok');
+    if (out.wifi_on === false && overWifi()) {
+      if (!(await confirmDialog('Turn Wi-Fi off?', WIFI_OFF_TEXT, 'Turn off', true))) return;
+      if (isLocked()) throw new Error(LOCKED_TEXT);
     }
+    const f0 = store.info && store.info.features;
+    const tried = f0 && f0.includes('configResult') ? saveTried() : true;
+    const r = await conn.request('configSet', out);
+    if (r.notSaved) setNotSaved(r.notSaved);
+    const ignored = r.ignored || [];
+    if (r.restartNeeded) markRestart(r.restartKeys || d.filter((f) => f.item.restart).map((f) => f.key));
+    try {
+      ingestConfig(await conn.request('configList'));
+    } catch (e) {
+      toast('Sent, but the settings could not be read back: ' + e.message, 'warn', 10000);
+      return;
+    }
+    // The saved boxes show what the device has now. What it did not take, and what was typed since (in
+    // one of them too), stays, unsaved.
+    const took = d.filter((f) => !ignored.includes(f.key));
+    for (const f of took) if (f.get() === out[f.key]) for (const g of this.copies(f.key)) g.set(store.config[f.key]);
+    this.updateBar();
+    this.report(took, ignored, out, await (r.notSaved === 'no_sd' || tried));
     // Some limits depend on other settings (Motor Min Speed and Motor Max Speed): read them again.
     refreshSchemaLimits();
+  },
+  // What came of a save. told: the device has tried to save (store.notSaved then says how it went).
+  report(took, ignored, out, told) {
+    const names = (keys) => keys.map(labelOf).join(', ');
+    const c = store.config;
+    // No Bluetooth beside Wi-Fi without force_bt_coex: not a limit of the value.
+    const bt = took.length && out.bt_on === true && !c.bt_on;
+    const fixed = took.filter((f) => !f.item.secret && f.key in c && c[f.key] !== out[f.key] && !(bt && f.key === 'bt_on'));
+    const say = [];
+    if (took.length) say.push(!told ? 'In use. The device has not said yet whether it is saved.' : store.notSaved ? 'In use, but not saved: ' + notSavedText() : 'Saved.');
+    if (ignored.length) {
+      say.push('Not taken: ' + names(ignored) + '. ' + (ignored.some((k) => /ssl/.test(k)) ? 'Use SSL needs its certificate and key files on the SD card.' : 'The device cannot use what was entered.'));
+    }
+    if (fixed.length) say.push('The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, c[f.key])).join(', ') + '.');
+    if (bt) say.push('Bluetooth stays off because Wi-Fi is on. To have both, turn on Bluetooth With WiFi as well (Advanced, Networking).');
+    const ok = say.length === 1 && say[0] === 'Saved.';
+    toast(say.join(' '), ok ? 'ok' : 'warn', ok ? 0 : 10000);
   },
 };
 
