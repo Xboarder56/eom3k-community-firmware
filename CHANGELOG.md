@@ -189,11 +189,12 @@ of it with the firmware's own code, and not yet tried on a device.
     Update button.
 - **Update > Update Plugins** on the device: finds newer versions of the installed plugins, asks once and
   updates them ([doc/UserGuide.md](doc/UserGuide.md#updating-the-plugins)). Only with the motor off and no
-  session, recording or lock. A power cut leaves the old plugin or the new one.
+  session, recording or lock. A power cut leaves the old plugin or the new one. A plugin that comes with a
+  warning has to be updated on the web page the first time.
 - **Plugin settings on the web page:** a form for each plugin, also for texts the device's menu cannot edit,
   such as a lock plugin's Timer Address. While the controls are locked, a plugin can only be turned off.
-  Turning off the plugin that has the motor stops the motor; turning off or removing the one that locked the
-  controls unlocks them. Both also in the device's menu.
+  Turning off the plugin that has the motor stops the motor, and turning off the one that locked the controls
+  unlocks them, also in Plugin Settings on the device.
 - **Phone Link, experimental:** a paired phone controls the device over Bluetooth, without Wi-Fi
   ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
   - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is on,
@@ -225,10 +226,8 @@ of it with the firmware's own code, and not yet tried on a device.
   it leads to phone control and to the replay.
 
 ### Changed
-- **More free memory:** about 20 KB more than this version had before the clean-up, and about 10 KB more than
-  2.1.2, because ESP-IDF 6.1 and Phone Link need some of it. Calculated, not measured. Saving a setting takes
-  3 KB for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of
-  25.
+- **More free memory:** about 10 KB more than 2.1.2, calculated and not measured. Saving a setting takes 3 KB
+  for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
 - **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
@@ -241,6 +240,8 @@ of it with the firmware's own code, and not yet tried on a device.
   oldest.
 
 ### Fixed
+
+What is told in the past tense went wrong up to 2.1.2 and is fixed.
 
 **Limit, pauses and detection**
 - Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good after a lasting
