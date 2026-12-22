@@ -165,18 +165,3 @@ void test_web_origin_no_header(void) {
     _asked("192.168.1.20", NULL);
     TEST_ASSERT_EQUAL_INT(WEB_ORIGIN_NONE, web_origin_check(NULL, &self));
 }
-
-void test_web_origin_who_may_update(void) {
-    _asked("eom3k.lan", NULL);
-    TEST_ASSERT_TRUE(web_origin_may_update("http://eom3k.lan", "192.168.1.7", &self));
-    TEST_ASSERT_TRUE(web_origin_may_update(NULL, "192.168.1.7", &self));
-    TEST_ASSERT_TRUE(web_origin_may_update(NULL, "192.168.1.2", &self));
-    TEST_ASSERT_FALSE(web_origin_may_update("http://evil.example", "192.168.1.7", &self));
-    TEST_ASSERT_FALSE(web_origin_may_update("null", "192.168.1.7", &self));
-    // A plugin on the device that connects to the device, whatever it writes.
-    static const char* const itself[] = { "192.168.1.20", "127.0.0.1", "127.1.2.3", "", NULL };
-    for (size_t i = 0; i < 5; i++) {
-        TEST_ASSERT_FALSE(web_origin_may_update(NULL, itself[i], &self));
-        TEST_ASSERT_FALSE(web_origin_may_update("http://eom3k.lan", itself[i], &self));
-    }
-}

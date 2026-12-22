@@ -822,6 +822,35 @@ void websocket_job_done(void) {
     _unlock();
 }
 
+/** The address at one end of a socket, as 16 bytes (IPv4 mapped). */
+static bool _address_bytes(const struct sockaddr_storage* addr, uint8_t out[16]) {
+#if CONFIG_LWIP_IPV6
+    if (addr->ss_family == AF_INET6) {
+        memcpy(out, ((const struct sockaddr_in6*)addr)->sin6_addr.s6_addr, 16);
+        return true;
+    }
+#endif
+    if (addr->ss_family != AF_INET) return false;
+    ws_peer_map_ipv4((const uint8_t*)&((const struct sockaddr_in*)addr)->sin_addr.s_addr, out);
+    return true;
+}
+
+/**
+ * Is the device its own client? Only a plugin could be one (http_request, actions/http.c), and any web page
+ * can install a plugin, which comes without an Origin. By the code of ESP-IDF 4.4.6 and 6.1.1 it gets as far
+ * as the handshake, with its four headers, but cannot send a frame: what it can send behind the request
+ * is its body, which is announced in Content-Length, and the server throws that away unread. This is for the
+ * day one of these changes. Not known counts as itself.
+ */
+static bool _from_self(int sockfd) {
+    struct sockaddr_storage peer, local;
+    socklen_t peer_size = sizeof(peer), local_size = sizeof(local);
+    uint8_t a[16], b[16];
+    return getpeername(sockfd, (struct sockaddr*)&peer, &peer_size) != 0 ||
+           getsockname(sockfd, (struct sockaddr*)&local, &local_size) != 0 ||
+           !_address_bytes(&peer, a) || !_address_bytes(&local, b) || ws_peer_is_self(a, b);
+}
+
 esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
     // With IPv6 in the build (ESP-IDF 4.4's), the server's socket is IPv6 and takes IPv4 too: an
     // IPv4 peer comes as ::ffff:a.b.c.d. Without it (6.1, sdkconfig.idf61) it is IPv4.
@@ -879,6 +908,7 @@ esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
     client->last_command_ms = 0;
     client->transport = WS_TRANSPORT_WS;
     client->own_page = false;
+    client->from_self = _from_self(sockfd);
     _list_take();
     if (list_add(&_client_list, client) != NULL) _sessions++;
     _list_give();
@@ -934,7 +964,8 @@ esp_err_t websocket_note_origin(httpd_req_t* req) {
     };
     http_server_get_address(&self.https, &self.port);
     wifi_manager_get_mdns_name(mdns);
-    client->own_page = !cut && web_origin_may_update(origin, client->peer, &self);
+    client->own_page = !client->from_self && !cut &&
+                       web_origin_check(origin, &self) != WEB_ORIGIN_FOREIGN;
     return ESP_OK;
 }
 

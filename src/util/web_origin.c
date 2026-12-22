@@ -96,10 +96,3 @@ web_origin_t web_origin_check(const char* origin, const web_origin_self_t* self)
     }
     return WEB_ORIGIN_FOREIGN;
 }
-
-bool web_origin_may_update(const char* origin, const char* peer, const web_origin_self_t* self) {
-    // Not known who it is, or the device: by its own address or the loopback one.
-    if (peer == NULL || peer[0] == '\0' || strncmp(peer, "127.", 4) == 0) return false;
-    if (self->ip != NULL && strcmp(peer, self->ip) == 0) return false;
-    return web_origin_check(origin, self) != WEB_ORIGIN_FOREIGN;
-}

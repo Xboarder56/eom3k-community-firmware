@@ -48,13 +48,6 @@ typedef struct {
  */
 web_origin_t web_origin_check(const char* origin, const web_origin_self_t* self);
 
-/**
- * May the client at `peer` (its IP address) update the firmware? The own page and programs may, but never the
- * device itself: a plugin, which any web page can install, could open a WebSocket to the device it
- * runs on with http_request, and would come without an Origin.
- */
-bool web_origin_may_update(const char* origin, const char* peer, const web_origin_self_t* self);
-
 #ifdef __cplusplus
 }
 #endif

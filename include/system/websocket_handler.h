@@ -38,6 +38,8 @@ struct websocket_client {
     // Opened by the device's own page, or by a program and not a browser (websocket_note_origin). Only
     // firmware updates ask (api/firmware.c), and configSet for their address, remote_update_url. False until the handshake has said so.
     bool own_page;
+    // The connection comes from the device itself (websocket_open_fd): then own_page stays false.
+    bool from_self;
 };
 
 #define WS_TRANSPORT_WS 0

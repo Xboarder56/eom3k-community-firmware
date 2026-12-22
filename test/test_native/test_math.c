@@ -278,7 +278,6 @@ void test_web_origin_ipv6(void);
 void test_web_origin_own_address_whatever_host_says(void);
 void test_web_origin_malformed(void);
 void test_web_origin_no_header(void);
-void test_web_origin_who_may_update(void);
 
 // test_transfer.c
 void test_transfer_plugin_names(void);
@@ -612,6 +611,7 @@ void test_relax_gate_counts_only_after_relaxing(void);
 void test_ws_peer_ipv4_mapped_is_shown_as_ipv4(void);
 void test_ws_peer_other_ipv6_is_left_to_inet_ntop(void);
 void test_ws_peer_too_small_a_buffer_is_refused(void);
+void test_ws_peer_self(void);
 void test_stop_grab_button_after_stop_is_ignored(void);
 void test_stop_grab_button_before_stop_is_ignored(void);
 void test_stop_grab_next_push_counts(void);
@@ -768,7 +768,6 @@ int main(void) {
     RUN_TEST(test_web_origin_own_address_whatever_host_says);
     RUN_TEST(test_web_origin_malformed);
     RUN_TEST(test_web_origin_no_header);
-    RUN_TEST(test_web_origin_who_may_update);
     // end of test_web_origin.c
     // test_transfer.c
     RUN_TEST(test_transfer_plugin_names);
@@ -1152,6 +1151,7 @@ int main(void) {
     RUN_TEST(test_ws_peer_ipv4_mapped_is_shown_as_ipv4);
     RUN_TEST(test_ws_peer_other_ipv6_is_left_to_inet_ntop);
     RUN_TEST(test_ws_peer_too_small_a_buffer_is_refused);
+    RUN_TEST(test_ws_peer_self);
     RUN_TEST(test_stop_grab_button_after_stop_is_ignored);
     RUN_TEST(test_stop_grab_button_before_stop_is_ignored);
     RUN_TEST(test_stop_grab_next_push_counts);

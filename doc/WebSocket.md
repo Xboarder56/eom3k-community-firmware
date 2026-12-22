@@ -595,7 +595,7 @@ device's `http` is fine). A page cannot set any of the three headers. More to it
 - Without an `Origin` the client is allowed: it is a script or a tool, not a browser, and could write any
   header it likes. This keeps out web pages, not programs on your network: those need no password, as for
   every command.
-- The device itself is not: a plugin could open a WebSocket to the device it runs on.
+- A connection from the device to itself, as a plugin could make one, may not update it.
 - `remote_update_url`, where updates come from, belongs to it: `configSet` takes it from another web page no more than an update,
   and a plugin's `set_system_config` never.
 
