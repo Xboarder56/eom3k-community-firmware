@@ -139,6 +139,58 @@ class ReplayTest(unittest.TestCase):
         restarts = [i for i in range(1, len(rows)) if motor[i - 1] == 0 and motor[i] > 0 and over[i]]
         self.assertEqual(restarts, [])
 
+    def test_a_pause_goes_on_through_manual_mode(self):
+        # MANUAL (or a stop) and AUTO during a cooldown: the motor stays off for what is left of the
+        # pause.
+        settings = {"cooldown_delay_ms": 6000, "cooldown_random_ms": 0}
+
+        def record(name, do=()):
+            paths = [os.path.join(self.dir, name + end) for end in (".csv", ".json")]
+            make_fixture.make(*paths, overrides=settings, do=do)
+            with open(paths[0], newline="") as f:
+                return paths, list(csv.DictReader(f))
+
+        def restart(rows, after):
+            return next(int(r["millis"]) for r in rows
+                        if int(r["millis"]) > after and int(r["motor_speed"]) > 0)
+
+        _, rows = record("pause-plain")
+        # The pause counts from when arousal is back under the limit: `begun`.
+        due = restart(rows, next(int(r["millis"]) for r in rows if "denial" in r["events"]))
+        begun = due - 6000
+        denials = sum("denial" in r["events"] for r in rows)
+        t0 = 20030  # the recording starts here
+
+        for leave in ("manual", "client-stop"):
+            paths, rows = record("pause-" + leave, [(t0 + begun + 1000, leave), (t0 + begun + 3000, "auto")])
+            back = next(r for r in rows if "mode_auto" in r["events"] and int(r["millis"]) > begun)
+            self.assertLess(int(back["millis"]), begun + 3200)
+            self.assertLessEqual(abs(restart(rows, begun + 100) - due), 60, leave)
+            # Everything after it as before, the next stops too.
+            self.assertEqual(sum("denial" in r["events"] for r in rows), denials, leave)
+            code, out, _ = run("check", *paths)
+            self.assertEqual(code, 0, leave + "\n" + out)
+
+        # Over by the time automatic mode starts again: at once.
+        _, rows = record("pause-over", [(t0 + begun + 1000, "manual"), (t0 + begun + 8000, "auto")])
+        self.assertLess(restart(rows, begun + 100) - (begun + 8000), 200)
+        # A plugin's own start, and automatic mode after a plugin had the motor: at once.
+        _, rows = record("pause-plugin", [(t0 + begun + 1000, "manual"), (t0 + begun + 2000, "plugin-auto")])
+        self.assertLess(restart(rows, begun + 100) - (begun + 2000), 200)
+        for name, do in (("then-manual", [(1500, "plugin"), (2000, "manual"), (2500, "auto")]),
+                         ("then-auto", [(1500, "plugin"), (2500, "auto")])):
+            _, rows = record("pause-plugin-" + name, [(t0 + begun + at, what) for at, what in do])
+            self.assertLess(restart(rows, begun + 2400) - (begun + 2500), 200, name)
+
+    def test_a_recording_of_a_firmware_that_dropped_the_pause_still_passes(self):
+        # 1.3.0 to 2.1.2 restarted the motor at once: what plugin-auto does.
+        paths = [os.path.join(self.dir, "pause-dropped" + end) for end in (".csv", ".json")]
+        with open(self.files["session"][0], newline="") as f:
+            stop = next(int(r["millis"]) for r in csv.DictReader(f) if "denial" in r["events"])
+        make_fixture.make(*paths, do=[(20030 + stop + 500, "manual"), (20030 + stop + 1000, "plugin-auto")])
+        code, out, _ = run("check", *paths)
+        self.assertEqual(code, 0, out)
+
     def test_clench_boost_ends_when_the_resting_pressure_stays_up(self):
         # Air is added at 106 s, between squeezes: the pressure stays 330 counts up. In every detection mode Clench Boost
         # ends once that "clench" has lasted Sustained Fallback, and the motor runs again. The

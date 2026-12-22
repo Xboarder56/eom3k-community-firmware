@@ -52,6 +52,10 @@ void replay_seed_cooldown(unsigned long start_ms) {
     output_state.motor_speed = 0;
 }
 
+void replay_end_cooldown(void) {
+    output_state.control_state = OC_STATE_RESUMING;
+}
+
 void replay_seed_running(void) {
     output_state.control_state = OC_STATE_RUNNING;
     output_state.resume_start_ms =

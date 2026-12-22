@@ -32,6 +32,8 @@ int replay_ctl_state(void);
 /** Put the automatic control into COOLDOWN or RUNNING, as it was when the recording began. */
 void replay_seed_cooldown(unsigned long start_ms);
 void replay_seed_running(void);
+/** Drop a pause that has not run out, in manual mode: automatic mode then starts at once. */
+void replay_end_cooldown(void);
 void replay_set_motor_speed(double speed);
 unsigned long replay_cooldown_start_ms(void);
 void replay_set_cooldown_jitter(unsigned long ms);

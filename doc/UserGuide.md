@@ -15,7 +15,8 @@ On the main screen (the one with the arousal bar):
   Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
   Auto CSV Record and Knob Marks.
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
-- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control.
+- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control. If you go
+  back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 

@@ -230,6 +230,10 @@ Bluetooth stack is short of buffers, and a real session.
   [Configuration.md](doc/Configuration.md) now has every setting (the screen, knob light and network ones
   were missing), says which values are corrected and which ignored, and when Arousal Decay Mode 1 is
   faster or slower. `examples/config.json` has the three Series settings.
+- **MANUAL or STOP, then AUTO, skipped the rest of the pause after a stop.** The motor started again at
+  once, however long Cooldown Delay was. The pause now goes on meanwhile, as up to 1.2.0, and automatic
+  mode starts in what is left of it, with the motor off. A plugin that has taken the motor or starts
+  automatic mode itself still starts at once. Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less
