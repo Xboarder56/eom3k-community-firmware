@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 #define WIFI_SSID_HELP _HELPSTR("Your WiFi SSID.")
-#define WIFI_KEY_HELP _HELPSTR("Your WiFi Password.")
+#define WIFI_KEY_HELP _HELPSTR("Your WiFi Password. Empty for a network without one; anyone nearby can then open the control page.")
 #define WIFI_ON_HELP _HELPSTR("Enable WiFi and the Websocket server. Cannot be enabled if Bluetooth is on.")
 #define BT_DISPLAY_NAME_HELP _HELPSTR("Bluetooth device name, you might wanna change this.")
 #define BT_ON_HELP _HELPSTR("Enable Bluetooth connectivity. Cannot be enabled if WiFi is on.")

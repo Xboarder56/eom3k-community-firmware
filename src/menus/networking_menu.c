@@ -139,6 +139,8 @@ on_default_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_
             // What an attempt found out first, also when the time ran out before the last one.
             if (failure == WIFI_JOIN_WRONG_PASSWORD) {
                 errstr = _("Wrong password?");
+            } else if (failure == WIFI_JOIN_NEEDS_PASSWORD) {
+                errstr = _("The network needs a password.");
             } else if (failure == WIFI_JOIN_SECURITY) {
                 errstr = _("Network has no WPA2 or WPA3.");
             } else if (failure == WIFI_JOIN_NOT_FOUND) {

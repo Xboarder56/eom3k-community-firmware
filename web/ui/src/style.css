@@ -431,6 +431,7 @@ input:invalid { border-color: var(--danger); }
 .seg { display: inline-flex; border-radius: var(--radius-s); background: var(--surface-2); overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: none; min-width: 6.5em; }
 .seg button[aria-pressed="true"] { background: var(--border); background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); font-weight: 600; }
+button.small[aria-pressed="true"] { background: var(--border); background: color-mix(in srgb, var(--text) 18%, var(--surface-2)); font-weight: 600; }
 
 /* live */
 /* The ring: the figure and "limit N" under it stay clear of the stroke (four digits get a

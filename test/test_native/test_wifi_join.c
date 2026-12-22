@@ -36,21 +36,27 @@ void test_wifi_join_tells_a_wrong_password_from_a_missing_network(void) {
     static const uint8_t password[] = { 15, 202, 204 }, missing[] = { 201, 212 };
     static const uint8_t security[] = { 210, 211 }, other[] = { 0, 1, 2, 4, 8, 39, 200, 203, 205, 255 };
     for (size_t i = 0; i < sizeof(password); i++)
-        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_WRONG_PASSWORD, wifi_join_failure(password[i]));
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_WRONG_PASSWORD, wifi_join_failure(password[i], true));
     for (size_t i = 0; i < sizeof(missing); i++)
-        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_NOT_FOUND, wifi_join_failure(missing[i]));
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_NOT_FOUND, wifi_join_failure(missing[i], true));
     for (size_t i = 0; i < sizeof(security); i++)
-        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_SECURITY, wifi_join_failure(security[i]));
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_SECURITY, wifi_join_failure(security[i], true));
     for (size_t i = 0; i < sizeof(other); i++)
-        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_FAILED, wifi_join_failure(other[i]));
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_FAILED, wifi_join_failure(other[i], true));
+    // Without a password set, both mean that the network has one.
+    for (size_t i = 0; i < sizeof(password); i++)
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_NEEDS_PASSWORD, wifi_join_failure(password[i], false));
+    for (size_t i = 0; i < sizeof(security); i++)
+        TEST_ASSERT_EQUAL_INT(WIFI_JOIN_NEEDS_PASSWORD, wifi_join_failure(security[i], false));
+    TEST_ASSERT_EQUAL_INT(WIFI_JOIN_NOT_FOUND, wifi_join_failure(201, false));
 }
 
 void test_wifi_join_the_most_telling_failure_stands(void) {
     wifi_join_failure_t f = WIFI_JOIN_NO_FAILURE;
-    f = wifi_join_worse(f, wifi_join_failure(205));
+    f = wifi_join_worse(f, wifi_join_failure(205, true));
     TEST_ASSERT_EQUAL_INT(WIFI_JOIN_FAILED, f);
-    f = wifi_join_worse(f, wifi_join_failure(15));
-    f = wifi_join_worse(f, wifi_join_failure(201));
-    f = wifi_join_worse(f, wifi_join_failure(205));
+    f = wifi_join_worse(f, wifi_join_failure(15, true));
+    f = wifi_join_worse(f, wifi_join_failure(201, true));
+    f = wifi_join_worse(f, wifi_join_failure(205, true));
     TEST_ASSERT_EQUAL_INT(WIFI_JOIN_WRONG_PASSWORD, f);
 }

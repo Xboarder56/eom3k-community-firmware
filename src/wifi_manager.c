@@ -66,7 +66,15 @@ static uint32_t s_backoff_logged_ms = 0; // the pause last logged: one line per 
 // (util/wifi_join.h). Written on the event task, except where a connect clears it.
 static volatile wifi_join_failure_t s_failure = WIFI_JOIN_NO_FAILURE;
 
+// A password was given for the network asked for: only WPA2 or WPA3 will do then.
+static volatile bool s_has_password = false;
+
 // util/wifi_join.c knows the driver's reasons by number.
+_Static_assert(
+    WIFI_AUTH_OPEN < WIFI_AUTH_WPA2_PSK && WIFI_AUTH_WEP < WIFI_AUTH_WPA2_PSK &&
+        WIFI_AUTH_WPA_PSK < WIFI_AUTH_WPA2_PSK && WIFI_AUTH_WPA3_PSK > WIFI_AUTH_WPA2_PSK,
+    "the modes below WPA2 are the weaker ones"
+);
 _Static_assert(
     WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT == 15 && WIFI_REASON_NO_AP_FOUND == 201 &&
         WIFI_REASON_AUTH_FAIL == 202 && WIFI_REASON_HANDSHAKE_TIMEOUT == 204,
@@ -161,7 +169,18 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 esp_wifi_connect();
             }
         } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
-            if (!drop_unwanted_link()) s_failure = WIFI_JOIN_NO_FAILURE;
+            if (drop_unwanted_link()) return;
+            // The driver is told to take nothing weaker (threshold.authmode). Should it ever do
+            // so all the same, an open network of the same name must not get the device: leave
+            // before it asks for an address. The disconnection counts as a failed attempt.
+            wifi_auth_mode_t mode = ((wifi_event_sta_connected_t*)event_data)->authmode;
+            if (s_has_password && mode < WIFI_AUTH_WPA2_PSK) {
+                ESP_LOGE(TAG, "WiFi link without WPA2 or WPA3 (mode %d): dropping it", (int)mode);
+                s_failure = wifi_join_worse(s_failure, WIFI_JOIN_SECURITY);
+                esp_wifi_disconnect();
+                return;
+            }
+            s_failure = WIFI_JOIN_NO_FAILURE;
         } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
             // mDNS stays up: it follows the link through its own WIFI_EVENT/IP_EVENT handler and
             // announces again on the next IP. Never mdns_free() here. This runs on the event loop
@@ -182,7 +201,7 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
             }
 
             uint8_t reason = ((wifi_event_sta_disconnected_t*)event_data)->reason;
-            wifi_join_failure_t failure = wifi_join_failure(reason);
+            wifi_join_failure_t failure = wifi_join_failure(reason, s_has_password);
             s_failure = wifi_join_worse(s_failure, failure);
 
             if (s_retry_num < WIFI_MAX_CONNECTION_RETRY) {
@@ -327,6 +346,10 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
         return ESP_ERR_INVALID_ARG;
     }
 
+    // Without a password: an open network. With one: WPA2 or WPA3, never anything weaker of the
+    // same name (WEP and WPA1 are not supported).
+    bool has_password = key != NULL && key[0] != '\0';
+
     wifi_config_t wifi_config = {
         .sta = {
             // Listen on every channel, then join the strongest access point of that name. The
@@ -339,7 +362,7 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
             .scan_method = WIFI_ALL_CHANNEL_SCAN,
             .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
             .threshold.rssi = -127, // any signal
-            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            .threshold.authmode = has_password ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN,
             .pmf_cfg = {
                 .capable = true,
                 .required = false,
@@ -362,6 +385,7 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
     s_restarting = true; // cleared by the station's start event
     esp_wifi_stop();
     s_failure = WIFI_JOIN_NO_FAILURE;
+    s_has_password = has_password;
     xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
     // Reachable from the menu's Wi-Fi On (no restart), so not ESP_ERROR_CHECK: with too little heap
     // the start fails (ESP_ERR_NO_MEM), and an abort there halted the device. The station stays

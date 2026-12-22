@@ -84,6 +84,11 @@ Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
+  Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
+  run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
+  open or weaker network of the same name. WEP and WPA1 stay unsupported. Checked with a
+  simulated radio; not yet tried on a device.
 - **Four new vibration modes, experimental** (Edging Settings > Vibration Mode; `vibration_mode` 5 to
   8; the web page's Vibration Mode). Not yet tried on a device. Each stays between Motor Min Speed and
   Motor Max Speed and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench
@@ -403,8 +408,8 @@ Bluetooth stack is short of buffers, and a real session.
   bytes, the longest there is; the setting used to take 64. Checked with a simulated radio; not yet
   tried on a device.
 
-- **Networking > Connect says why it failed:** "Wrong password?", "Network not found." or "Network
-  has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
+- **Networking > Connect says why it failed:** "Wrong password?", "Network not found.", "The
+  network needs a password." or "Network has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
   networks work (doc/UserGuide.md). Not yet tried on a device.
 
 - **A lock text cut inside an accented letter or emoji took every browser offline.** A reason longer than

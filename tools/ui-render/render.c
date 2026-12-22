@@ -464,6 +464,7 @@ static void check_connect_message(void) {
         { ESP_FAIL, WIFI_JOIN_WRONG_PASSWORD, "Wrong password?" },
         { ESP_ERR_TIMEOUT, WIFI_JOIN_WRONG_PASSWORD, "Wrong password?" },
         { ESP_FAIL, WIFI_JOIN_NOT_FOUND, "Network not found." },
+        { ESP_FAIL, WIFI_JOIN_NEEDS_PASSWORD, "The network needs a password." },
         { ESP_FAIL, WIFI_JOIN_SECURITY, "Network has no WPA2 or WPA3." },
         { ESP_ERR_TIMEOUT, WIFI_JOIN_NO_FAILURE, "No connection yet, still trying." },
     };
