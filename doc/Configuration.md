@@ -13,6 +13,9 @@ Ways to change a setting:
 - editing `config.json` on the SD card and restarting.
 
 `$version` is the config file format. Leave it as it is: the firmware upgrades older files itself.
+From 1.2.0 or older (*2.1.3*), `edge_delay`, `max_additional_delay`, `minimum_on_time` and
+`motor_start_speed` become `cooldown_delay_ms`, `cooldown_random_ms`, `arousal_holdoff_ms` and
+`motor_min_speed`, unless the file already has those.
 
 ## How edging works
 

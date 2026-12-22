@@ -27,6 +27,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Bluetooth:** the first start of 2.1.3 clears the pairings of plugins that use encrypted
   Bluetooth (`ble_secure`). Pair those accessories again. To go back to 2.0.x or the stock firmware
   later, install 2.1.1 or 2.1.2 first and let it start once.
+- **From 1.2.0 or older (0.x too):** Edge Delay, Max Additional Delay, Minimum On Time and Motor Start
+  Speed now keep their values, as Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
+  Speed. Updating to 1.3.0 up to 2.1.2 dropped them: if you came that way, check those four in
+  Edging Settings.
 - No setting changes value, but **Motor Ramp Time 0 now means full speed at once** (see below).
 
 ### In short
@@ -200,6 +204,13 @@ Bluetooth stack is short of buffers, and a real session.
   the hold-off, so a typing mistake such as 300000 on the web page or in `config.json` gave five
   minutes without a stop after every start. It is now at most 30000 (30 s, the menu's top) however it
   is set. Checked on the host.
+- **An update from 1.2.0 or older (0.x too) dropped four timing settings.** Edge Delay, Max Additional Delay, Minimum
+  On Time and Motor Start Speed were deleted from the settings file, and the settings that replaced
+  them started at their defaults: the 0.6.4 pause of 10 to 20 seconds after a stop became 1 to 2
+  seconds. Their values now go to Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
+  Speed. One of these that is already in the file is not changed, Arousal Hold-Off is held at 30 s,
+  and Motor Min Speed at Motor Max Speed. A device already updated to 1.3.0 or later has lost the old values.
+  Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

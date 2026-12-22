@@ -397,6 +397,9 @@ void test_rename_ignores_anything_but_an_object(void);
 void test_migrate_6_moves_the_former_feed_addresses(void);
 void test_migrate_6_leaves_other_values_alone(void);
 void test_migrate_chain_to_6(void);
+void test_migrate_4_carries_the_edge_timing_over(void);
+void test_migrate_4_never_replaces_a_new_setting(void);
+void test_migrate_4_adds_nothing_that_is_not_there(void);
 
 // test_ws_backpressure.c
 void test_ws_readings_sent_when_heap_and_socket_allow(void);
@@ -698,6 +701,9 @@ int main(void) {
     RUN_TEST(test_migrate_6_moves_the_former_feed_addresses);
     RUN_TEST(test_migrate_6_leaves_other_values_alone);
     RUN_TEST(test_migrate_chain_to_6);
+    RUN_TEST(test_migrate_4_carries_the_edge_timing_over);
+    RUN_TEST(test_migrate_4_never_replaces_a_new_setting);
+    RUN_TEST(test_migrate_4_adds_nothing_that_is_not_there);
     // end of test_config_rename.c
     // test_redact.c
     RUN_TEST(test_redact_config_get_prints_stars);

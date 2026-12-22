@@ -57,14 +57,27 @@ migration_result_t migrate_to_3(cJSON* root) {
     return MIGRATION_COMPLETE;
 }
 
+// Give a number to the setting that took over from old_key, unless the file has that one already.
+// old_key is gone afterwards either way.
+static void _carry_number(cJSON* root, const char* old_key, const char* new_key) {
+    cJSON* old = cJSON_GetObjectItem(root, old_key);
+    if (cJSON_IsNumber(old) && !cJSON_HasObjectItem(root, new_key)) {
+        cJSON_AddItemToObject(root, new_key, cJSON_CreateNumber(old->valuedouble));
+    }
+    cJSON_DeleteItemFromObject(root, old_key);
+}
+
 /**
- * Remove deprecated edge timing and random delay config keys (license review, v1.3.0).
+ * Edge timing and random delay keys of 0.x to 1.2.0, replaced in v1.3.0. The settings that replaced
+ * them mean the same, in the same units (0.6.4 and 1.2.0: milliseconds, and a speed of 0-255), so
+ * they get the values. The range check follows, as for any file: the hold-off is at most
+ * AROUSAL_HOLDOFF_MS_MAX, and Motor Min Speed is lowered to Motor Max Speed.
  */
 migration_result_t migrate_to_4(cJSON* root) {
-    cJSON_DeleteItemFromObject(root, "motor_start_speed");
-    cJSON_DeleteItemFromObject(root, "edge_delay");
-    cJSON_DeleteItemFromObject(root, "max_additional_delay");
-    cJSON_DeleteItemFromObject(root, "minimum_on_time");
+    _carry_number(root, "motor_start_speed", "motor_min_speed");
+    _carry_number(root, "edge_delay", "cooldown_delay_ms");
+    _carry_number(root, "max_additional_delay", "cooldown_random_ms");
+    _carry_number(root, "minimum_on_time", "arousal_holdoff_ms");
 
     return MIGRATION_COMPLETE;
 }
