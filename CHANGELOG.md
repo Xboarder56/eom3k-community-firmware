@@ -316,6 +316,13 @@ and no iPhone was tried.
   in this fork's examples or plugin repository uses `delay` (doc/PluginHostAPI.md).
 
 ### Fixed
+- **A turn of the knob could start the motor again after STOP.** If something held the device up for a moment, a
+  turn (or a press) made before the stop was handled after it. Whatever was turned or pressed before a
+  stop does nothing now.
+- **A plugin that took the motor from automatic mode and set it to 0** could, very rarely, lose that 0: the motor
+  then ran on without a limit until STOP. The same for a client's `setMode` plugin with `setMotor` 0.
+- **A lock taken while the Update menu prepared an update** could not be taken off again from the web page, and BACK
+  did nothing. Unlocking works during an update now, locking does not.
 - **A power cut during a plugin install could lose a plugin** that is kept as a file in the `plugins` folder itself
   (`plugins/foo.json`, not `plugins/foo/plugin.json`): the old file stayed behind as `foo.prev` and was not put
   back at the next start. Now both kinds are.

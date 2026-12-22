@@ -161,6 +161,7 @@ static void orgasm_task(void* args) {
 static void hal_task(void* args) {
     // for (;;) {
     eom_hal_tick();
+    ui_inputs_polled();
 
     // vTaskDelay(1);
     // }

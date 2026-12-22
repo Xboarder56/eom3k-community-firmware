@@ -14,6 +14,11 @@ void test_add(void) {
 }
 
 // test_phone_link.c
+void test_input_gate_turn_before_a_stop_does_not_count(void);
+void test_input_gate_turn_read_with_the_stop_button_does_not_count(void);
+void test_input_gate_a_whole_push_is_ignored(void);
+void test_input_gate_a_lost_release_does_not_reach_the_next_push(void);
+void test_input_gate_stop_always_counts(void);
 void test_phone_frame_size(void);
 void test_phone_frame_encode_vectors(void);
 void test_phone_frame_decode_vectors(void);
@@ -1419,5 +1424,10 @@ int main(void) {
     RUN_TEST(test_plugin_version_order);
     RUN_TEST(test_plugin_firmware_fits);
     RUN_TEST(test_plugin_permissions_new);
+    RUN_TEST(test_input_gate_turn_before_a_stop_does_not_count);
+    RUN_TEST(test_input_gate_turn_read_with_the_stop_button_does_not_count);
+    RUN_TEST(test_input_gate_a_whole_push_is_ignored);
+    RUN_TEST(test_input_gate_a_lost_release_does_not_reach_the_next_push);
+    RUN_TEST(test_input_gate_stop_always_counts);
     return UNITY_END();
 }

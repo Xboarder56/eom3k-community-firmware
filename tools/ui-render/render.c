@@ -72,7 +72,7 @@ static const char* state_name = "default";
 #define PROBLEM(...) do { problems++; fprintf(stderr, "ui-render: PROBLEM: "); fprintf(stderr, __VA_ARGS__); fprintf(stderr, "\n"); } while (0)
 
 /* ---- driving the UI ---- */
-static void pass(void) { host_clock_us += 10000; ui_tick(); }
+static void pass(void) { host_clock_us += 10000; ui_inputs_polled(); ui_tick(); } /* as the main loop */
 static void run_ms(unsigned long t) { for (unsigned long i = 0; i < t; i += 10) pass(); }
 static void click(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(b, EOM_HAL_BUTTON_PRESS); run_ms(60); }
 static void turn(int d) { host_encoder_cb(d); run_ms(40); }

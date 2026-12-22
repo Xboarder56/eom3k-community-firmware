@@ -1288,7 +1288,6 @@ static void _disconnected(void) {
     }
     char* next = _next_msg;
     _next_msg = NULL;
-    TaskHandle_t task = _task;
     _fast_adv_until = _now() + PHONE_FAST_ADV_MS;
     portEXIT_CRITICAL(&_mux);
     free(queued);
@@ -1301,7 +1300,8 @@ static void _disconnected(void) {
         ble_store_util_delete_peer(&created_id);
     }
     _connection_reset();
-    if (task != NULL) xTaskNotifyGive(task); // it ends now that the phone has gone
+    // The command task, if there is one, sees within a second that the phone has gone. Not told: it may be
+    // deleting itself just now.
     ESP_LOGI(TAG, "Phone disconnected");
 }
 

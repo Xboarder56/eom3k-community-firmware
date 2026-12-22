@@ -21,6 +21,7 @@
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/knob_light.h"
+#include "update_mode.h"
 #include "util/inflation.h"
 #include "util/name_cut.h"
 #include "util/plugin_title.h"
@@ -300,6 +301,12 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
     cJSON* locked = cJSON_GetObjectItem(command, "locked");
     if (!cJSON_IsBool(locked)) return CMD_ARG_ERR;
 
+    // During an update a lock can only be taken off: with it, nobody could leave the Update menu.
+    if (cJSON_IsTrue(locked) && update_mode_active()) {
+        websocket_add_error(response, "Firmware update in progress", "updating");
+        return CMD_FAIL;
+    }
+
     if (cJSON_IsTrue(locked)) {
         cJSON* reason = cJSON_GetObjectItem(command, "reason");
         const char* reason_str =
@@ -325,6 +332,7 @@ static command_err_t cmd_set_lock(cJSON* command, cJSON* response, websocket_cli
 static const websocket_command_t cmd_set_lock_s = {
     .command = "setLock",
     .func = &cmd_set_lock,
+    .during_update = true,
 };
 
 /**

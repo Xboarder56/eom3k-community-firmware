@@ -54,7 +54,7 @@ const fwUpdate = {
       this.box.hidden = false;
       if (s.state !== 'idle' && !this.job) this.follow({ from: s.partition, theirs: true });
     }, (e) => {
-      if (e.code === 'unknown_command') this.box.hidden = true;
+      if (e.code === 'unknown_command' && !this.job) this.box.hidden = !this.old;
     }));
     return this.box;
   },
@@ -154,14 +154,17 @@ const fwUpdate = {
         end = this.show(job, i);
       } catch (e) {
         this.stop.hidden = true;
-        if (job.restarts || !conn.open) this.say(job.restarts ? 'The device restarts. This page connects again by itself.' : 'Connection lost. Connecting again...');
+        // Firmware before 2.1.3 does not know the command: the way back worked.
+        this.old = e.code === 'unknown_command';
+        if (this.old) end = ['The device runs a version before 2.1.3 now. To update it again, use its own Update menu.', 'ok'];
+        else if (job.restarts || !conn.open) this.say(job.restarts ? 'The device restarts. This page connects again by itself.' : 'Connection lost. Connecting again...');
         if (Date.now() - heard > 120000) end = ['The device has not come back. Look at its screen; if nothing helps, switch it off and on.', 'warn'];
       }
       if (!end) await sleep(1000);
     }
     this.job = null;
     store.updating = false;
-    this.check.hidden = this.pick.hidden = false;
+    this.check.hidden = this.pick.hidden = !!this.old;
     this.stop.hidden = this.bar.hidden = true;
     this.say(end[0], end[1]);
   },

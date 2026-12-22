@@ -103,7 +103,7 @@ message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`,
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
 During a firmware update, or while the device updates its plugins (Update > Update Plugins), every command
-but `stop`, `firmwareInfo`, `firmwareOnline` and `firmwareUpload` is answered `busy`; `updating`, which some commands
+but `stop`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` and unlocking (`setLock` false) is answered `busy`; `updating`, which some commands
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
@@ -567,7 +567,7 @@ update. Takes `{}`.
 (`state` `preparing`); then the device prepares, which takes up to about 15 seconds while toys
 disconnect: it disconnects every Bluetooth accessory and a Phone Link phone, stops wired accessories,
 and pauses Bluetooth. From then until the restart nothing can start the motor, plugins stand still and
-every other command but `stop` is answered `busy`. Ask `firmwareInfo` about once a second. When the
+every other command but `stop` and unlocking (`setLock` false) is answered `busy`. Ask `firmwareInfo` about once a second. When the
 new firmware is in place `state` is `restarting` for about 3 seconds, then the device closes the
 connections (1012) and restarts. If it ends in any other way, the firmware that ran goes on running,
 everything works again, Bluetooth is started again (the toys must be connected again), `state` is
