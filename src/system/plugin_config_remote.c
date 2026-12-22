@@ -13,6 +13,7 @@
 #include "ui/control_lock.h"
 #include "update_mode.h"
 #include "util/name_cut.h"
+#include "util/plugin_title.h"
 #include "util/plugin_live.h"
 #include <stdlib.h>
 #include <string.h>
@@ -442,10 +443,11 @@ static void config_run(plugin_config_job_t* job) {
     }
 
     if (!job->set) {
-        const char* display = mta_plugin_get_display_name(plugin);
+        const char* display =
+            plugin_title(mta_plugin_get_display_name(plugin), mta_plugin_get_name(plugin));
         cJSON* reply = cJSON_CreateObject();
         cJSON* settings = NULL;
-        if (reply != NULL && cJSON_AddStringToObject(reply, "displayName", display ? display : "")) {
+        if (reply != NULL && cJSON_AddStringToObject(reply, "displayName", display)) {
             settings = cJSON_AddArrayToObject(reply, "settings");
         }
         if (settings == NULL) {

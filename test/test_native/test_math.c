@@ -66,6 +66,9 @@ void test_https_setup_ports(void);
 void test_https_setup_knows_a_certificate_and_a_key(void);
 // end of test_https_setup.c
 
+// test_plugin_title.c
+void test_plugin_title(void);
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -1089,5 +1092,8 @@ int main(void) {
     // test_https_setup.c
     RUN_TEST(test_https_setup_ports);
     RUN_TEST(test_https_setup_knows_a_certificate_and_a_key);
+
+    // test_plugin_title.c
+    RUN_TEST(test_plugin_title);
     return UNITY_END();
 }

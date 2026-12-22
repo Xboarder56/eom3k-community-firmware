@@ -602,6 +602,18 @@ void websocket_run_command(
     websocket_add_error(response, "NOT IMPLEMENTED", "unknown_command");
 }
 
+// The nonce goes back as it was sent, a number or a text. (Numbers used to be cut to a 32-bit
+// integer, so a client that uses its clock in ms could not match its replies. cJSON prints 15
+// digits.) Anything else, which
+// was never of use, as a number as before.
+static bool _add_nonce(cJSON* reply, const cJSON* nonce) {
+    if (cJSON_IsString(nonce)) {
+        return cJSON_AddStringToObject(reply, "nonce", nonce->valuestring) != NULL;
+    }
+    double value = cJSON_IsNumber(nonce) ? nonce->valuedouble : nonce->valueint;
+    return cJSON_AddNumberToObject(reply, "nonce", value) != NULL;
+}
+
 void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t* client) {
     cJSON* el = NULL;
     char* key = NULL;
@@ -627,9 +639,7 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
 
             // A command that could not report its result, or whose reply the client could not
             // match to its request, is not run at all.
-            if (cmd_rsp == NULL || (nonce != NULL && cJSON_AddNumberToObject(
-                                                         cmd_rsp, "nonce", nonce->valueint
-                                                     ) == NULL)) {
+            if (cmd_rsp == NULL || (nonce != NULL && !_add_nonce(cmd_rsp, nonce))) {
                 cJSON_Delete(cmd_rsp);
                 // Except a stop: it needs no memory, only its reply does.
                 if (strcmp(key, "stop") == 0) orgasm_control_stop();

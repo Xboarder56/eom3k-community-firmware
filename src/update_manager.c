@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "util/idf_compat.h"
 #include "util/update_feed.h"
 
@@ -478,7 +479,7 @@ update_manager_list_local_updates(um_update_callback_t* on_result, void* cb_arg)
         while ((dir = readdir(d)) != NULL) {
             size_t name_len = strlen(dir->d_name);
             if (dir->d_type != DT_REG || name_len < 4 ||
-                strcmp(dir->d_name + name_len - 4, ".bin") || dir->d_name[0] == '.')
+                strcasecmp(dir->d_name + name_len - 4, ".bin") || dir->d_name[0] == '.')
                 continue;
 
             char* path;

@@ -39,8 +39,8 @@ arguments to that command. Responses streamed from the device should be handled 
 
 Multiple commands can be sent in either direction, but only one of each command type can be specified. It is recommended
 that you send only one command per request. To track responses to commands, you can use the “nonce” parameter, which 
-some commands support. This is a numeric identifier that is returned with the associated response and can be used to 
-filter duplicate responses.
+every command that takes an object supports. This is a number or a text that is returned with the associated response
+and can be used to filter duplicate responses. A number may have up to 15 digits; send a longer one as text. Before 2.1.3 only whole numbers up to 2147483647 came back as sent.
 
 **Replies.** Every command's reply comes back under the command's name. A `nonce` is returned
 only when the command's value is an object that has one (`"getState": {"nonce": 7}`; a bare value
@@ -51,6 +51,16 @@ has `error` and/or `errno` and `code` (below).
 **Text.** Everything the device sends is valid UTF-8 (since 2.1.3). A setting or plugin text that is
 not, such as a network name in a `config.json` saved in another encoding, has its bad bytes sent as `?`;
 do not send such a value back with `configSet`.
+
+**Who hears of a change.** A client is told of what others do only by the messages it subscribes to
+(`streamReadings`, `streamEvents`). No event says that another client, or someone at the device, started or
+stopped a recording, changed a plugin's settings, removed a plugin or reset the denial count: ask
+`getState` (or `pluginConfig`, `logList`) now and then if your client shows these.
+
+**Four connections.** The server has room for four, page loads included. A fifth is let in, and the one that has
+**sent** nothing for the longest time is closed for it, also if it is receiving readings. A client that only listens
+should send a WebSocket ping or a small command (`time`, `getState`) every 10 seconds or so, and reconnect when
+it is closed.
 
 ### Compatibility, errors and limits
 
@@ -87,13 +97,15 @@ never for `stop`),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
 ran short of memory; see **Memory** below).
+During a firmware update every command but `stop` is answered `busy`; `updating`, which some commands
+list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
 (except turning a plugin off) and starting `calibrate` are refused with `locked` while it holds.
 
 **Frame size.** Inbound frames larger than `maxFrame` bytes (4096) are answered with
 `{"error": "Frame too large", "code": "frame_too_large"}` and the connection is closed. A full
-`configSet` is about 1.5 KB.
+`configSet` is about 2 KB.
 
 **Nesting.** A message with more than `maxDepth` levels (8) of nested objects and arrays is
 answered with `{"error": "JSON nested too deeply", "code": "nesting_too_deep"}` and is not
@@ -111,7 +123,8 @@ up the device's memory. Send one command per message where you can, as the web p
 
 **One frame per message.** A message split into WebSocket fragments is not put together: the first
 fragment is taken as the whole message (normally answered `parse_error`), the others are ignored. A
-`stop` sent that way does not run. Browsers and the usual libraries send short messages in one frame.
+`stop` sent that way does not run. A binary message, and valid JSON that is not an object
+(`"stop"`, `["stop"]`), get no answer, and nothing runs. Browsers and the usual libraries send short messages in one frame.
 
 **Memory.** When the device runs short of memory it answers `{"error": "Out of memory", "code":
 "no_memory"}`, at the top level or under the command's name. This does not mean nothing ran:
@@ -265,7 +278,7 @@ firmware, `store_command_history` and `console_basic_mode` (read only by the ser
 it never starts), are left out since 2.1.1-dev.17; `configList` still lists them and `configSet`
 still accepts them.
 
-The whole description is about 11 KB, more than the device should hold in memory at once, so
+The whole description is about 17 KB (74 settings, 6 pages; 6 KB in 2 pages without the help), more than the device should hold in memory at once, so
 it comes in pages of at most 3 KB. Ask for the first page, then for the page at `next` until a
 reply has no `next`.
 
@@ -317,7 +330,7 @@ again after changing those. `configSet` corrects an out-of-range value instead o
 
 ```json
 "configSchema": {
-    "nonce": 5, "total": 62, "offset": 0, "count": 26, "next": 26,
+    "nonce": 5, "total": 74, "offset": 0, "count": 26, "next": 26,
     "items": [
         {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 32, "help": "Your WiFi SSID."},
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
@@ -676,7 +689,7 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
 - a reply to a client that has stopped reading: up to 3 s (the server's send timeout).
 
 Commands from **different** clients are not run in the order they arrived. After the server has
-been busy, ESP-IDF 4.4 serves the connections with something waiting in the order of their slots
+been busy, ESP-IDF serves the connections with something waiting in the order of their slots
 (`httpd_main.c`, `httpd_server` and `httpd_process_session`), not by arrival. So a `setMotor` above 0
 sent by another client before the `stop` can still run after it, and end the hold. Commands on one
 connection always run in the order sent.
@@ -686,7 +699,7 @@ connection always run in the order sent.
   buttons are not locked (`setLock`): someone is at the device. The STOP button itself does not end
   it;
 - `setMode` to automatic or plugin control;
-- `setMotor` with a speed above 0 (also a TS-code vibrate command on the serial console).
+- `setMotor` with a speed above 0.
 
 Nothing else ends it: not `setMode` manual, `setMotor` 0, `configSet`, `pluginEvent`, a plugin
 releasing motor control, or a reconnect. It is not saved: after a restart or a power cut the device
@@ -1277,7 +1290,8 @@ to it but did not finish within 0.5 s more, which should not happen: read the se
 ### `logList`
 Since 2.1.1 (`info.features` has `logGet`). Lists the recordings on the SD card: the `.csv`
 files in its top folder, where the device writes them. Works at any time except during a
-firmware update.
+firmware update. Files whose name `logGet` would not take are left out: only letters, digits, `-`,
+`_` and `.` are allowed, so a copy named `log (1).csv` is not listed.
 
 |Argument|Type|Description|
 |---|---|---|

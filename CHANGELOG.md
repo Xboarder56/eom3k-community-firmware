@@ -452,6 +452,12 @@ Bluetooth stack is short of buffers, and a real session.
   another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
   yet tried on a device.
 
+- **Small things for apps and lists.** A WebSocket `nonce` comes back as it was sent, also a number above
+  2147483647 (a clock in milliseconds) or a text. A plugin without a `display_name` is listed by its
+  name instead of `<untitled>`, on the device too. Update files on the SD card are also found with
+  `.BIN` in capitals. doc/WebSocket.md now describes the limit of four connections and what gets no
+  answer; doc/Serial.md is no longer empty.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.
