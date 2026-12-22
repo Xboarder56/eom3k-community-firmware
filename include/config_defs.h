@@ -284,6 +284,19 @@ void json_to_config(cJSON* root, config_t* cfg);
  */
 size_t json_to_config_merge(cJSON* root, config_t* cfg, cJSON* restart_keys);
 
+/**
+ * Adds to the array `ignored` the name of each member of `root` that json_to_config_merge() leaves
+ * out: not a setting's name, a value of the wrong type, or one that does not fit (a text too long,
+ * a number outside the field's type). Names as sent.
+ */
+void config_ignored_keys(const cJSON* root, cJSON* ignored);
+
+/**
+ * Why the settings are not on the card, for clients: "no_sd" (no card) or "save_failed" (the last
+ * save could not write the file); NULL if the last save worked, or none has been made.
+ */
+const char* config_not_saved(void);
+
 /** Remember the values of the settings that need a restart (no copy of the strings is kept). */
 void config_restart_snapshot(const config_t* cfg, config_restart_snapshot_t* snap);
 /**

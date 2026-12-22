@@ -134,8 +134,20 @@ static command_err_t cmd_config_set(cJSON* command, cJSON* response, websocket_c
     // memory, restartNeeded is still given.
     cJSON* restart_keys = cJSON_CreateArray();
     size_t restart = json_to_config_merge(command, &Config, restart_keys);
+    // The save itself comes later, on its own task: waiting for the card here would hold up a stop
+    // sent next. So no card is said at once; a failed write only if the save before failed too
+    // (this one's result comes with the configList message and the config_changed event).
+    const char* not_saved = eom_hal_get_sd_size_bytes() <= 0 ? "no_sd" : config_not_saved();
     config_enqueue_save(1);
     ui_redraw_all();
+
+    // Members only when there is something to say, as with restartNeeded.
+    cJSON* ignored = cJSON_CreateArray();
+    config_ignored_keys(command, ignored);
+    if (cJSON_GetArraySize(ignored) == 0 || !cJSON_AddItemToObject(response, "ignored", ignored)) {
+        cJSON_Delete(ignored);
+    }
+    if (not_saved != NULL) cJSON_AddStringToObject(response, "notSaved", not_saved);
 
     if (restart > 0) {
         cJSON_AddBoolToObject(response, "restartNeeded", true);

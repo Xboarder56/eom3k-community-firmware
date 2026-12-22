@@ -20,6 +20,8 @@ void api_broadcast_config(void) {
     cJSON* root = cJSON_AddObjectToObject(payload, "configList");
 
     config_to_json(root, &Config);
+    const char* not_saved = config_not_saved();
+    if (not_saved != NULL) cJSON_AddStringToObject(root, "notSaved", not_saved);
 
     websocket_broadcast(payload, WS_BROADCAST_SYSTEM);
     cJSON_Delete(payload);
@@ -140,6 +142,10 @@ static void _on_device_event(
         // Which rule reported: set only while the detector dispatches, which is when this runs.
         const char* source = orgasm_detection_get_report_source();
         if (source != NULL) cJSON_AddStringToObject(root, "source", source);
+    } else if (!strcmp(event, EVT_CONFIG_CHANGED)) {
+        // Sent after the save, whatever came of it.
+        const char* not_saved = config_not_saved();
+        if (not_saved != NULL) cJSON_AddStringToObject(root, "notSaved", not_saved);
     } else if (!strcmp(event, EVT_USER_STOP)) {
         cJSON_AddStringToObject(root, "source", event_arg_ptr ? (const char*)event_arg_ptr : "");
     } else if (!strcmp(event, EVT_LOCK_CHANGED)) {

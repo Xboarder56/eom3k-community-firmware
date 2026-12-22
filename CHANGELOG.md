@@ -51,7 +51,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restarts by itself.
 - **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
   reconnect (before, it gave up after five tries and the control page stayed unreachable until a
-  restart).
+  restart). With several access points it now joins the strongest one, and the web page also
+  connects on iPhones when the device's name is long.
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Layout and wording only: every control does and sends the same as before.
 - **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
@@ -413,6 +414,14 @@ Bluetooth stack is short of buffers, and a real session.
   device cannot read, such as an accented network name in a `config.json` saved in an old Windows encoding:
   its bad bytes are now sent as `?`. Checked on the host with the real web server; not yet tried on a
   device.
+
+- **The WebSocket `configSet` answered like a success when nothing was saved or taken.** Its reply now has
+  `notSaved` (`no_sd` without a card, `save_failed` when the last save could not write it) and
+  `ignored`, the names it left out: not a setting, a wrong type, or a text too long, such as a 65-character
+  Wi-Fi password. The `configList` message and the `config_changed` event that follow a save
+  have `notSaved` too. Both members are absent when all is well, so existing clients see no difference;
+  the web page does not show them yet. Feature `configResult` (doc/WebSocket.md). Checked on the host
+  with the real web server; not yet tried on a device.
 
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and

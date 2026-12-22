@@ -70,7 +70,7 @@ build supports (since 2.1.1):
                  "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl",
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
-                 "inflation", "knobLight", "statePlugins", "pluginConfig"],
+                 "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult"],
     "readingsMaxHz": 50,
     "maxFrame": 4096,
     "maxDepth": 8
@@ -167,12 +167,31 @@ accepted, so a client that sends back everything `configList` gave it keeps work
 A `time_zone` that is not a POSIX TZ string is refused the same way, with `"code":
 "invalid_argument"` (since 2.1.1; see `setTime`). A value that is not an object is refused with
 `invalid_argument`. Out-of-range numbers are corrected, not refused (see `configSchema`). A
-`configSet` that worked replies only with its `nonce` (nothing without one); the settings are
-saved to the card shortly after, and then every client subscribed with `streamReadings` gets a
+`configSet` that worked replies only with its `nonce` (nothing without one), unless there is
+something to report (below); the settings are saved to the card shortly after, and then every client subscribed with `streamReadings` gets a
 `configList` message and every `streamEvents` subscriber a `config_changed` event. Since
 2.1.1-dev.15 the save runs on a task of its own, so neither the reply nor the control loop waits
 for the card (a save used to pause the control loop for about 100 ms); a burst of `configSet`s is
 one save, and a change that comes in while a save runs is saved again after it.
+
+**What was not taken or not saved** (since 2.1.3; `info.features` has `configResult`). The reply
+says so with two more members, each absent when there is nothing to report. They are no error: there is no
+`error`, `errno` or `code`, and the other values of the same `configSet` are in use.
+
+|Member|Type|Description|
+|---|---|---|
+|ignored|Array|Names (as sent) of the members that changed nothing: not a setting (a misspelled name), a value of the wrong type, a text longer than `maxLen`, or a number the setting cannot hold (such as 256 or -1 for `motor_max_speed`). A number that is only out of range is corrected and not listed. `nonce`, `notSaved` and names that begin with `_` or `$` are never listed, so everything `configList` gave can be sent back|
+|notSaved|String|The values are in use, but are gone after a restart: `no_sd` (there is no SD card) or `save_failed` (the last save could not write the card; this one is still tried)|
+
+```json
+"configSet": { "nonce": 7, "ignored": ["motor_max_sped"], "notSaved": "no_sd" }
+```
+
+The reply does not wait for the card, so the first write that fails is not in it. It is in what
+follows the save: the `configList` message and the `config_changed` event have the same `notSaved`
+(`no_sd` or `save_failed`) when that save did not work, and lack it when it did. To be certain, send
+[`configSave`](#configsave) and read its answer. Without a `nonce` a reply is sent only when it has
+one of these members or the next ones.
 
 **Settings that need a restart** (since 2.1.1-dev.15; `info.features` has `configRestart`). Most settings apply at once. The ones `configSchema`
 marks `"restart": true` are read only when the device starts (Wi-Fi, Bluetooth, the server's port
@@ -187,7 +206,7 @@ adds nothing):
 
 `restartKeys` lists the settings that changed, also one the device changed itself while checking
 the values; it is left out if the device ran out of memory building it, `restartNeeded` is not.
-Without a `nonce` a reply is sent only when it has these members. To apply them, send
+To apply them, send
 [`restart`](#restart), which is refused while a session is running. The device menus apply the
 Wi-Fi and Bluetooth switches and the language at once; a Wi-Fi reconnect from
 the Networking menu also applies the network settings.
@@ -1321,7 +1340,8 @@ this is a printed document and not live documentation. See GitHub for more up-to
 ### `configList`
 A listing of the current configuration: the reply to `configList`, and, without a `nonce` or
 `_filename`, a message to clients subscribed with `streamReadings` each time changed settings
-have been saved to the card.
+have been saved to the card. That message has `notSaved` (since 2.1.3: `no_sd` or `save_failed`) when
+the save did not work; the settings are then in use, but not on the card (see `configSet`).
 
 **Parameters:**
 
@@ -1485,6 +1505,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |millis|Numeric|Millisecond timestamp|
 |runMode|String|`mode_set` only: the new run mode (e.g. `MANUAL_CONTROL`)|
 |locked, reason|Boolean, String|`lock_changed` only (2.1.0-rc.5+)|
+|notSaved|String|`config_changed` (2.1.3+), only when the save did not work: `"no_sd"` or `"save_failed"` (see `configSet`). Plugins receive the event unchanged.|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
 |source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Plugins receive it too (`user_stop`, value 0; `ble_driver` plugins since 2.1.3).|
