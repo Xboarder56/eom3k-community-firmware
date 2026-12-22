@@ -24,15 +24,17 @@ int64_t esp_timer_get_time(void) {
 float orgasm_control_get_tick_seconds(void) {
     return STEP_MS / 1000.0f;
 }
-int orgasm_control_get_effective_threshold(void) {
-    return 300;
+// The limit the arousal gates are a percentage of (orgasm_control_get_detector_gate_base()).
+static int gate_base = 300;
+int orgasm_control_get_detector_gate_base(void) {
+    return gate_base;
 }
 // The pressure calibration's scale (Limit Scaling); 1000 is x1, as with cal_enabled off.
 static int cal_permille = 1000;
 int orgasm_control_get_cal_scale_permille(void) {
     return cal_permille;
 }
-// Series mode's context gate: automatic mode with the motor on.
+// Series mode's context gate: the motor on in automatic mode or under a plugin.
 static orgasm_output_mode_t output_mode = OC_MANUAL_CONTROL;
 static uint8_t motor_speed = 0;
 orgasm_output_mode_t orgasm_control_get_output_mode(void) {
@@ -80,6 +82,7 @@ static void detection_defaults(bool episode) {
 static void start(bool episode) {
     detection_defaults(episode);
     cal_permille = 1000;
+    gate_base = 300;
     clock_us = 1000000;
     orgasm_events = edge_events = 0;
     dispatched_source = NULL;
@@ -377,6 +380,59 @@ void test_detection_series_reports_a_deliberate_train(void) {
     motor_speed = 200;
     for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
     TEST_ASSERT_EQUAL(1, orgasm_events);
+}
+
+// Series Gate under a plugin: automatic mode first, then `mode` with the motor at `speed` for 20 s
+// (longer than the gate's 15 s), then a train of contractions.
+static int series_gate_after(orgasm_output_mode_t mode, uint8_t speed) {
+    start_series();
+    Config.od_series_context_gate = true;
+    output_mode = OC_AUTOMAITC_CONTROL;
+    motor_speed = 150;
+    hold(REST, 2000);
+    output_mode = mode;
+    motor_speed = speed;
+    hold(REST, 20000);
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    hold(REST, 4000);
+    return orgasm_events;
+}
+
+void test_detection_series_gate_counts_plugin_control(void) {
+    // A plugin running the motor opens the gate as automatic mode does.
+    TEST_ASSERT_EQUAL(1, series_gate_after(OC_PLUGIN_CONTROL, 150));
+    // A plugin that holds the motor off does not, nor does manual mode with the motor on.
+    TEST_ASSERT_EQUAL(0, series_gate_after(OC_PLUGIN_CONTROL, 0));
+    TEST_ASSERT_EQUAL(0, series_gate_after(OC_MANUAL_CONTROL, 150));
+    // Automatic mode throughout, as before.
+    TEST_ASSERT_EQUAL(1, series_gate_after(OC_AUTOMAITC_CONTROL, 150));
+}
+
+void test_detection_gates_follow_the_gate_base(void) {
+    // A held clench (sustained fallback, 8 s) at arousal 1000 (every tick here): reported while
+    // 70 % of the gate base is at most 1000, not above.
+    start(false);
+    gate_base = 1428; // gate 999
+    pulse(REST, 300, 300, 8500, 300, 10000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+
+    start(false);
+    gate_base = 1500; // gate 1050
+    pulse(REST, 300, 300, 8500, 300, 10000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+
+    // Series: half the gate, 999 then 1050.
+    start_series();
+    gate_base = 2857;
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+
+    start_series();
+    gate_base = 3000;
+    for (int i = 0; i < 6; i++) pulse(REST, 300, 150, 200, 150, 1000);
+    hold(REST, 4000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
 }
 
 void test_detection_series_counts_contractions_on_a_held_clench(void) {

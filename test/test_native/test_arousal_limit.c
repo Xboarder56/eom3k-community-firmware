@@ -127,3 +127,59 @@ void test_arousal_limit_floor_properties(void) {
         if (limit >= 10) TEST_ASSERT_EQUAL_INT(limit, arousal_limit_effective(limit, 0, percent));
     }
 }
+
+// The detector's gate base: an offset that raises the limit is left out, one that lowers it
+// counts as in arousal_limit_effective(), with the same floor.
+void test_arousal_limit_gate_base_value(void) {
+    // No offset: the limit in use.
+    TEST_ASSERT_EQUAL_INT(300, arousal_limit_gate_base(300, 0, 0));
+    // A raised limit does not raise the gate base.
+    TEST_ASSERT_EQUAL_INT(300, arousal_limit_gate_base(300, 200, 0));
+    TEST_ASSERT_EQUAL_INT(300, arousal_limit_gate_base(300, INT_MAX, 0));
+    TEST_ASSERT_EQUAL_INT(300, arousal_limit_gate_base(300, 1, 50));
+    // A lowered limit lowers it, as far as the floor.
+    TEST_ASSERT_EQUAL_INT(200, arousal_limit_gate_base(300, -100, 0));
+    TEST_ASSERT_EQUAL_INT(150, arousal_limit_gate_base(300, -250, 50));
+    TEST_ASSERT_EQUAL_INT(300, arousal_limit_gate_base(300, -100, 100));
+    // An offset that takes the limit under 10: 10, as the limit in use.
+    TEST_ASSERT_EQUAL_INT(10, arousal_limit_gate_base(20, -15, 0));
+    TEST_ASSERT_EQUAL_INT(10, arousal_limit_gate_base(20, INT_MIN, 0));
+    // Limit Scaling: the limit in force is the scaled one, the offset in the same counts.
+    int in_force = arousal_scale_apply(300, 1500);
+    TEST_ASSERT_EQUAL_INT(450, in_force);
+    TEST_ASSERT_EQUAL_INT(450, arousal_limit_gate_base(in_force, 100, 0));
+    TEST_ASSERT_EQUAL_INT(350, arousal_limit_gate_base(in_force, -100, 0));
+    // A limit in force under 10 (limit 10 at x0.5): 10, as the limit in use, with or without
+    // a raised offset.
+    TEST_ASSERT_EQUAL_INT(5, arousal_scale_apply(10, 500));
+    TEST_ASSERT_EQUAL_INT(10, arousal_limit_gate_base(5, 0, 0));
+    TEST_ASSERT_EQUAL_INT(10, arousal_limit_gate_base(5, 50, 0));
+}
+
+// Without a raising offset it is the limit in use exactly; with one, the limit in use without it.
+void test_arousal_limit_gate_base_properties(void) {
+    for (size_t i = 0; i < sizeof(LIMITS) / sizeof(LIMITS[0]); i++) {
+        for (size_t j = 0; j < sizeof(OFFSETS) / sizeof(OFFSETS[0]); j++) {
+            for (int percent = 0; percent <= 100; percent += 25) {
+                int l = LIMITS[i], o = OFFSETS[j];
+                int expected = o <= 0 ? arousal_limit_effective(l, o, percent)
+                                      : arousal_limit_effective(l, 0, percent);
+                TEST_ASSERT_EQUAL_INT(expected, arousal_limit_gate_base(l, o, percent));
+            }
+        }
+    }
+    for (int n = 0; n < 300000; n++) {
+        int limit = (n & 1) ? (int)(rng() % 65536) : (int)rng();
+        int offset = (n & 2) ? (int)(rng() % 140000) - 70000 : (int)rng();
+        int percent = (n & 4) ? (int)(rng() % 101) : (int)rng();
+        int base = arousal_limit_gate_base(limit, offset, percent);
+        int expected = arousal_limit_effective(limit, offset <= 0 ? offset : 0, percent);
+        TEST_ASSERT_EQUAL_INT(expected, base);
+        TEST_ASSERT_TRUE(base >= arousal_limit_floor(limit, percent));
+        // Never above the limit in use without an offset, for a limit and offset that do not
+        // wrap round (the config file's range).
+        if ((n & 3) == 3) {
+            TEST_ASSERT_TRUE(base <= arousal_limit_effective(limit, 0, percent));
+        }
+    }
+}

@@ -336,6 +336,8 @@ void test_arousal_limit_off_is_unchanged(void);
 void test_arousal_limit_floor_value(void);
 void test_arousal_limit_floor_holds_offset(void);
 void test_arousal_limit_floor_properties(void);
+void test_arousal_limit_gate_base_value(void);
+void test_arousal_limit_gate_base_properties(void);
 
 // test_toast_state.c
 void test_toast_same_task_replaces_its_toast(void);
@@ -444,6 +446,8 @@ void test_detection_series_three_contractions_are_not_enough(void);
 void test_detection_series_ignores_a_hold(void);
 void test_detection_series_ignores_single_clenches(void);
 void test_detection_series_reports_a_deliberate_train(void);
+void test_detection_series_gate_counts_plugin_control(void);
+void test_detection_gates_follow_the_gate_base(void);
 void test_detection_series_counts_contractions_on_a_held_clench(void);
 void test_detection_series_needs_relaxing_between_contractions(void);
 void test_detection_series_gap_inside_a_pulse(void);
@@ -848,6 +852,8 @@ int main(void) {
     RUN_TEST(test_arousal_limit_floor_value);
     RUN_TEST(test_arousal_limit_floor_holds_offset);
     RUN_TEST(test_arousal_limit_floor_properties);
+    RUN_TEST(test_arousal_limit_gate_base_value);
+    RUN_TEST(test_arousal_limit_gate_base_properties);
     RUN_TEST(test_ws_readings_sent_when_heap_and_socket_allow);
     RUN_TEST(test_ws_readings_dropped_below_the_heap_floor);
     RUN_TEST(test_ws_readings_dropped_while_the_socket_is_backed_up);
@@ -895,6 +901,8 @@ int main(void) {
     RUN_TEST(test_detection_series_ignores_a_hold);
     RUN_TEST(test_detection_series_ignores_single_clenches);
     RUN_TEST(test_detection_series_reports_a_deliberate_train);
+    RUN_TEST(test_detection_series_gate_counts_plugin_control);
+    RUN_TEST(test_detection_gates_follow_the_gate_base);
     RUN_TEST(test_detection_series_counts_contractions_on_a_held_clench);
     RUN_TEST(test_detection_series_needs_relaxing_between_contractions);
     RUN_TEST(test_detection_series_gap_inside_a_pulse);

@@ -169,6 +169,29 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("PASS: the replay reproduces this recording", out)
 
+    def test_follow_limit_with_limit_scaling_gives_the_recorded_limit(self):
+        # Limit Scaling at x1.5: no saved limit scales to 499 or 379 (498, 500 and 378, 380 do),
+        # so a few counts go into the offset. The limit in use is still the recorded one on
+        # every row, with and without Limit Floor (at 100 % only a raising remainder fits).
+        csv, config = self.files["limit-change"]
+        lines = self.lines("limit-change")
+        out = [lines[0]]
+        for line in lines[1:]:
+            fields = line.split(",")
+            fields[5] = {"500": "499", "380": "379"}[fields[5]]
+            out.append(",".join(fields))
+        path = self.write("limit-change-odd.csv", "\n".join(out) + "\n")
+        rec = replay.load_recording(path, self.info)
+        self.assertEqual(sorted(set(rec.threshold)), [379, 499])
+        for floor in (0, 100):
+            settings = replay.load_settings(config, self.info)
+            settings.set("cal_enabled", True)
+            settings.set("cal_clench", 300)
+            settings.set("cal_ref_clench", 200)
+            settings.set("arousal_limit_floor_percent", floor)
+            res = replay.run_host(self.info, rec, settings, ["--follow-limit=1"])
+            self.assertEqual(res.threshold, rec.threshold, "floor %d" % floor)
+
     def test_check_points_at_a_motor_setting_changed_during_the_recording(self):
         csv, config = self.files["speed-change"]
         code, out, _ = run("check", csv, config)

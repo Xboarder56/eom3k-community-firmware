@@ -62,6 +62,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Motor Ramp Time 0** now means full speed at once, as in the original 0.x firmware. Before, the
   motor stayed at its minimum speed. Check this setting before a session if yours is 0.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
+  plugin that raises the limit or runs the motor no longer stops the orgasm reports, a
   Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
   whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
   WebSocket message can no longer use up its memory. See Fixed below.
@@ -249,6 +250,19 @@ Bluetooth stack is short of buffers, and a real session.
   speed, up to full speed. Manual mode now starts from the speed that was asked for last, written
   at once (0 while STOP holds or during an update). Switching from automatic to manual keeps the
   motor at its speed as before. Found with the replay tool on the host; not yet tried on a device.
+- **A plugin that raised the limit stopped the orgasm reports.** The detector's arousal gates
+  (`od_arousal_gate_percent`) were a percentage of the limit in use, which includes a plugin's
+  offset (`set_arousal_threshold_offset`). A plugin that raised the limit, to let arousal go
+  higher, raised the gates with it, so arousal never reached them and no orgasm was reported. The
+  gates now leave out an offset that raises the limit; one that lowers it lowers them as before,
+  held at the same Limit Floor. Nothing changes without a plugin's offset (the same replayed rows
+  on real recordings).
+- **Series Gate ignored a plugin running the motor.** With `od_series_context_gate` on, Series
+  mode reported only while automatic mode had run the motor in the last 15 s, so once a plugin had
+  held the motor for longer, nothing was reported even with the motor on. The motor on under a
+  plugin's control now counts as in automatic mode; manual mode still does not. A plugin acting on
+  `orgasm_start` (such as one that runs the motor on after an orgasm) now gets Series reports while
+  it holds the motor, including those of a quick run of deliberate squeezes, as automatic mode does.
 - **The Plugins page showed its lock hint twice** while the controls were locked (once at the top,
   once in the plugin settings card). It shows once.
 - **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new
