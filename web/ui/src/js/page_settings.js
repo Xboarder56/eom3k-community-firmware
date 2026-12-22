@@ -134,7 +134,7 @@ const pageSettings = {
     for (const x of this.highs) top = Math.max(top, x[1]);
     setText(this.now, 'Now ' + (DETECT_NAMES[r.detectState] || r.detectState || '-').toLowerCase() + ' \u00b7 pressure +' + above + ' \u00b7 highest in 10 s +' + top);
   },
-  // all: also over what has been edited (after a save, or on first render).
+  // all: also over what has been edited (on first render).
   fill(c, all) {
     for (const f of Object.values(this.fields).concat(this.twins || [])) {
       const k = f.key;
@@ -214,7 +214,10 @@ const pageSettings = {
     if (r.restartNeeded) markRestart(r.restartKeys || d.filter((f) => f.item.restart).map((f) => f.key));
     const c = await conn.request('configList');
     ingestConfig(c);
-    this.fill(store.config, true);
+    // The saved boxes show what the device has now. What was typed since (in one of them too) stays,
+    // unsaved.
+    for (const f of d) if (f.get() === out[f.key]) for (const g of this.copies(f.key)) g.set(store.config[f.key]);
+    this.updateBar();
     const fixed = d.filter((f) => !f.item.secret && f.key in store.config && store.config[f.key] !== out[f.key]);
     if (fixed.length) {
       toast('Saved. The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, store.config[f.key])).join(', '), 'warn', 10000);

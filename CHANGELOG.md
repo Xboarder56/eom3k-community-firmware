@@ -238,6 +238,9 @@ Bluetooth stack is short of buffers, and a real session.
 - **Web page: the mouse wheel changed a number box that had the focus.** In Chrome, scrolling with the
   pointer over the Arousal Limit just typed changed it, and Quick settings applied that. The wheel now
   scrolls the page there, in Quick settings, Settings and the plugins' settings.
+- **Web page: typed settings could disappear.** On Settings, what was typed while a save was under way was
+  thrown away without a word. On Plugins (new in this release), a short loss of the connection, Refresh, or
+  a look at another page closed the form and dropped what was typed. Unsaved changes now stay.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

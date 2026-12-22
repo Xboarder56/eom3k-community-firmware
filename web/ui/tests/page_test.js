@@ -343,6 +343,78 @@ test('wheel: a number box is not changed by it', async () => {
   }
 });
 
+test('settings: what is typed during a save stays', async () => {
+  const dev = await mockDevice();
+  await dev.set('rtt=400');
+  const page = await open(dev, { hash: '#settings' });
+  await sleep(1500);
+  const box = (k) => page.locator('#p-settings [data-key="' + k + '"] input').first();
+  await box('sensitivity_threshold').fill('450');
+  await page.locator('#savebar button', { hasText: 'Save' }).click();
+  await box('cooldown_delay_ms').fill('2500');
+  await until(async () => /Saved|not taken/.test((await toasts(page)).join()), 8000);
+  await sleep(600);
+  check('settings: another box typed into during a save keeps it, unsaved', (await box('cooldown_delay_ms').inputValue()) === '2500' && /1 unsaved change/.test(await text(page, '#savebar')), await box('cooldown_delay_ms').inputValue());
+  check('settings: the saved one is saved', (await dev.state()).config.sensitivity_threshold === 450 && (await box('sensitivity_threshold').inputValue()) === '450');
+  await page.locator('#savebar button', { hasText: 'Save' }).click();
+  await box('cooldown_delay_ms').fill('3500');
+  await until(async () => (await dev.state()).config.cooldown_delay_ms === 2500, 5000);
+  await sleep(2500);
+  check('settings: the box being saved, changed again: the newer value stays, unsaved', (await box('cooldown_delay_ms').inputValue()) === '3500' && /1 unsaved change/.test(await text(page, '#savebar')), await box('cooldown_delay_ms').inputValue());
+  // The device corrects a value: the box shows what it uses.
+  await page.locator('#savebar button', { hasText: 'Discard' }).click();
+  await box('motor_max_speed').fill('999');
+  await page.locator('#savebar button', { hasText: 'Save' }).click();
+  await until(async () => (await box('motor_max_speed').inputValue()) !== '999', 6000);
+  check('settings: a corrected value is shown', (await box('motor_max_speed').inputValue()) === String((await dev.state()).config.motor_max_speed), await box('motor_max_speed').inputValue());
+});
+
+test('plugins: unsaved settings outlive a lost connection', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#plugins' });
+  const form = page.locator('details.pcfg[data-plugin="smart-lock"]');
+  await form.locator('summary').first().click();
+  const lock = form.locator('[data-key="lock_min"] input');
+  const goal = form.locator('[data-key="game_goal"] input');
+  await lock.waitFor({ timeout: 5000 });
+  await lock.fill('45');
+  const same = (what) => until(async () => (await form.getAttribute('open')) !== null && (await lock.inputValue()) === '45' && !(await form.locator('button:has-text("Save")').isDisabled()), 6000)
+    .then(async (ok) => check('plugins: ' + what + ': the form stays open with what was typed', ok, [await form.getAttribute('open'), await lock.inputValue().catch(() => 'no box')]));
+  await dev.get('/_mock/down?s=1');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'offline', null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 15000 });
+  await sleep(1500);
+  await same('a short connection loss');
+  await page.click('#p-plugins button:has-text("Refresh")');
+  await sleep(700);
+  await same('Refresh');
+  await page.evaluate(() => (location.hash = '#live'));
+  await sleep(300);
+  await page.evaluate(() => (location.hash = '#plugins'));
+  await sleep(700);
+  await same('another page and back');
+  // A change made elsewhere shows in the boxes that hold nothing unsaved.
+  await page.evaluate(() => new Promise((ok) => {
+    const ws = new WebSocket('ws://' + location.host + '/');
+    ws.onopen = () => ws.send(JSON.stringify({ pluginConfigSet: { name: 'smart-lock', values: { game_goal: 7 } } }));
+    ws.onmessage = () => (ws.close(), ok());
+  }));
+  await page.click('#p-plugins button:has-text("Refresh")');
+  await sleep(700);
+  check('plugins: the other boxes follow the device', (await goal.inputValue()) === '7' && (await lock.inputValue()) === '45', await goal.inputValue());
+  const t = await dev.now();
+  await form.locator('button:has-text("Save")').click();
+  await sleep(900);
+  const sent = (await dev.frames(t)).filter((f) => f.pluginConfigSet).map((f) => f.pluginConfigSet.values);
+  check('plugins: Save then sends the typed value, once', JSON.stringify(sent) === '[{"lock_min":45}]', sent);
+  check('plugins: saved: nothing is marked changed', (await form.locator('.field.dirty').count()) === 0 && (await form.locator('button:has-text("Save")').isDisabled()));
+  await lock.fill('50');
+  await form.locator('button:has-text("Reload")').click();
+  await sleep(700);
+  check('plugins: Reload drops what was typed', (await lock.inputValue()) === '45', await lock.inputValue());
+  check('plugins: no page errors', page.errors.length === 0, page.errors);
+});
+
 // ---- loading ----
 
 test('loading: a page cut off part way', async () => {
