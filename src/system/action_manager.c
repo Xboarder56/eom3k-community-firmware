@@ -1100,16 +1100,7 @@ bool action_manager_live_busy(void) {
     return busy;
 }
 
-static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report) {
-    if (update_mode_active()) {
-        report->result = PLUGIN_LIVE_UPDATING;
-        return;
-    }
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
-        report->result = PLUGIN_LIVE_SESSION_ACTIVE;
-        return;
-    }
-
+void action_manager_load_here(const plugin_live_job_t* job, plugin_live_report_t* report) {
     // The start-up guard, as for a load at start-up: if this crashes the device, the next start
     // turns the plugin off instead of crashing again.
     bool guarded = nvs_open(GUARD_NVS_NAMESPACE, NVS_READWRITE, &_guard_nvs) == ESP_OK;
@@ -1124,6 +1115,18 @@ static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report)
     _guard_nvs = 0;
 
     if (report->result == PLUGIN_LIVE_LOADED) ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
+}
+
+static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report) {
+    if (update_mode_active()) {
+        report->result = PLUGIN_LIVE_UPDATING;
+        return;
+    }
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
+        report->result = PLUGIN_LIVE_SESSION_ACTIVE;
+        return;
+    }
+    action_manager_load_here(job, report);
 }
 
 void action_manager_poll(void) {

@@ -9,6 +9,7 @@ eom_hal_encoder_callback_t host_encoder_cb;
 uint8_t host_motor;
 uint16_t host_pressure = 2870;
 int host_arousal, host_mode, host_plugins;
+size_t host_free_heap = 1 << 20;
 bool host_recording, host_wifi_connected;
 int64_t esp_timer_get_time(void) { return host_clock_us; }
 /* The wall clock follows the pretend clock, so screens with a time are the same on every run. */

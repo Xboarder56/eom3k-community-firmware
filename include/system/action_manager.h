@@ -92,6 +92,13 @@ void action_manager_read_end(void);
  */
 void action_manager_live_load(const plugin_live_job_t* job, plugin_live_report_t* report);
 
+/**
+ * @brief The load itself, for the main task when it has put the file there: with the motor off and
+ * nothing running, that is in update mode (menus/plugin_update_menu.c). Refused as above if memory is
+ * short or the running plugin is in use; job->announce is not called.
+ */
+void action_manager_load_here(const plugin_live_job_t* job, plugin_live_report_t* report);
+
 /** @brief A live load is under way: the plugin files must not be changed. */
 bool action_manager_live_busy(void);
 

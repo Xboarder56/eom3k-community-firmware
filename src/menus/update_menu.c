@@ -1,4 +1,5 @@
 #include "menus/common.h"
+#include "menus/plugin_update_menu.h"
 #include "esp_log.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -68,23 +69,7 @@ static void on_local_update_found(const um_update_info_t* info, void* arg) {
 }
 
 static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
-    switch (update_session_prepare(UPDATE_BY_MENU, NULL)) {
-    case UPDATE_PREPARED: break;
-    case UPDATE_ACCESSORY_NO_ANSWER:
-        ui_toast("%s", _("No accessory answer.\nUnplugged? Retry,\nor BACK to resume."));
-        return;
-    case UPDATE_ACCESSORY_FAILED:
-        ui_toast("%s", _("Accessory stop failed. Retry or BACK to resume."));
-        return;
-    case UPDATE_RECORDING_SAVING:
-        // "Recording stopped." replaces this message when it is; selecting the item again then
-        // goes on (update mode is entered again, and leaving the menu leaves it, as after the
-        // accessory refusals above).
-        ui_toast("%s", _("Saving recording.\nRetry when stopped,\nor BACK to resume."));
-        return;
-    case UPDATE_TOY_CONNECTED: return; // it has said so
-    default: ui_toast("%s", _("Device busy. Try again.")); return;
-    }
+    if (!menu_prepare_update(NULL)) return;
     ui_menu_clear(m);
 
     um_update_status_t online_status = UM_UPDATE_NOT_CHECKED;
@@ -115,10 +100,12 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
 static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     // Selecting it first stops the motor and accessories and saves a recording (prepare_update).
     ui_menu_add_item(m, _("Check for Updates"), prepare_update, NULL);
+    ui_menu_add_item(m, _("Update Plugins"), plugin_update_menu_select, NULL);
 }
 
 static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     update_session_end(UPDATE_BY_MENU);
+    plugin_update_menu_close();
 }
 
 DYNAMIC_MENU_BASE(UPDATE_MENU, "Update", on_open, .on_close = on_close);

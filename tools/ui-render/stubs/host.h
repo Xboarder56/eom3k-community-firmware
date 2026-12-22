@@ -34,3 +34,5 @@ extern bool host_recording;
 extern bool host_wifi_connected;
 extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_err_t), and why (wifi_join_failure_t) */
 extern int host_plugins;       /* pretend plugins loaded (stubs/plugins.c) */
+extern int host_list_error, host_list_updates, host_run_ends, host_loads_fail; /* Update Plugins (stubs/plugins.c) */
+extern size_t host_free_heap;

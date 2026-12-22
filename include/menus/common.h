@@ -31,6 +31,11 @@ bool menu_disconnect_accessories(void);
 // "start failed"), as far as bluetooth_manager can tell.
 void menu_toast_bluetooth_start_failed(void);
 
+// Before an update from the Update menu, of the firmware or of plugins: update_session_prepare() for
+// the menu, `refuse` as there. True if it is prepared; otherwise it has said why not, except when
+// `refuse` said no. update_session_end(UPDATE_BY_MENU) when the menu closes, in either case.
+bool menu_prepare_update(bool (*refuse)(void));
+
 #ifdef __cplusplus
 }
 #endif
