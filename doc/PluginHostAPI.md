@@ -24,6 +24,13 @@ To wait longer, keep the time and go on in a later `tick`, whose argument is the
 Do not call `delay` in a loop. If handlers hold up the device for 5 seconds with the motor on, the
 motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
 
+## `speed_change` can repeat (since 2.1.3)
+
+Every stop sends `speed_change` 0, also when 0 was the last speed sent, so that a toy that missed one
+can be stopped. A `ble_driver` plugin also gets the present speed (0 included) once after `connect`,
+when the writes of its `connect` handler are out. A driver should send the toy its command every
+time, not only when the value differs from the last.
+
 ## Only the plugin that has the motor drives it (since 2.1.3)
 
 `request_motor_control` takes the motor, also from another plugin that has it. From then on, and

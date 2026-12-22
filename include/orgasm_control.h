@@ -140,7 +140,13 @@ bool orgasm_control_start_automatic_control(void);
 
 // Set Controls
 void orgasm_control_control_motor(orgasm_output_mode_t control);
+/**
+ * Set the speed by hand: the motor at once, toys and wired accessories at the next control step. 0
+ * is always sent to them, also if it was the last speed they were sent.
+ */
 void orgasm_control_set_motor_speed(uint8_t speed);
+/** Send toys and wired accessories the present speed again, 0 included, at the next control step. */
+void orgasm_control_report_speed(void);
 /**
  * Before a wait that holds up the main task (menus): motor 0, manual mode, and speed 0 sent to
  * wired accessories and Bluetooth driver plugins now, not at the next control step, which comes

@@ -40,7 +40,8 @@ static inline void actions_register_all(void) {
     mta_register_event("mode_set", NULL);
 
     /**
-     * Fires when the motor speed changes.
+     * Fires when the motor speed changes, and with 0 on every stop, also if it was 0 already
+     * (since 2.1.3). A BLE driver also gets the present speed once after "connect".
      * @event speed_change
      * @module system
      * @payload speed:int New speed value (0-255)

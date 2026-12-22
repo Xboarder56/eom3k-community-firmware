@@ -1,5 +1,6 @@
 #include "esp_log.h"
 #include "maus_bus.h"
+#include "orgasm_control.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -32,6 +33,7 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
         return;
     }
 
+    orgasm_control_report_speed(); // it may be running still, from before
     ui_toast("Connected to: %s", device->product_name);
     ui_close_menu();
 }

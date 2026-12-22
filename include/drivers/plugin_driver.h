@@ -58,6 +58,10 @@ typedef struct ble_conn_ctx {
     TickType_t retry_after; // Tick count before which flush retries are suppressed
     uint8_t tx_retry_count; // Current EBUSY retry count (reset on success)
 
+    // Connected just now: its plugin gets the present speed once ("speed_change", 0 included), when
+    // the writes of its "connect" handler are out. A toy paired again may still be running.
+    volatile bool tell_speed;
+
     // Opt-in extensions (ble_use_characteristic, ble_read, ble_subscribe, ble_secure,
     // ble_request_mtu). All zero unless a plugin calls them, so existing drivers behave as before.
     uint16_t tx_select_handle; // write target chosen by ble_use_characteristic (0 = default)

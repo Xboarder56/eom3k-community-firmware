@@ -616,8 +616,9 @@ Stops everything, at once (2.1.1-dev.15; check `info.features` for `stop`): manu
 and automatic mode's ramp, pattern or cooldown ended, as the device's STOP button does. Unlike
 `setMotor` 0 it also holds: until a user action (below), the control loop keeps the motor at 0 on
 every step, and plugins cannot take the motor (`request_motor_control`, `start_automatic_control`
-and `set_motor_speed` do nothing; the first refusal after a stop is logged). Accessories on the
-accessory port get speed 0 at the control loop's next step, as with the STOP button. A Calibrate
+and `set_motor_speed` do nothing; the first refusal after a stop is logged). Toys and
+accessories on the accessory port get speed 0 at the control loop's next step, as with the STOP
+button; since 2.1.3 with every `stop`, also when 0 was the last speed they were sent. A Calibrate
 motor check ends. An SD-card recording carries on: `stop` does not close it.
 
 The value is not read: send `"stop": true`, or `"stop": {}` to give it a `nonce`. The reply comes

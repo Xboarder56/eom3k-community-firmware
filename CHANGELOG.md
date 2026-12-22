@@ -184,6 +184,13 @@ Bluetooth stack is short of buffers, and a real session.
   happens to the reply; a message of up to 63 bytes needs no memory at all. Valid JSON that could not
   be read for lack of memory is answered `no_memory`, not `parse_error`. Checked on the host with every
   allocation failing in turn; not yet tried on a device.
+- **A toy that missed its stop could not be stopped from the device.** Speed 0 went to toys and wired
+  accessories only when the speed changed. If a toy missed it (a write given up, an error reply),
+  the motor was already at 0 and pressing STOP again sent nothing; a wired accessory ignored the
+  repeat from every kind of stop. Every stop now sends 0 again: STOP on the device and from a client,
+  `setMotor` 0, the sensor fault, the motor watchdog and the menus that make the device wait. A toy
+  or accessory that has just been connected gets the present speed once, so one that is still
+  running stops. Checked on the host; not yet tried on a device.
 - **A plugin without the motor could end automatic mode, or drive another plugin's motor.** Any
   plugin's `release_motor_control` switched to manual mode at the present speed, also from automatic
   mode, where the motor then ran on without a limit; and while one plugin had the motor, another

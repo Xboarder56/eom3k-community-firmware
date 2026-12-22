@@ -1,6 +1,7 @@
 #include "drivers/plugin_driver.h"
 #include "actions/http.h"
 #include "api/broadcast.h"
+#include "eom-hal.h"
 #include "freertos/semphr.h"
 #include "mt_actions_internal.h"
 #include "orgasm_control.h"
@@ -531,6 +532,7 @@ static bool try_claim(peer_t* peer) {
 
         // Fire connect event
         dispatch_to(instance, "connect", 0);
+        ctx->tell_speed = true;
         _device_bound(peer, mta_plugin_get_name(plugin));
 
         ESP_LOGI(
@@ -694,6 +696,20 @@ static void tick_dispatch_cb(mta_driver_instance_t* instance, void* arg) {
     dispatch_to(instance, "tick", (int)tctx->now_ms);
 }
 
+// Plugin task: the present speed for a toy that has just connected (ble_conn_ctx_t.tell_speed).
+static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
+    (void)arg;
+    ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
+    if (!ctx || !ctx->tell_speed || ctx->pending_len > 0 || ctx->pending_tx_flag ||
+        ctx->op_requested != BLE_OP_NONE || ctx->op_running != BLE_OP_NONE) {
+        return;
+    }
+    uint8_t speed = eom_hal_get_motor_speed();
+    dispatch_to(instance, "speed_change", speed);
+    // Changed meanwhile: the control step's own event may have come before this one. Again, then.
+    ctx->tell_speed = eom_hal_get_motor_speed() != speed;
+}
+
 void plugin_driver_tick(void) {
     // Connections that ended since the last tick: disconnect handlers, then free.
     release_disconnected();
@@ -719,6 +735,7 @@ void plugin_driver_tick(void) {
     // boilerplate.
     tick_dispatch_ctx_t tctx = { .now_ms = esp_timer_get_time() / 1000LL };
     mta_driver_instance_foreach(tick_dispatch_cb, &tctx);
+    mta_driver_instance_foreach(tell_speed_cb, NULL);
     _ticks++;
 }
 

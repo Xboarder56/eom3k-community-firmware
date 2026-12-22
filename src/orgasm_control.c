@@ -124,8 +124,7 @@ static const char* volatile denial_reason;
  * stopped, the accessories and plugins are told, and from then on every step checks the latch.
  *
  * stop_lock guards stop_latch only, for a few instructions; nothing else is done under it.
- * stop_latched mirrors stop_latch.latched for the motor write in _set_speed, read without the
- * lock (an aligned bool).
+ * stop_latched mirrors stop_latch.latched, read without the lock (an aligned bool).
  */
 static portMUX_TYPE stop_lock = portMUX_INITIALIZER_UNLOCKED;
 static stop_latch_t stop_latch = STOP_LATCH_INIT;
@@ -181,10 +180,7 @@ static void forget_owner(void) {
         }                                                                                          \
     }
 
-/**
- * @brief Simplified method to set speed, which also handles broadcasting the event.
- * @param speed
- */
+// The speed toys and wired accessories were told last (EVT_SPEED_CHANGE). Control task only.
 static uint8_t last_speed;
 
 /**
@@ -209,24 +205,43 @@ float orgasm_control_get_tick_seconds(void) {
     return arousal_state.tick_s;
 }
 
-static void _set_speed(uint8_t speed) {
-    // The latch holds the motor at 0, whatever this step worked out.
-    if (stop_latched) speed = 0;
-    if (speed == last_speed) return;
-    last_speed = speed;
+// Speed 0 was set by hand or by a stop: the next control step sends it to toys and accessories even
+// if 0 was the last speed they were sent. One that missed it (a write given up, an error reply) can
+// so be stopped by pressing STOP again.
+static volatile bool speed_report_due;
 
-    eom_hal_set_motor_speed(speed);
-    if (speed != 0 && stop_latched) {
-        // A stop landed between the check above and the write: it has written 0 already, and
-        // this write must not outlast it. The control task finishes the stop at its next step.
-        last_speed = 0;
-        speed = 0;
-        eom_hal_set_motor_speed(0);
-    }
+// Tell toys and wired accessories the speed. Only from the control task, outside any plugin's
+// handler: raised inside one, the event is kept for later, and one too many is dropped
+// (mta_defer_dispatch), so a toy could miss a 0.
+static void _report_speed(uint8_t speed) {
+    last_speed = speed;
     // update_flag makes the stats page redraw. Don't force a full UI redraw here: in automatic
     // mode the speed changes nearly every tick, and that would repaint menus at the tick rate.
     arousal_state.update_flag = ocTRUE;
     event_manager_dispatch(EVT_SPEED_CHANGE, NULL, speed);
+}
+
+// The control step's report: the speed if it is new, or if a 0 is due.
+static void _report_speed_if_due(uint8_t speed) {
+    bool due = speed_report_due;
+    // Cleared before the report: a stop from here on asks again.
+    if (due) speed_report_due = false;
+    if (due || speed != last_speed) _report_speed(speed);
+}
+
+/**
+ * End of the control step's motor part: the motor gets the speed worked out (automatic mode, plugin
+ * control), and toys and accessories are told. Read and written in one step: a stop, a release or a
+ * speed set by hand on another task comes either before it, and is what is read, or after it, and
+ * stands. In manual mode the motor has its speed already and is not written.
+ */
+static void _drive_motor(void) {
+    portENTER_CRITICAL(&owner_lock);
+    uint8_t now = eom_hal_get_motor_speed();
+    uint8_t speed = output_state.control_motor ? orgasm_control_get_motor_speed() : now;
+    if (speed != now) eom_hal_set_motor_speed(speed);
+    portEXIT_CRITICAL(&owner_lock);
+    _report_speed_if_due(speed);
 }
 
 void orgasm_control_init(void) {
@@ -498,15 +513,14 @@ static void _take_pressure(uint16_t reading) {
 
 static void orgasm_control_updateMotorSpeed() {
     if (!output_state.control_motor) {
-        _set_speed(eom_hal_get_motor_speed());
+        _drive_motor();
         return;
     }
 
     if (output_state.output_mode == OC_PLUGIN_CONTROL) {
         // A plugin owns motor_speed directly via set_motor_speed(); the
         // automatic edging state machine stands down entirely.
-        uint8_t speed = orgasm_control_get_motor_speed();
-        _set_speed(speed);
+        _drive_motor();
         return;
     }
 
@@ -607,11 +621,7 @@ static void orgasm_control_updateMotorSpeed() {
         break;
     }
 
-    // Control motor if we are not manually doing so.
-    if (output_state.control_motor) {
-        uint8_t speed = orgasm_control_get_motor_speed();
-        _set_speed(speed);
-    }
+    _drive_motor();
 }
 
 orgasm_output_mode_t orgasm_control_get_output_mode(void) {
@@ -988,15 +998,19 @@ oc_bool_t orgasm_control_is_plugin_control(void) {
 void orgasm_control_set_motor_speed(uint8_t speed) {
     if (update_mode_active()) {
         if (speed) return;
-        last_speed = 0;
     }
     portENTER_CRITICAL(&owner_lock);
     hand_speeds++;
     output_state.motor_speed = speed;
     eom_hal_set_motor_speed(speed);
+    if (speed == 0) speed_report_due = true;
     portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
     ui_redraw_all();
+}
+
+void orgasm_control_report_speed(void) {
+    speed_report_due = true;
 }
 
 void orgasm_control_stop_before_wait(void) {
@@ -1004,8 +1018,10 @@ void orgasm_control_stop_before_wait(void) {
     if (output_state.output_mode != OC_MANUAL_CONTROL) {
         orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     }
-    // In manual mode the lines above write the device's own motor only.
-    _set_speed(0);
+    // The lines above write the device's own motor; the others are told at the next control step,
+    // which comes only after the wait. A menu calls this, so not from inside a plugin's handler.
+    speed_report_due = false;
+    _report_speed(0);
 }
 
 oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint8_t speed) {
@@ -1084,18 +1100,13 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         uint8_t speed = stop_latched || updating ? 0 : commanded;
         // Not over a speed set by hand meanwhile on another task (the STOP button's 0): the control
         // step tells the accessories of that one. Nor into a mode started meanwhile.
-        bool write = hand_speeds == hand && output_state.output_mode == OC_MANUAL_CONTROL;
-        bool changed = write && speed != last_speed;
-        if (write) output_state.motor_speed = speed;
-        if (changed) {
-            last_speed = speed;
+        if (hand_speeds == hand && output_state.output_mode == OC_MANUAL_CONTROL) {
+            output_state.motor_speed = speed;
             eom_hal_set_motor_speed(speed);
         }
         portEXIT_CRITICAL(&owner_lock);
-        if (changed) {
-            arousal_state.update_flag = ocTRUE;
-            event_manager_dispatch(EVT_SPEED_CHANGE, NULL, speed);
-        }
+        // Without the speed event: this can run inside a plugin's handler (_report_speed). The next
+        // control step sees the new speed and tells the toys.
     }
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;
@@ -1149,7 +1160,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
         portEXIT_CRITICAL(&owner_lock);
         return;
     }
-    // Latch first: from here on _set_speed writes only 0 and plugins are refused.
+    // Latch first: from here on plugins are refused.
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
     stop_latched = true;
@@ -1171,6 +1182,7 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     output_state.output_mode = OC_MANUAL_CONTROL;
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
+    speed_report_due = true;
     portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
 }
@@ -1291,8 +1303,8 @@ static void _apply_stop(void) {
         // A user action cleared the latch before this pass (stop, then a button, the knob,
         // setMotor 100 or setMode automatic at once): what the user did last stands. The stop
         // itself wrote manual mode and motor 0; its other effects are applied here, once, as far
-        // as they do not undo that action. The motor is not written: in manual mode the control
-        // step passes the device's speed (0, or what the user set since) to the accessories.
+        // as they do not undo that action. The motor is not written: the control step passes the
+        // device's speed (0, or what the user set since) to the accessories (speed_report_due).
         stop_applied_seq = seq;
         // The stop ended the session, before whatever the user did next.
         threshold_offset = 0;
@@ -1329,8 +1341,8 @@ static void _apply_stop(void) {
 
     eom_hal_set_motor_speed(0);
     // Tell the accessories even if the last speed they were sent was already 0.
-    last_speed = 1;
-    _set_speed(0);
+    speed_report_due = false;
+    _report_speed(0);
 
     orgasm_control_refresh_led();
     arousal_state.update_flag = ocTRUE;

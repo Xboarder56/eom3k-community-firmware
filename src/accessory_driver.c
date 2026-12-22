@@ -65,7 +65,7 @@ static void _evt_speed_change(
     int speed,
     EVENT_HANDLER_ARG_TYPE handler_arg
 ) {
-    if (speed == last_speed) return;
+    // Sent also if it is the last one again: STOP repeats a 0 that may have been missed.
     last_speed = speed;
 
     ESP_LOGD(TAG, "_evt_speed_change(%d);", speed);

@@ -488,6 +488,8 @@ accessory off and retry.
 
 **The middle button (STOP) on the main screen always stops the motor**, as soon as it goes down and
 however long you hold it, even while a message is showing. Other buttons only close the message.
+Each press also sends toys and wired accessories a stop, even if the motor is off already (since
+2.1.3): if a toy keeps running, press STOP again.
 A button you catch together with STOP does nothing.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
