@@ -113,7 +113,7 @@ and no iPhone was tried.
   - It needs 50 KB of free memory while it connects, and says "Low memory" if they are not there. 8 KB of flash.
 - **`pluginList` has each plugin's `version`,** and the Plugins page shows it; with `{"details": true}` also its
   permissions and the number of its warning. 36 bytes of memory per plugin.
-- **`pluginInstall` refuses a file with its name, version or permissions in it twice.** The device reads the first,
+- **`pluginInstall` refuses a file with its name, version, permissions or warning number in it twice.** The device reads the first,
   most other programs the last, so such a file could look harmless and not be.
 - **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
   on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.

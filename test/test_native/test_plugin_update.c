@@ -371,6 +371,7 @@ void test_plugin_update_wrong_files_are_passed_over(void) {
 void test_plugin_update_the_files_own_permissions_decide(void) {
     static const char* const asks[] = {
         "[\"ui:notify\",\"syscfg:read\"]", "[\"ui:notify\"],\"Permissions\":[\"syscfg:read\"]", "\"all\"", "[7]",
+        "[\"ui:notify\"],\"permissions\\u0000z\":[\"syscfg:read\"]",
     };
     for (size_t i = 0; i < sizeof(asks) / sizeof(asks[0]); i++) {
         begin(1);
@@ -379,10 +380,38 @@ void test_plugin_update_the_files_own_permissions_decide(void) {
         TEST_ASSERT_EQUAL(PLUGIN_UPDATE_OK, check_list(ended(list, 1)));
         TEST_ASSERT_EQUAL(PLUGIN_UPDATE_READY, items[0].state);
         TEST_ASSERT_EQUAL_MESSAGE(0, plugin_update_run(&env, items, count), asks[i]);
-        // Twice in the file: not taken at all. Else: named, as if the list had said it.
-        TEST_ASSERT_EQUAL_MESSAGE(i == 1 ? PLUGIN_UPDATE_FAILED : PLUGIN_UPDATE_ASKS_MORE, items[0].state, asks[i]);
-        TEST_ASSERT_EQUAL_STRING(i == 0 ? "syscfg:read" : i == 1 ? "" : "?", items[0].detail);
+        // Twice in the file, or a name with a NUL: not taken at all. Else: named, as if the list had said it.
+        TEST_ASSERT_EQUAL_MESSAGE(i == 1 || i == 4 ? PLUGIN_UPDATE_FAILED : PLUGIN_UPDATE_ASKS_MORE, items[0].state, asks[i]);
+        TEST_ASSERT_EQUAL_STRING(i == 0 ? "syscfg:read" : i == 1 || i == 4 ? "" : "?", items[0].detail);
         TEST_ASSERT_TRUE(holds(0, OLD));
+        clean();
+    }
+}
+
+void test_plugin_update_the_files_own_warning_decides(void) {
+    // The list tells of no warning; the installed version had 11111111.
+    static const struct { const char* member; plugin_update_state_t want; } c[] = {
+        { "\"22222222\"", PLUGIN_UPDATE_NEW_WARNING },
+        { "\"11111111\"", PLUGIN_UPDATE_PLACED },
+        { "\"\"", PLUGIN_UPDATE_PLACED },
+        // There, but not to be told: new.
+        { "\"222222222\"", PLUGIN_UPDATE_NEW_WARNING },
+        { "7", PLUGIN_UPDATE_NEW_WARNING },
+        { "\"\\u0031\"", PLUGIN_UPDATE_NEW_WARNING },
+        // Twice, however it is written: no such file.
+        { "\"11111111\",\"WARNING\\u005fID\":\"22222222\"", PLUGIN_UPDATE_FAILED },
+    };
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        begin(1);
+        items[0].warning_id = "11111111";
+        char list[2000] = "eom-plugins 1\n", permissions[200];
+        snprintf(permissions, sizeof(permissions), NOTIFY ",\"warning_id\":%s", c[i].member);
+        offer(0, "1.1.0", permissions, NOTIFY, "2.1.0", "", 10, list);
+        TEST_ASSERT_EQUAL(PLUGIN_UPDATE_OK, check_list(ended(list, 1)));
+        TEST_ASSERT_EQUAL(PLUGIN_UPDATE_READY, items[0].state);
+        plugin_update_run(&env, items, count);
+        TEST_ASSERT_EQUAL_MESSAGE(c[i].want, items[0].state, c[i].member);
+        TEST_ASSERT_TRUE(holds(0, c[i].want == PLUGIN_UPDATE_PLACED ? files[0] : OLD));
         clean();
     }
 }

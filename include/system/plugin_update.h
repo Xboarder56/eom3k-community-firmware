@@ -94,7 +94,7 @@ plugin_update_error_t plugin_update_check(
 /**
  * Downloads every item that is READY, checks it and puts it in place of the old file. A file that
  * is not right is that plugin's failure; anything else ends the run, the rest is NOT_TRIED. The
- * file's own permissions decide, not the list's. Returns how many were placed.
+ * file's own permissions and warning decide, not the list's. Returns how many were placed.
  */
 size_t plugin_update_run(const plugin_update_env_t* env, plugin_update_item_t* items, size_t count);
 

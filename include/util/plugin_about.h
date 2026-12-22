@@ -9,16 +9,13 @@ extern "C" {
 #include "util/transfer.h"
 #include <stddef.h>
 
-/** The number of the warning a plugin comes with: 8 hex digits. */
-#define PLUGIN_WARNING_ID_LEN 8
-
 /** What a plugin's file says about it and mt-actions does not keep. Each "" if it is not there. */
 typedef struct {
     char version[TRANSFER_PLUGIN_VERSION_MAX + 1];
     // "warning_id": the plugin list's number for the warning shown before the install ("" for none),
     // written into the file by the list's own tool. An update with another number has a warning the
     // user has not seen.
-    char warning_id[PLUGIN_WARNING_ID_LEN + 1];
+    char warning_id[TRANSFER_PLUGIN_WARNING_ID_LEN + 1]; // 8 hex digits
 } plugin_about_t;
 
 /**

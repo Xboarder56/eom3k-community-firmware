@@ -448,7 +448,7 @@ test('failures: the file', async () => {
   }
   // The right checksum on a file with a member twice: the device would read the first one, this page
   // (JSON.parse) the last. Refused; "permissions" inside something else is no such case.
-  const base = JSON.stringify({ name: 'good', version: '1.0.0', permissions: ['motor:write'] }).slice(1, -1);
+  const base = JSON.stringify({ name: 'good', version: '1.0.0', warning_id: '', permissions: ['motor:write'] }).slice(1, -1);
   const take = async (text) => {
     const data = Buffer.from(text);
     page.site = { 'index.json': listOf({ entry: Object.assign({}, P.entry, { size: data.length, crc32: crc32(data) }) }), 'good.json': data };
@@ -467,7 +467,10 @@ test('failures: the file', async () => {
     ['permissions twice, the other way round', '{' + base + ',"permissions":["net:http"]}'],
     ['in another letter case', '{"Permissions":["net:http"],' + base + '}'],
     ['written with an escape', '{"\\u0070ermissions":["net:http"],' + base + '}'],
-    ['only with a capital', '{"name":"good","version":"1.0.0","Permissions":["net:http"]}'],
+    ['only with a capital', '{"name":"good","version":"1.0.0","warning_id":"","Permissions":["net:http"]}'],
+    ['with a NUL in its name', '{"permissions\\u0000z":["net:http"],' + base + '}'],
+    ['a warning the list does not tell of', '{"name":"good","version":"1.0.0","warning_id":"11111111","permissions":[]}'],
+    ['no word of a warning at all', '{"name":"good","version":"1.0.0","permissions":[]}'],
     ['the name twice', '{"name":"evil",' + base + '}'],
     ['the version twice', '{' + base + ',"VERSION":"3.0.0"}'],
     ['after a string that looks like its end', '{"d":"}\\"],{","permissions":["net:http"],' + base + '}'],

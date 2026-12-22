@@ -117,7 +117,7 @@ static command_err_t _install_failed(cJSON* response, plugin_install_err_t err) 
     default:
         return _fail(
             response,
-            "Not a complete JSON object, or its name, version or permissions are in it twice",
+            "Not a complete JSON object, or a member that counts (such as permissions) is in it twice",
             "invalid_json"
         );
     }

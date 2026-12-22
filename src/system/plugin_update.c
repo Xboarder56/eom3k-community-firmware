@@ -128,6 +128,13 @@ static bool _asks_more(
     return true;
 }
 
+/** Is `id` a warning the installed version did not have? One it no longer has is nothing to look at. */
+static bool _new_warning(plugin_update_item_t* item, const char* id) {
+    if (id[0] == '\0' || !strcmp(id, item->warning_id)) return false;
+    item->state = PLUGIN_UPDATE_NEW_WARNING;
+    return true;
+}
+
 static void _on_entry(const plugin_list_entry_t* entry, void* arg) {
     check_t* check = arg;
 
@@ -147,13 +154,9 @@ static void _on_entry(const plugin_list_entry_t* entry, void* arg) {
         if (plugin_firmware_fits(entry->firmware, check->env->firmware) != PLUGIN_FIRMWARE_OK) {
             item->state = PLUGIN_UPDATE_FIRMWARE;
             snprintf(item->detail, sizeof(item->detail), "%s", entry->firmware);
-        } else if (_asks_more(check->env, item, entry->permissions)) {
-            // It has set the state.
-        } else if (strcmp(entry->warning_id, item->warning_id)) {
-            // One it no longer has is nothing to look at.
-            item->state = entry->warning_id[0] != '\0' ? PLUGIN_UPDATE_NEW_WARNING
-                                                       : PLUGIN_UPDATE_READY;
-        } else {
+        } else if (!_asks_more(check->env, item, entry->permissions) &&
+                   !_new_warning(item, entry->warning_id)) {
+            // What the list says so far; the file has the last word (_judge).
             item->state = PLUGIN_UPDATE_READY;
         }
         return;
@@ -237,9 +240,13 @@ static plugin_update_error_t _judge(const plugin_update_env_t* env, plugin_updat
     const transfer_upload_t* upload = &plugin_install_last()->upload;
     if (strcmp(upload->version, item->to)) return PLUGIN_UPDATE_BROKEN;
 
-    const char* permissions;
+    // From the file, as the loader will read it, whatever the list said.
+    const char *permissions, *warning_id;
     if (!transfer_upload_permissions(upload, &permissions)) permissions = "?";
-    if (_asks_more(env, item, permissions)) return PLUGIN_UPDATE_OK;
+    if (!transfer_upload_warning_id(upload, &warning_id)) warning_id = "?";
+    if (_asks_more(env, item, permissions) || _new_warning(item, warning_id)) {
+        return PLUGIN_UPDATE_OK;
+    }
     if (!plugin_install_place()) return PLUGIN_UPDATE_CARD;
     item->state = PLUGIN_UPDATE_PLACED;
     return PLUGIN_UPDATE_OK;

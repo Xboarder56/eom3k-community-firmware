@@ -133,6 +133,7 @@ void test_plugin_update_list_failures(void);
 void test_plugin_update_runs_on_one_connection(void);
 void test_plugin_update_wrong_files_are_passed_over(void);
 void test_plugin_update_the_files_own_permissions_decide(void);
+void test_plugin_update_the_files_own_warning_decides(void);
 void test_plugin_update_stops_when_the_connection_goes(void);
 void test_plugin_update_without_the_card(void);
 
@@ -1325,6 +1326,7 @@ int main(void) {
     RUN_TEST(test_plugin_update_runs_on_one_connection);
     RUN_TEST(test_plugin_update_wrong_files_are_passed_over);
     RUN_TEST(test_plugin_update_the_files_own_permissions_decide);
+    RUN_TEST(test_plugin_update_the_files_own_warning_decides);
     RUN_TEST(test_plugin_update_stops_when_the_connection_goes);
     RUN_TEST(test_plugin_update_without_the_card);
     RUN_TEST(test_plugin_install_places);

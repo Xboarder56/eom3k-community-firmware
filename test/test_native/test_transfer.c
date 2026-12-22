@@ -209,6 +209,9 @@ void test_transfer_upload_refuses_members_twice(void) {
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"\\u0070ermissions\":[]}"));
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"NAME\":\"y\"}"));
     TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"version\":2}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"warning_id\":\"\",\"Warning_id\":\"1\"}"));
+    // A name that cJSON would end at the NUL, and so read as the first "permissions".
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole("{\"permissions\\u0000z\":[\"net:http\"],\"name\":\"x\",\"permissions\":[]}"));
     // Not at the top, another name, another member twice: none of the device's business.
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"config\":{\"permissions\":1,\"name\":2}}"));
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"permissions2\":[],\"permission\":[]}"));
