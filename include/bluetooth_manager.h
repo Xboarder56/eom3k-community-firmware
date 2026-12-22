@@ -80,6 +80,8 @@ bluetooth_manager_start_error_t bluetooth_manager_start_error(void);
 #define BLUETOOTH_CONNECT_NO_RESULT (-1)
 // bluetooth_manager_connect(): Phone Link is on and keeps the last free link for the phone.
 #define BLUETOOTH_CONNECT_PHONE_SLOT (-2)
+// Whether bluetooth_manager_connect() would answer that now. Any task.
+bool bluetooth_manager_phone_slot_only(void);
 bool bluetooth_manager_has_connections(void);
 
 // Toy links up now (the phone's not counted).

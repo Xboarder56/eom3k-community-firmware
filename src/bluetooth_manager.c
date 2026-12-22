@@ -486,17 +486,19 @@ const char* ble_addr_str(uint8_t address[6]) {
     return addr_str;
 }
 
+bool bluetooth_manager_phone_slot_only(void) {
+    // While Phone Link is on, one of the stack's links is kept for the phone (doc/BLE.md 1).
+    return Config.phone_link_on &&
+           bluetooth_manager_toy_links() + 1 >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS;
+}
+
 int bluetooth_manager_connect(peer_t* peer) {
     uint8_t own_addr_type;
     int rc;
 
     if (!_running) return BLE_HS_ENOTSYNCED;
 
-    // While Phone Link is on, one of the stack's links is kept for the phone (doc/BLE.md 1).
-    if (Config.phone_link_on &&
-        bluetooth_manager_toy_links() + 1 >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
-        return BLUETOOTH_CONNECT_PHONE_SLOT;
-    }
+    if (bluetooth_manager_phone_slot_only()) return BLUETOOTH_CONNECT_PHONE_SLOT;
 
     rc = bluetooth_manager_stop_scan();
     if (rc != 0) return rc;

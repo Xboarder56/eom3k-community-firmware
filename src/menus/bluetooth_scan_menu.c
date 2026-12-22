@@ -33,9 +33,20 @@ static bool is_bound(const ble_addr_t* addr) {
     return f.found;
 }
 
+static void toast_phone_slot(void) {
+    // Phone Link keeps one link free for the phone (doc/BLE.md 13.5).
+    ui_toast("%s", _("Phone Link keeps a\nlink free: two toys\nat most."));
+}
+
 static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     if (m == NULL || item == NULL || item->arg == NULL) return;
     const peer_t* listed = (const peer_t*)item->arg;
+
+    // Refused at once: no reason to stop the motor for it.
+    if (bluetooth_manager_phone_slot_only()) {
+        toast_phone_slot();
+        return;
+    }
 
     // Each attempt connects a fresh peer; the item keeps its own copy, which only the menu frees
     // (item->freer). The attempt's peer must outlive the menu: NimBLE stores it as the GAP
@@ -92,10 +103,9 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
         ESP_LOGE(TAG, "Failed to connect: no result from the Bluetooth stack");
         ui_toast("%s", _("Failed to connect."));
     } else if (rc == BLUETOOTH_CONNECT_PHONE_SLOT) {
-        // Phone Link keeps one link free for the phone (doc/BLE.md 13.5).
         plugin_driver_claim_end();
         free(peer); // Not connected, no GAP events — we must free
-        ui_toast("%s", _("Phone Link keeps a\nlink free: two toys\nat most."));
+        toast_phone_slot();
     } else if (rc != 0) {
         plugin_driver_claim_end();
         ESP_LOGE(TAG, "Failed to connect: %d", rc);
