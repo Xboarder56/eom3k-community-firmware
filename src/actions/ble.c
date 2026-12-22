@@ -57,28 +57,21 @@ static int queue_ble_write(
         );
     }
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
-        memcpy(ctx->pending_tx, buf, len);
-        ctx->pending_tx[len] = '\0';
-        ctx->pending_len = len;
-        ctx->use_write_no_rsp = no_response;
-        ctx->pending_handle = ctx->tx_select_handle; // 0 unless ble_use_characteristic was called
-        // A new frame gets its own retries (plugin_driver.c ctx_flush_tx).
-        ctx->tx_retry_count = 0;
-
-        xSemaphoreGive(ctx->tx_mutex);
-        ESP_LOGD(TAG, "%s: queued %d bytes", fn_name, len);
-    } else {
+    // The characteristic was checked above.
+    if (plugin_driver_queue_tx(ctx, buf, len, no_response) != 0) {
         return mta_raise(
             plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "%s: timeout waiting for TX mutex", fn_name
         );
     }
 
+    ESP_LOGD(TAG, "%s: queued %d bytes", fn_name, len);
     return 0;
 }
 
 /**
- * Write data to a BLE GATT characteristic (with response).
+ * Write data to a BLE GATT characteristic (with response). It is queued and sent soon after. A
+ * write that is still waiting is replaced by a newer one of the same kind: the same command name
+ * up to the last ':' ("Vibrate:", "Rotate:"), or binary data. Different commands all go out.
  *
  * @plugin ble_write
  * @module ble
@@ -343,8 +336,8 @@ host_ble_mtu(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t 
 }
 
 /**
- * Whether a write is still queued or waiting for its response. Each new write replaces one that
- * has not been sent yet, so wait for 0 before sending the next frame of a sequence.
+ * Whether a write is still queued or waiting for its response. A new write replaces a waiting one
+ * of the same kind (see ble_write), so wait for 0 before sending the next frame of a sequence.
  *
  * @plugin ble_tx_busy
  * @module ble
@@ -359,7 +352,7 @@ host_ble_tx_busy(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint
     ret = need_ctx(plugin, scope, "ble_tx_busy", &ctx);
     if (ret != 0) return ret;
 
-    return mta_return_int(plugin, scope, ctx->pending_len > 0 || ctx->pending_tx_flag);
+    return mta_return_int(plugin, scope, plugin_driver_tx_busy(ctx));
 }
 
 static const uint8_t* rx_data(mta_scope_t* scope, int* len) {

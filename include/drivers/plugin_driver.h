@@ -10,12 +10,13 @@ extern "C" {
 #include "freertos/semphr.h"
 #include "host/ble_hs.h"
 #include "mt_actions.h"
+#include "util/ble_tx_queue.h"
 #include <stdbool.h>
 
 /**
- * @brief Maximum TX buffer size for plugin-driven BLE writes
+ * @brief Maximum TX buffer size for plugin-driven BLE writes (one more than fits a write)
  */
-#define PLUGIN_DRIVER_TX_MAX 64
+#define PLUGIN_DRIVER_TX_MAX (BLE_TX_FRAME_MAX + 1)
 #define PLUGIN_DRIVER_TX_MAX_RETRIES 5
 
 /**
@@ -49,14 +50,11 @@ typedef struct ble_conn_ctx {
     struct ble_gatt_chr tx_no_rsp_chr;
     bool has_tx_no_rsp_chr;
 
-    // Async TX pipe: plugin writes queue here, flushed in tick
-    char pending_tx[PLUGIN_DRIVER_TX_MAX];
-    int pending_len;
-    bool pending_tx_flag;  // true = GATT write in flight
-    bool use_write_no_rsp; // use write-no-response characteristic
+    // Async TX pipe: plugin writes queue here (plugin_driver_queue_tx, any task), flushed in tick
+    ble_tx_queue_t tx_queue; // every access under tx_mutex
     SemaphoreHandle_t tx_mutex;
+    bool pending_tx_flag;   // true = GATT write in flight
     TickType_t retry_after; // Tick count before which flush retries are suppressed
-    uint8_t tx_retry_count; // Current EBUSY retry count (reset on success)
 
     // Connected just now: its plugin gets the present speed once ("speed_change", 0 included), when
     // the writes of its "connect" handler are out. A toy paired again may still be running.
@@ -66,7 +64,6 @@ typedef struct ble_conn_ctx {
     // ble_request_mtu). All zero unless a plugin calls them, so existing drivers behave as before.
     uint16_t tx_select_handle; // write target chosen by ble_use_characteristic (0 = default)
     uint8_t tx_select_props;   // its GATT properties
-    uint16_t pending_handle;   // target captured when the pending write was queued (0 = default)
 
     ble_op_t op_requested;   // waiting to start on the plugin task
     ble_op_t op_running;     // in flight in NimBLE
@@ -199,6 +196,23 @@ void plugin_driver_list_devices(cJSON* array);
  * @return true if at least one plugin matches
  */
 bool plugin_driver_can_handle_name(const char* name);
+
+/**
+ * @brief Queue a write for a connection; the plugin task sends it (plugin_driver_tick).
+ *
+ * It goes to the characteristic chosen with ble_use_characteristic, or else to the default one,
+ * as chosen at the time of this call. Only the newest write of each kind waits
+ * (util/ble_tx_queue.h). At most BLE_TX_FRAME_MAX bytes are sent.
+ *
+ * @param no_response without response where the characteristic can
+ * @return 0 if queued, -1 if the peer has no characteristic for it, -2 if the queue stayed locked
+ */
+int plugin_driver_queue_tx(ble_conn_ctx_t* ctx, const void* data, size_t len, bool no_response);
+
+/**
+ * @brief Whether a write is waiting to go out, or has not been answered yet. Any task.
+ */
+bool plugin_driver_tx_busy(ble_conn_ctx_t* ctx);
 
 /**
  * @brief Queue a GATT procedure for a connection (started from the plugin task).

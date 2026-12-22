@@ -336,6 +336,15 @@ Bluetooth stack is short of buffers, and a real session.
   Networking > Enable Bluetooth still saved the setting as on, so the menu showed on while
   Bluetooth was off and the next start-up tried again. The setting now stays off.
 
+- **Toys with two motors kept one running after STOP** (Lovense Edge and Nora; the Max now and then).
+  The device kept only one waiting write per toy, so of the two commands such a plugin sends for a
+  new speed, the second replaced the first: the first motor seldom got its speed, and when it had
+  got one, its stop was lost in the same way, at a denial as well as at STOP. Now the newest write
+  of each command waits (`Vibrate:`, `Vibrate2:`, `Rotate:`, `Air:Level:`; up to 4), so both motors
+  follow the speed and both stop. A toy with one motor gets its stop as fast as before, with no
+  outdated speeds ahead of it. No plugin needs a change (doc/PluginHostAPI.md). Checked on the host
+  with the real plugins and simulated toys; not yet tried with a toy.
+
 - **A Bluetooth toy could miss its last speed, such as stop.** When the Bluetooth stack was briefly
   out of buffers or busy, a toy plugin's write was dropped instead of tried again (the retry
   tested the wrong error code), so the toy could keep its last speed. Such a write is now tried

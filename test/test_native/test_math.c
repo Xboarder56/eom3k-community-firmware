@@ -26,8 +26,20 @@ void test_ble_tx_sent(void);
 void test_ble_tx_out_of_memory_and_busy_are_retried(void);
 void test_ble_tx_retries_are_bounded(void);
 void test_ble_tx_not_connected_and_other_errors_are_not_retried(void);
-void test_ble_tx_newer_frame_wins_over_a_retry(void);
 // end of test_ble_tx_retry.c
+// test_ble_tx_queue.c
+void test_ble_tx_queue_command_names(void);
+void test_ble_tx_queue_newest_of_a_kind_waits(void);
+void test_ble_tx_queue_two_motors_both_get_their_stop(void);
+void test_ble_tx_queue_every_kind_gets_its_turn(void);
+void test_ble_tx_queue_last_written_is_last_sent(void);
+void test_ble_tx_queue_characteristic_and_response_are_part_of_the_kind(void);
+void test_ble_tx_queue_full_drops_the_oldest(void);
+void test_ble_tx_queue_retry_keeps_the_place_and_counts_per_frame(void);
+void test_ble_tx_queue_newer_write_while_one_is_being_sent(void);
+void test_ble_tx_queue_lengths(void);
+void test_ble_tx_queue_random_order(void);
+// end of test_ble_tx_queue.c
 
 // test_wifi_backoff.c
 void test_wifi_backoff_starts_at_5_s_and_doubles(void);
@@ -1014,7 +1026,18 @@ int main(void) {
     RUN_TEST(test_ble_tx_out_of_memory_and_busy_are_retried);
     RUN_TEST(test_ble_tx_retries_are_bounded);
     RUN_TEST(test_ble_tx_not_connected_and_other_errors_are_not_retried);
-    RUN_TEST(test_ble_tx_newer_frame_wins_over_a_retry);
+    // test_ble_tx_queue.c
+    RUN_TEST(test_ble_tx_queue_command_names);
+    RUN_TEST(test_ble_tx_queue_newest_of_a_kind_waits);
+    RUN_TEST(test_ble_tx_queue_two_motors_both_get_their_stop);
+    RUN_TEST(test_ble_tx_queue_every_kind_gets_its_turn);
+    RUN_TEST(test_ble_tx_queue_last_written_is_last_sent);
+    RUN_TEST(test_ble_tx_queue_characteristic_and_response_are_part_of_the_kind);
+    RUN_TEST(test_ble_tx_queue_full_drops_the_oldest);
+    RUN_TEST(test_ble_tx_queue_retry_keeps_the_place_and_counts_per_frame);
+    RUN_TEST(test_ble_tx_queue_newer_write_while_one_is_being_sent);
+    RUN_TEST(test_ble_tx_queue_lengths);
+    RUN_TEST(test_ble_tx_queue_random_order);
     // test_wifi_backoff.c
     RUN_TEST(test_wifi_backoff_starts_at_5_s_and_doubles);
     RUN_TEST(test_wifi_backoff_stays_at_60_s);

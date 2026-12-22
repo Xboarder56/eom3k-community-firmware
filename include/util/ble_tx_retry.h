@@ -1,8 +1,6 @@
 #ifndef __util__ble_tx_retry_h
 #define __util__ble_tx_retry_h
 
-#include <stdbool.h>
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -21,7 +19,7 @@ extern "C" {
 
 typedef enum {
     BLE_TX_SENT,    // rc 0
-    BLE_TX_RETRY,   // a passing condition: queue the frame again, unless a newer one is queued
+    BLE_TX_RETRY,   // a passing condition: the frame stays in the queue (util/ble_tx_queue.h)
     BLE_TX_GIVE_UP, // a passing condition, but the retries are used up: drop the frame
     BLE_TX_FAILED,  // will not pass by retrying: drop the frame
 } ble_tx_outcome_t;
@@ -32,15 +30,6 @@ typedef enum {
  * @param max_retries  retries allowed per frame
  */
 ble_tx_outcome_t ble_tx_outcome(int rc, int retries_done, int max_retries);
-
-/**
- * Whether a frame that is to be retried goes back in the queue. The queue holds one frame and a
- * newer write replaces it, so the frame goes back only if nothing was queued meanwhile: the
- * newest speed always wins, and the last frame of a sequence (speed 0) is the one sent.
- */
-static inline bool ble_tx_requeue(int queued_len) {
-    return queued_len == 0;
-}
 
 #ifdef __cplusplus
 }

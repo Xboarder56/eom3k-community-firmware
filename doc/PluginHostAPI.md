@@ -184,9 +184,20 @@ Details:
 
 * UUIDs: `"150A"`, `"0x150A"`, 8 hex digits, or a full 36-character UUID. Bluetooth-base UUIDs
   match in either spelling.
-* One read or subscribe at a time per connection. A new `ble_write` replaces one that has not
-  been sent yet; wait for `ble_tx_busy()` to be `0` before the next frame of a sequence.
-  When the Bluetooth stack is briefly out of buffers or busy, the EOM tries a write again up
+* One read or subscribe at a time per connection.
+* A new `ble_write` replaces a waiting one **of the same kind**, so a toy never gets outdated speeds
+  before its stop. Different commands all go out (since 2.1.3; before, any new write replaced the
+  waiting one, so of two commands written in one handler only the second was sent). The same kind is
+  the same characteristic, the same function (with or without response) and the same command name:
+  * `Vibrate:12;` has the name `Vibrate:`, `Air:Level:3;` has `Air:Level:`: up to the last `:`, made of
+    letters, digits, `_` and `:`. A command without a value (`Battery;`) is its own name.
+  * Everything else is one kind, and the newest replaces a waiting one: byte arrays, text with a
+    line end, several commands in one write, single letters.
+
+  Up to 4 kinds wait; a fifth drops the oldest. A toy may get a command twice, but never an older
+  value after a newer one, and what the plugin wrote last is what it gets last. For a sequence of
+  frames of one kind, wait for `ble_tx_busy()` to be `0` before the next one.
+* When the Bluetooth stack is briefly out of buffers or busy, the EOM tries a write again up
   to 5 times, 50 ms apart (`ble_tx_busy()` stays `1` meanwhile), unless a newer write replaced
   it. A write to a device that is no longer connected is not retried.
 * `ble_secure` bonds with LE Secure Connections, "Just Works" (the EOM cannot show or enter a

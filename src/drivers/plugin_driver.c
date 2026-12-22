@@ -135,7 +135,6 @@ static int on_tx_complete(
         ESP_LOGW(TAG, "TX failed: status=%d", error->status);
     }
 
-    ctx->tx_retry_count = 0;
     ctx_proc_done(ctx, CTX_PROC_TX);
     return 0;
 }
@@ -151,118 +150,126 @@ bool plugin_driver_ctx_connected(const ble_conn_ctx_t* ctx) {
     return ctx != NULL && !ctx_detached(ctx);
 }
 
+// How long a queue is waited for: it is locked for a copy only.
+#define TX_LOCK_TICKS (1000UL / portTICK_PERIOD_MS)
+
+int plugin_driver_queue_tx(ble_conn_ctx_t* ctx, const void* data, size_t len, bool no_response) {
+    // The characteristic is settled here, not when the write goes out: the plugin may choose
+    // another one for its next write while this one waits.
+    uint16_t handle;
+    bool no_rsp;
+
+    if (ctx->tx_select_handle != 0) {
+        // Characteristic chosen with ble_use_characteristic().
+        bool can_no_rsp = ctx->tx_select_props & BLE_GATT_CHR_PROP_WRITE_NO_RSP;
+        bool can_rsp = ctx->tx_select_props & BLE_GATT_CHR_PROP_WRITE;
+        handle = ctx->tx_select_handle;
+        no_rsp = (no_response && can_no_rsp) || !can_rsp;
+    } else if (no_response && ctx->has_tx_no_rsp_chr) {
+        handle = ctx->tx_no_rsp_chr.val_handle;
+        no_rsp = true;
+    } else if (ctx->has_tx_chr) {
+        handle = ctx->tx_chr.val_handle;
+        no_rsp = false;
+    } else {
+        return -1;
+    }
+
+    if (!xSemaphoreTake(ctx->tx_mutex, TX_LOCK_TICKS)) return -2;
+    bool all_kept = ble_tx_queue_push(&ctx->tx_queue, data, len, no_rsp, handle);
+    xSemaphoreGive(ctx->tx_mutex);
+
+    if (!all_kept) {
+        ESP_LOGW(TAG, "More than %d kinds of write waiting: dropped the oldest", BLE_TX_QUEUE_MAX);
+    }
+    return 0;
+}
+
+bool plugin_driver_tx_busy(ble_conn_ctx_t* ctx) {
+    if (!xSemaphoreTake(ctx->tx_mutex, TX_LOCK_TICKS)) return true;
+    // A write leaves the queue only after pending_tx_flag has been set for it.
+    bool busy = ble_tx_queue_front(&ctx->tx_queue) != NULL || ctx->pending_tx_flag;
+    xSemaphoreGive(ctx->tx_mutex);
+    return busy;
+}
+
+// Plugin task: sends the next waiting write, unless one is in flight.
 static void ctx_flush_tx(ble_conn_ctx_t* ctx) {
-    if (!ctx || ctx->pending_len == 0 || ctx->pending_tx_flag || ctx_detached(ctx)) return;
+    if (!ctx || ctx->pending_tx_flag || ctx_detached(ctx)) return;
 
     // EBUSY backoff: don't hammer NimBLE while a prior GATT op is finishing
     if (ctx->retry_after && xTaskGetTickCount() < ctx->retry_after) return;
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
-        char buffer[PLUGIN_DRIVER_TX_MAX];
-        int len = ctx->pending_len;
-        bool use_no_rsp = ctx->use_write_no_rsp;
-        uint16_t handle = ctx->pending_handle;
-
-        memcpy(buffer, ctx->pending_tx, len);
-        buffer[len] = '\0';
-
-        ctx->pending_len = 0;
-        ctx->pending_handle = 0;
-        xSemaphoreGive(ctx->tx_mutex);
-
-        int rc;
-        if (handle != 0) {
-            // Characteristic chosen with ble_use_characteristic().
-            bool can_no_rsp = ctx->tx_select_props & BLE_GATT_CHR_PROP_WRITE_NO_RSP;
-            bool can_rsp = ctx->tx_select_props & BLE_GATT_CHR_PROP_WRITE;
-
-            if ((use_no_rsp && can_no_rsp) || !can_rsp) {
-                use_no_rsp = true;
-                rc = ble_gattc_write_no_rsp_flat(ctx->peer->conn_handle, handle, buffer, len);
-            } else {
-                use_no_rsp = false;
-                ctx->pending_tx_flag = true;
-                rc = ble_gattc_write_flat(
-                    ctx->peer->conn_handle, handle, buffer, len, on_tx_complete, ctx
-                );
-            }
-        } else if (use_no_rsp && ctx->has_tx_no_rsp_chr) {
-            rc = ble_gattc_write_no_rsp_flat(
-                ctx->peer->conn_handle, ctx->tx_no_rsp_chr.val_handle, buffer, len
-            );
-        } else if (ctx->has_tx_chr) {
-            ctx->pending_tx_flag = true;
-            rc = ble_gattc_write_flat(
-                ctx->peer->conn_handle, ctx->tx_chr.val_handle, buffer, len, on_tx_complete, ctx
-            );
-        } else {
-            ESP_LOGW(TAG, "flush: no suitable write characteristic");
-            return;
-        }
-
-        switch (ble_tx_outcome(rc, ctx->tx_retry_count, PLUGIN_DRIVER_TX_MAX_RETRIES)) {
-        case BLE_TX_SENT:
-            ctx->retry_after = 0;
-            ctx->tx_retry_count = 0;
-            if (use_no_rsp) ctx->pending_tx_flag = false;
-
-            if (handle != 0) {
-                ESP_LOGD(TAG, "TX: %d bytes to handle %u", len, handle);
-            } else {
-                ESP_LOGI(TAG, "TX: %.*s", len, buffer);
-            }
-            break;
-
-        case BLE_TX_RETRY:
-            // NimBLE is out of GATT procedures or buffers, or busy: this passes. The frame goes
-            // back in the queue (so ble_tx_busy() stays 1), unless the plugin has queued a newer
-            // one meanwhile, which then goes out instead. If the mutex is held, a newer frame is
-            // being queued right now.
-            ctx->pending_tx_flag = false;
-            ctx->tx_retry_count++;
-
-            if (xSemaphoreTake(ctx->tx_mutex, pdMS_TO_TICKS(10))) {
-                if (ble_tx_requeue(ctx->pending_len)) {
-                    memcpy(ctx->pending_tx, buffer, len);
-                    ctx->pending_len = len;
-                    ctx->use_write_no_rsp = use_no_rsp;
-                    ctx->pending_handle = handle;
-                }
-
-                xSemaphoreGive(ctx->tx_mutex);
-            }
-
-            ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(50);
-            ESP_LOGD(
-                TAG,
-                "BLE busy (rc=%d), retry %d/%d",
-                rc,
-                ctx->tx_retry_count,
-                PLUGIN_DRIVER_TX_MAX_RETRIES
-            );
-            break;
-
-        case BLE_TX_GIVE_UP:
-            ESP_LOGW(
-                TAG, "Write dropped after %d retries (rc=%d, BLE busy)", ctx->tx_retry_count, rc
-            );
-            ctx->pending_tx_flag = false;
-            ctx->tx_retry_count = 0;
-            ctx->retry_after = 0;
-            break;
-
-        case BLE_TX_FAILED:
-        default:
-            // Not connected any more, or a write NimBLE refuses: waiting would not help.
-            ESP_LOGW(TAG, "Write failed: rc=%d", rc);
-            ctx->pending_tx_flag = false;
-            ctx->tx_retry_count = 0;
-            ctx->retry_after = 0;
-            break;
-        }
-    } else {
+    if (!xSemaphoreTake(ctx->tx_mutex, TX_LOCK_TICKS)) {
         ESP_LOGW(TAG, "flush: timeout waiting for TX mutex");
+        return;
     }
+
+    // A copy goes out; the frame keeps its place in the queue until NimBLE has taken it. A newer
+    // write of its kind made meanwhile takes that place, and what is reported below about this
+    // one (frame.seq) then changes nothing.
+    const ble_tx_frame_t* front = ble_tx_queue_front(&ctx->tx_queue);
+    bool waiting = front != NULL;
+    ble_tx_frame_t frame;
+    if (waiting) frame = *front;
+    xSemaphoreGive(ctx->tx_mutex);
+    if (!waiting) return;
+
+    int rc;
+    if (frame.no_rsp) {
+        rc = ble_gattc_write_no_rsp_flat(
+            ctx->peer->conn_handle, frame.handle, frame.data, frame.len
+        );
+    } else {
+        ctx->pending_tx_flag = true;
+        rc = ble_gattc_write_flat(
+            ctx->peer->conn_handle, frame.handle, frame.data, frame.len, on_tx_complete, ctx
+        );
+        if (rc != 0) ctx->pending_tx_flag = false; // no callback comes
+    }
+
+    ble_tx_outcome_t outcome = ble_tx_outcome(rc, frame.tries, PLUGIN_DRIVER_TX_MAX_RETRIES);
+    ctx->retry_after = 0;
+
+    switch (outcome) {
+    case BLE_TX_SENT:
+        if (ctx->tx_select_handle != 0) {
+            ESP_LOGD(TAG, "TX: %d bytes to handle %u", frame.len, frame.handle);
+        } else {
+            ESP_LOGI(TAG, "TX: %.*s", frame.len, frame.data);
+        }
+        break;
+
+    case BLE_TX_RETRY:
+        // NimBLE is out of GATT procedures or buffers, or busy: this passes. The frame is still in
+        // the queue (so ble_tx_busy() stays 1), or a newer one has taken its place.
+        ctx->retry_after = xTaskGetTickCount() + pdMS_TO_TICKS(50);
+        ESP_LOGD(
+            TAG, "BLE busy (rc=%d), retry %d/%d", rc, frame.tries + 1, PLUGIN_DRIVER_TX_MAX_RETRIES
+        );
+        break;
+
+    case BLE_TX_GIVE_UP:
+        ESP_LOGW(TAG, "Write dropped after %d retries (rc=%d, BLE busy)", frame.tries, rc);
+        break;
+
+    case BLE_TX_FAILED:
+    default:
+        // Not connected any more, or a write NimBLE refuses: waiting would not help.
+        ESP_LOGW(TAG, "Write failed: rc=%d", rc);
+        break;
+    }
+
+    // Should the lock not come, the frame stays and goes out twice, which does no harm.
+    if (!xSemaphoreTake(ctx->tx_mutex, TX_LOCK_TICKS)) return;
+    if (outcome == BLE_TX_SENT) {
+        ble_tx_queue_sent(&ctx->tx_queue, frame.seq);
+    } else if (outcome == BLE_TX_RETRY) {
+        ble_tx_queue_busy(&ctx->tx_queue, frame.seq);
+    } else {
+        ble_tx_queue_failed(&ctx->tx_queue, frame.seq);
+    }
+    xSemaphoreGive(ctx->tx_mutex);
 }
 
 /**
@@ -275,28 +282,13 @@ static int ble_io_write(void* device, const void* data, size_t len, bool wait_re
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)device;
     if (!ctx || !ctx->peer) return -1;
 
-    if (wait_response && !ctx->has_tx_chr) return -1;
-    if (!wait_response && !ctx->has_tx_no_rsp_chr && !ctx->has_tx_chr) return -1;
-
-    if ((int)len >= PLUGIN_DRIVER_TX_MAX) {
-        ESP_LOGW(TAG, "ble_io_write: data too long (%d >= %d)", (int)len, PLUGIN_DRIVER_TX_MAX);
-        len = PLUGIN_DRIVER_TX_MAX - 1;
+    if (len > BLE_TX_FRAME_MAX) {
+        ESP_LOGW(TAG, "ble_io_write: data too long (%d > %d)", (int)len, BLE_TX_FRAME_MAX);
     }
 
-    if (xSemaphoreTake(ctx->tx_mutex, 1000UL / portTICK_PERIOD_MS)) {
-        memcpy(ctx->pending_tx, data, len);
-        ctx->pending_tx[len] = '\0';
-        ctx->pending_len = (int)len;
-        ctx->use_write_no_rsp = false;
-        // A new frame gets its own retries (a pause already running is kept): the last frame
-        // of a sequence, often speed 0, must not inherit the retries an older one used up.
-        ctx->tx_retry_count = 0;
-        xSemaphoreGive(ctx->tx_mutex);
-        return 0;
-    }
-
-    ESP_LOGW(TAG, "ble_io_write: timeout waiting for TX mutex");
-    return -1;
+    int rc = plugin_driver_queue_tx(ctx, data, len, !wait_response);
+    if (rc == -2) ESP_LOGW(TAG, "ble_io_write: timeout waiting for TX mutex");
+    return rc == 0 ? 0 : -1;
 }
 
 /**
@@ -546,10 +538,6 @@ static bool try_claim(peer_t* peer) {
         ctx->peer = peer;
         ctx->stack_run = _stack_run; // changes only on this (main) task
         ctx->tx_mutex = xSemaphoreCreateMutex();
-        ctx->pending_tx_flag = false;
-        ctx->pending_len = 0;
-        ctx->retry_after = 0;
-        ctx->tx_retry_count = 0;
 
         if (write_chr) {
             ctx->tx_chr = *write_chr;
