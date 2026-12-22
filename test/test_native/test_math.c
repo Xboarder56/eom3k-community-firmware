@@ -578,6 +578,18 @@ void test_stop_grab_without_stop_ignores_nothing(void);
 void test_motor_output_passes_speeds(void);
 void test_motor_output_stop_has_the_last_word(void);
 void test_motor_output_off_during_an_update(void);
+
+// test_motor_pulse.c
+void test_motor_pulse_limits(void);
+void test_motor_pulse_without_pulses_is_the_motor(void);
+void test_motor_pulse_every_rhythm_on_time(void);
+void test_motor_pulse_a_little_late(void);
+void test_motor_pulse_after_a_hold_up(void);
+void test_motor_pulse_changes_count_from_the_next_beat(void);
+void test_motor_pulse_motor_off_and_on(void);
+void test_motor_pulse_motor_off_and_on_at_random(void);
+void test_motor_pulse_set_and_ended_while_it_runs(void);
+void test_motor_pulse_average_for_toys(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -1246,5 +1258,17 @@ int main(void) {
     RUN_TEST(test_motor_output_passes_speeds);
     RUN_TEST(test_motor_output_stop_has_the_last_word);
     RUN_TEST(test_motor_output_off_during_an_update);
+
+    // test_motor_pulse.c
+    RUN_TEST(test_motor_pulse_limits);
+    RUN_TEST(test_motor_pulse_without_pulses_is_the_motor);
+    RUN_TEST(test_motor_pulse_every_rhythm_on_time);
+    RUN_TEST(test_motor_pulse_a_little_late);
+    RUN_TEST(test_motor_pulse_after_a_hold_up);
+    RUN_TEST(test_motor_pulse_changes_count_from_the_next_beat);
+    RUN_TEST(test_motor_pulse_motor_off_and_on);
+    RUN_TEST(test_motor_pulse_motor_off_and_on_at_random);
+    RUN_TEST(test_motor_pulse_set_and_ended_while_it_runs);
+    RUN_TEST(test_motor_pulse_average_for_toys);
     return UNITY_END();
 }
