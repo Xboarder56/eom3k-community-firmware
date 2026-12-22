@@ -290,7 +290,9 @@ Each item:
 `min`, `max` and `minNonZero` are what the firmware would correct a value to **now**: a few
 depend on another setting (`motor_min_speed` cannot exceed `motor_max_speed`,
 `od_rhythmic_interval_max_ms` cannot be below `od_rhythmic_interval_min_ms`), so read the schema
-again after changing those. `configSet` corrects an out-of-range value instead of refusing it.
+again after changing those. `configSet` corrects an out-of-range value instead of refusing it. A number
+the setting cannot hold (such as 256 or -1 for `motor_max_speed`) or a value of the wrong type is
+ignored, not corrected: the setting keeps its value.
 
 ```json
 "configSchema": {
