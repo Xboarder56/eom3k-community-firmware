@@ -17,7 +17,7 @@ On the main screen (the one with the arousal bar):
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
 - **Right button (AUTO / MANUAL)** switches between automatic edging and manual control, and from plugin
   control to manual. The motor keeps its speed when you switch to manual, now without a limit: use
-  STOP to stop it. (A motor that a plugin switches on and off in pulses goes off, since 2.2.0.) If you
+  STOP to stop it. (A motor that a plugin switches on and off in pulses goes off, since 2.1.3.) If you
   go back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.

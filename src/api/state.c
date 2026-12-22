@@ -58,7 +58,7 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     // A plugin's speed scale for automatic mode, percent; `motor` has it applied (2.1.3).
     cJSON_AddNumberToObject(response, "motorScale", orgasm_control_get_motor_scale());
     // A plugin's pulses of the motor output, or null; `motor` is the speed of their time on
-    // (2.2.0).
+    // (2.1.3).
     motor_output_pulse_t pulse = motor_output_pulse();
     cJSON* pulses = pulse.bpm > 0 ? cJSON_AddObjectToObject(response, "motorPulse") : NULL;
     if (pulses != NULL) {

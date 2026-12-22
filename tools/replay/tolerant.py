@@ -130,7 +130,7 @@ def _is_repeated_header(fields, info):
 # The first row's "recording_start=<version>" (2.1.1-dev.17 and later): the firmware that wrote the
 # recording. Not an event: never given to the control code, never "unknown".
 START_PREFIX = "recording_start="
-# A plugin's pulses of the motor output (2.2.0): "pulse=100/50", "pulse=0" at their end. The motor
+# A plugin's pulses of the motor output (2.1.3): "pulse=100/50", "pulse=0" at their end. The motor
 # column has the speed of their time on, which is what automatic mode worked out: nothing to replay.
 PULSE_PREFIX = "pulse="
 # Events of later firmware that this tool knows to leave out without a note (the control code of an

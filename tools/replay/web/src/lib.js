@@ -17,7 +17,7 @@ var ReplayLib = (function () {
     var START_PREFIX = "recording_start=";
     // Events of later firmware left out without a note: "series" marks a report of the series rule.
     var QUIET_EVENTS = ["series"];
-    // A plugin's pulses of the motor output (2.2.0), "pulse=100/50": the motor column has the speed of
+    // A plugin's pulses of the motor output (2.1.3), "pulse=100/50": the motor column has the speed of
     // their time on, so there is nothing to replay.
     var PULSE_PREFIX = "pulse=";
 

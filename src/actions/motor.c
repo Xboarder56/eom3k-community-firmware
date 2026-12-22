@@ -276,7 +276,7 @@ host_get_motor_scale(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
  * the same values changes nothing. It ends in manual mode, with every stop, and when another plugin
  * takes the motor or this one is turned off, removed, keeps failing or loses its toy: always with
  * the motor off. The last plugin to set it counts. Toys, accessories and "speed_change" get the
- * average instead of the pulses. Since 2.2.0.
+ * average instead of the pulses. Since 2.1.3.
  *
  * @plugin set_motor_pulse
  * @module motor
@@ -305,9 +305,10 @@ host_set_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
 }
 
 /**
- * End this plugin's pulses: the motor runs steadily again, at the speed it is set to. Does nothing,
- * with no error, if they are not this plugin's. To end them with the motor off, end the session
- * instead (request_motor_control, set_motor_speed 0, release_motor_control). Since 2.2.0.
+ * End this plugin's pulses. This does not stop the motor: it is then steadily on, at the speed it is
+ * set to. To end them with the motor off, end the session instead (request_motor_control,
+ * set_motor_speed 0, release_motor_control). Does nothing, with no error, if they are not this
+ * plugin's. Since 2.1.3.
  *
  * @plugin end_motor_pulse
  * @module motor
@@ -330,7 +331,7 @@ host_end_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
 }
 
 /**
- * Read the pulses of the motor output, whichever plugin set them. Since 2.2.0.
+ * Read the pulses of the motor output, whichever plugin set them. Since 2.1.3.
  *
  * @plugin get_motor_pulse
  * @module motor

@@ -349,7 +349,7 @@ newest test build. For any other version, build the page from that version's sou
 
 Recordings from 2.1.1-dev.17 on name the firmware that made them, in their first row
 (`recording_start=<version>` in the events column; it is not an event and is never replayed). A
-plugin's pulses (`pulse=<beats>/<percent>`, since 2.2.0) are not replayed either: the motor column has
+plugin's pulses (`pulse=<beats>/<percent>`, since 2.1.3) are not replayed either: the motor column has
 the speed of their time on.
 When it differs from the tool's or the page's own version, they say so once: "Recorded with
 firmware X; this replay runs Y. Results may differ." (the page in its banner above the work

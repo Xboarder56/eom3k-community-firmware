@@ -790,7 +790,7 @@ Sets the current run mode.
 kept its last speed, with nothing to stop it), and a plugin sets a speed only after its own
 `request_motor_control`. If a plugin has the motor already, nothing changes.
 
-`MANUAL_CONTROL` keeps the motor's present speed. Since 2.2.0 the motor goes off instead if a plugin
+`MANUAL_CONTROL` keeps the motor's present speed. Since 2.1.3 the motor goes off instead if a plugin
 pulses it (`motorPulse` in `getState`).
 
 The value is the bare string. The reply has `mode`: the run mode now, as a run-mode name. Any other
@@ -963,7 +963,7 @@ by one client also resets it for every other.
 |motor|Numeric|Current motor speed (0-255)|
 |motorMax|Numeric|Configured maximum motor speed|
 |motorScale|Numeric|Since 2.1.3: the percentage a plugin has lowered automatic mode's motor speed to (`set_motor_scale`, [PluginHostAPI.md](PluginHostAPI.md)), 0 to 100. 100 when none has, and always in manual mode. `motor` is the lowered speed|
-|motorPulse|Object or null|Since 2.2.0 (feature `motorPulse`): a plugin switches the motor output on and off (`set_motor_pulse`, [PluginHostAPI.md](PluginHostAPI.md)): `{"bpm", "duty", "by"}`, beats a minute, the percentage of a beat that is on, and the plugin's name (cut as in `plugins`). `motor` is then the speed of the time on, also in the time off. `null` without pulses, and always in manual mode|
+|motorPulse|Object or null|Since 2.1.3 (feature `motorPulse`): a plugin switches the motor output on and off (`set_motor_pulse`, [PluginHostAPI.md](PluginHostAPI.md)): `{"bpm", "duty", "by"}`, beats a minute, the percentage of a beat that is on, and the plugin's name (cut as in `plugins`). `motor` is then the speed of the time on, also in the time off. `null` without pulses, and always in manual mode|
 |arousal|Numeric|Current arousal value|
 |threshold|Numeric|Arousal threshold in force, without a plugin's offset: `sensitivity_threshold` as configured, or with Limit Scaling (`cal_enabled`) on, that times the calibration scale (`calScale`). The limit in effect, with a plugin's offset, is `threshold` in `readings`|
 |pressure|Numeric|Last pressure reading|
@@ -1455,7 +1455,7 @@ nothing to save, nothing written).
 - **Turning off the plugin that has the motor** (`enabled` from `true` to `false` for the plugin
   `getState` names in `pluginControlBy`, the one that took the motor with
   `request_motor_control`) stops the motor exactly as `stop` does: manual mode, motor 0, the hold
-  until a user action. The same for a plugin that pulses the motor (`motorPulse`, 2.2.0). It is
+  until a user action. The same for a plugin that pulses the motor (`motorPulse`, 2.1.3). It is
   reported as a user stop (`user_stop`, as for `stop`). Turning off a
   plugin that does not have the motor changes nothing else. The same applies to Plugin Settings
   on the device.
@@ -1633,7 +1633,7 @@ as many of them as the rate it asked for allows (15 a second unless it asked for
 |pressure|Numeric|Current pressure reading|
 |pavg|Numeric|Rolling pressure average|
 |motor|Numeric|Current vibrator speed|
-|motorPulse|Numeric|Since 2.2.0 (feature `motorPulse`), only while a plugin pulses the motor output: beats a minute. `motor` is the speed of the time on (`getState`)|
+|motorPulse|Numeric|Since 2.1.3 (feature `motorPulse`), only while a plugin pulses the motor output: beats a minute. `motor` is the speed of the time on (`getState`)|
 |arousal|Numeric|Current arousal value|
 |denials|Numeric|Denials since boot or "Reset Denial Count", as on the device screen (2.1.0-rc.3+)|
 |millis|Numeric|Millisecond timestamp of the moment the frame was built (send time)|

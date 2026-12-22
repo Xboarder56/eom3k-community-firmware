@@ -575,7 +575,7 @@ running session; WebSocket event `user_stop`) and `sensor_fault` (since 2.1.3: t
 sensor gave no reading at that step; `pressure` and `avg_pressure` repeat the last good reading,
 which the control step did not use).
 
-While a plugin pulses the motor output (`set_motor_pulse`, since 2.2.0), `motor_speed` is the speed of
+While a plugin pulses the motor output (`set_motor_pulse`, since 2.1.3), `motor_speed` is the speed of
 the time on, and `events` names the rhythm: `pulse=100/50` is 100 beats a minute with the output on
 for 50 % of each. It is written when the pulses begin or change, at most once a second, and
 `pulse=0` when they end.

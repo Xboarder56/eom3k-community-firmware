@@ -35,7 +35,7 @@ motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
 Every stop sends `speed_change` 0, also when 0 was the last speed sent, so that a toy that missed one
 can be stopped. A `ble_driver` plugin also gets the present speed (0 included) once after `connect`,
 when the writes of its `connect` handler are out. A driver should send the toy its command every
-time, not only when the value differs from the last. While a plugin pulses the motor (since 2.2.0,
+time, not only when the value differs from the last. While a plugin pulses the motor (since 2.1.3,
 below) it carries the average.
 
 ## `mode_set` and `user_stop` for toys (since 2.1.3)
@@ -96,7 +96,7 @@ percentage in use, 100 when there is none.
 
 Older firmware does not have these functions: calling one there is an error.
 
-## Pulses on the motor output (since 2.2.0)
+## Pulses on the motor output (since 2.1.3)
 
 `set_motor_pulse(bpm, duty)` (`motor:write`) switches the motor output on and off at a steady rhythm:
 `bpm` beats a minute (20 to 1000), `duty` percent of each beat on (20 to 80). On is the speed the
@@ -105,7 +105,7 @@ motor is set to, off is 0. It is meant for a valve on the motor output, and work
 | Function | Permission | Returns |
 | --- | --- | --- |
 | `set_motor_pulse(bpm, duty)` | `motor:write` | `1` set, `0` not: manual mode (so after every stop too), another plugin has the motor, or no memory |
-| `end_motor_pulse()` | `motor:write` | Nothing. Ends this plugin's pulses: the motor runs **steadily** again |
+| `end_motor_pulse()` | `motor:write` | Nothing. Ends this plugin's pulses. **It does not stop the motor: that is then steadily on** |
 | `get_motor_pulse()` | `motor:read` | Beats a minute in use, whichever plugin set them; `0` for none |
 
 - **It only interrupts a motor that runs.** The Arousal Limit, cooldown, stops, the motor watchdog
@@ -132,7 +132,7 @@ motor is set to, off is 0. It is meant for a valve on the motor output, and work
 | Any stop | Off, as always |
 | Another plugin takes the motor | Off, until that plugin sets a speed |
 | The plugin is turned off, removed or replaced, its toy disconnects, or it keeps failing for 5 s | The WebSocket `stop`, as for a plugin that has the motor (see "Losing the motor") |
-| `end_motor_pulse()` | Runs steadily. **For a vacuum valve that is suction without end:** end the session instead (`request_motor_control`, `set_motor_speed(0)`, `release_motor_control`) |
+| `end_motor_pulse()` | **On, steadily,** at the speed set. For a vacuum valve that is suction without end. A plugin for a valve never calls it; it ends the session instead: `request_motor_control`, `set_motor_speed(0)`, `release_motor_control` |
 
 **What others see.** `get_motor_speed()`, the screen, the web page and recordings have the speed of
 the time on, not the beats. Bluetooth toys, wired accessories and `speed_change` get the average (the
