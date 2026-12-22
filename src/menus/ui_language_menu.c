@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
+#include "util/file_search.h"
 #include "util/fs.h"
 #include "util/i18n.h"
 #include <string.h>
@@ -64,14 +65,12 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
 
     // Validate language:
 
+    // Most .json files on a card are plugins and settings: not worth parsing here, on the main task,
+    // nor worth the memory to read them (a plugin file can be 48 KB, about all there is).
+    if (!file_contains(full_path, "\"language\"")) return;
     char* buffer = NULL;
     fs_read_file(full_path, &buffer);
     if (buffer == NULL) return;
-    // Most .json files on a card are plugins and settings: not worth parsing here, on the main task.
-    if (strstr(buffer, "\"language\"") == NULL) {
-        free(buffer);
-        return;
-    }
 
     cJSON* root = cJSON_Parse(buffer);
     free(buffer);

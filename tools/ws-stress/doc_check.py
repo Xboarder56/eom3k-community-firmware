@@ -8,7 +8,7 @@ Checks:
      and every section there names a registered command;
   2. info.features in the doc's example equals feature_list in src/api/system.c, in order;
   3. the getState table lists exactly the top-level keys cmd_get_state adds;
-  4. the readings tables list exactly the fields api_broadcast_readings adds;
+  4. the readings tables list exactly the fields _readings_text (api_broadcast_readings) writes;
   5. the event table's `name` row lists exactly the event names the firmware sends;
   6. every error code the API code can send appears in the doc (in backticks);
   7. every message the device sends by itself (broadcast.c) has a section under "Server Responses".
@@ -130,8 +130,8 @@ def main():
     compare('getState', state_keys, table_names(table), problems)
 
     # 4. readings fields.
-    body = function_body(src['broadcast.c'], 'api_broadcast_readings')
-    fields = re.findall(r'_add_\w+\(\s*root,\s*"(\w+)"', body)
+    body = function_body(src['broadcast.c'], '_readings_text')
+    fields = re.findall(r'json_text_(?:int|string|bool)\(\s*text,\s*"(\w+)"', body)
     table = section(doc, 'readings').split('**Example')[0]
     compare('readings', fields, table_names(table), problems)
 
@@ -166,6 +166,7 @@ def main():
 
     # 7. Messages the device sends by itself.
     sent = set(re.findall(r'cJSON_AddObjectToObject\(\s*payload,\s*"(\w+)"', bc))
+    sent |= set(re.findall(r'json_text_open\(text\);\s*json_text_name\(text, "(\w+)"\);\s*json_text_open', bc))
     resp_part = doc_part(doc, '## Server Responses')
     resp_headings = set(re.findall(r'^### `(\w+)`', resp_part, re.M))
     compare('sent messages', sent, sent & resp_headings, problems)

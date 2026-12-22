@@ -534,6 +534,55 @@ static bool is_restart_key(const char* key) {
     return false;
 }
 
+// The settings file, configList and its broadcast: every setting under its key with its value.
+void test_schema_writes_the_values_of_the_settings(void) {
+    collect();
+    static config_t cfg; // zeros: "" and NULL texts, 0, false
+    strcpy(cfg.wifi_ssid, "a \"net\"");
+    memset(cfg.wifi_key, 'k', sizeof(cfg.wifi_key) - 1);
+    cfg.wifi_on = true;
+    cfg.led_brightness = 255;
+    cfg.sensitivity_threshold = 65535;
+    cfg.od_auto_rezero_ms = INT_MAX;
+    cfg.cal_noise = -1;
+    cfg.vibration_mode = 3;
+    cfg.remote_update_url = "";
+    cfg.ssl_prvtkey_path = "/k.pem";
+
+    char out[4096];
+    json_text_t text = { .out = out, .size = sizeof(out) };
+    json_text_open(&text);
+    size_t written = 0;
+    for (size_t i = 0; i < item_count; i++) {
+        size_t before = text.len;
+        config_schema_write_value(&text, &cfg, &items[i]);
+        if (text.len > before) written++;
+        // One member each, under its own key.
+        char name[64];
+        snprintf(name, sizeof(name), "%s\"%s\":", written > 1 ? "," : "", items[i].key);
+        if (text.len > before) TEST_ASSERT_EQUAL_MEMORY(name, out + before, strlen(name));
+    }
+    json_text_close(&text);
+    out[text.len] = '\0';
+    TEST_ASSERT_LESS_THAN_size_t(sizeof(out), text.len);
+
+    // Only ssl_cacert_path is not set.
+    TEST_ASSERT_EQUAL_size_t(item_count - 1, written);
+    TEST_ASSERT_NULL(strstr(out, "ssl_cacert_path"));
+    char key[WIFI_KEY_MAX_LEN + 32];
+    snprintf(key, sizeof(key), ",\"wifi_key\":\"%s\",\"wifi_on\":true,", cfg.wifi_key);
+    const char* const expected[] = {
+        "{\"wifi_ssid\":\"a \\\"net\\\"\",", key,
+        "\"led_brightness\":255,", "\"sensitivity_threshold\":65535,",
+        "\"od_auto_rezero_ms\":2147483647,", "\"cal_noise\":-1,", "\"vibration_mode\":3,",
+        "\"remote_update_url\":\"\"}", "\"ssl_prvtkey_path\":\"/k.pem\",",
+        "\"bt_on\":false,", "\"motor_max_speed\":0,",
+    };
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(out, expected[i]), expected[i]);
+    }
+}
+
 void test_schema_restart_flag_only_on_settings_read_at_start_up(void) {
     collect();
     size_t flagged = 0;
