@@ -55,7 +55,10 @@ static void _log_payload(const char* what, const char* payload, size_t len) {
     }
 }
 
-static list_t _cmd_list = LIST_DEFAULT();
+// The commands, in the order they were registered, all of them at start-up. A table that grows by 16:
+// a list took a block of 16 bytes for each.
+static const websocket_command_t** _commands = NULL;
+static size_t _command_count = 0;
 
 // Connected clients. Changed only on the httpd task (open/close callbacks), and read there
 // (request handlers, queued broadcast work) without a lock. Commands from the Phone Link client
@@ -640,12 +643,16 @@ void websocket_register_command(const websocket_command_t* command) {
     // Commands are registered at boot, on the main task, before any client can connect.
     if (_api_lock == NULL) _api_lock = xSemaphoreCreateMutex();
     if (_list_lock == NULL) _list_lock = xSemaphoreCreateMutex();
-    list_node_t* node = list_add(&_cmd_list, command);
-    if (node == NULL) {
-        ESP_LOGE(TAG, "Command registration failed, NO MEM!");
-    } else {
-        ESP_LOGD(TAG, "* Command: %s", command->command);
+    if (_command_count % 16 == 0) {
+        void* table = realloc(_commands, (_command_count + 16) * sizeof(*_commands));
+        if (table == NULL) {
+            ESP_LOGE(TAG, "Command registration failed, NO MEM!");
+            return;
+        }
+        _commands = table;
     }
+    _commands[_command_count++] = command;
+    ESP_LOGD(TAG, "* Command: %s", command->command);
 }
 
 void websocket_run_command(
@@ -653,9 +660,8 @@ void websocket_run_command(
 ) {
     ESP_LOGD(TAG, "Running command: %s", command);
 
-    websocket_command_t* cmd = NULL;
-    list_foreach(_cmd_list, cmd) {
-        ESP_LOGD(TAG, "Checking %s", cmd->command);
+    for (size_t i = 0; i < _command_count; i++) {
+        const websocket_command_t* cmd = _commands[i];
         if (!strcmp(command, cmd->command)) {
             command_err_t err;
             // Over Bluetooth only the commands of doc/BLE.md 11.3 run; a new command is refused
