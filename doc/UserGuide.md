@@ -559,7 +559,8 @@ there too; unplug it to disconnect it.
 ### Turning Bluetooth off, and Check for Updates
 
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
-your accessories first** (and a phone connected over Phone Link). You see "Disconnecting accessories..." for a moment. Losing the
+your accessories first** (and a phone connected over Phone Link). You see "Disconnecting
+accessories..." for a moment. Losing the
 connection is what stops an accessory that runs patterns on its own. If accessories are
 connected, the motor, the toys and wired accessories stop and the device switches to manual first,
 because edging pauses while it waits.
@@ -574,25 +575,42 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 
 ### Phone Link (experimental)
 
-Phone Link lets a paired phone control the device over Bluetooth, without Wi-Fi. It needs
-Bluetooth on. Main Menu > Networking > **Phone Link**:
+Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Phone Link lets a paired
+phone control the device over Bluetooth, without Wi-Fi, for control at close range. It needs Bluetooth
+on, and on the phone the page described in [WebUI.md, Phone Link](WebUI.md#phone-link): Chrome on
+Android, or Chrome or Edge on a computer. No iPhone browser can do it.
 
-- **Enable Phone Link**: off by default. While it is on, the device advertises so that a paired
-  phone can connect, and one of the three Bluetooth links is kept for the phone: at most two
+**Know what stops when the phone is lost** (out of range, battery empty, page closed):
+
+- **A speed you set on the phone: the motor stops,** at once or within about 3 s
+  (`phone_link_lease_ms`), also when the page goes to the background or the phone's screen goes off.
+  The device says "Motor stopped: phone link lost."
+- **An automatic session: goes on,** and stops at the Arousal Limit as always.
+- **Automatic, then Manual on the phone: the motor runs on** at the speed it had, without a limit, until
+  someone stops it. Set the speed on the page once after switching to Manual, or press STOP, before
+  you put the phone away.
+- **After you have set the speed at the device,** the motor is yours: the phone's loss changes nothing.
+
+Keep the device's own STOP button within reach.
+
+Main Menu > Networking > **Phone Link**:
+
+- **Enable Phone Link**: off by default. While it is on, people nearby can see the device's Bluetooth
+  name, and one of the three Bluetooth links is kept for the phone: at most two
   accessories connect ("Phone Link keeps a link free: two toys at most.").
 - **Pair a Phone...**: for 60 s the device accepts a new phone. On the phone, open the page, tap
   Connect, pick the device and accept the system's pairing request. The device then asks
-  **"Allow this phone?"**: click the knob within 30 s to allow it; BACK, or no click, refuses.
-  Only allow a phone when you have just tapped Connect on it. Two phones can be paired.
+  **"Allow this phone?"**: click the knob or ALLOW within 30 s to allow it; BACK, or no click,
+  refuses. A long push does not allow it, nor does one that began before the question. If the controls
+  are locked, unlock them first. There is no code: only allow a phone when you have just tapped
+  Connect on it. Two phones can be paired.
 - **Paired Phones**: "Phone 1", "Phone 2", with "(connected)" after the one connected now.
   Choose one to Forget it (or Forget All). Also forget the device in the phone's Bluetooth
   settings: both sides must forget each other before that phone can pair again.
 
 The Bluetooth icon gets a mark while a phone is connected, and Networking > Connection Status
-says "Phone connected". If the phone set the motor in manual mode and then goes quiet for 3 s
-(`phone_link_lease_ms`), or its link is lost, the motor stops; an automatic session keeps
-running. A lock the phone set is released when its link is lost. The STOP button and the knob
-work as always and take control back from the phone.
+says "Phone connected". A lock the phone set is released when its link is lost. The STOP button and
+the knob work as always: a speed set with the knob takes the motor over from the phone.
 
 ## The stop button and the controls lock
 

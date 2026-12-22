@@ -51,6 +51,8 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
   orgasms). *2.1.1* Optional automatic recording of every automatic session, marks, download and
   charts on the control page, and a [replay tool](#trying-settings-on-a-recording) that shows
   what other settings would have done.
+* *2.1.3* **Phone Link, experimental:** control from an Android phone over Bluetooth, without Wi-Fi. Off
+  by default, and not yet tried with a real phone ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
 * **Plugins:** *2.1.1* install over the network and load without a restart (tried on a device
   with one plugin), using much less memory while loading. *2.1.3* A settings form for each plugin
   on the control page.

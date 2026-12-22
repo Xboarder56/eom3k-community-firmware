@@ -5,48 +5,6 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
-## Unreleased / Phone Link (experimental)
-
-Not in a release yet; tried on the host only (no device or phone tests so far).
-
-- **Phone Link**: a paired phone controls the device over Bluetooth LE, without Wi-Fi (both
-  images, NimBLE). Off by default: Networking > Phone Link > Enable Phone Link. Protocol 1.0,
-  [doc/BLE.md](doc/BLE.md): a GATT service with Info, RX/TX (the WebSocket's JSON commands in
-  frames), Stop (no waiting, never refused by flow control) and Live (20-byte readings up to
-  20 Hz). Every characteristic needs an encrypted link from an allowed phone.
-- **Pairing**: Networking > Phone Link > Pair a Phone opens a 60 s window, and the device asks
-  "Allow this phone?" (click the knob within 30 s). Two phones at most; Paired Phones forgets
-  them. "Just Works" pairing with LE Secure Connections; the knob click is the check. A pairing
-  can never replace another device's keys (a store guard), and one that claims a listed phone's
-  identity is refused. A listed phone's keys change only by pairing it or Forget: no toy
-  connection can replace or delete them.
-- **Safety**: while the phone drives the motor in manual mode, silence for
-  `phone_link_lease_ms` (default 3000) or a lost link stops it (`user_stop` source `"link"`);
-  automatic sessions continue. A lock set over the link is released when it is lost. The device's
-  buttons and knob take control back at once. A Stop write wins over everything the phone sent
-  before it (code `stopped`), and a JSON `stop` never waits for a command running on Phone
-  Link's task.
-- **Bluetooth**: while Phone Link is on one of the three links is kept for the phone, so at most
-  two toys connect (a third is refused with a message). The bond store holds 5 bonds: toys are
-  dropped oldest first when it is full; phones are kept.
-- **API** (feature `phoneLink`): `info.transport`, `info.ble`, `getState.phoneLink`,
-  `clientList` `transport`; over the link `maxFrame` 2048, readings at most 2 Hz, no
-  `configList` broadcast, and `logGet`, `pluginInstall`, `pluginRemove` answer `not_over_ble`.
-  New codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble`, `stopped`.
-- **Settings**: `phone_link_on` (false), `phone_link_lease_ms` (3000, 2000 to 10000).
-- **Phone page**: the control page over Bluetooth, built for GitHub Pages (`/phone/`, published by
-  hand with the Phone page workflow; not published yet), for Chrome on Android and Chrome or Edge on
-  a computer. Live charts, settings, plugin settings and STOP work over the link; recording download
-  and plugin install or removal are Wi-Fi only. STOP drops any motor, mode or lock command the page
-  had not sent yet. iPhone browsers are not supported. The device's own page is unchanged apart
-  from the two lines below.
-- **Web page**: the events list names a stop made by Phone Link (lease or link lost).
-- **API**: commands are serialised one command at a time instead of one message at a time, and a
-  JSON `stop` takes no lock, so it never waits behind another client's command; `setMotor` and
-  `setMode` apply again a stop that came while they ran.
-- **Tools**: `tools/ble-phone/ble_check.py` checks Phone Link from a computer (Python, `bleak`).
-
-
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->
@@ -110,6 +68,12 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   a browser against a mock device; not yet tried on a device or an iPhone.
 - **Four new vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the
   limit like Ramp/Stop. Not yet tried on a device.
+- **Phone Link, experimental: control from a phone over Bluetooth, without Wi-Fi.** Off by default
+  (Networking > Phone Link, while Bluetooth is on). Android with Chrome, or Chrome or Edge on a computer; not iPhones.
+  Checked only against a simulated phone and device: never used with a real one yet. A motor speed
+  you set from the phone stops when the phone goes quiet for 3 seconds or is lost. **An automatic
+  session does not, nor does a motor left running by switching from Automatic to Manual:** use it at close
+  range, with the device's own STOP button within reach.
 - **STOP on the device** stops the motor as the button goes down. Before, holding it for more than
   half a second did not stop the motor. Every STOP also sends toys and accessories a stop again, in
   case one missed it.
@@ -134,10 +98,40 @@ inter-processor call stacks), the Update-menu install from 2.1.2, a power cut wi
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
 load, the pressure sensor fault stop and the motor watchdog on a device, the quick settings and plugin array fixes, Wi-Fi reconnecting by itself (router off at
 start-up and turned on later, a router restart with Bluetooth on), a toy write retried when the
-Bluetooth stack is short of buffers, and a real session.
+Bluetooth stack is short of buffers, Phone Link with any phone, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
+  on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.
+  - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is
+    off the device does not advertise. While it is on, people nearby can see the device's Bluetooth
+    name, and one of the three Bluetooth links is kept for the phone: at most two toys connect, and a
+    third is refused with a message, without stopping the motor.
+  - **Pairing:** Pair a Phone accepts a new phone for 60 seconds, and the device asks "Allow this phone?".
+    Only a click of the knob or of ALLOW, made on that question, allows it: not a long push, not a push
+    that began earlier. BACK or 30 seconds refuse. There is no code, so allow a phone only when you
+    have just tapped Connect on it. Two phones at most; Paired Phones forgets them. Another device
+    cannot take a paired phone's place.
+  - **Stopping:** the phone's STOP has a way of its own that waits for nothing. It wins over everything the
+    phone sent before it. If the link drops before the device confirmed a STOP, the page sends it
+    again as soon as it is connected.
+  - **When the phone is lost:** a speed the phone set stops when the phone is silent for
+    `phone_link_lease_ms` (3000) or its link is lost: the screen says "Motor stopped: phone link lost.",
+    and clients get `user_stop` with `source` `"link"`. Setting the speed at the device takes the motor
+    over; a button that only closes a message does not. **An automatic session goes on without
+    the phone, and so does a motor left running by switching from Automatic to Manual.** That is
+    intended: it is for control at close range. A lock set from the phone is released.
+  - **The page** is the device's control page over Bluetooth, for Chrome on Android, and Chrome or Edge on
+    a computer. No iPhone browser can do this. Downloading recordings and installing plugins need
+    Wi-Fi. It is a separate page on this project's website, not part of the firmware
+    ([doc/WebUI.md](doc/WebUI.md#phone-link)).
+  - Settings `phone_link_on` and `phone_link_lease_ms`. Protocol: [doc/BLE.md](doc/BLE.md); feature
+    `phoneLink`, `info.transport`, `info.ble`, `getState.phoneLink`, `transport` in `clientList`, and
+    the codes `ble_frame_error`, `ble_busy`, `reply_too_large`, `not_over_ble` and `stopped`
+    ([doc/WebSocket.md](doc/WebSocket.md)). `tools/ble-phone/ble_check.py` checks a device from a computer.
+  - Without it: the device has about 1.2 KB less free memory (2.2 KB in the ESP-IDF 4.4 build), and about
+    1 KB less again while Bluetooth is on (worked out from the build, not measured on a device).
 - **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
   Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
   run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
@@ -196,6 +190,12 @@ Bluetooth stack is short of buffers, and a real session.
   on the chart; a recording's chart marks it too. Tried against the pretend device only.
 
 ### Changed
+- **A client's `stop` takes no lock.** Commands now run one at a time whichever way they come (Wi-Fi or
+  Phone Link), and `stop` alone does not wait for its turn. A `setMotor` or `setMode` that was running
+  when a stop came no longer ends it. Over Wi-Fi alone nothing else changes. Checked on the host.
+- **Bluetooth pairings:** the device keeps five instead of three, two of them for phones. A toy that pairs when
+  three are stored replaces the oldest toy that is not connected; before, it was the oldest
+  of all, connected or not.
 - **The main screen shows the pause after a stop:** "Paused 3 s" in place of "Auto Edging", counting down
   to when the motor starts again by itself. Checked on the host; not yet tried on a device.
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,

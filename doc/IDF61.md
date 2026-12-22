@@ -141,7 +141,7 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 - **Testing the clean-up without a Bluetooth accessory.** Build with
   `PLATFORMIO_BUILD_FLAGS=-DEOM_BOND_PURGE_TEST` (never for a release image; the compiler warns
   "test build, not for release"). **It clears every bond on the device.** Before the clean-up, that
-  build writes four records with index 99, which NimBLE never reads (it keeps 3 bonds and 8
+  build writes four records with index 99, which NimBLE never reads (it keeps 5 bonds and 8
   CCCDs): `peer_sec_99` and `our_sec_99` with the other ESP-IDF's size (stale), `cccd_sec_99` with
   this build's size and `peer_sec99` (not a NimBLE key), plus a canary in a separate namespace,
   `eom_bpt`. After it, it checks that all four are gone and the canary is still there, removes the

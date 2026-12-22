@@ -223,12 +223,16 @@ What it cannot do:
 
 ## Phone Link
 
-Firmware with Phone Link (the `phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over
-Bluetooth, from the same page hosted on this project's GitHub Pages:
+**Experimental**, and not yet tried with a real phone. Firmware with Phone Link (since 2.1.3, the
+`phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over Bluetooth, from the same page on
+this project's website:
 
 ```
-https://<owner>.github.io/<repo>/phone/
+https://xboarder56.github.io/eom3k-community-firmware/phone/
 ```
+
+The page is published separately from the firmware. If that address says "404", it is not out yet; you
+can build it yourself (see "Developing") and open it from your own computer.
 
 That copy talks Bluetooth only: it never connects to a network address, and nothing in it reaches
 the device's own page, which stays as it is (built without any of the Bluetooth code) and keeps
