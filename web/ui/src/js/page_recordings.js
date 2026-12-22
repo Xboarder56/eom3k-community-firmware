@@ -17,14 +17,13 @@ const pageRecordings = {
     // Marks go into a running recording: not shown without one.
     this.marksBox = h('div', { hidden: true, title: 'Writes mark1 to mark9 into the recording, to note a moment' }, h('h3', { text: 'Marks' }), this.marks);
     this.list = h('div.table-wrap');
-    this.more = h('button', { type: 'button', text: 'Load more', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.load(true), 'Recordings') });
     this.jobCard = h('div.card', { hidden: true });
     this.chartCard = h('div.card', { hidden: true });
     add(fs,
       h('div.card', null, h('div.row.rec-row', null, this.startBtn, this.stopBtn, this.status), this.marksBox),
       h('div.card', null,
-        h('div.row', null, h('h2.grow', { text: 'On the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(false), 'Recordings') })),
-        this.list, this.more));
+        h('div.row', null, h('h2.grow', { text: 'On the card' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Recordings') })),
+        this.list));
     // Outside the fieldset: Cancel must work while the connection is down.
     add(free, this.jobCard, this.chartCard);
     store.on('state', () => this.renderStatus());
@@ -32,7 +31,7 @@ const pageRecordings = {
   },
   show() {
     this.renderStatus();
-    if (conn.open) this.load(false).catch((e) => toastError(e, 'Recordings'));
+    if (conn.open) this.load().catch((e) => toastError(e, 'Recordings'));
   },
 
   renderStatus() {
@@ -72,7 +71,7 @@ const pageRecordings = {
     } finally {
       this.pending = null;
       await refreshState();
-      await this.load(false);
+      await this.load();
     }
   },
   async mark(i) {
@@ -82,12 +81,18 @@ const pageRecordings = {
   },
 
   // ---- list ----
-  async load(more) {
-    const offset = more && this.next ? this.next : 0;
-    const r = await conn.request('logList', { offset });
-    this.logs = more ? (this.logs || []).concat(r.logs || []) : r.logs || [];
-    this.next = r.next;
-    this.more.hidden = r.next == null;
+  // The device lists the files in the card's order, about 58 at a time: all of them are read, then
+  // shown newest first.
+  async load() {
+    const run = (this.loading = {});
+    let logs = [];
+    for (let offset = 0; offset != null; ) {
+      const r = await conn.request('logList', { offset });
+      if (this.loading !== run) return; // asked for again meanwhile
+      logs = logs.concat(r.logs || []);
+      offset = r.next > offset ? r.next : null;
+    }
+    this.logs = logs.sort(newestFirst);
     this.renderList();
   },
   renderList() {
@@ -160,6 +165,16 @@ const pageRecordings = {
     this.chartCard.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 };
+
+// By the time in the name (log-20261204-093000.csv). Without a clock the name has the number of the
+// device's start and the seconds since (log-boot12-000345.csv): those come after the dated ones, or
+// before them while the clock is not set, when a new recording gets such a name. Other names last.
+function newestFirst(a, b) {
+  const noClock = store.state && store.state.timeValid === false;
+  const rank = (l) => (l.recording ? 0 : /^log-boot\d/.test(l.name) ? (noClock ? 1 : 3) : /^log-\d{8}-/.test(l.name) ? 2 : 4);
+  const stem = (l) => l.name.replace(/\.csv$/i, '');
+  return rank(a) - rank(b) || stem(b).localeCompare(stem(a), 'en', { numeric: true });
+}
 
 /*
  * A recording's CSV as the chart draws it. The rounds of an automatic (or plugin) session: each

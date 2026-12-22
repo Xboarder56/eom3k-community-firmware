@@ -226,6 +226,9 @@ Bluetooth stack is short of buffers, and a real session.
   the "+" that marks one the page did not see begin, and a stop and a new start in a hidden tab
   counted as one session. A hidden tab now follows starts, stops and denials; after a lost connection
   the time has a "+" or, if the connection was away for more than 10 seconds during a session, a "~".
+- **Web page: a recording just made could be missing from the list.** The device lists its files in the card's
+  order, about 58 at a time, so with more files a new one showed only after "Load more". The page now
+  reads the whole list and shows the newest first.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

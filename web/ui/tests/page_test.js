@@ -149,6 +149,32 @@ test('recording: chart texts', async () => {
   check('recording: the help names Early Stop', /Early Stop/.test(await page.locator('.howto').textContent()));
 });
 
+test('recordings: the whole list, newest first', async () => {
+  const dev = await mockDevice();
+  await dev.set('manylogs=150');
+  const page = await open(dev, { hash: '#recordings' });
+  const names = () => page.locator('#p-recordings .fname').allTextContents();
+  await until(async () => (await names()).length > 100, 4000);
+  let l = await names();
+  // The mock's own: two dated ones of December, and log-boot3-120 from before the clock was set.
+  check('recordings: all 153 of them, with no "Load more"', l.length === 153 && !(await page.locator('button:has-text("Load more")').count()), l.length);
+  const dated = l.filter((x) => /^log-2/.test(x));
+  check('recordings: the dated ones newest first', dated[0] === 'log-20261204-093000.csv' && dated.every((x, i) => !i || x < dated[i - 1]), dated.slice(0, 4));
+  check('recordings: without a clock the ones named by the start come first', l[0] === 'log-boot3-120.csv', l.slice(0, 2));
+  await page.click('button:has-text("Start recording")');
+  await sleep(1500);
+  await page.click('button:has-text("Stop recording")');
+  await until(async () => (await names()).length === 154, 5000);
+  l = await names();
+  check('recordings: one just made without a clock is in sight', /^log-boot/.test(l[0]) && /^log-boot/.test(l[1]) && l.length === 154, l.slice(0, 3));
+  await dev.set('time_valid=1');
+  await sleep(2500);
+  await page.click('#p-recordings button:has-text("Refresh")');
+  await until(async () => /^log-2/.test((await names())[0]), 4000);
+  l = await names();
+  check('recordings: with a clock the dated ones come first', l[0] === 'log-20261204-093000.csv' && /^log-boot/.test(l[153]), [l[0], l[153]]);
+});
+
 // ---- the session on Live ----
 
 const hide = (page, on) => page.evaluate((x) => {

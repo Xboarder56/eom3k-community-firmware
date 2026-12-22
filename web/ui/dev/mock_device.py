@@ -19,6 +19,7 @@ each answering JSON:
                                      the page arrives this much later, as over Wi-Fi; commands
                                      still run one at a time), biglog=rows (adds
                                      log-20261205-200000.csv with that many rows; 48000 is 2.1 MB),
+                                     manylogs=N (N small recordings, one a day from 2026-01-01),
                                      noload=<code> (pluginInstall does not load the plugin now:
                                      loaded false with that loadError; empty: loads again),
                                      loadms (the load after the last piece takes that long, and
@@ -1066,7 +1067,7 @@ class Device:
         offset = arg.get("offset", 0) if isinstance(arg, dict) else 0
         if not isinstance(offset, int) or offset < 0:
             raise Refused("invalid_argument", errno=1)
-        names = sorted(self.logs)
+        names = sorted(self.logs, key=lambda n: zlib.crc32(n.encode()))  # the card's order: any
         if self.recording:
             names.append(self.recording["name"])
         page = names[offset:offset + 60]
@@ -1415,6 +1416,10 @@ def mock_hook(path, q):
                 d.hooks[k] = v
             elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest"):
                 d.hooks[k] = int(v)
+            elif k == "manylogs":
+                # So many small recordings, one a day, in no particular order on the card.
+                for i in range(int(v)):
+                    d.logs[time.strftime("log-%Y%m%d-120000.csv", time.gmtime(1767225600 + 86400 * i))] = CSV_HEADER.encode()
             elif k == "biglog":
                 d.logs["log-20261205-200000.csv"] = synthetic_csv(int(v), 4)
             elif k == "denials":
