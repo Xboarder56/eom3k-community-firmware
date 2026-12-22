@@ -451,6 +451,10 @@ without a restart. To stop the attempts, turn Networking > **Enable WiFi** off; 
 starts connecting at once, without waiting on the device. Networking > **Disconnect** (shown while
 connected) keeps the device off the network until you connect again or restart it.
 
+With several access points (a mesh, repeaters) under one name the device joins the strongest one, at
+every connect and reconnect (since 2.1.3; before, the first one it found). It does not change over
+while the link holds, even if another one is stronger by then.
+
 ## Bluetooth accessories
 
 ### Pairing

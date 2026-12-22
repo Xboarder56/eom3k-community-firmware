@@ -383,6 +383,13 @@ Bluetooth stack is short of buffers, and a real session.
 - **Going back in the menus after many submenus** could open the wrong menu once the menu history
   had wrapped around (after ten levels).
 
+- **With several access points, Wi-Fi settled on a weak one.** The device joined the first access
+  point of your network it found, starting on the channel it had used last, so after a drop it went back
+  to the same one, however far away. It now listens on all channels and joins the strongest, at
+  every connect and reconnect. That makes a connect up to 2 seconds longer; while the network is
+  away nothing changes, also for Bluetooth toys. It still stays with an access point for as long
+  as the link holds. Checked with a simulated radio; not yet tried on a device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.

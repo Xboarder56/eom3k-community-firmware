@@ -292,6 +292,16 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
 
     wifi_config_t wifi_config = {
         .sta = {
+            // Listen on every channel, then join the strongest access point of that name. The
+            // default (WIFI_FAST_SCAN) joins the first one found, starting on the channel last
+            // used: after a drop it went back to the same access point, however far away.
+            // The driver spends up to 120 ms on a channel, so this makes an attempt that succeeds
+            // up to 2 s longer (4.4: 13 channels; 6.1: 11, and 12 and 13 passively, 360 ms each).
+            // An attempt that finds nothing goes over all channels either way: the radio time the
+            // retries take from Bluetooth while a network is away is the same.
+            .scan_method = WIFI_ALL_CHANNEL_SCAN,
+            .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+            .threshold.rssi = -127, // any signal
             .threshold.authmode = WIFI_AUTH_WPA2_PSK,
             .pmf_cfg = {
                 .capable = true,
