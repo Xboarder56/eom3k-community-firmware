@@ -32,6 +32,9 @@ each answering JSON:
                                      btRunning false), owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
+                                     sensorfault=1|0 (the pressure sensor stops giving readings:
+                                     the motor stops, held, getState sensorFault and the event;
+                                     0: it is back), nosensorfault=1 (firmware before it: no field)
                                      drops=N (N more readings dropped for every client that
                                      has readings on: getState readingsDropped)
                                      knob=1 (a turn of the knob: ends the hold, and in manual
@@ -285,7 +288,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True}
         self.busy_until = 0.0
         self.race_write = None  # the race hook: the speed the automatic step under way writes next
@@ -302,6 +305,7 @@ class Device:
         self.motor = 0
         self.motor_f = 0.0
         self.stop_latched = False  # RAM only, as on the device: a restart clears it
+        self.sensor_fault = False  # orgasm_control_sensor_fault()
         self.arousal = 0.0
         self.pressure = 1000.0
         self.pavg = 1000.0
@@ -454,6 +458,8 @@ class Device:
             r = self.recording
             ev = "|".join(r["pending"])
             r["pending"] = []
+            if self.sensor_fault:
+                ev = "|".join(filter(None, [ev, "sensor_fault"]))
             r["rows"].append("%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s\n" % (
                 now - r["t0"], self.pressure, self.pavg, self.arousal, self.motor, self.threshold(), self.detect, "S",
                 self.baseline, self.sustained_ms, 0, 0, ev))
@@ -671,6 +677,18 @@ class Device:
         self.emit_event("user_stop", 0, source=source)
         self.mark_row("user_stop")
 
+    def set_sensor_fault(self, on):
+        # As _sensor_fault_step: the stop, held, not reported as user_stop; one event each way.
+        if on == self.sensor_fault:
+            return
+        self.sensor_fault = on
+        if on:
+            self.stop_latched = True
+            self.set_mode(0)
+            self.motor = 0
+            self.motor_f = 0.0
+        self.emit_event("sensor_fault", int(on))
+
     def emit_event(self, name, value, **extra):
         ev = {"name": name, "value": value, "millis": self.millis()}
         ev.update(extra)
@@ -765,6 +783,8 @@ class Device:
                 "plugins": [p["name"] for p in self.plugins][:16],
                 "pluginControlBy": self.plugin_owner if self.mode == 2 else None}),
         }
+        if not self.hooks["nosensorfault"]:
+            s["sensorFault"] = self.sensor_fault
         if not self.hooks["nostop"]:
             s["stopLatched"] = self.stop_latched
         if isinstance(arg, dict) and arg.get("resetControlGap") is True:
@@ -1372,7 +1392,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail"):
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
                 if not d.lock_state.get("locked"):
@@ -1380,6 +1400,8 @@ def mock_hook(path, q):
                     if k == "knob" and d.mode == 0:
                         d.motor = max(0, min(255, d.motor + int(one.get("delta", "10"))))
                         d.motor_f = float(d.motor)
+            elif k == "sensorfault":
+                d.set_sensor_fault(v == "1")
             elif k == "busy":
                 d.busy_until = time.monotonic() + int(v) / 1000
             elif k in ("calfast", "calclench"):

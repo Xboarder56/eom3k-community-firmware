@@ -10,6 +10,12 @@ Calls use the usual mt-actions forms: `{"fn": arg}` or `{"fn": [arg1, arg2]}`, w
 `$_` or captured with `"to": "$var"`. Functions without arguments are called as `{"fn": []}`.
 Byte arrays are declared as plugin variables, e.g. `"variables": {"frame[32]": 0}`.
 
+Values, since 2.1.3 (before, each of these went wrong, see the 2.1.3 section of CHANGELOG.md):
+
+* `true` is 1 and `false` is 0, as `get_config` gives a switch.
+* An event handler or a function can have byte arrays of its own (`"vars": {"buf[16]": 0}`), new and
+  empty on every run. A function can return one or store it in a plugin variable.
+
 ## HTTP and HTTPS (`net:http`)
 
 Requests never block. `http_request` returns at once, and the result arrives later as the
@@ -25,7 +31,7 @@ Requests never block. `http_request` returns at once, and the result arrives lat
 | `http_response_body()` | Body as text (capped at 4096 bytes) |
 | `http_response_length()` | Bytes received, or `-1` if the body was cut off at 4096 |
 | `http_response_copy(array)` | Copies the body into a byte array |
-| `http_json_has(path)`, `http_json_string(path)`, `http_json_int(path)` | Read the JSON body by dotted path, e.g. `state` or `items.0.name` |
+| `http_json_has(path)`, `http_json_string(path)`, `http_json_int(path)` | Read the JSON body by dotted path, e.g. `state` or `items.0.name`. A body nested more than 16 levels deep is not read, as one that is not JSON (since 2.1.3) |
 
 Event `http_response` (permission `net:http`): payload is the HTTP status, or `-1` connection
 failed, `-2` timed out, `-3` out of memory.

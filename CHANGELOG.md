@@ -52,12 +52,17 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
   reconnect (before, it gave up after five tries and the control page stayed unreachable until a
   restart).
+- **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
+  set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
+  kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
+  slow connection. In 2.1.1 and 2.1.2, check the limit under the ring: it is the device's.
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
-  a "?". Layout and wording only: every control does and sends the same as before.
+  a "?". Apart from the quick settings fix, every control does and sends the same as before.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
   Bluetooth toy's dropped write (such as stop) is tried again, the Bluetooth icon shows
-  whether Bluetooth really runs, a broken update feed can no longer halt the device, and one
-  WebSocket message can no longer use up its memory. See Fixed below.
+  whether Bluetooth really runs, a broken update feed can no longer halt the device, one
+  WebSocket message can no longer use up its memory, and plugins that use byte arrays of their
+  own can no longer crash it. See Fixed below.
 
 ### Tried on a bench unit
 The ESP-IDF 6.1.1 build before this release's memory changes: Wi-Fi, the web page, recordings,
@@ -67,7 +72,7 @@ a new image keeping itself after 30 seconds.
 Not yet tried: this release's image itself (Wi-Fi receive buffers capped at 10, larger
 inter-processor call stacks), the Update-menu install from 2.1.2, a power cut within 30 seconds of
 the first start (the automatic way back), an online update from a 6.1 image, stack readings under
-load, the pressure sensor fault stop on a device, Wi-Fi reconnecting by itself (router off at
+load, the pressure sensor fault stop on a device, the quick settings and plugin array fixes, Wi-Fi reconnecting by itself (router off at
 start-up and turned on later, a router restart with Bluetooth on), a toy write retried when the
 Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
@@ -89,6 +94,9 @@ Bluetooth stack is short of buffers, and a real session.
 - `getState` `btRunning`: whether Bluetooth is actually running. `btOn` stays the setting, which
   is still on when Bluetooth did not start or Check for Updates has paused it. The web page's
   Device page shows "Bluetooth on in settings, not running" then (doc/WebSocket.md, doc/WebUI.md).
+- Web page: a pressure sensor fault is shown. The Live page says under the controls that the motor
+  was stopped for it until the readings are back, lists it with the device's events, and marks it
+  on the chart; a recording's chart marks it too. Tried against the pretend device only.
 
 ### Changed
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
@@ -145,6 +153,28 @@ Bluetooth stack is short of buffers, and a real session.
   speed, up to full speed. Manual mode now starts from the speed that was asked for last, written
   at once (0 while STOP holds or during an update). Switching from automatic to manual keeps the
   motor at its speed as before. Found with the replay tool on the host; not yet tried on a device.
+- **A quick setting changed back was not sent** (Live page). The box in use kept the value from
+  before the first change as the saved one, so going back to that value counted as no change: Arousal
+  Limit 600, Enter, then 180, Enter, and the page showed 180 while the device kept 600. The same
+  went for every quick number and list, and in Chrome for the switches. The page now always
+  compares with the device's value. Since 2.1.1. Two more in the same place: when a change was
+  taken but the settings could not be read back, the page showed the old value again; and quick
+  taps on − and + were lost when replies were slow (six taps of +10 from 200 gave 240 with replies
+  150 ms late). Tried in Chromium and WebKit against the pretend device, not yet with a real one.
+- **The web page said "A firmware update is running" whenever the device was busy**, and "A
+  calibration is already running" when it was only slow to take a request. It now says that the
+  device is busy, with its reason, and names an update only when there is one.
+- **Plugins with byte arrays of their own could crash the device.** An event handler's array was
+  added to the plugin's memory on every run and never freed: memory shrank, and at the 128th array
+  the device used freed memory. A function that returned its own array, or stored it in a plugin
+  variable, did so at once. One such variable could also stand for another of a different handler.
+  No plugin in this fork's plugin repository or in Maus-Tec's uses such arrays. Tested on the host,
+  not yet tried on a device.
+- **`true` in a plugin counted as 0**, so `return 0 unless config.enabled == true` did the opposite
+  of what it says. It is 1 now. No known plugin uses it. Not yet tried on a device.
+- **A deeply nested JSON reply could overflow the stack** when a plugin read it
+  (`http_json_string` and the like). A reply nested more than 16 levels deep is now not read. Not
+  yet tried on a device.
 - **The Plugins page showed its lock hint twice** while the controls were locked (once at the top,
   once in the plugin settings card). It shows once.
 - **Plugin settings changed while the plugin runs** (Plugin Settings on the device, and the new

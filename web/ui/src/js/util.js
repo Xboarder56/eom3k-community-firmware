@@ -87,7 +87,7 @@ const ERR_TEXT = {
   cancelled: 'Cancelled.',
   unknown_command: 'This firmware does not have that command.',
   parse_error: 'The device could not read the message.',
-  busy: 'A firmware update is running. Try again when it is done.',
+  busy: 'The device is busy. Try again in a moment.',
   updating: 'A firmware update is running. Try again when it is done.',
   invalid_argument: 'The device refused a value.',
   failed: 'The device could not do that.',
@@ -130,6 +130,11 @@ const ERR_PLAIN = /^(NOT IMPLEMENTED|Out of memory|Frame too large|JSON nested t
 
 class DeviceError extends Error {
   constructor(code, detail, reply) {
+    // The device refuses most commands during an update with "busy" and this text.
+    if (code === 'busy' && detail === 'Firmware update in progress') {
+      code = 'updating';
+      detail = '';
+    }
     let text = ERR_TEXT[code] || 'The device refused (' + code + ').';
     if (detail && !ERR_PLAIN.test(detail)) text += ' (' + detail + ')';
     super(text);
