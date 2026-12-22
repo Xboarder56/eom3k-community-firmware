@@ -306,6 +306,11 @@ extern config_t Config;
 // the ones presented on config_defs.h
 void config_enqueue_save(long save_at_ms);
 /**
+ * A menu shows "Saved!" for a save it has just asked for: if that fails, the screen says so
+ * (util/save_report.h). Main task only.
+ */
+void config_save_promised(void);
+/**
  * Before esp_restart(), after the last settings change: run a save that is waiting now, wait for
  * it and any save running, at most timeout_ms, then hold the settings file lock so that no save
  * starts and is cut short by the restart. False if a save did not end in time (the restart may go

@@ -17,6 +17,7 @@ void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         if (eom_hal_get_sd_size_bytes() > 0) {
             ui_toast_blocking(_("Saving..."));
             config_enqueue_save(0);
+            config_save_promised();
             ui_toast(_("Saved!"));
         } else {
             ui_toast(_("Temporary Change, no SD card inserted."));

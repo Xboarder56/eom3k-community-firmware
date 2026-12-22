@@ -207,6 +207,12 @@ Bluetooth stack is short of buffers, and a real session.
   message that came up then (from a plugin, "Screenshot saved.", "Update complete.") was not drawn
   either, and the next button press closed it unseen; it now shows at once. Checked on the host;
   not yet tried on a device.
+- **"Saved!" was shown although a setting could not be saved.** Settings are written in the
+  background, and a failed write (the card pulled out, full or broken) was only logged, so the
+  change was gone after the next restart. The screen now says "Not saved: check the SD card." A
+  setting changed with the knob on the main screen, by an app or by a plugin says so once, until a save
+  works again. The new value stays in use until the restart. UI Settings > Language no longer says
+  "Saved!" without a card. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

@@ -34,8 +34,9 @@ static uint32_t changes, changes_saved;
 // config_saver_save_and_wait calls, how many of them the last save finished covers, and its result.
 static uint32_t tickets, tickets_done;
 static esp_err_t last_result = ESP_OK;
-// A save that followed a change has ended (config_saver_take_changed).
+// A save that followed a change has ended (config_saver_take_changed), and its result.
 static bool changed_done;
+static esp_err_t changed_result = ESP_OK;
 // When the task could not be started: not again before this time.
 static int64_t retry_us;
 
@@ -113,7 +114,10 @@ static void saver_task(void* arg) {
         running = false;
         tickets_done = ticket;
         last_result = err;
-        if (changed) changed_done = true;
+        if (changed) {
+            changed_done = true;
+            changed_result = err;
+        }
         portEXIT_CRITICAL(&lock);
     }
     vTaskDelete(NULL);
@@ -189,9 +193,10 @@ bool config_saver_busy(void) {
     return busy;
 }
 
-bool config_saver_take_changed(void) {
+bool config_saver_take_changed(esp_err_t* result) {
     portENTER_CRITICAL(&lock);
     bool changed = changed_done;
+    *result = changed_result;
     changed_done = false;
     portEXIT_CRITICAL(&lock);
     return changed;

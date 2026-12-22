@@ -20,6 +20,7 @@
 #include "util/i18n.h"
 #include "util/inflation.h"
 #include "util/motor_speed_range.h"
+#include "util/save_report.h"
 #include "util/wall_clock.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -688,6 +689,13 @@ bool get_config_value(const char* option, char* buffer, size_t len) {
     return false;
 }
 
+// Main task only.
+static save_report_t sSaveReport;
+
+void config_save_promised(void) {
+    save_report_promise(&sSaveReport);
+}
+
 /**
  * @brief Ask for a save after a particular delay; the control loop passes -1 to tick.
  *
@@ -709,8 +717,15 @@ void config_enqueue_save(long delay) {
     // Messages of finished SD writes (plugin settings, screenshots), and a writer that could not
     // start.
     sd_writer_poll();
+    esp_err_t result;
+    if (!config_saver_take_changed(&result)) return;
+    // Without a card no save can work: that is said at the start and by the menus. The size stays
+    // that of the start, so this is a card that was pulled, is full or fails.
+    if (save_report_ended(&sSaveReport, result == ESP_OK) && eom_hal_get_sd_size_bytes() > 0) {
+        ui_toast("%s", _("Not saved: check the SD card."));
+    }
     // Plugins receive events on the task that sends them: this one, as before the save moved.
-    if (config_saver_take_changed()) event_manager_dispatch(EVT_CONFIG_CHANGED, NULL, 0);
+    event_manager_dispatch(EVT_CONFIG_CHANGED, NULL, 0);
 }
 
 esp_err_t config_saver_write(bool changed) {

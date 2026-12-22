@@ -52,8 +52,11 @@ bool config_saver_flush(uint32_t timeout_ms);
 /** A save waits for its delay or runs now. */
 bool config_saver_busy(void);
 
-/** The control loop: true once after each save that followed a change (then send the event). */
-bool config_saver_take_changed(void);
+/**
+ * The control loop: true once after each save that followed a change (then send the event).
+ * *result: how the last of them went.
+ */
+bool config_saver_take_changed(esp_err_t* result);
 
 /**
  * Supplied by config_defs.c (and by the host harness): write the settings file. changed: a

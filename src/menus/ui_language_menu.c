@@ -1,5 +1,6 @@
 #include "cJSON.h"
 #include "config.h"
+#include "eom-hal.h"
 #include "esp_log.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -23,7 +24,10 @@ static void on_language_select(
 
     if (err != ESP_OK) {
         ui_toast("Invalid language file.");
+    } else if (eom_hal_get_sd_size_bytes() <= 0) {
+        ui_toast(_("Temporary Change, no SD card inserted."));
     } else {
+        config_save_promised();
         ui_toast(_("Saved!"));
     }
 }
