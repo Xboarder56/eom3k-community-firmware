@@ -9,6 +9,7 @@
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "util/plugin_live.h"
+#include "util/plugin_toast.h"
 #include "util/plugin_parts.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
@@ -16,6 +17,7 @@
 #include "eom-hal.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "system/event_manager.h"
 #include "system/plugin_config_remote.h"
@@ -858,6 +860,9 @@ void action_manager_event_handler(
     action_manager_dispatch_event(event, event_arg_int);
 }
 
+static portMUX_TYPE _toast_lock = portMUX_INITIALIZER_UNLOCKED; // plugins run on two tasks
+static plugin_toast_t _error_toasts;
+
 static void action_manager_error_reporter(
     mta_plugin_t* plugin, const char* msg, int kind_int, void* user_data
 ) {
@@ -866,7 +871,11 @@ static void action_manager_error_reporter(
     const char* kind_str = mta_runtime_error_kind_str((mta_runtime_error_kind_t)kind_int);
 
     ESP_LOGE(TAG, "[%s] %s: %s", plugin_name ? plugin_name : "?", kind_str, msg);
-    ui_toast("Plugin error (%s)\n%s", plugin_name ? plugin_name : "?", msg);
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    portENTER_CRITICAL(&_toast_lock);
+    bool show = plugin_toast_due(&_error_toasts, plugin_name, now_ms);
+    portEXIT_CRITICAL(&_toast_lock);
+    if (show) ui_toast("Plugin error (%s)\n%s", plugin_name ? plugin_name : "?", msg);
     // If it has the motor and only fails, the motor stops. A driver plugin's failures are counted per
     // toy, where its handlers are called (plugin_driver.c).
     orgasm_control_plugin_error(plugin);

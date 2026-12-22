@@ -447,6 +447,7 @@ void test_control_gap(void);
 void test_motor_watchdog_trips(void);
 void test_plugin_delay(void);
 void test_plugin_errors(void);
+void test_plugin_toast(void);
 void test_motor_holders(void);
 void test_i18n_changing_the_language(void);
 void test_i18n_a_file_that_cannot_be_used_leaves_english(void);
@@ -919,6 +920,7 @@ int main(void) {
     RUN_TEST(test_control_gap);
     RUN_TEST(test_plugin_delay);
     RUN_TEST(test_plugin_errors);
+    RUN_TEST(test_plugin_toast);
     RUN_TEST(test_motor_holders);
     RUN_TEST(test_i18n_changing_the_language);
     RUN_TEST(test_i18n_a_file_that_cannot_be_used_leaves_english);

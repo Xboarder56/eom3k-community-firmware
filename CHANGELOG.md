@@ -260,6 +260,10 @@ Bluetooth stack is short of buffers, and a real session.
   is gone." (or "failed"; that takes 5 s of errors in a row without a new speed). Another plugin or
   another toy disconnecting changes nothing. Checked on the host with real plugin
   code; not yet tried on a device.
+- **A plugin that failed on every step made the menus unusable.** It put a message on the screen up to
+  50 times a second, and each message takes the next button press, so the plugin could not be turned
+  off on the device (STOP worked). A plugin's errors are now shown at most once every 10 seconds;
+  the log has them all. Checked on the host; not yet tried on a device.
 - **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
   but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
   as arousal fell. It is now a stop like any other (lost in 1.3.0).
