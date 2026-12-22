@@ -1,0 +1,282 @@
+/**
+ * Who has the motor: the control code (src/orgasm_control.c, the file itself) with the motor's module
+ * and its timer (test_motor_output.c). What a plugin's pulses may do and what ends them, with the
+ * motor off.
+ */
+// Headers that need the display and the web server's library: what the control code uses of them.
+#define __ui__ui_h
+#define __websocket_handler_h
+static void ui_redraw_all(void) {}
+// The clock and the events are this file's. The others are names that test_detection.c has too.
+#define esp_timer_get_time control_test_time
+#define event_manager_dispatch control_test_event
+#define orgasm_control_get_tick_seconds control_test_tick_seconds
+#define orgasm_control_get_detector_gate_base control_test_gate_base
+#define orgasm_control_get_cal_scale_permille control_test_cal_scale
+#define orgasm_control_get_output_mode control_test_mode
+#define orgasm_control_get_motor_speed control_test_speed
+
+#include "../../src/orgasm_control.c"
+#include "../../src/util/running_average.c"
+
+#include <unity.h>
+
+int64_t motor_test_clock(void);
+void motor_test_run_us(int64_t us);
+void motor_test_late_callback(void);
+uint8_t motor_test_out(void);
+
+int64_t control_test_time(void) {
+    return motor_test_clock();
+}
+
+static int told;  // speed_change: what the toys have
+static int tells; // how often
+void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
+    if (event != EVT_SPEED_CHANGE) return;
+    told = arg;
+    tells++;
+}
+
+// Not under test here.
+const vibration_mode_controller_t DepletionController = { 0 }, EnhancementController = { 0 };
+uint16_t eom_hal_get_pressure_reading(void) {
+    return 1000;
+}
+uint32_t esp_random(void) {
+    return 0;
+}
+bool control_lock_is_locked(void) {
+    return false;
+}
+void config_enqueue_save(long save_at_ms) {}
+void data_logger_tick(unsigned long tick_ms) {}
+void data_logger_start_recording(void) {}
+void data_logger_stop_recording(void) {}
+bool data_logger_is_recording(void) {
+    return false;
+}
+
+static int a, b; // two plugins: their holders
+
+static void steps(int n) {
+    for (int i = 0; i < n; i++) {
+        motor_test_run_us(28000);
+        orgasm_control_tick();
+    }
+}
+
+static config_t saved;
+static void begin(void) {
+    saved = Config;
+    Config.motor_min_speed = 200;
+    Config.motor_max_speed = 200;
+    Config.motor_ramp_time_s = 30;
+    Config.vibration_mode = RampStop;
+    Config.sensitivity_threshold = 600;
+    Config.update_frequency_hz = 50;
+    Config.pressure_smoothing = 5;
+    Config.cooldown_delay_ms = 5000;
+    Config.cooldown_random_ms = 0;
+    Config.arousal_holdoff_ms = 0;
+    static bool ready;
+    if (!ready) orgasm_control_init();
+    ready = true;
+    orgasm_control_stop();
+    steps(2);
+    orgasm_control_user_input(STOP_INPUT_BUTTON, 0); // ends the stop
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    orgasm_control_set_motor_speed(0);
+    output_state.control_state = OC_STATE_RUNNING; // no pause left from the test before
+    steps(2);
+    orgasm_control_take_stop_cause();
+    TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+}
+static void done(void) {
+    orgasm_control_stop();
+    steps(1);
+    orgasm_control_user_input(STOP_INPUT_BUTTON, 0);
+    Config = saved;
+    TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+}
+
+static void automatic(void) {
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    steps(5);
+    TEST_ASSERT_EQUAL_UINT8(200, motor_output_speed());
+}
+static bool pulses_of(const void* holder) {
+    return orgasm_control_set_motor_pulse(holder == &a ? "a" : "b", holder, 100, 50);
+}
+static const char* pulsed_by(void) {
+    static char name[40];
+    orgasm_control_get_pulse_owner(name, sizeof(name));
+    return name;
+}
+// To a moment of the beat, 0 to 599 ms after it began.
+static void to_moment(int ms) {
+    for (int i = 0; i < 700 && motor_test_out() > 0; i++) motor_test_run_us(1000);
+    for (int i = 0; i < 700 && motor_test_out() == 0; i++) motor_test_run_us(1000);
+    TEST_ASSERT_EQUAL_UINT8(200, motor_test_out());
+    motor_test_run_us(ms * 1000);
+}
+// Off now, whatever comes late, and for good. No pulses are left.
+static void check_off(void) {
+    TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+    TEST_ASSERT_EQUAL_UINT8(0, motor_output_speed());
+    TEST_ASSERT_EQUAL_INT(0, motor_output_pulse().bpm);
+    TEST_ASSERT_EQUAL_STRING("", pulsed_by());
+    for (int i = 0; i < 40; i++) {
+        motor_test_late_callback();
+        TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+        steps(1);
+        TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+    }
+    TEST_ASSERT_EQUAL_INT(0, told);
+}
+
+void test_motor_control_who_may_pulse(void) {
+    begin();
+    TEST_ASSERT_FALSE(pulses_of(&a)); // manual mode
+    TEST_ASSERT_FALSE(orgasm_control_set_motor_pulse("?", NULL, 100, 50));
+    automatic();
+    TEST_ASSERT_TRUE(pulses_of(&a)); // automatic mode: any plugin, the last one counts
+    TEST_ASSERT_EQUAL_STRING("a", pulsed_by());
+    TEST_ASSERT_TRUE(pulses_of(&b));
+    TEST_ASSERT_EQUAL_STRING("b", pulsed_by());
+    TEST_ASSERT_TRUE(orgasm_control_pulsed_by("B")); // names as in "enabled"
+    TEST_ASSERT_FALSE(orgasm_control_pulsed_by("a"));
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("b", &b));
+    TEST_ASSERT_FALSE(pulses_of(&a)); // plugin mode: the one that has the motor
+    TEST_ASSERT_TRUE(pulses_of(&b));
+    orgasm_control_stop();
+    TEST_ASSERT_FALSE(pulses_of(&b)); // after a stop none
+    TEST_ASSERT_FALSE(pulses_of(&a));
+    check_off();
+    done();
+}
+
+void test_motor_control_every_stop_ends_pulses(void) {
+    for (int way = 0; way < 7; way++) {
+        for (int ms = 0; ms < 600; ms += 97) {
+            begin();
+            automatic();
+            pulses_of(&a);
+            to_moment(ms);
+            switch (way) {
+            case 0: orgasm_control_stop(); break;
+            case 1: orgasm_control_stop_for(OC_STOP_WATCHDOG); break;
+            case 2: orgasm_control_stop_for(OC_STOP_PHONE_LOST); break;
+            case 3: // the device's STOP button
+                orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+                TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+                orgasm_control_set_motor_speed(0);
+                break;
+            case 4: orgasm_control_set_output_mode(OC_MANUAL_CONTROL); break; // the MANUAL button
+            case 5: orgasm_control_stop_before_wait(); break;                 // a menu that waits
+            case 6: orgasm_control_plugin_gone(&a); break;
+            }
+            check_off();
+            // The next speed is steady.
+            orgasm_control_user_input(STOP_INPUT_KNOB, 1);
+            orgasm_control_set_motor_speed(90);
+            for (int i = 0; i < 40; i++) {
+                steps(1);
+                TEST_ASSERT_EQUAL_UINT8(90, motor_test_out());
+            }
+            done();
+        }
+    }
+}
+
+void test_motor_control_manual_mode_keeps_a_steady_speed(void) {
+    begin();
+    automatic();
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL); // no pulses: as always
+    TEST_ASSERT_EQUAL_UINT8(200, motor_test_out());
+    // A plugin that gives the motor back: at the speed it set last, 0 if it pulsed.
+    orgasm_control_request_plugin_control("a", &a);
+    orgasm_control_set_motor_speed_direct(&a, 120);
+    TEST_ASSERT_TRUE(orgasm_control_release_plugin_control(&a));
+    TEST_ASSERT_EQUAL_UINT8(120, motor_test_out());
+    orgasm_control_request_plugin_control("a", &a);
+    TEST_ASSERT_TRUE(pulses_of(&a));
+    steps(30);
+    TEST_ASSERT_TRUE(orgasm_control_release_plugin_control(&a));
+    check_off();
+    done();
+}
+
+void test_motor_control_another_plugin_takes_a_pulsed_motor(void) {
+    begin();
+    automatic();
+    pulses_of(&a);
+    to_moment(20);
+    // The one that pulses it may take it, and keeps its pulses.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    TEST_ASSERT_EQUAL_INT(100, motor_output_pulse().bpm);
+    TEST_ASSERT_EQUAL_UINT8(200, motor_output_speed());
+    // Another one: off, until that one sets a speed.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("b", &b));
+    check_off();
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_OK, orgasm_control_set_motor_speed_direct(&b, 70));
+    steps(1);
+    TEST_ASSERT_EQUAL_UINT8(70, motor_test_out());
+    done();
+}
+
+void test_motor_control_a_pulsing_plugin_that_fails(void) {
+    begin();
+    automatic();
+    pulses_of(&a);
+    for (int i = 0; i < 100; i++) { // 2.8 s: others' errors do not count, and its own not yet
+        orgasm_control_plugin_error(&b);
+        if (i % 2) orgasm_control_plugin_error(&a);
+        steps(1);
+    }
+    TEST_ASSERT_EQUAL_INT(100, motor_output_pulse().bpm);
+    int more = 0;
+    while (motor_output_pulse().bpm != 0 && more++ < 200) {
+        orgasm_control_plugin_error(&a);
+        steps(1);
+    }
+    TEST_ASSERT_INT_WITHIN(20, 80, more); // 5 s in all
+    TEST_ASSERT_EQUAL_INT(OC_STOP_PLUGIN_ERRORS, orgasm_control_take_stop_cause());
+    check_off();
+    done();
+}
+
+void test_motor_control_a_plugin_ends_its_pulses(void) {
+    begin();
+    automatic();
+    pulses_of(&a);
+    to_moment(20);
+    orgasm_control_end_motor_pulse(&b); // not its own
+    TEST_ASSERT_EQUAL_INT(100, motor_output_pulse().bpm);
+    orgasm_control_end_motor_pulse(&a);
+    for (int i = 0; i < 40; i++) {
+        steps(1);
+        TEST_ASSERT_EQUAL_UINT8(200, motor_test_out()); // steady: it said so itself
+    }
+    TEST_ASSERT_EQUAL_STRING("", pulsed_by());
+    done();
+}
+
+void test_motor_control_toys_get_the_average(void) {
+    begin();
+    automatic();
+    TEST_ASSERT_EQUAL_INT(200, told);
+    pulses_of(&a);
+    steps(1);
+    TEST_ASSERT_EQUAL_INT(100, told);
+    TEST_ASSERT_EQUAL_UINT8(200, motor_output_speed());
+    tells = 0;
+    steps(400); // 18 beats
+    TEST_ASSERT_EQUAL_INT(0, tells);
+    Config.motor_min_speed = 20; // a scale does not go below it
+    orgasm_control_set_motor_scale("a", &a, 50);
+    steps(1);
+    TEST_ASSERT_EQUAL_INT(50, told);
+    TEST_ASSERT_EQUAL_INT(1, tells);
+    done();
+}

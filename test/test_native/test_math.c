@@ -597,6 +597,15 @@ void test_motor_pulse_motor_off_and_on(void);
 void test_motor_pulse_motor_off_and_on_at_random(void);
 void test_motor_pulse_set_and_ended_while_it_runs(void);
 void test_motor_pulse_average_for_toys(void);
+
+// test_motor_control.c
+void test_motor_control_who_may_pulse(void);
+void test_motor_control_every_stop_ends_pulses(void);
+void test_motor_control_manual_mode_keeps_a_steady_speed(void);
+void test_motor_control_another_plugin_takes_a_pulsed_motor(void);
+void test_motor_control_a_pulsing_plugin_that_fails(void);
+void test_motor_control_a_plugin_ends_its_pulses(void);
+void test_motor_control_toys_get_the_average(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -1284,5 +1293,14 @@ int main(void) {
     RUN_TEST(test_motor_pulse_motor_off_and_on_at_random);
     RUN_TEST(test_motor_pulse_set_and_ended_while_it_runs);
     RUN_TEST(test_motor_pulse_average_for_toys);
+
+    // test_motor_control.c
+    RUN_TEST(test_motor_control_who_may_pulse);
+    RUN_TEST(test_motor_control_every_stop_ends_pulses);
+    RUN_TEST(test_motor_control_manual_mode_keeps_a_steady_speed);
+    RUN_TEST(test_motor_control_another_plugin_takes_a_pulsed_motor);
+    RUN_TEST(test_motor_control_a_pulsing_plugin_that_fails);
+    RUN_TEST(test_motor_control_a_plugin_ends_its_pulses);
+    RUN_TEST(test_motor_control_toys_get_the_average);
     return UNITY_END();
 }

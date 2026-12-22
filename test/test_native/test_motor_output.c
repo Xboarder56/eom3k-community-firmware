@@ -282,3 +282,21 @@ void test_motor_output_no_memory_no_pulses(void) {
     no_memory = false;
     if (made != NULL) pulse_timer = made;
 }
+
+// The same device for test_motor_control.c: its clock, with the timer called when it is due, and
+// the motor.
+int64_t motor_test_clock(void) {
+    return now;
+}
+void motor_test_run_us(int64_t us) {
+    int64_t end = now + us;
+    while (timer.at != 0 && timer.at <= end) ring(0);
+    now = end;
+}
+// A callback that comes however late, whatever the timer is set to.
+void motor_test_late_callback(void) {
+    if (timer.callback != NULL) timer.callback(NULL);
+}
+uint8_t motor_test_out(void) {
+    return out;
+}
