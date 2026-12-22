@@ -335,6 +335,11 @@ static const websocket_command_t cmd_set_lock_s = {
 static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_client_t* client) {
     bool details = cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "details"));
     cJSON* plugins = cJSON_AddArrayToObject(response, "plugins");
+    if (plugins == NULL) {
+        // Nowhere to put them: each entry would stay in memory for good.
+        websocket_add_error(response, "Out of memory", "no_memory");
+        return CMD_FAIL;
+    }
     // The strings are copied into the reply before the read section ends.
     action_manager_read_begin();
     size_t count = action_manager_get_plugin_count();
