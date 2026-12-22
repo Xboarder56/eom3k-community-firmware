@@ -12,6 +12,7 @@
 #include "orgasm_control.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
+#include "util/console_policy.h"
 #include "util/json_print.h"
 #include "util/json_scan.h"
 #include "util/list.h"
@@ -137,21 +138,6 @@ void websocket_server_stopping(void) {
 
 bool _is_websocket(websocket_client_t* client) {
     return httpd_ws_get_fd_info(client->server, client->fd) == HTTPD_WS_CLIENT_WEBSOCKET;
-}
-
-esp_err_t websocket_send_to_client(websocket_client_t* client, const char* msg) {
-    if (!_is_websocket(client)) {
-        return ESP_ERR_HTTPD_INVALID_REQ;
-    }
-
-    httpd_ws_frame_t ws_pkt;
-    memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
-    ws_pkt.payload = (uint8_t*)msg;
-    ws_pkt.len = strlen(msg);
-    ws_pkt.type = HTTPD_WS_TYPE_TEXT;
-    ws_pkt.final = true;
-
-    return httpd_ws_send_frame_async(client->server, client->fd, &ws_pkt);
 }
 
 /**
@@ -416,6 +402,10 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
     if (str == NULL) {
         return ESP_ERR_NO_MEM;
     }
+    // A text frame that is not valid UTF-8 makes every browser close the connection (RFC 6455,
+    // 8.1), again at each reconnect. A setting from a file in another encoding, or a plugin's
+    // text, can hold anything: its bad bytes go out as "?".
+    console_sanitize_utf8(str);
 
     if (!cJSON_HasObjectItem(root, "readings")) {
         ESP_LOGD(TAG, "Broadcasting: %s", str);
@@ -864,7 +854,11 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             // lost (doc/WebSocket.md, Memory).
             static const char no_memory[] = "{\"error\":\"Out of memory\",\"code\":\"no_memory\"}";
             char* text = response != NULL ? json_print_compact(response) : NULL;
-            if (text == NULL) ESP_LOGE(TAG, "Out of memory printing a reply");
+            if (text != NULL) {
+                console_sanitize_utf8(text); // as in websocket_broadcast()
+            } else {
+                ESP_LOGE(TAG, "Out of memory printing a reply");
+            }
 
             resp_pkt.payload = (uint8_t*)(text != NULL ? text : no_memory);
             resp_pkt.len = strlen((const char*)resp_pkt.payload);

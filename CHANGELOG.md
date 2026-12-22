@@ -406,6 +406,14 @@ Bluetooth stack is short of buffers, and a real session.
   has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
   networks work (doc/UserGuide.md). Not yet tried on a device.
 
+- **A lock text cut inside an accented letter or emoji took every browser offline.** A reason longer than
+  63 bytes (`setLock`, or a plugin's `lock_controls`) could be cut in the middle of a character; browsers
+  must close a connection that sends such text, so the page stayed offline, STOP and Unlock included, until
+  the lock was released at the device. The cut now falls between characters. Likewise a text the
+  device cannot read, such as an accented network name in a `config.json` saved in an old Windows encoding:
+  its bad bytes are now sent as `?`. Checked on the host with the real web server; not yet tried on a
+  device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.

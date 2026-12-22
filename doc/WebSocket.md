@@ -48,6 +48,10 @@ such as `"setMotor": 128` cannot carry one). A command whose reply would be empt
 `configSet` that worked, sent without a `nonce`) sends no reply at all. A failed command's reply
 has `error` and/or `errno` and `code` (below).
 
+**Text.** Everything the device sends is valid UTF-8 (since 2.1.3). A setting or plugin text that is
+not, such as a network name in a `config.json` saved in another encoding, has its bad bytes sent as `?`;
+do not send such a value back with `configSet`.
+
 ### Compatibility, errors and limits
 
 The API only grows: commands, fields and events are never removed or renamed, and a field never
@@ -973,7 +977,7 @@ same moment, an extra `lock_changed` may come; the last one always matches the l
 |Argument|Type|Description|
 |---|---|---|
 |locked|Boolean|Required|
-|reason|String|Optional, shown with the lock (default `Remote lock`)|
+|reason|String|Optional, shown with the lock (default `Remote lock`). At most 63 bytes are kept; since 2.1.3 never cut inside a character|
 
 ```json
 "setLock": {"locked": true, "reason": "Session running"}

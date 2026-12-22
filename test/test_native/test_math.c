@@ -517,6 +517,8 @@ void test_control_lock_other_plugin_turned_off_keeps_lock(void);
 void test_control_lock_without_owner_never_released_by_owner(void);
 void test_control_lock_escape_clears_owner(void);
 void test_control_lock_long_names_compare_cut(void);
+void test_control_lock_reason_is_never_cut_inside_a_character(void);
+void test_control_lock_owner_cut_inside_a_character_still_matches(void);
 void test_control_lock_seq_moves_on_each_change(void);
 void test_control_lock_held_by(void);
 void test_control_lock_snapshot_is_a_copy(void);
@@ -983,6 +985,8 @@ int main(void) {
     RUN_TEST(test_control_lock_without_owner_never_released_by_owner);
     RUN_TEST(test_control_lock_escape_clears_owner);
     RUN_TEST(test_control_lock_long_names_compare_cut);
+    RUN_TEST(test_control_lock_reason_is_never_cut_inside_a_character);
+    RUN_TEST(test_control_lock_owner_cut_inside_a_character_still_matches);
     RUN_TEST(test_control_lock_seq_moves_on_each_change);
     RUN_TEST(test_control_lock_held_by);
     RUN_TEST(test_control_lock_snapshot_is_a_copy);
