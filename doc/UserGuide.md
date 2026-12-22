@@ -215,7 +215,10 @@ once arousal is high enough (Arousal Gate). From there, one of two rules reports
 - **The rhythm rule:** a series of contractions, evenly spaced (Rhythm Interval Min to Max apart,
   no more uneven than Rhythm Variance). After Rhythmic Min Peaks of them, it reports an orgasm.
 - **The long-clench rule (Sustained Fallback):** the clench has lasted Sustained Fallback (5 s)
-  without letting go for longer than Sustained Dropout.
+  without letting go for longer than Sustained Dropout, and arousal is still at Arousal Gate. While
+  you only hold, arousal fades, so **at the default gate of 70 % a clench that is simply held is not
+  reported**. A gate of 10 to 20 %, or Clench Boost, makes it report; see
+  [Configuration.md](Configuration.md#the-long-clench-rule-and-the-arousal-gate).
 
 An optional third rule, the **relaxation rule** (Relax Gate, off by default, for testing), makes
 the rhythm rule stricter: a contraction counts only if the pressure came back down near your
@@ -274,7 +277,7 @@ anything or not.
 | Detection Armed | `od_detection_armed` | On | Send the edge and orgasm reports. | Off to only record what the detector does, without plugins or apps reacting. |
 | Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. Series (exp.) only reports a series of short contractions that relax in between (experimental, see below). | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports; Series to test it. |
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
-| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
+| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit and report a long clench only if it still is after Sustained Fallback (half of it for a report by rhythm or series). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
 | ***Rhythm Rule >*** | | | | |
 | Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported (2 to 8; the rhythm rule needs at least 3, so 2 works as 3 there). | Higher for fewer false reports, at the cost of a later report. |
 | Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
@@ -283,7 +286,7 @@ anything or not.
 | Rhythm Variance | `od_rhythmic_interval_variance_ms` | 200 ms | How uneven the spacing may be (standard deviation). | Higher if your rhythm is less regular. |
 | Rhythm Timeout | `od_rhythmic_timeout_ms` | 1500 ms | No contraction for this long: the series is over. | Higher together with Rhythm Interval Max. |
 | ***Long Clench Rule >*** | | | | |
-| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
+| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm, if arousal is still at Arousal Gate (at the default gate a steady hold is not). | Higher if long deliberate holds are reported. |
 | Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |
 | ***Extras >*** | | | | |
 | Recovery Time | `od_recovery_ms` | 3000 ms | Time back near rest after a report before watching again. | Rarely. |
@@ -345,7 +348,8 @@ If a value that is not one of the choices was set in `config.json`, the list sho
 
 Main Menu > Orgasm Detection > Long Clench Rule > **Sustained Dropout** (default 500 ms)
 
-A clench that lasts 5 seconds (Sustained Fallback) counts as an orgasm. Sustained Dropout is how
+A clench that lasts 5 seconds (Sustained Fallback) counts as an orgasm if arousal is still at Arousal
+Gate (see "How orgasm detection works" above). Sustained Dropout is how
 long the pressure may dip during that time without the count starting again.
 
 **Keep it at about 1000 ms or less.** Above that, the gaps between separate squeezes are bridged

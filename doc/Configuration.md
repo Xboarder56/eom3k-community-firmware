@@ -295,9 +295,9 @@ works". The keys:
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
 | `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
-| `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
+| `od_arousal_gate_percent` | 70 | A clench wakes the detector only while arousal is at least this percentage of the Arousal Limit. It is checked again when an orgasm is reported: the same level for a long clench (see "The long-clench rule and the arousal gate" below), half of it for a rhythm or a series. 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
-| `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
+| `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path), if arousal is still at `od_arousal_gate_percent` then. With the default gate a steady hold is not reported; see below. |
 | `od_sustained_dropout_ms` | 500 | Pressure below the threshold this long resets to idle. See the note below before raising it. |
 | `od_peak_min_amplitude` | 40 | Smallest contraction counted on the rhythmic path. |
 | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before it counts (2-8; *2.1.3* 1 is raised to 2, and the menu keeps to this range). The rhythm rule needs at least 3, so 2 works as 3 there; in series mode 2 is two contractions. |
@@ -316,16 +316,31 @@ works". The keys:
 | `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Detection > Series (exp.): "Series Max Width". |
 | `od_series_context_gate` | false | Series mode only: report only while automatic mode or a plugin has had the motor on within the last 15 s (manual mode does not count). Orgasm Detection > Series (exp.): "Series Gate". |
 
+### The long-clench rule and the arousal gate
+
+The long-clench rule needs two things: the clench has lasted `od_sustained_fallback_ms`, and arousal
+is at `od_arousal_gate_percent` of the limit at that moment, not only when the clench began. A
+squeeze adds to arousal when it lets go, so while you only hold, arousal fades: over 5 seconds at
+the default decay to a sixth or less. **At the default settings (gate 70 %) a clench that is simply held
+is therefore not reported**, however long it lasts. It is reported if arousal reaches the gate again
+while the clench is still held, for example through squeezes on top of it.
+
+In simulation (three squeezes, then a hold of 10 seconds, in Auto and in sustained only) a gate of
+70 or 50 was never reported, 20 was at limits of 172 and 300, and 10 also at a limit of 600. To have
+held clenches reported, lower `od_arousal_gate_percent` (which also lets the detector start at low
+arousal) or turn on `od_clench_arousal_boost`, which keeps arousal up during the clench (and stops
+the motor sooner). Stock 2.0.4 behaves the same.
+
 ### Raising `od_sustained_dropout_ms`
 
 A long clench counts as an orgasm once the pressure has been above `od_sustained_threshold` for
-`od_sustained_fallback_ms` (5 seconds). `od_sustained_dropout_ms` is how long the pressure may dip
+`od_sustained_fallback_ms` (5 seconds) and arousal is at the gate (see above). `od_sustained_dropout_ms` is how long the pressure may dip
 below the threshold in that time without the count starting again.
 
 Above about 1000, the gaps between separate squeezes are bridged as well: steady, deliberate
 squeezing (one squeeze a second or so, each taller than the threshold) then counts as one long
-clench, and after 5 seconds the detector reports an orgasm (`EVT_ORGASM_START`) although there was
-none. In simulation, six squeezes of 300 counts, one a second, were reported as an orgasm in 8 of
+clench, the squeezes keep arousal up, and after 5 seconds the detector reports an orgasm
+(`EVT_ORGASM_START`) although there was none. In simulation, six squeezes of 300 counts, one a second, were reported as an orgasm in 8 of
 8 runs with 1300 and in none with 500. Keep that in mind if a plugin acts on orgasm events. The
 event itself does not change the motor; `od_clench_arousal_boost`, if on, adds arousal during the
 clench as it does for any long clench.

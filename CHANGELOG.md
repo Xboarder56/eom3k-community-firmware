@@ -219,6 +219,10 @@ Bluetooth stack is short of buffers, and a real session.
   Max stopped both the rhythm rule and Series mode: the menu now lowers Min to Max and says so, as it
   does for the motor speeds. Checked on the host with the firmware's own menu code; not yet tried on a
   device.
+- **The texts about the long-clench rule said too much** (help, guide, Configuration.md, web page). A
+  clench that lasts Sustained Fallback is reported as an orgasm only if arousal is still at Arousal
+  Gate at that moment. While you only hold, arousal fades, so at the default gate of 70 % a steady
+  hold is not reported, as in stock 2.0.4. The texts now say so; the detector works as before.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less
