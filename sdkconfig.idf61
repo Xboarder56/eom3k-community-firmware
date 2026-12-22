@@ -92,3 +92,11 @@ CONFIG_ESP_SLEEP_POWER_DOWN_FLASH=n
 # and 27 KB of flash. The web server then listens on an IPv4 socket (websocket_open_fd() reads
 # either kind).
 CONFIG_LWIP_IPV6=n
+
+# Assertions without their texts. Every assertion is still checked and still stops the device, with the
+# motor off first (panic_motor_stop.c); the serial output then says "assert failed: 0x<address>" and
+# gives the backtrace, not the file, line and condition. Those come from the ELF of the same build
+# (addr2line), so keep it with every release. The texts of code that also runs with the flash off
+# were in RAM: 2.7 KB. All of them together are 59 KB of flash.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=n
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
