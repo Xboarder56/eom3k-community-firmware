@@ -99,8 +99,13 @@ and no iPhone was tried.
   - **Too old firmware:** the list knows the oldest firmware each plugin runs on, and the page does not
     offer one that needs newer. (Install a file still takes any plugin, as before.)
   - **Checked first:** size, CRC-32, name and version, before the first byte goes to the device.
-  - The page did not grow past its limit: it leaves out more spaces (2.5 KB less), the same script otherwise.
-- **`pluginList` has each plugin's `version`,** and the Plugins page shows it. 24 bytes of memory per plugin.
+  - **Update all,** when more than one update is offered: one after the other, with a line for each. One that asks
+    for more permissions than before, or has a new warning, waits for its own Update button.
+  - The page did not grow past its limit: it leaves out more characters that mean nothing (2.6 KB less).
+- **`pluginList` has each plugin's `version`,** and the Plugins page shows it; with `{"details": true}` also its
+  permissions and the number of its warning. 36 bytes of memory per plugin.
+- **`pluginInstall` refuses a file with its name, version or permissions in it twice.** The device reads the first,
+  most other programs the last, so such a file could look harmless and not be.
 - **Phone Link, experimental: a paired phone controls the device over Bluetooth, without Wi-Fi.** Checked
   on the host with a simulated phone and Bluetooth stack; not yet tried on a device or with a phone.
   - **Off by default** (Networking > Phone Link > Enable Phone Link, while Bluetooth is on). While it is

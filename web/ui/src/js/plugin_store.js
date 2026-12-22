@@ -7,11 +7,11 @@
 //
 // What comes back is not trusted: it is shown as text only, the list is refused as a whole unless every
 // entry has the form below, every address is made here from the name and the folder, and what the plugin
-// may do is read from the file that is installed, not from the list.
+// may do is read from the file that is installed, not from the list, as the device reads it (onceEach).
 
 const STORE_URL = 'https://xboarder56.github.io/eom3k-community-plugins/';
 const STORE_SOURCE = 'https://github.com/Xboarder56/eom3k-community-plugins/tree/main/';
-const STORE_TEXTS = ['name', 'title', 'version', 'group', 'description', 'author', 'warning', 'firmware', 'path'];
+const STORE_TEXTS = ['name', 'title', 'version', 'group', 'description', 'author', 'warning', 'warning_id', 'firmware', 'path'];
 const VERSION = /^\d+\.\d+\.\d+(-[\w.-]+)?$/;
 
 // By permission, or by its group. In a colour: what reaches further than the device's own job.
@@ -76,16 +76,34 @@ function parseJson(bytes) {
   }
 }
 
+/*
+ * Of two equal members JSON.parse takes the last and the device the first, and the device ignores letter
+ * case at the top level: a file with both could show other permissions here than it gets there. So every
+ * top-level member must be there once and in small letters, as in every file of the list: as many
+ * members in the text (a ":" each) as JSON.parse has kept.
+ */
+function onceEach(text, doc) {
+  let depth = 0;
+  let n = 0;
+  for (const [t] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
+    if (t === ':') n += depth === 1;
+    else if (t === '{' || t === '[') depth++;
+    else if (t === '}' || t === ']') depth--;
+  }
+  return n === Object.keys(doc).filter((k) => k === k.toLowerCase()).length;
+}
+
 const pluginStore = {
   items: null,
   build() {
     this.list = h('div');
+    this.all = h('button', { type: 'button', text: 'Update all', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.updateAll(), 'Update all') });
     this.btn = h('button.small', { type: 'button', text: 'Show', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Browse plugins') });
     store.on('plugins', () => this.render());
     return h('div.card', { id: 'store' },
       h('div.row', null, h('h2.grow', { text: 'Browse plugins' }), this.btn),
       h('p.small.muted', { text: 'The plugins of this project. Your browser gets the list from GitHub, only when you ask for it here. The device does not go online.' }),
-      this.list);
+      this.all, this.list);
   },
   async load() {
     const l = parseJson(await storeGet('index.json', 65536));
@@ -105,6 +123,7 @@ const pluginStore = {
     const fw = (store.info && store.info.fwVersion) || '';
     let group;
     let table;
+    this.updates = [];
     clear(this.list);
     for (const p of this.items) {
       if (p.group !== group) {
@@ -118,6 +137,7 @@ const pluginStore = {
       // A test version of the firmware a plugin needs may have it: allowed, and said (open).
       const early = verCmp(p.firmware, fw) > 0;
       const old = early && p.firmware !== fw.replace(/^v|[-+].*/g, '');
+      if (step > 0 && !old) this.updates.push([p, have, early]);
       add(table, h('tr', { 'data-name': p.name },
         h('td', null, h('div', { text: p.title }),
           h('div.small.muted', { text: p.version + ' · ' + p.description }),
@@ -126,15 +146,21 @@ const pluginStore = {
         h('td.actions', null, old ? null : h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + p.title,
           onclick: (e) => busy(e.currentTarget, () => this.open(p, have, word, step, early), p.title) }))));
     }
+    this.all.hidden = this.updates.length < 2;
   },
-  // The file first, checked against the list; then what to know before it goes to the device.
-  async open(p, have, word, step, early) {
+  // A plugin's file, checked against its entry: [its bytes, what is in it].
+  async file(p) {
     if (store.reading && !isManualStopped(store.reading)) throw new DeviceError('session_active');
     const bytes = await storeGet(p.name + '.json', p.size);
     const doc = bytes.length === p.size && crc32(bytes) === p.crc32 ? parseJson(bytes) : {};
-    if (doc.name !== p.name || doc.version !== p.version) {
-      throw new Error('The file on GitHub is not the one in the list: nothing was installed. The list may have just changed: tap Refresh, or try again in ten minutes.');
+    if (doc.name !== p.name || doc.version !== p.version || !onceEach(new TextDecoder().decode(bytes), doc)) {
+      throw Object.assign(new Error('The file on GitHub is broken or not the one in the list: nothing was installed. If the list has just changed, tap Refresh or try again in ten minutes.'), { file: true });
     }
+    return [bytes, doc];
+  },
+  // The file first; then what to know before it goes to the device.
+  async open(p, have, word, step, early) {
+    const [bytes, doc] = await this.file(p);
     const can = permItems(doc.permissions);
     if (await dialog(p.title + ' ' + p.version, h('div', null,
       p.warning ? h('p.warn-text', { text: p.warning }) : null,
@@ -144,5 +170,50 @@ const pluginStore = {
       h('p', { text: can.length ? 'What it may do:' : 'It asks for no permissions.' }), h('ul.small.skips', null, can),
       h('p.small', { text: 'By ' + (p.author || 'an unknown author') + ', ' + fmtBytes(p.size) + '. Try it with nothing attached first. ' }, h('a', { href: STORE_SOURCE + p.path, target: '_blank', rel: 'noopener noreferrer', text: 'Its page on GitHub' }))),
     [{ label: 'Cancel', value: false }, { label: word, value: true, kind: 'primary' }])) await pagePlugins.put(p.name, bytes);
+  },
+  // Why an update is not made without its own dialog: something in it is new to the user. '' if nothing.
+  asks(p, have, early, perms) {
+    const had = have.permissions || [];
+    const more = (Array.isArray(perms) ? perms : []).filter((x) => !had.includes(x) && !had.includes(String(x).split(':')[0] + ':*'));
+    return more.length ? 'asks for more than before (' + more.join(', ') + ')'
+      : p.warning_id !== (have.warningId || '') ? 'has a new warning' : early ? 'is for newer firmware' : '';
+  },
+  // One after the other, each as if tapped, but without a question: so only those that ask nothing new.
+  async updateAll() {
+    const todo = this.updates.map(([p, have, early]) => ({ p, have, early, why: this.asks(p, have, early, p.permissions) }));
+    const name = (u) => u.p.title + ' ' + (u.have.version || '') + ' \u2192 ' + u.p.version;
+    const go = todo.filter((u) => !u.why);
+    if (!(await dialog('Update all', h('ul.small.skips', null, todo.map((u) => h('li' + (u.why ? '.warn-text' : ''), { text: name(u) + (u.why ? ': ' + u.why + '. Update it by itself.' : '') }))),
+      [{ label: 'Cancel', value: false }].concat(go.length ? { label: 'Update ' + go.length, value: true, kind: 'primary' } : [])))) return;
+    const lines = h('ul.small.skips');
+    const card = h('div');
+    const head = h('h2');
+    pagePlugins.upCard.hidden = false;
+    clear(pagePlugins.upCard, head, lines, card);
+    let done = 0;
+    let stop = false;
+    for (const u of go) {
+      setText(head, 'Updating ' + (go.indexOf(u) + 1) + ' of ' + go.length);
+      const li = h('li', { text: name(u) });
+      lines.appendChild(li);
+      let end = 'not tried';
+      if (!stop) {
+        try {
+          const [bytes, doc] = await this.file(u.p);
+          end = this.asks(u.p, u.have, u.early, doc.permissions);
+          if (!end) {
+            end = (await pagePlugins.put(u.p.name, bytes, card)).loaded ? 'updated' : 'updated, runs after the restart';
+            done++;
+          }
+        } catch (e) {
+          end = e.message;
+          // A file that is not right is that plugin's affair; anything else is everybody's.
+          stop = !e.file;
+        }
+      }
+      li.textContent += ': ' + end;
+    }
+    setText(head, 'Updated ' + done + ' of ' + go.length + (stop ? ', then stopped' : ''));
+    if (!pagePlugins.unsure) clear(card);
   },
 };

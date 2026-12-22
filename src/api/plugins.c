@@ -339,7 +339,11 @@ static command_err_t _finish(cJSON* response) {
                 "name_mismatch"
             );
         }
-        return _fail(response, "Not a complete JSON object", "invalid_json");
+        return _fail(
+            response,
+            "Not a complete JSON object, or its name, version or permissions are in it twice",
+            "invalid_json"
+        );
     }
 
     // The reply is written before the file is put in place: once it is there, nothing that can

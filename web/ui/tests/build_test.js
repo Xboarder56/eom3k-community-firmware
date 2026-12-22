@@ -58,10 +58,17 @@ const TRICKY = [
   "f(a, /* why, */ b); // f(); g(",
   "if (a) { b(); } else c = { d: [1, 2], e };",
   'x = a /* one */ / b;',
+  "f(async (x) => { g(); }, (y) => ({ y }), (z, w) => z); h(');}', '(a) => b; }');",
+  'if (a) { for (;;); } else { while (b(c)); }',
+  'do { a(); } while (b); { if (c) ; }',
+  "const q = { r: () => { return /[)};]/; }, s: `;}` };",
 ];
 const out = JSON.parse(python('print(json.dumps([b.minify_js(x) for x in json.loads(sys.argv[2])]))', JSON.stringify(TRICKY)));
+// The same over several lines.
+const LINES = 'const a = [\n  1,\n  2,\n];\nf(\n  a,\n  b,\n);\nfunction g() {\n  for (const x of a);\n}\nfunction h() {\n  return {\n    a: 1,\n  };\n}\nlet i = a\n(b);\nlet s = [1, ,\n];\nj()\n;[1].k()\nwhile (h(a,\n  b));\n{\n  while (i(a,\n    b));\n}\n';
 const fn = (js) => 'function g() {' + js + '\n}';
 TRICKY.forEach((js, i) => check('line: ' + js, tree(fn(js)) === tree(fn(out[i])) && out[i].length < js.length && !/why|comment/.test(out[i]), out[i]));
+check('lines: brackets, commas and semicolons at their ends', tree(LINES) === tree(JSON.parse(python('print(json.dumps(b.minify_js(sys.argv[2])))', LINES))), JSON.parse(python('print(json.dumps(b.minify_js(sys.argv[2])))', LINES)));
 const refused = (js) => python('try:\n  b.minify_js(sys.argv[2])\nexcept b.BuildError:\n  print("refused")', js).trim() === 'refused';
 for (const js of ["a = 'b \\\nc';", 'a = `b\n c`;', 'a = `b${ c(`d`) }`;', 'f(); /* a\n b */']) check('refused, not guessed: ' + JSON.stringify(js), refused(js));
 

@@ -138,8 +138,8 @@
     autostarted: false,
     logs: {},
     plugins: [
-      { name: 'smart-lock', displayName: 'Smart Lock', version: '0.2.0', type: 'feature', description: 'Locks the device buttons during a session', hasSettings: true },
-      { name: 'sensitivity-per-denial', displayName: 'Sensitivity Per Denial', version: '0.1.0', type: 'feature', description: 'Lowers the limit a little after each denial', hasSettings: true },
+      { name: 'smart-lock', displayName: 'Smart Lock', version: '0.2.0', type: 'feature', description: 'Locks the device buttons during a session', hasSettings: true, permissions: ['ui:lock'], warningId: '' },
+      { name: 'sensitivity-per-denial', displayName: 'Sensitivity Per Denial', version: '0.1.0', type: 'feature', description: 'Lowers the limit a little after each denial', hasSettings: true, permissions: ['arousal:read', 'arousal:write', 'ui:notify'], warningId: '' },
     ],
     // pluginConfig: the settings as the firmware describes them (as mock_device.py).
     pluginSettings: {
@@ -796,7 +796,7 @@
       const unloaded = D.plugins.some((p) => p.name === name);
       D.removed.delete(name.toLowerCase());
       D.plugins = D.plugins.filter((p) => p.name !== name);
-      D.plugins.push({ name, displayName: doc.display_name || name, version: String(doc.version || ''), type: doc.type || 'feature', description: doc.description || '' });
+      D.plugins.push({ name, displayName: doc.display_name || name, version: String(doc.version || ''), type: doc.type || 'feature', description: doc.description || '', permissions: doc.permissions || [], warningId: doc.warning_id || '' });
       const version = String(doc.version || '');
       emitEvent('plugin_installed', up.data.length, { plugin: name, version, loaded: true });
       return { next: up.data.length, version, path: '/plugins/' + name + '/plugin.json', replaced: unloaded, restartNeeded: false, installed: true, loaded: true, unloaded };
@@ -1000,9 +1000,11 @@
     ['Other hardware', 'drivers/demo-lock', { name: 'demo-lock', display_name: 'Demo Lock', version: '0.3.0', type: 'feature', description: 'A made-up lock timer on your Wi-Fi', author: 'Demo', permissions: ['net:http', 'arousal:read', 'motor:write', 'ui:notify'] }, '2.1.0', 'Untested on real hardware.'],
     ['Features', 'features/sensitivity-per-denial', { name: 'sensitivity-per-denial', display_name: 'Sensitivity Per Denial', version: '0.2.0', type: 'feature', description: 'Lowers the limit a little after each denial', author: 'Demo', permissions: ['arousal:read', 'arousal:write', 'ui:notify'] }, '2.1.0', ''],
     ['Features', 'features/demo-new', { name: 'demo-new', display_name: 'Demo of Tomorrow', version: '0.1.0', type: 'feature', description: 'Uses what only newer firmware has', author: 'Demo', permissions: [] }, '9.0.0', ''],
+    ['Features', 'features/smart-lock', { name: 'smart-lock', display_name: 'Smart Lock', version: '0.3.0', type: 'feature', description: 'Locks the device buttons during a session', author: 'Demo', permissions: ['ui:lock', 'net:http'] }, '2.1.0', ''],
   ].map(([group, path, doc, firmware, warning]) => {
+    doc.warning_id = warning ? crc32(warning).toString(16).padStart(8, '0') : '';
     const text = JSON.stringify(doc);
-    return { text, entry: { name: doc.name, title: doc.display_name, version: doc.version, group, description: doc.description, author: doc.author, warning, firmware, permissions: doc.permissions, size: text.length, crc32: crc32(text), path } };
+    return { text, entry: { name: doc.name, title: doc.display_name, version: doc.version, group, description: doc.description, author: doc.author, warning, warning_id: doc.warning_id, firmware, permissions: doc.permissions, size: text.length, crc32: crc32(text), path } };
   });
   window.fetch = async (url) => {
     const file = String(url).split('/').pop();

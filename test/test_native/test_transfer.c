@@ -149,10 +149,14 @@ void test_transfer_upload_checks_at_the_end(void) {
     TEST_ASSERT_EQUAL(
         TRANSFER_ERR_NAME, upload_text("{\"config\":{\"name\":\"x\"},\"name\":\"y\"}", 5, "x", false, 0)
     );
-    // The first "name" is the one the loader reads.
-    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_text("{\"name\":\"x\",\"name\":\"y\"}", 5, "x", false, 0));
+    // The first "name" is the one the loader reads; a file with two is refused, whichever is asked
+    // for (test_transfer_upload_refuses_members_twice).
     TEST_ASSERT_EQUAL(
-        TRANSFER_ERR_NAME, upload_text("{\"name\":\"x\",\"name\":\"y\"}", 5, "y", false, 0)
+        TRANSFER_ERR_CONTENT, upload_text("{\"name\":\"x\",\"name\":\"y\"}", 5, "x", false, 0)
+    );
+    TEST_ASSERT_EQUAL_STRING("x", upload.name);
+    TEST_ASSERT_EQUAL(
+        TRANSFER_ERR_CONTENT, upload_text("{\"name\":\"x\",\"name\":\"y\"}", 5, "y", false, 0)
     );
     // Without a version the plugin still installs.
     TEST_ASSERT_EQUAL(TRANSFER_OK, upload_text("{\"name\":\"x\"}", 5, "x", false, 0));
@@ -186,6 +190,31 @@ void test_transfer_upload_refuses_bad_content_at_once(void) {
             upload_text(text, 7, "x", false, 0)
         );
     }
+}
+
+static transfer_err_t upload_whole(const char* text) {
+    static transfer_upload_t whole;
+    TEST_ASSERT_EQUAL(TRANSFER_OK, transfer_upload_begin(&whole, strlen(text), 1000, false, 0));
+    transfer_err_t err = transfer_upload_chunk(&whole, 0, (const uint8_t*)text, strlen(text));
+    return err != TRANSFER_OK ? err : transfer_upload_finish(&whole, "x");
+}
+
+// The name, the version and the permissions once each: whoever checked the file may have read the
+// second one, the loader reads the first.
+void test_transfer_upload_refuses_members_twice(void) {
+#define X "{\"name\":\"x\",\"version\":\"1.0\",\"permissions\":[\"net:http\"]"
+    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X "}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"permissions\":[]}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"Permissions\":[]}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"\\u0070ermissions\":[]}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"NAME\":\"y\"}"));
+    TEST_ASSERT_EQUAL(TRANSFER_ERR_CONTENT, upload_whole(X ",\"version\":2}"));
+    // Not at the top, another name, another member twice: none of the device's business.
+    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"config\":{\"permissions\":1,\"name\":2}}"));
+    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"permissions2\":[],\"permission\":[]}"));
+    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"d\":\"\\\"permissions\\\":[]\"}"));
+    TEST_ASSERT_EQUAL(TRANSFER_OK, upload_whole(X ",\"note\":1,\"note\":2}"));
+#undef X
 }
 
 void test_transfer_upload_order_and_sizes(void) {

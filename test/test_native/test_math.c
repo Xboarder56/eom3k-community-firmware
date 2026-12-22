@@ -108,10 +108,11 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
-// test_plugin_version.c
-void test_plugin_version_found(void);
-void test_plugin_version_none(void);
-void test_plugin_version_reads_no_further(void);
+// test_plugin_about.c
+void test_plugin_about_found(void);
+void test_plugin_about_none(void);
+void test_plugin_about_reads_no_further(void);
+void test_plugin_about_warning_id(void);
 
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
@@ -273,6 +274,7 @@ void test_base64_refuses_what_is_not_base64(void);
 void test_transfer_upload_in_any_piece_size(void);
 void test_transfer_upload_checks_at_the_end(void);
 void test_transfer_upload_refuses_bad_content_at_once(void);
+void test_transfer_upload_refuses_members_twice(void);
 void test_transfer_upload_order_and_sizes(void);
 void test_transfer_limits_fit_the_frame(void);
 // end of test_transfer.c
@@ -726,6 +728,7 @@ int main(void) {
     RUN_TEST(test_transfer_upload_in_any_piece_size);
     RUN_TEST(test_transfer_upload_checks_at_the_end);
     RUN_TEST(test_transfer_upload_refuses_bad_content_at_once);
+    RUN_TEST(test_transfer_upload_refuses_members_twice);
     RUN_TEST(test_transfer_upload_order_and_sizes);
     RUN_TEST(test_transfer_limits_fit_the_frame);
     // end of test_transfer.c
@@ -1283,8 +1286,9 @@ int main(void) {
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);
-    RUN_TEST(test_plugin_version_found);
-    RUN_TEST(test_plugin_version_none);
-    RUN_TEST(test_plugin_version_reads_no_further);
+    RUN_TEST(test_plugin_about_found);
+    RUN_TEST(test_plugin_about_none);
+    RUN_TEST(test_plugin_about_reads_no_further);
+    RUN_TEST(test_plugin_about_warning_id);
     return UNITY_END();
 }

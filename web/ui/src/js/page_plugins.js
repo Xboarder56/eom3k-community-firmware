@@ -39,7 +39,7 @@ const pagePlugins = {
     if (conn.open) this.load().catch((e) => toastError(e, 'Plugins'));
   },
   async load() {
-    const r = await conn.request('pluginList');
+    const r = await conn.request('pluginList', { details: overWifi() });
     this.plugins = r.plugins || [];
     clear(this.list, this.plugins.length
       ? h('div.table-wrap', null, h('table.plist', null,
@@ -92,20 +92,22 @@ const pagePlugins = {
   loaded(name) {
     return (this.plugins || []).find((p) => p.name.toLowerCase() === name.toLowerCase());
   },
-  // The file to the device, from Install a file or Browse plugins.
-  async put(name, bytes) {
+  // The file to the device, from Install a file or Browse plugins; its progress in card. The last reply.
+  async put(name, bytes, card) {
     // The lock can have come while a question was open.
     if (isLocked()) throw new Error(LOCKED_TEXT);
     if (this.uploading) throw new Error('Another plugin is being installed: wait until it is done.');
     const loaded = !!this.loaded(name);
+    card = card || this.upCard;
+    let r;
     this.uploading = true;
     try {
-      const r = await uploadPlugin(name, bytes, this.upCard);
+      r = await uploadPlugin(name, bytes, card);
       // Older firmware has no "loaded": it loads plugins only at a restart.
       if (r.loaded !== true) markRestart(['plugin:' + name]);
     } catch (e) {
       if (e.unsure) {
-        this.unsure = { name, before: loaded };
+        this.unsure = { name, before: loaded, card };
         // Not connected: the page reads the list after the reconnect (show).
         if (conn.open) this.load().catch(() => undefined);
       }
@@ -115,13 +117,14 @@ const pagePlugins = {
     }
     this.file.value = '';
     await this.load();
+    return r;
   },
   // After an install whose end the page did not hear: what the list says about it.
   settle() {
-    const { name, before } = this.unsure;
+    const { name, before, card } = this.unsure;
     this.unsure = null;
     const on = this.loaded(name);
-    clear(this.upCard, h('p' + (on && !before ? '.ok-text' : '.warn-text'), { text: !on
+    clear(card, h('p' + (on && !before ? '.ok-text' : '.warn-text'), { text: !on
       ? name + ' is not loaded. It may be on the card and load at the next restart: install it again to be sure.'
       : before ? name + ' is loaded, but the page cannot tell whether it is the new file or the one from before: install it again to be sure.'
         : 'Installed ' + name + ': it is loaded now.' }));
