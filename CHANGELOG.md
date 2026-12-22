@@ -140,6 +140,10 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Cooldown Delay 0 with Cooldown Jitter 0 let the motor run on over the limit.** It stopped for one
+  control step, about 0.03 s, and started again although arousal was still over the Arousal Limit,
+  about once a second. The motor now stays off until arousal is back under the limit, as with any
+  other cooldown. Other settings are not affected. Checked on the host; not yet tried on a device.
 - **Motor Ramp Time 0 is full speed at once again**, as in the original 0.x firmware. From 1.0 on
   the motor stayed at Motor Min Speed for good with it (Ramp/Stop and Depletion). **If you have it
   at 0, the motor now goes straight to Motor Max Speed**, at the start and after every pause: set a

@@ -9,6 +9,7 @@ times with stalls and random cooldowns, so the replay has to work out what a fil
 """
 import argparse
 import contextlib
+import csv
 import io
 import json
 import os
@@ -119,6 +120,24 @@ class ReplayTest(unittest.TestCase):
             self.assertEqual(code, 0, name + "\n" + out)
             self.assertNotIn("FAIL", out, name)
             self.assertNotIn("events: 0 recorded", out, name)
+
+    def test_no_cooldown_still_waits_for_the_limit(self):
+        # Cooldown Delay and Jitter 0: the motor restarts once arousal is back under the limit, not
+        # one control step after the stop.
+        csv_path, config = self.files["session"]
+        rows_path = os.path.join(self.dir, "no-cooldown.csv")
+        code, out, err = run("run", csv_path, config, "--rows", rows_path,
+                             "--set", "sensitivity_threshold=120", "--set", "cooldown_delay_ms=0",
+                             "--set", "cooldown_random_ms=0", "--set", "motor_ramp_time_s=0")
+        self.assertEqual(code, 0, out + err)
+        with open(rows_path, newline="") as f:
+            rows = list(csv.DictReader(f))
+        over = [int(r["arousal"]) > int(r["sensitivity_threshold"]) for r in rows]
+        motor = [int(r["motor_speed"]) for r in rows]
+        self.assertGreater(sum("denial" in r["events"] for r in rows), 2)
+        self.assertGreater(sum(over), 100)
+        restarts = [i for i in range(1, len(rows)) if motor[i - 1] == 0 and motor[i] > 0 and over[i]]
+        self.assertEqual(restarts, [])
 
     def test_check_fails_with_the_wrong_settings(self):
         csv, config = self.files["session"]

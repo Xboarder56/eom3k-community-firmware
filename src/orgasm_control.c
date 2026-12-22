@@ -543,9 +543,11 @@ static void orgasm_control_updateMotorSpeed() {
         // Motor is off, waiting for cooldown to expire.
         output_state.motor_speed = 0;
 
-        // Anti-twitch: reset cooldown timer on arousal spike
+        // Anti-twitch: reset cooldown timer on arousal spike. The motor stays off while over the
+        // limit, also with no cooldown at all (delay and jitter 0), whose time is up at once.
         if (_over_limit()) {
             output_state.cooldown_start_ms = now_ms;
+            break;
         }
 
         // Check if cooldown period has elapsed
