@@ -171,6 +171,9 @@ cleanup:
     return err;
 }
 
+static esp_err_t _load_from_sd(const char* path, config_t* cfg);
+static void _save_converted(void);
+
 // What config_load_from_sd()'s answer means for the backup (util/config_recovery.h).
 static config_load_result_t _load_result(esp_err_t err) {
     if (err == ESP_OK) return CONFIG_LOAD_OK;
@@ -183,7 +186,7 @@ static config_load_result_t _load_result(esp_err_t err) {
 /**
  * The settings file `file` could not be loaded (err): load its backup, file.bak, if there is one.
  * A save renames the file to .bak before it writes the new one, so a restart or power cut in
- * between leaves only the backup. The settings keep `file` as their file name (config_load_from_sd
+ * between leaves only the backup. The settings keep `file` as their file name (_load_from_sd
  * would make it the .bak), so the next save writes config.json again. Returns err if nothing was
  * loaded.
  */
@@ -199,7 +202,7 @@ static esp_err_t _load_backup(const char* file, esp_err_t err) {
     config_recovery_t plan = config_recovery_plan(_load_result(err), stat(bak, &st) == 0);
     if (!plan.load_bak) return err;
 
-    esp_err_t bak_err = config_load_from_sd(bak, &Config);
+    esp_err_t bak_err = _load_from_sd(bak, &Config);
     if (bak_err != ESP_OK) {
         ESP_LOGE(TAG, "The backup %s cannot be loaded either: %s", bak, esp_err_to_name(bak_err));
         return err;
@@ -236,12 +239,13 @@ esp_err_t config_init(void) {
     err = nvs_get_str(nvs, NVS_LAST_CONFIG_FILE, Config._filename, &len);
     if (err != ESP_OK) goto defaults;
 
-    err = config_load_from_sd(Config._filename, &Config);
+    err = _load_from_sd(Config._filename, &Config);
     if (err != ESP_OK) err = _load_backup(Config._filename, err);
     if (err != ESP_OK) goto defaults;
 
     nvs_close(nvs);
     _apply_pending_time_zone();
+    _save_converted();
     return ESP_OK;
 
 defaults:
@@ -250,7 +254,7 @@ defaults:
     if (err == ESP_ERR_NVS_NOT_FOUND || err == ESP_ERR_NOT_FOUND) {
         char path[CONFIG_PATH_MAX + 1] = { 0 };
         SDHelper_getAbsolutePath(path, CONFIG_PATH_MAX, CONFIG_FILENAME);
-        err = config_load_from_sd(path, &Config);
+        err = _load_from_sd(path, &Config);
         if (err != ESP_OK) err = _load_backup(path, err);
     }
 
@@ -271,6 +275,7 @@ defaults:
     }
 
     _apply_pending_time_zone();
+    _save_converted();
     return err;
 }
 
@@ -569,7 +574,19 @@ static void _validate_config(config_t* cfg) {
     eom_hal_set_sensor_sensitivity(cfg->sensor_sensitivity);
 }
 
-static void _migrate_config(cJSON* root) {
+// A file of an older version was converted: save it, but only once it is loaded whole, with its
+// version and file name set (_save_converted). The saver runs on its own task, on the other core
+// too, and writes Config as it is at that moment.
+static bool sSaveConverted;
+
+static void _save_converted(void) {
+    if (!sSaveConverted) return;
+    sSaveConverted = false;
+    config_enqueue_save(1);
+}
+
+// Returns true if the settings were converted from an older version.
+static bool _migrate_config(cJSON* root) {
     // Before the versioned migrations, so it applies whatever the file version.
     config_rename_old_keys(root);
 
@@ -578,9 +595,8 @@ static void _migrate_config(cJSON* root) {
 
     switch (ret) {
     case MIGRATION_COMPLETE:
-        config_enqueue_save(1);
         ui_toast("%s", _("Your config file has updated to work with this version."));
-        return;
+        return true;
 
     case MIGRATION_ERR_TOO_NEW:
         ui_toast(
@@ -595,18 +611,22 @@ static void _migrate_config(cJSON* root) {
         );
         break;
 
-    default: return;
+    default: break;
     }
+    return false;
 }
 
 // set_config_from_json
 void json_to_config(cJSON* root, config_t* cfg) {
-    _migrate_config(root);
+    bool converted = _migrate_config(root);
     _config_defs(CFG_SET, root, cfg, NULL, NULL, NULL, 0, NULL);
     _validate_config(cfg);
 
     cJSON* root_version = cJSON_GetObjectItem(root, "$version");
     if (root_version != NULL) cfg->_version = root_version->valueint;
+    // A converted file without a version has the present one now, or it would be converted again.
+    if (converted) cfg->_version = SYSTEM_CONFIG_FILE_VERSION;
+    if (converted && cfg == &Config) sSaveConverted = true;
 }
 
 // The knob LED's brightness applied when configSet, `config set` or a plugin changes it. Boot
@@ -754,6 +774,14 @@ bool atob(const char* a) {
 // Here There Be Dragons
 
 esp_err_t config_load_from_sd(const char* path, config_t* cfg) {
+    esp_err_t err = _load_from_sd(path, cfg);
+    _save_converted();
+    return err;
+}
+
+// Without the save of converted settings: config_init() makes it when the file name is final too
+// (_load_backup() loads another file first).
+static esp_err_t _load_from_sd(const char* path, config_t* cfg) {
     esp_err_t err = ESP_OK;
     FILE* f = NULL;
     long fsize;

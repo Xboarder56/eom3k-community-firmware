@@ -22,6 +22,7 @@
 #include "system/event_manager.h"
 #include "system/http_server.h"
 #include "system/motor_watchdog.h"
+#include "system/sd_display_bus.h"
 #include "system/web_ui.h"
 #include "ui/knob_light.h"
 #include "ui/toast.h"
@@ -386,6 +387,9 @@ void app_main() {
     // Bluetooth bond records written by a build on another ESP-IDF, before NimBLE can read them
     // (util/ble_bond_purge.h). eom_hal_init has initialised NVS.
     ble_bond_purge_run();
+    // Before any save of the settings: storage_init() can start one (a file of an older version), and
+    // the saver must not find the lock missing when it takes it and there when it gives it back.
+    sd_display_bus_init();
     storage_init();
 
     // Initialize core subsystems (networking initializes after SD plugin parsing below)

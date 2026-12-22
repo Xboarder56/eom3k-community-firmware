@@ -28,6 +28,7 @@ extern "C" {
  * writer, and every client's commands, a stop included, with it.
  */
 
+/** Once, at start-up, before anything can write to the card (main.c, before storage_init()). */
 void sd_display_bus_init(void);
 
 /** The writer task, around its card I/O. Waits for a screen update in progress (about 1 ms). */

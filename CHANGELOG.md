@@ -187,6 +187,10 @@ Bluetooth stack is short of buffers, and a real session.
   until a restart, if the web page or a plugin changed any setting while you were turning the knob; the
   saved value is now always the one in use. Checked on the host with the firmware's own menu code
   (`tools/ui-render --check`); not yet tried on a device.
+- **The first start after an update from 2.0.x or 2.1.0 could save half-read settings, or halt.** The
+  converted settings were saved in the background while they were still being read, so the file could
+  be written with zeros in it, and the save could give back a lock it never took. The save now
+  waits until everything is read. Checked on the host; not yet tried on a device.
 - **Changing the language twice crashed the device.** The first dictionary was freed again and the
   later ones never. Each is now freed once, and a language file that is missing or broken leaves
   English. Checked on the host; not yet tried on a device.
