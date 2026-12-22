@@ -276,9 +276,9 @@ anything or not.
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
 | Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
 | ***Rhythm Rule >*** | | | | |
-| Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported. | Higher for fewer false reports, at the cost of a later report. |
+| Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported (2 to 8; the rhythm rule needs at least 3, so 2 works as 3 there). | Higher for fewer false reports, at the cost of a later report. |
 | Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
-| Rhythm Interval Min | `od_rhythmic_interval_min_ms` | 500 ms | The shortest time between two contractions. | Rarely. |
+| Rhythm Interval Min | `od_rhythmic_interval_min_ms` | 500 ms | The shortest time between two contractions. Not above the Max: the menu then lowers it to the Max and says so. | Rarely. |
 | Rhythm Interval Max | `od_rhythmic_interval_max_ms` | 1200 ms | The longest time between two contractions. | Higher if your contractions are slower (see the example below). |
 | Rhythm Variance | `od_rhythmic_interval_variance_ms` | 200 ms | How uneven the spacing may be (standard deviation). | Higher if your rhythm is less regular. |
 | Rhythm Timeout | `od_rhythmic_timeout_ms` | 1500 ms | No contraction for this long: the series is over. | Higher together with Rhythm Interval Max. |

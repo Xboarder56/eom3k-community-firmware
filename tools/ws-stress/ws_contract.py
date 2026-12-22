@@ -1037,7 +1037,7 @@ async def schema(url):
         has("update_frequency_hz", type="int", min=10, max=100, unit="Hz", default=50)
         has("sensitivity_threshold", min=10, max=65535)
         has("arousal_holdoff_ms", min=0, max=30000, unit="ms")
-        has("od_rhythmic_min_peaks", min=1, max=8)
+        has("od_rhythmic_min_peaks", min=2, max=8)
         has("calibrate_limit_percent", min=25, max=300, unit="%")
         has("arousal_drift_follow_s", min=0, max=3600, minNonZero=5, unit="s")
         has("od_mode", type="enum", min=0, max=3, values=["auto", "rhythmic", "sustained", "series"])

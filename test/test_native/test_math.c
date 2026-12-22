@@ -236,6 +236,8 @@ void test_row_user_stop_marker(void);
 void test_row_recording_start_event(void);
 void test_ring_write_csv_first_tags_only_the_first_row(void);
 void test_detection_reports_its_source(void);
+void test_detection_lowest_min_peaks_needs_a_series(void);
+void test_detection_highest_min_peaks_still_reports(void);
 void test_detection_boost_ends_with_a_lasting_rise_in_every_mode(void);
 void test_detection_boost_ends_also_during_a_rhythm(void);
 void test_detection_boost_is_back_for_the_next_clench(void);
@@ -749,6 +751,8 @@ int main(void) {
     RUN_TEST(test_row_recording_start_event);
     RUN_TEST(test_ring_write_csv_first_tags_only_the_first_row);
     RUN_TEST(test_detection_reports_its_source);
+    RUN_TEST(test_detection_lowest_min_peaks_needs_a_series);
+    RUN_TEST(test_detection_highest_min_peaks_still_reports);
     RUN_TEST(test_detection_boost_ends_with_a_lasting_rise_in_every_mode);
     RUN_TEST(test_detection_boost_ends_also_during_a_rhythm);
     RUN_TEST(test_detection_boost_is_back_for_the_next_clench);

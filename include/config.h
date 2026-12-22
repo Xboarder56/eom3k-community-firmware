@@ -80,6 +80,10 @@ typedef enum orgasm_detect_mode orgasm_detect_mode_t;
 #define UPDATE_FREQUENCY_HZ_MAX 100
 // The Arousal Limit is not checked during the hold-off, so it may not be long.
 #define AROUSAL_HOLDOFF_MS_MAX 30000
+// One contraction is no series: with 1, series mode reported every squeeze. The rhythm rule needs
+// three whatever is set (orgasm_detection.c). The detector remembers the last eight.
+#define OD_RHYTHMIC_MIN_PEAKS_MIN 2
+#define OD_RHYTHMIC_MIN_PEAKS_MAX 8
 
 /**
  * Main Configuration Struct!

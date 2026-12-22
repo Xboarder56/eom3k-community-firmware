@@ -300,8 +300,8 @@ works". The keys:
 | `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
 | `od_sustained_dropout_ms` | 500 | Pressure below the threshold this long resets to idle. See the note below before raising it. |
 | `od_peak_min_amplitude` | 40 | Smallest contraction counted on the rhythmic path. |
-| `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before it counts (1-8). |
-| `od_rhythmic_interval_min_ms`, `_max_ms` | 500, 1200 | Allowed time between contractions. |
+| `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before it counts (2-8; *2.1.3* 1 is raised to 2, and the menu keeps to this range). The rhythm rule needs at least 3, so 2 works as 3 there; in series mode 2 is two contractions. |
+| `od_rhythmic_interval_min_ms`, `_max_ms` | 500, 1200 | Allowed time between contractions. The minimum may not be above the maximum: *2.1.3* the menu lowers the minimum to the maximum and says so; over `configSet` and in the file the maximum is raised to the minimum. |
 | `od_rhythmic_interval_variance_ms` | 200 | How regular the series must be. |
 | `od_rhythmic_timeout_ms` | 1500 | No contraction for this long: back to the sustained path. |
 | `od_relax_gate` | false | Relaxation rule (opt-in, for testing): a contraction counts toward the rhythm only if the pressure came back below the baseline + `od_relax_gate_counts` since the contraction counted before it. Orgasm Detection > Extras: "Relax Gate". |

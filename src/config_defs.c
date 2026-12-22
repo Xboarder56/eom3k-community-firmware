@@ -381,8 +381,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     CLAMP(od_sustained_fallback_ms, 0, INT_MAX);
     CLAMP(od_sustained_dropout_ms, 0, INT_MAX);
     CLAMP(od_peak_min_amplitude, 0, INT_MAX);
-    // Detection keeps the last 8 peaks.
-    CLAMP(od_rhythmic_min_peaks, 1, 8);
+    CLAMP(od_rhythmic_min_peaks, OD_RHYTHMIC_MIN_PEAKS_MIN, OD_RHYTHMIC_MIN_PEAKS_MAX);
     CLAMP(od_rhythmic_interval_min_ms, 0, INT_MAX);
     CLAMP(od_rhythmic_interval_max_ms, cfg->od_rhythmic_interval_min_ms, INT_MAX);
     CLAMP(od_rhythmic_interval_variance_ms, 0, INT_MAX);

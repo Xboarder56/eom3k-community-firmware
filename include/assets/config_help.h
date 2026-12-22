@@ -73,7 +73,7 @@ extern "C" {
 #define OD_SUSTAINED_FALLBACK_MS_HELP _HELPSTR("Duration in milliseconds of sustained pressure before orgasm is detected via the sustained path.")
 #define OD_SUSTAINED_DROPOUT_MS_HELP _HELPSTR("If pressure drops below threshold for this many milliseconds, detection resets to idle.")
 #define OD_PEAK_MIN_AMPLITUDE_HELP _HELPSTR("Minimum peak-to-trough excursion (ADC counts) to count as a rhythmic contraction peak. Lower values detect weaker signals.")
-#define OD_RHYTHMIC_MIN_PEAKS_HELP _HELPSTR("Minimum number of rhythmic peaks at consistent intervals before confirming orgasm via the rhythmic path.")
+#define OD_RHYTHMIC_MIN_PEAKS_HELP _HELPSTR("Minimum number of rhythmic peaks at consistent intervals before confirming orgasm via the rhythmic path (2-8). The rhythm rule needs at least 3; 2 counts only in Series mode.")
 #define OD_RHYTHMIC_INTERVAL_MIN_MS_HELP _HELPSTR("Minimum time between rhythmic contraction peaks. Orgasmic contractions are typically 600-1000ms apart.")
 #define OD_RHYTHMIC_INTERVAL_MAX_MS_HELP _HELPSTR("Maximum time between rhythmic contraction peaks.")
 #define OD_RHYTHMIC_INTERVAL_VARIANCE_MS_HELP _HELPSTR("Maximum allowed standard deviation of inter-peak intervals. Lower values require more consistent rhythm.")

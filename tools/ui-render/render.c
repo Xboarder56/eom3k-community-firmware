@@ -482,6 +482,44 @@ static void check_input_preview(const char* label, uint8_t* saved, int* applied)
     reset_device();
 }
 
+/* Turn the knob of an input and save it. Returns the message shown. */
+static const char* save_row(const char* label, int turns) {
+    static char msg[200];
+    if (!open_row(label)) { PROBLEM("%s: no such input", label); return ""; }
+    turn(turns);
+    click(EOM_HAL_BUTTON_OK);
+    snprintf(msg, sizeof msg, "%s", ui_toast_is_active() ? ui_toast_get_str() : "");
+    dismiss_toast();
+    return msg;
+}
+/* A menu save goes past the range check of config_defs.c. The menus must not store what switches the
+ * rhythm rule off, or makes one squeeze a series, nor a hold-off longer than the range check allows. */
+static void check_menu_ranges(void) {
+    static const struct { const char* label; int* value; int min, max; } rows[] = {
+        { "Rhythmic Min Peaks", &Config.od_rhythmic_min_peaks, 2, 8 },
+        { "Arousal Hold-Off", &Config.arousal_holdoff_ms, 0, 30000 },
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        reset_device();
+        save_row(rows[i].label, -400);
+        if (*rows[i].value != rows[i].min) PROBLEM("%s: the menu goes down to %d, not %d", rows[i].label, *rows[i].value, rows[i].min);
+        save_row(rows[i].label, 400);
+        if (*rows[i].value != rows[i].max) PROBLEM("%s: the menu goes up to %d, not %d", rows[i].label, *rows[i].value, rows[i].max);
+    }
+    int *lo = &Config.od_rhythmic_interval_min_ms, *hi = &Config.od_rhythmic_interval_max_ms;
+    reset_device();
+    int max = *hi;
+    const char* msg = save_row("Rhythm Interval Min", 30);
+    if (*lo != max || *hi != max || !strstr(msg, "lowered")) PROBLEM("Rhythm Interval Min saved above Max: %d to %d, \"%s\"", *lo, *hi, msg);
+    reset_device();
+    msg = save_row("Rhythm Interval Max", -20);
+    if (*lo != 200 || *hi != 200 || !strstr(msg, "lowered")) PROBLEM("Rhythm Interval Max saved below Min: %d to %d, \"%s\"", *lo, *hi, msg);
+    reset_device();
+    msg = save_row("Rhythm Interval Max", 2);
+    if (*lo != 500 || *hi != max + 100 || strstr(msg, "lowered")) PROBLEM("Rhythm Interval Max raised: %d to %d, \"%s\"", *lo, *hi, msg);
+    reset_device();
+}
+
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 
 int main(int argc, char** argv) {
@@ -525,6 +563,7 @@ int main(int argc, char** argv) {
         check_stop_button();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_menu_ranges();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");

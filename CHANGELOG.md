@@ -211,6 +211,14 @@ Bluetooth stack is short of buffers, and a real session.
   Speed. One of these that is already in the file is not changed, Arousal Hold-Off is held at 30 s,
   and Motor Min Speed at Motor Max Speed. A device already updated to 1.3.0 or later has lost the old values.
   Checked on the host; not yet tried on a device.
+- **The menu took rhythm settings that switch the rhythm rule off.** Rhythmic Min Peaks went from 0 to 15,
+  but the detector remembers 8 contractions: with 9 or more the rhythm rule never reported, until the
+  value became 8 by itself at the next start. The menu now offers 2 to 8. 1 is no longer possible
+  anywhere (raised to 2): with it, Series mode reported an orgasm after a single squeeze; the rhythm
+  rule needs three contractions with 1, 2 or 3 alike. Rhythm Interval Min saved above Rhythm Interval
+  Max stopped both the rhythm rule and Series mode: the menu now lowers Min to Max and says so, as it
+  does for the motor speeds. Checked on the host with the firmware's own menu code; not yet tried on a
+  device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

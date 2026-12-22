@@ -640,3 +640,36 @@ void test_detection_boost_in_auto_is_the_state(void) {
     TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
     TEST_ASSERT_TRUE(orgasm_detection_boost_active());
 }
+
+// ---- od_rhythmic_min_peaks at its lowest value
+
+void test_detection_lowest_min_peaks_needs_a_series(void) {
+    // Series mode: single squeezes well apart are no series, two contractions in rhythm are one.
+    start_series();
+    Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MIN;
+    for (int i = 0; i < 3; i++) contraction(REST, 300, REST, 6000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    for (int i = 0; i < 2; i++) contraction(REST, 300, REST, 900);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+
+    // The rhythm rule needs three whatever is set: it reports at the same contraction with 2 as
+    // with 3.
+    int at[2];
+    for (int i = 0; i < 2; i++) {
+        start(false);
+        Config.od_mode = OD_MODE_RHYTHMIC;
+        Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MIN + i;
+        for (at[i] = 0; at[i] < 8 && orgasm_events == 0; at[i]++) contraction(REST, 300, REST, 900);
+        TEST_ASSERT_EQUAL(1, orgasm_events);
+    }
+    TEST_ASSERT_EQUAL(at[1], at[0]);
+    TEST_ASSERT_GREATER_OR_EQUAL(3, at[0]);
+}
+
+void test_detection_highest_min_peaks_still_reports(void) {
+    start(false);
+    Config.od_mode = OD_MODE_RHYTHMIC;
+    Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MAX;
+    for (int i = 0; i < 12; i++) contraction(REST, 300, REST, 900);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}

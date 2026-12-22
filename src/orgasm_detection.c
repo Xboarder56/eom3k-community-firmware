@@ -49,7 +49,7 @@ static void _scale_counts(void) {
 #define OD_STEADY_MAX_GAP_MS 150UL
 
 // Ring buffer for peak timestamps and amplitudes
-#define PEAK_RING_SIZE 8
+#define PEAK_RING_SIZE OD_RHYTHMIC_MIN_PEAKS_MAX
 
 typedef struct {
     unsigned long timestamp_ms;
