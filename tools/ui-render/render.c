@@ -441,7 +441,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
-extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU, CONNECTED_ACCESSORIES_MENU;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU, CONNECTED_ACCESSORIES_MENU, ACCESSORY_PORT_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -676,6 +676,15 @@ static void check_update_messages(void) {
         if (i) shot("update", "Update", "Update  the online check failed");
     }
     host_online_update = UM_UPDATE_NOT_AVAILABLE;
+    reset_device();
+}
+static void check_port_scan(void) {
+    reset_device(); open_main_screen(); ui_open_menu(&ACCESSORY_PORT_MENU, NULL); run_ms(50);
+    host_mode = 1; host_motor = 150; host_toy = 150; host_waits = 0; host_wait_toy = 0;
+    cursor_to(0); click(EOM_HAL_BUTTON_OK);
+    if (!host_waits || host_wait_toy || host_motor || host_mode) PROBLEM("Accessory Port scan: %d waits, toys at %d meanwhile, motor %d, mode %d", host_waits, host_wait_toy, host_motor, host_mode);
+    if (!strstr(host_wait_text, "Motor stopped") || !strstr(host_wait_text, "Scanning")) PROBLEM("Accessory Port scan during a session says \"%s\"", host_wait_text);
+    host_toy = 0;
     reset_device();
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
@@ -943,6 +952,7 @@ int main(int argc, char** argv) {
         check_languages();
         check_save_message();
         check_wifi_row();
+        check_port_scan();
         check_update_messages();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");

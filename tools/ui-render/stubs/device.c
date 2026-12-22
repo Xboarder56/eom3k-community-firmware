@@ -48,4 +48,5 @@ WEAK void orgasm_control_increment_arousal_threshold(int d) { Config.sensitivity
 bool host_bt_linked;
 bool bluetooth_manager_has_connections(void) { return host_bt_linked; }
 bool bluetooth_manager_disconnect_all(void) { host_wait(); host_bt_linked = false; return true; }
+int maus_bus_scan_bus_full(void* cb, void* arg) { host_wait(); return 0; }
 int wifi_manager_connect_to_ap(const char* ssid, const char* key) { host_wait(); host_wifi_connected = true; return 0; }

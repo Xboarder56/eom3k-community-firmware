@@ -1,5 +1,6 @@
 #include "esp_log.h"
 #include "maus_bus.h"
+#include "menus/common.h"
 #include "orgasm_control.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
@@ -51,7 +52,10 @@ static void on_scan_result(maus_bus_device_t* device, maus_bus_address_t address
 static void on_scan_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     maus_bus_free_device_scan();
     ui_menu_clear_at(m, 1);
-    ui_toast_blocking("%s", _("Scanning for devices..."));
+    // The scan blocks this task: normally for a moment, but every address is waited for if the bus
+    // hangs (about 6 s).
+    menu_stop_before_wait();
+    menu_toast_wait(_("Scanning for devices..."));
     maus_bus_scan_bus_full(on_scan_result, (void*)m);
     ui_toast_clear();
 }
