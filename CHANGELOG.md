@@ -270,6 +270,9 @@ Bluetooth stack is short of buffers, and a real session.
   those that answer; one that is plugged in again works again, as before. Choosing the same
   accessory twice sent it every command twice, and an unknown chip was reported as connected: it now
   says "Unsupported device." Checked on the host; not yet tried on a device.
+- **`ble_write` cut a message at 63 bytes and reported success.** Longer data is now an error that names
+  the limit, and nothing is sent; the limit is in doc/PluginHostAPI.md. No plugin in the plugin
+  repository sends more than 20 bytes.
 - **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
   but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
   as arousal fell. It is now a stop like any other (lost in 1.3.0).

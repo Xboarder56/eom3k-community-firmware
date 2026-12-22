@@ -185,6 +185,10 @@ Details:
 * UUIDs: `"150A"`, `"0x150A"`, 8 hex digits, or a full 36-character UUID. Bluetooth-base UUIDs
   match in either spelling.
 * One read or subscribe at a time per connection.
+* One write is **at most 63 bytes**, and at most `ble_mtu()` - 3: 20 until the plugin has negotiated a
+  larger MTU with `ble_request_mtu`. More than 63 is an error and nothing is sent (since 2.1.3;
+  before, only the first 63 bytes went out and the call reported success). Send longer data in parts,
+  each after `ble_tx_busy()` is `0` again.
 * A new `ble_write` replaces a waiting one **of the same kind**, so a toy never gets outdated speeds
   before its stop. Different commands all go out (since 2.1.3; before, any new write replaced the
   waiting one, so of two commands written in one handler only the second was sent). The same kind is

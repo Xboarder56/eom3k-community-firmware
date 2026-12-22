@@ -48,12 +48,20 @@ static int queue_ble_write(
         );
     }
 
+    // One byte more than a write can have, to see that the data is longer.
     uint8_t buf[PLUGIN_DRIVER_TX_MAX];
-    int len = mta_arg_copy_bytes(plugin, scope, args, 0, buf, PLUGIN_DRIVER_TX_MAX - 1);
+    int len = mta_arg_copy_bytes(plugin, scope, args, 0, buf, PLUGIN_DRIVER_TX_MAX);
 
     if (len < 0) {
         return mta_raise(
             plugin, MTA_RT_ERR_TYPE_MISMATCH, "%s: data must be a string or byte array", fn_name
+        );
+    }
+
+    if (len > BLE_TX_FRAME_MAX) {
+        return mta_raise(
+            plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED, "%s: data longer than %d bytes, not sent",
+            fn_name, BLE_TX_FRAME_MAX
         );
     }
 
@@ -72,6 +80,8 @@ static int queue_ble_write(
  * Write data to a BLE GATT characteristic (with response). It is queued and sent soon after. A
  * write that is still waiting is replaced by a newer one of the same kind: the same command name
  * up to the last ':' ("Vibrate:", "Rotate:"), or binary data. Different commands all go out.
+ * At most 63 bytes, and at most ble_mtu() - 3 (20 until a larger MTU is negotiated). More than 63
+ * is an error and nothing is sent (since 2.1.3; before, the rest was cut off without a word).
  *
  * @plugin ble_write
  * @module ble
@@ -95,7 +105,8 @@ host_ble_write(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_
 }
 
 /**
- * Write data to a BLE GATT characteristic (without response).
+ * Write data to a BLE GATT characteristic (without response). Queued, and limited to 63 bytes, as
+ * ble_write is.
  *
  * @plugin ble_write_no_response
  * @module ble
@@ -315,7 +326,7 @@ host_ble_request_mtu(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
 
 /**
  * Current ATT MTU of the connection (23 until a larger one is negotiated; 0 once it has ended).
- * The largest single write is this minus 3.
+ * The largest single write is this minus 3, and never more than 63 bytes (ble_write).
  *
  * @plugin ble_mtu
  * @module ble
