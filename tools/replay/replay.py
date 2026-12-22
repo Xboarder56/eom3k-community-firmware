@@ -36,6 +36,7 @@ COMPILED = [
     "src/vibration_modes/ramp_stop_controller.c",
     "src/util/arousal_limit.c",
     "src/util/control_report.c",
+    "src/util/motor_pulse.c",
     "src/util/stop_latch.c",
     "src/util/inflation.c",
     "src/util/name_cut.c",

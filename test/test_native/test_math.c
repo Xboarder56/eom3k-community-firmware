@@ -578,6 +578,11 @@ void test_stop_grab_without_stop_ignores_nothing(void);
 void test_motor_output_passes_speeds(void);
 void test_motor_output_stop_has_the_last_word(void);
 void test_motor_output_off_during_an_update(void);
+void test_motor_output_no_memory_no_pulses(void);
+void test_motor_output_control_step_makes_late_edges(void);
+void test_motor_output_stop_ends_the_pulses(void);
+void test_motor_output_late_callback_after_a_stop(void);
+void test_motor_output_pulses_switch_the_speed_set(void);
 
 // test_motor_pulse.c
 void test_motor_pulse_limits(void);
@@ -1258,6 +1263,11 @@ int main(void) {
     RUN_TEST(test_motor_output_passes_speeds);
     RUN_TEST(test_motor_output_stop_has_the_last_word);
     RUN_TEST(test_motor_output_off_during_an_update);
+    RUN_TEST(test_motor_output_no_memory_no_pulses);
+    RUN_TEST(test_motor_output_control_step_makes_late_edges);
+    RUN_TEST(test_motor_output_stop_ends_the_pulses);
+    RUN_TEST(test_motor_output_late_callback_after_a_stop);
+    RUN_TEST(test_motor_output_pulses_switch_the_speed_set);
 
     // test_motor_pulse.c
     RUN_TEST(test_motor_pulse_limits);

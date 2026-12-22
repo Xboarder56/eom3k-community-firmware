@@ -14,6 +14,7 @@
  */
 #include "config.h"
 #include "data_logger.h"
+#include "esp_timer.h"
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "replay.h"
@@ -50,6 +51,19 @@ uint16_t eom_hal_get_pressure_reading(void) {
 }
 void eom_hal_set_motor_speed(uint8_t speed) {
     motor_out = speed;
+}
+// The timer of a plugin's pulses (system/motor_output.c): a replay has no plugins, so none is made.
+esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out_handle) {
+    return ESP_FAIL;
+}
+esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeout_us) {
+    return ESP_FAIL;
+}
+esp_err_t esp_timer_stop(esp_timer_handle_t timer) {
+    return ESP_FAIL;
+}
+esp_err_t esp_timer_delete(esp_timer_handle_t timer) {
+    return ESP_FAIL;
 }
 void eom_hal_set_encoder_rgb(uint8_t r, uint8_t g, uint8_t b) {}
 // The knob light (ui/knob_light.c, 2.1.1-dev.17): the control code sets it through this.

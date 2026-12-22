@@ -18,14 +18,39 @@ extern "C" {
  * itself are one step for every task. This module has the last word: while a stop holds, and during
  * a firmware update, nothing but 0 goes out, whoever asks.
  *
+ * Pulses (set_motor_pulse, util/motor_pulse.h) switch the output on and off on the way: on is the
+ * speed set, off is 0. They can only interrupt a speed, never make one, so everything that stops or
+ * lowers the motor acts on them at once. A timer makes the edges, on time to well under a
+ * millisecond whatever the main loop does. Its callback works out the output from the speed set
+ * and writes it in one step under the lock: one that comes after a stop finds the speed 0.
+ *
  * tools/motor_owner_check.py keeps it so at every build: nobody else writes the motor or reads it
  * from the HAL, and only orgasm_control.c calls the functions in the second half.
  *
  * Not through here: a crash switches the motor off by itself (system/panic_motor_stop.c).
  */
 
-/** The speed the motor is set to, 0 to 255. Any task; a plain read. */
+/**
+ * The speed the motor is set to, 0 to 255. Any task; a plain read. With pulses it is the speed of
+ * their time on, also in their time off: what everything that asks for "the motor's speed" wants
+ * (is it on, the readings, a recording). Above 0 means that the motor runs or pulses.
+ */
 uint8_t motor_output_speed(void);
+
+/**
+ * The speed for toys and wired accessories, which cannot follow the pulses: with pulses their
+ * average (motor_pulse_average), else motor_output_speed(). Any task; a plain read.
+ */
+uint8_t motor_output_told_speed(void);
+
+/** The pulses set: beats a minute (0 for none) and the percentage of a beat that is on. */
+typedef struct {
+    uint16_t bpm;
+    uint8_t duty;
+} motor_output_pulse_t;
+
+/** Any task; a plain read. */
+motor_output_pulse_t motor_output_pulse(void);
 
 /** A stop holds: only 0 passes. Any task; a plain read. */
 bool motor_output_stopped(void);
@@ -42,11 +67,23 @@ void motor_output_unlock(void);
 /** Lock held. The motor's speed from now on; 0 while a stop holds or a firmware update runs. */
 void motor_output_set(uint8_t speed);
 
-/** Lock held. A stop: motor 0 now, and nothing but 0 until motor_output_allow(). */
+/** Lock held. A stop: motor 0 now, no pulses, and nothing but 0 until motor_output_allow(). */
 void motor_output_stop(void);
 
 /** Lock held. A user action has ended the stop. The motor stays at 0 until a source sets it. */
 void motor_output_allow(void);
+
+/** Not under the lock. What pulses need, made for the first one; false: no memory, no pulses. */
+bool motor_output_pulse_ready(void);
+
+/** Lock held, after motor_output_pulse_ready(). The rhythm from the next beat on. */
+void motor_output_set_pulse(int bpm, int duty);
+
+/** Lock held. No pulses: the speed set goes out steadily. For a motor that is off, set 0 first. */
+void motor_output_end_pulse(void);
+
+/** Lock held, at every control step: edges that are due, should the timer not have made them. */
+void motor_output_poll(void);
 
 #ifdef __cplusplus
 }
