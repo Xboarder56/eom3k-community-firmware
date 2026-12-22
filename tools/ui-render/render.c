@@ -327,7 +327,7 @@ static void walk(void) {
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config);
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -499,6 +499,31 @@ static void check_idle_screen(void) {
     reset_device();
 }
 
+/* A pressure sensor fault: the main screen shows no pressure (the last one is old: a change of it
+ * must not show), and AUTO, which the control loop stops again, says why. */
+static void check_sensor_fault(void) {
+    uint8_t shown[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    uint16_t pressure = host_pressure;
+    reset_device(); Config.inflation_target_percent = 78; host_inflation_percent = 70; host_inflation_status = 2;
+    open_main_screen(); run_ms(5000);
+    host_arousal_still = true; run_ms(100); memcpy(shown, buf, sizeof shown);
+    host_sensor_fault = true; check_drawn("a sensor fault");
+    if (!memcmp(shown, buf, sizeof shown)) PROBLEM("sensor fault: the main screen looks the same");
+    shot("main-screen", "Main screen", "Main screen  pressure sensor fault");
+    memcpy(shown, buf, sizeof shown);
+    host_pressure = 1000; host_inflation_percent = 24; ui_redraw_all(); run_ms(30);
+    if (memcmp(shown, buf, sizeof shown)) PROBLEM("sensor fault: the main screen still shows a pressure");
+    for (int i = 0; i < 2; i++) {
+        host_mode = 0; click(EOM_HAL_BUTTON_OK);
+        if (!strstr(ui_toast_get_str(), "sensor fault")) PROBLEM("sensor fault: AUTO is refused without a message");
+        dismiss_toast();
+    }
+    host_sensor_fault = false; host_mode = 0; click(EOM_HAL_BUTTON_OK);
+    if (ui_toast_is_active()) PROBLEM("AUTO shows \"%s\" without a sensor fault", ui_toast_get_str());
+    host_pressure = pressure; host_inflation_percent = host_inflation_status = 0;
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -598,6 +623,7 @@ int main(int argc, char** argv) {
         check_stop_button();
         check_press_screen();
         check_idle_screen();
+        check_sensor_fault();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_menu_wait("Check for Updates", "");

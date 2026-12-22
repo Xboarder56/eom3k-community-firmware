@@ -329,7 +329,8 @@ Bluetooth stack is short of buffers, and a real session.
   plugins told, plugins held off until a user action), with the message "Pressure sensor fault:
   motor stopped." and an error in the log. Nothing restarts when the readings come back;
   automatic or plugin control started again before the fault has cleared (1 s of good
-  readings) is stopped again, without the message again. The 4.4 build
+  readings) is stopped again; pressing AUTO on the device then shows the message again. The main
+  screen shows "Pres: --" until the fault has cleared, not the last good value. The 4.4 build
   cannot detect the fault (its HAL is Maus-Tec's) and is unchanged. Recordings mark the steps
   without a reading `sensor_fault` (pressure columns repeat the last good reading; the classic
   serial stream leaves those steps out), WebSocket clients and plugins get the event

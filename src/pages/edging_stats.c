@@ -89,8 +89,10 @@ static void _end_mark_blink(bool now) {
     orgasm_control_refresh_led();
 }
 
-// The pressure as shown, in percent of the sensor's range.
+// The pressure as shown, in percent of the sensor's range; -1 during a pressure sensor fault, when
+// the last pressure is an old one.
 static int _pressure_percent(void) {
+    if (orgasm_control_sensor_fault()) return -1;
     return orgasm_control_get_last_pressure() * 100 / 4095;
 }
 
@@ -168,7 +170,7 @@ static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
     inflation_status_t status = (inflation_status_t)orgasm_control_get_inflation_status();
     int percent = orgasm_control_get_inflation_percent();
     if (status != INFLATION_OK && status != INFLATION_LOW && status != INFLATION_HIGH) return;
-    if (percent < 0) return;
+    if (percent < 0 || orgasm_control_sensor_fault()) return;
 
     char text[12];
     snprintf(text, sizeof(text), "%d%%", percent);
@@ -286,7 +288,9 @@ static void _draw_pressure_icon(u8g2_t* d) {
     const uint8_t MID_HEIGHT = 20;
     const uint8_t BAR_LEFT = 26;
 
-    uint16_t pressure = orgasm_control_get_last_pressure();
+    int percent = _pressure_percent();
+    bool fault = percent < 0;
+    uint16_t pressure = fault ? 0 : orgasm_control_get_last_pressure();
     uint8_t pressure_idx = pressure / (PRESSURE_MAX / 4);
     float pressure_pct = (float)pressure / PRESSURE_MAX;
     float sensitivity_pct = (float)Config.sensor_sensitivity / 255.0f;
@@ -296,10 +300,12 @@ static void _draw_pressure_icon(u8g2_t* d) {
     char pres_str_full[16];
     char sens_str_full[16];
 
-    if (pressure_pct >= 1.0f) {
+    if (fault) {
+        strncpy(pres_str, "--", 4);
+    } else if (pressure_pct >= 1.0f) {
         strncpy(pres_str, _("MAX"), 4);
     } else {
-        snprintf(pres_str, 4, "%02d%%", _pressure_percent());
+        snprintf(pres_str, 4, "%02d%%", percent);
     }
 
     if (sensitivity_pct >= 1.0f) {
@@ -317,6 +323,8 @@ static void _draw_pressure_icon(u8g2_t* d) {
     u8g2_DrawBitmap(d, 0, 20, 24 / 8, 24, PLUG_ICON[pressure_idx]);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT, pres_str_full);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT + 16, sens_str_full);
+
+    if (fault) return; // no reading, so no bar
 
     // Draw Bar
     uint8_t line_width = u8g2_GetUTF8Width(d, pres_str_full);
@@ -419,6 +427,11 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 
         if (mode == OC_MANUAL_CONTROL) {
             orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+            // The control loop stops it again at its next step (orgasm_control.c,
+            // _sensor_fault_step) and only logs that: say why, or the button seems dead.
+            if (orgasm_control_sensor_fault()) {
+                ui_toast("%s", _("Pressure sensor fault: motor stopped."));
+            }
         } else {
             orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
         }

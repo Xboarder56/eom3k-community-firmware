@@ -66,6 +66,8 @@ And that a button let go on another screen than the one it was pushed on does no
 (`check_press_screen()`): BACK and OK together in a menu, or a message that comes up meanwhile.
 And that the idle main screen draws what changes (`check_idle_screen()`): the pressure, the inflation
 check and messages, also with arousal and motor standing still.
+And that it shows no pressure during a pressure sensor fault, and says why AUTO is refused then
+(`check_sensor_fault()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.

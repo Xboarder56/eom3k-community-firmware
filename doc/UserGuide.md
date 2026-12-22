@@ -509,8 +509,9 @@ or accessory was driving. A single missed reading changes nothing: the last good
 
 - Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
 - Until the fault has cleared, automatic mode or a plugin that is started again is stopped again
-  at once. The message is shown once per fault, not again for each of these. The motor in manual
-  mode stays yours to set.
+  at once. Pressing AUTO on the device then shows the message again. The motor in manual mode stays
+  yours to set.
+- Until then the main screen shows "Pres: --" instead of a pressure.
 - The fault clears after about 1 s of good readings in a row.
 - Only missed readings in a row count. A sensor that fails now and then, with good readings in
   between (even one in every two or three), never trips the stop: the missed readings are left
