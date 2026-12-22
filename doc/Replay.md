@@ -430,7 +430,8 @@ read. A file without damage reads exactly as with `--strict`.
   use, so it cannot tell a limit changed with the knob, the menu or an app from a plugin's
   session offset (`set_arousal_threshold_offset`). `--follow-limit` replays every recorded limit
   as a changed Arousal Limit (with Limit Scaling on, a few counts left over by the rounding go
-  into the offset). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
+  into the offset; with Limit Floor at or near 100 % as well, the gates can then be a count or
+  two lower than on the device). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
   limit but not an offset that raises it, so for a recording in which a plugin raised the limit
   the gates are replayed too high, and the replay can miss orgasm reports the device made. A
   plugin offset that lowered the limit replays as on the device.

@@ -335,9 +335,12 @@ static size_t recorded_restart_row(size_t from) {
 // (the knob, the menu, a client), so the saved limit becomes the one that gives the recorded
 // limit in force. The detector's arousal gates then follow it, as they follow a changed limit on
 // the device (they leave out an offset that raises the limit). With Limit Scaling on, a saved
-// value may not scale to the recorded limit exactly: the few counts left over go into the offset,
-// lowering if the limit in use still comes out exact, else raising. Config is set up afresh for
-// every run (replay_config_defaults), so the value does not outlive the run.
+// value may not scale to the recorded limit exactly: the saved value is then rounded up, so the
+// few counts left over go into the offset as a lowering one, which the gates count (the gates and
+// the limit in use are both exact). Only when Limit Floor holds that back (at or near 100 %) is it
+// rounded down instead, with a raising remainder: the limit in use is still exact, the gates are
+// a count or two low. Config is set up afresh for every run (replay_config_defaults), so the
+// value does not outlive the run.
 static void follow_recorded_limit(int recorded) {
     int permille = orgasm_control_get_cal_scale_permille();
     int floor_percent = Config.arousal_limit_floor_percent;
