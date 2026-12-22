@@ -329,7 +329,7 @@ static void walk(void) {
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config);
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -548,6 +548,24 @@ static void check_locked_message(void) {
     reset_device();
 }
 
+/* The pause after a stop is shown with its seconds, and only in automatic mode. */
+static void check_pause(void) {
+    uint8_t running[1024], shown[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    reset_device(); open_main_screen(); host_mode = 1; run_ms(100);
+    host_arousal_still = true; run_ms(100); memcpy(running, buf, sizeof running);
+    host_pause_ms = 3000; check_drawn("the pause after a stop");
+    shot("main-screen", "Main screen", "Main screen  pause after a stop");
+    memcpy(shown, buf, sizeof shown);
+    if (!memcmp(running, shown, sizeof shown)) PROBLEM("the pause after a stop is not shown");
+    host_pause_ms = 2001; check_drawn("the pause");
+    if (memcmp(shown, buf, sizeof shown)) PROBLEM("pause: 3 s changes too early");
+    host_pause_ms = 2000; check_drawn("the pause's next second");
+    if (!memcmp(shown, buf, sizeof shown)) PROBLEM("pause: the seconds stand still");
+    host_pause_ms = -1; check_drawn("the end of the pause");
+    if (memcmp(running, buf, sizeof running)) PROBLEM("the pause is still shown after it has ended");
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -706,6 +724,7 @@ int main(int argc, char** argv) {
         check_press_screen();
         check_idle_screen();
         check_sensor_fault();
+        check_pause();
         check_hold();
         check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);

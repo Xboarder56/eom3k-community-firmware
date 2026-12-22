@@ -19,6 +19,10 @@ On the main screen (the one with the arousal bar):
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
+After automatic mode has stopped the motor at the limit, the title reads **"Paused 3 s"**: the motor
+starts again by itself when the time is up (Cooldown Delay plus Cooldown Jitter; a squeeze that takes arousal
+over the limit again starts the time anew).
+
 In a menu, BACK goes up one level; hold it to go straight back to the main screen. The other buttons
 in menus and settings work the same with a short or a long push; AUTO / MANUAL and MENU on the main
 screen need a short one (under half a second). A row that ends in ">" opens a submenu.

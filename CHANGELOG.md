@@ -128,6 +128,8 @@ Bluetooth stack is short of buffers, and a real session.
   Device page shows "Bluetooth on in settings, not running" then (doc/WebSocket.md, doc/WebUI.md).
 
 ### Changed
+- **The main screen shows the pause after a stop:** "Paused 3 s" in place of "Auto Edging", counting down
+  to when the motor starts again by itself. Checked on the host; not yet tried on a device.
 - The release image (GitHub release, stable and test update channels) is the ESP-IDF 6.1.1 build,
   env `eom3k-idf61` (doc/IDF61.md); it is also the default env. The ESP-IDF 4.4 build (`eom3k`)
   is still built by CI, so merges from upstream keep compiling, but is no longer published; the

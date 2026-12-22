@@ -96,6 +96,16 @@ static int _pressure_percent(void) {
     return orgasm_control_get_last_pressure() * 100 / 4095;
 }
 
+// Automatic mode waits after a stop: whole seconds left, 0 while arousal is still over a limit with no
+// Cooldown Delay; -1 when it is not waiting.
+static int _pause_seconds(void) {
+    if (orgasm_control_get_output_mode() != OC_AUTOMAITC_CONTROL) return -1;
+    orgasm_control_sample_info_t info;
+    orgasm_control_get_sample_info(&info);
+    if (info.ctl == NULL || strcmp(info.ctl, "cooldown") != 0) return -1;
+    return (int)((info.ctl_left_ms + 999) / 1000);
+}
+
 // The pressure or the inflation check has changed on the screen since the last call.
 static bool _pressure_moved(void) {
     static int shown, shown_inflation, shown_status;
@@ -136,6 +146,11 @@ static ui_render_flag_t on_loop(void* arg) {
 
     // Arousal and motor speed may both stand still (manual, motor off) while the pressure moves.
     if (_pressure_moved()) render = RENDER;
+
+    static int shown_pause;
+    int pause = _pause_seconds();
+    if (pause != shown_pause) render = RENDER;
+    shown_pause = pause;
 
     // Clear notices
     if (state.arousal_change_notice_ms > 0 && millis > state.arousal_change_notice_ms) {
@@ -206,7 +221,17 @@ static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
 
 static void _draw_status(u8g2_t* d, orgasm_output_mode_t mode) {
     const char* title;
-    if (mode == OC_AUTOMAITC_CONTROL) {
+    char paused[24];
+    int pause = _pause_seconds();
+    if (pause >= 0) {
+        // The motor starts again by itself after this.
+        if (pause > 0) {
+            snprintf(paused, sizeof(paused), _("Paused %d s"), pause);
+        } else {
+            strlcpy(paused, _("Paused"), sizeof(paused));
+        }
+        title = paused;
+    } else if (mode == OC_AUTOMAITC_CONTROL) {
         title = _("Auto Edging");
     } else if (mode == OC_MANUAL_CONTROL) {
         title = _("Manual");
