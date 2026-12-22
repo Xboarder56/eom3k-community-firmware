@@ -37,8 +37,9 @@ const char* action_manager_get_plugin_path(const char* name);
 bool action_manager_release_lock_of(const char* name);
 
 /**
- * Plugin `name` (as above) is going: if it has the motor, the motor stops as when the plugin is
- * turned off (plugin_config_off_stops_motor): as by the WebSocket "stop", reported as a user's.
+ * Plugin `name` (as above) is going: if it has the motor, or pulses it, the motor stops as when the
+ * plugin is turned off (plugin_config_off_stops_motor): as by the WebSocket "stop", reported as a
+ * user's.
  * Returns whether it did. Any task.
  */
 bool action_manager_stop_motor_of(const char* name);

@@ -373,8 +373,8 @@ void plugin_config_change(
     }
     ESP_LOGI(TAG, "Settings of '%s' changed: %u", mta_plugin_get_name(plugin), report->changed);
 
-    // Turned off while it has the motor, or pulses it (set_motor_pulse): stopped as by the WebSocket
-    // "stop", with no lock held.
+    // Turned off while it has the motor, or pulses it (set_motor_pulse): stopped as by the
+    // WebSocket "stop", with no lock held.
     char name[NAME_CUT_PLUGIN_MAX + 1], owner[NAME_CUT_PLUGIN_MAX + 1];
     name_cut(name, sizeof(name), mta_plugin_get_name(plugin));
     orgasm_control_get_plugin_owner(owner, sizeof(owner));

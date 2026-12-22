@@ -148,8 +148,8 @@ static orgasm_stop_cause_t last_stop_cause;
  * another way (setMode from manual or automatic) has no name.
  *
  * The motor's lock (system/motor_output.h) guards who has the motor: this, the holder, and the
- * changes of output_mode with it, so that "has this caller the motor?" and what follows from it (its
- * speed, its release) are one step for every task.
+ * changes of output_mode with it, so that "has this caller the motor?" and what follows from it
+ * (its speed, its release) are one step for every task.
  */
 static char plugin_owner[NAME_CUT_PLUGIN_MAX + 1];
 // What stands for that plugin, only compared: its toy's connection for a driver plugin, else the
@@ -1295,8 +1295,8 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     bool ends_pulse = mode == OC_MANUAL_CONTROL ||
                       (mode == OC_PLUGIN_CONTROL && plugin_holder != pulse_holder);
     if (pulse_holder != NULL && ends_pulse) {
-        // Pulses end with the session, and when another plugin takes the motor. The motor is off then,
-        // not at the speed of their time on: that would be steadily on from here.
+        // Pulses end with the session, and when another plugin takes the motor. The motor is off
+        // then, not at the speed of their time on: that would be steadily on from here.
         output_state.motor_speed = 0;
         motor_output_set(0);
         forget_pulse();

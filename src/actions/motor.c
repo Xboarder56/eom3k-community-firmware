@@ -113,7 +113,8 @@ static int host_request_motor_control(
 /**
  * Release plugin motor control, returning the device to manual mode at the speed set last, or with
  * the motor off if set_motor_pulse was on. Does nothing, with no error, unless this plugin has the
- * motor (since 2.1.3): not in automatic or manual mode, nor after another plugin has taken the motor.
+ * motor (since 2.1.3): not in automatic or manual mode, nor after another plugin has taken the
+ * motor.
  *
  * @plugin release_motor_control
  * @module motor
@@ -267,21 +268,22 @@ host_get_motor_scale(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
 }
 
 /**
- * Switch the motor output on and off at a steady rhythm. On is the speed the motor is set to, off is
- * 0. It only interrupts a motor that runs: the arousal limit, cooldown, stops and everything else
- * act as without it, and a new beat begins when automatic mode starts the motor again. In automatic
- * mode for any plugin, in plugin mode for the one that has the motor. The device's own timer makes
- * the edges, to about 1 ms. A change counts from the next beat; calling it again with the same
- * values changes nothing. It ends in manual mode, with every stop, and when another plugin takes the
- * motor or this one is turned off, removed, keeps failing or loses its toy: always with the motor
- * off. The last plugin to set it counts. Toys, accessories and "speed_change" get the average
- * instead of the pulses. Since 2.2.0.
+ * Switch the motor output on and off at a steady rhythm. On is the speed the motor is set to, off
+ * is 0. It only interrupts a motor that runs: the arousal limit, cooldown, stops and everything
+ * else act as without it, and a new beat begins when automatic mode starts the motor again. In
+ * automatic mode for any plugin, in plugin mode for the one that has the motor. The device's own
+ * timer makes the edges, to about 1 ms. A change counts from the next beat; calling it again with
+ * the same values changes nothing. It ends in manual mode, with every stop, and when another plugin
+ * takes the motor or this one is turned off, removed, keeps failing or loses its toy: always with
+ * the motor off. The last plugin to set it counts. Toys, accessories and "speed_change" get the
+ * average instead of the pulses. Since 2.2.0.
  *
  * @plugin set_motor_pulse
  * @module motor
  * @arg bpm:int Beats per minute, held to 20-1000
  * @arg duty:int Percentage of each beat with the output on, held to 20-80
- * @returns int 1 if set, 0 if not: manual mode (so after every stop too), another plugin has the motor, or no memory
+ * @returns int 1 if set, 0 if not: manual mode (so after every stop too), another plugin has the
+ *   motor, or no memory
  */
 static int
 host_set_motor_pulse(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {

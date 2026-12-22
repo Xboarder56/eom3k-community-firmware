@@ -1,7 +1,7 @@
 /**
- * Who has the motor: the control code (src/orgasm_control.c, the file itself) with the motor's module
- * and its timer (test_motor_output.c). What a plugin's pulses may do and what ends them, with the
- * motor off; and a plugin on another task that takes the motor in the middle of a control step.
+ * Who has the motor: the control code (src/orgasm_control.c, the file itself) with the motor's
+ * module and its timer (test_motor_output.c). What a plugin's pulses may do and what ends them, with
+ * the motor off; and a plugin on another task that takes the motor in the middle of a control step.
  */
 // Headers that need the display and the web server's library: what the control code uses of them.
 #define __ui__ui_h
