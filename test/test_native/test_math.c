@@ -114,6 +114,8 @@ void test_menu_history_forward_wraps_to_slot_0(void);
 void test_menu_history_back_then_forward_is_the_same_slot(void);
 // end of test_menu_history.c
 
+// test_file_search.c
+void test_file_contains(void);
 // test_json_scan.c
 void test_json_depth_of_ordinary_commands(void);
 void test_json_depth_ignores_brackets_inside_strings(void);
@@ -830,6 +832,8 @@ int main(void) {
     RUN_TEST(test_redact_password_cut_off_by_the_size_limit);
     RUN_TEST(test_redact_mentions_secret_in_any_form);
     // end of test_redact.c
+    // test_file_search.c
+    RUN_TEST(test_file_contains);
     // test_json_scan.c
     RUN_TEST(test_json_depth_of_ordinary_commands);
     RUN_TEST(test_json_depth_ignores_brackets_inside_strings);
