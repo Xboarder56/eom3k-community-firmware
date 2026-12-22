@@ -9,6 +9,8 @@ extern "C" {
 #include <stddef.h>
 #include <stdint.h>
 
+struct websocket_client;
+
 void api_register_fsutils(void);
 void api_register_config(void);
 void api_register_system(void);
@@ -33,7 +35,7 @@ bool api_plugin_install_active(void);
  */
 void api_firmware_tick(void);
 void api_firmware_piece(
-    uint32_t client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
+    const struct websocket_client* client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
 );
 void api_firmware_client_gone(uint32_t client);
 

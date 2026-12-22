@@ -539,6 +539,8 @@ update. Takes `{}`.
 |version|String|The firmware that runs, as `info` `fwVersion`|
 |partition|String|Where it runs from, `"app0"` or `"app1"`. Every update changes it: the sure sign, after the restart, of whether the new firmware runs, also when both have the same version|
 |confirmed|Boolean|`false` while a new firmware is on trial: it keeps itself after 30 seconds, and a restart before that goes back to the old one|
+|allowed|Boolean|Whether this connection may update the device (see "Only from the device's own page")|
+|address|String|The address of the device's own page, `http://192.168.1.20/`: the one to open where `allowed` is `false`. Empty without one|
 |state|String|`idle`, `preparing`, `receiving` (an upload: send the pieces), `downloading` (online), `verifying`, `restarting`, or `ending` (over; back to normal in a moment)|
 |upload|Boolean|During an update: a file that a client sends (`true`) or the online update|
 |done, size|Numeric|During an update: bytes written so far, and in all (0 until it is known)|
@@ -549,7 +551,8 @@ update. Takes `{}`.
 ```
 **Reply:**
 ```json
-"firmwareInfo": {"version": "2.1.3", "partition": "app0", "confirmed": true, "state": "receiving",
+"firmwareInfo": {"version": "2.1.3", "partition": "app0", "confirmed": true,
+                 "allowed": true, "address": "http://192.168.1.20/", "state": "receiving",
                  "upload": true, "done": 409200, "size": 1622208}
 ```
 
@@ -562,6 +565,22 @@ new firmware is in place `state` is `restarting` for about 3 seconds, then the d
 connections (1012) and restarts. If it ends in any other way, the firmware that ran goes on running,
 everything works again, Bluetooth is started again (the toys must be connected again), `state` is
 `idle` and `result` says why.
+
+**Only from the device's own page.** `firmwareOnline` and `firmwareUpload` (`check`, `abort` and the pieces
+too) are taken from a page only if it was opened at the device's own address; other commands do not ask. Otherwise a web page
+from anywhere, open in a browser on the same network, could replace the firmware. The device looks at the
+`Origin` header of the WebSocket's handshake, which a page cannot change, and compares it with itself, not with
+`Host` (with DNS rebinding both name the foreign site):
+
+- its IP address, `<name>.local` and `<name>` as it announces itself over mDNS, and the name it gives the router
+  (`espressif`), with `http` or `https` and the port, as its server runs. Case and a dot at the end do not matter.
+- Everything else is refused with `code` `not_own_page` before anything of the command is looked at, and `address` says what to
+  open instead: another site, `null` (a page opened from a file), a router's own name for the device
+  (`eom3k.lan`), a reverse proxy, a port forward.
+- Without an `Origin` the client is allowed: it is a script or a tool, not a browser, and could write any
+  header it likes. This keeps out web pages, not programs on your network: those need no password, as for
+  every command.
+- A Host Name with a dot in it does not count as a name of the device here, since any client can set it.
 
 An update asked for this way never ends a session or a recording. Refused with `code`, before
 anything is stopped:
@@ -634,8 +653,7 @@ Since 2.1.3. Installs a firmware file that the client sends.
 all pieces are there). It also ends when that client's connection closes. To start again wait for
 `idle`.
 
-As for every command there is no password: whoever can reach the device's address can install firmware on it
-(it must be named as this one, which proves nothing about who built it).
+The file must be named as this firmware, which proves nothing about who built it.
 
 About 30 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 60 ms
 in the flash). An older version is taken too: it is the way back.

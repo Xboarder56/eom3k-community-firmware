@@ -44,16 +44,26 @@ const fwUpdate = {
     this.pick = h('button', { type: 'button', text: 'Install a file', onclick: () => this.file.click() });
     this.stop = h('button', { type: 'button', text: 'Cancel', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.cancel(), 'Cancel') });
     this.box = h('div', { id: 'fw-update', hidden: true }, this.line, this.bar, h('div.row', null, this.go, this.check, this.pick, this.stop, this.file));
+    // Opened from a file it never gets a connection that could say so.
+    if (location.protocol === 'file:') this.refuse();
     conn.on('firmwareUpload', (r) => this.answered(r));
     // At every connection, not from info.features: during an update the device answers nothing else, and
     // a page opened in the middle of one shall follow it. Older firmware does not know the command.
     conn.on('open', () => conn.request('firmwareInfo').then((s) => {
+      if (s.allowed === false) return this.refuse(s.address);
       this.box.hidden = false;
       if (s.state !== 'idle' && !this.job) this.follow({ from: s.partition, theirs: true });
     }, (e) => {
       if (e.code === 'unknown_command') this.box.hidden = true;
     }));
     return this.box;
+  },
+  // The device takes updates only from the page at its own address (Origin). Another name for it, a proxy,
+  // the demo or a file is not that.
+  refuse(address) {
+    this.box.hidden = false;
+    clear(this.box, h('p.small', null, address ? ['The device takes updates only from its own address. To update, open ', h('a', { href: address, text: address }), '.']
+      : 'This page cannot update a device. For that, open the page at the device\'s own address.'));
   },
   say(text, kind) {
     this.line.className = 'small' + (kind ? ' ' + kind + '-text' : '');
@@ -81,8 +91,9 @@ const fwUpdate = {
     this.say(!this.found ? 'This browser could not read the update server. The device can still look by itself: tap Update.'
       : newer ? 'Version ' + this.found + ' is available.' : 'Up to date. The newest version is ' + this.found + '.', newer ? '' : 'ok');
   },
-  ask(title, ok, rest, old) {
+  ask(title, ok, rest, old, from) {
     return dialog(title, h('div', null,
+      from ? h('p.warn-text', { text: 'It does not come from this project but from ' + from + '. Go on only if you set that address yourself.' }) : null,
       old ? h('p.warn-text', { text: 'This is older than the version that runs, ' + store.info.fwVersion + '.' }) : null,
       old ? h('p.small', { text: 'Fine as the way back. Versions before 2.1.3 cannot be updated from this page, only in the device\'s Update menu. To go back to 2.0 or older, install 2.1.2 first and let it start once.' }) : null,
       h('p', { text: 'It takes about a minute. Do not switch the device off. ' + rest }),
@@ -90,7 +101,10 @@ const fwUpdate = {
     [{ label: 'Cancel', value: false }, { label: ok, value: true, kind: old ? 'danger' : 'primary' }]);
   },
   async online() {
-    if (await this.ask('Update to ' + (this.found || 'the newest version') + '?', 'Update', 'The device downloads the update by itself.')) await this.start({ cmd: 'firmwareOnline', to: this.found }, {});
+    // Every client can change that setting: say so when it is not the project's (its test channel is).
+    const url = store.config.remote_update_url;
+    const own = ((store.schema || {}).remote_update_url || {}).default;
+    if (await this.ask('Update to ' + (this.found || 'the newest version') + '?', 'Update', 'The device downloads the update by itself.', false, url !== own && url !== own + '/test' && url)) await this.start({ cmd: 'firmwareOnline', to: this.found }, {});
   },
   async open() {
     const f = this.file.files[0];

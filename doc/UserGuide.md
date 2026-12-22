@@ -92,7 +92,8 @@ a session or a recording for you: stop them first, and unlock the controls. The
 page then says whether the new version runs. If anything goes wrong on the way, the version you have goes on
 running. An older version can be installed too, with a warning.
 
-There is no password: anyone who can open your control page can do this.
+There is no password: anyone who can open your control page can do this. It works only when the page is open at the
+device's own address (its IP address or `eom3k.local`); under any other name the page tells you which to use.
 
 ### Automatic rollback
 

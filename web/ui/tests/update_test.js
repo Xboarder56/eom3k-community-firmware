@@ -6,7 +6,7 @@
 'use strict';
 
 const path = require('path');
-const { sleep, check, mockDevice, launch, run } = require('./lib');
+const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
 
 const FEED = 'https://xboarder56.github.io/eom3k-community-firmware';
 const tests = [];
@@ -137,7 +137,7 @@ test('online: from the tap to the new version', async () => {
   await button(page, 'Check for updates').click();
   await button(page, 'Update').click();
   const text = await modal(page).innerText();
-  check('online: asked first: how long, do not switch off, toys', /Update to 2\.1\.4\?/.test(text) && /about a minute\. Do not switch the device off/.test(text) && /Toys are disconnected/.test(text), text);
+  check('online: asked first: how long, do not switch off, toys', /Update to 2\.1\.4\?/.test(text) && /about a minute\. Do not switch the device off/.test(text) && /Toys are disconnected/.test(text) && !/does not come from/.test(text), text);
   await shot(page, 'ask');
   await modal(page).locator('button', { hasText: 'Cancel' }).click();
   await sleep(300);
@@ -301,6 +301,41 @@ test('file: older, cancelled, cut off, damaged, a second page', async () => {
   check('page closed: the device ends it', await until(async () => (await dev.state()).fwresult === 'disconnected', 3000), await dev.state());
   check('none of it changed the firmware', (await dev.state()).fw === '2.1.3+mock');
   check('older: no page errors', !page.errors.length, page.errors);
+});
+
+test('own page: another address, the demo, a file', async () => {
+  const dev = await mockDevice();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: 'dark' });
+  const page = await ctx.newPage();
+  // The same page and device by another name: to the device another site's.
+  await page.goto('http://localhost:' + dev.port + '/#device');
+  await box(page).waitFor({ timeout: 8000 });
+  check('own page: one sentence, with the address to use', (await box(page).innerText()).trim() === 'The device takes updates only from its own address. To update, open ' + dev.base + '/.', await box(page).innerText());
+  check('own page: a link there, no buttons', (await box(page).locator('a').getAttribute('href')) === dev.base + '/' && !(await box(page).locator('button').count()));
+  check('own page: the rest of the page works', await page.locator('#stop').evaluate((e) => e.dataset.state === 'ready'));
+  await shot(page, 'other-address');
+  // What a page elsewhere would send by itself.
+  const r = await page.evaluate(() => new Promise((resolve) => {
+    const ws = new WebSocket('ws://' + location.host + '/');
+    ws.onopen = () => ws.send(JSON.stringify({ firmwareOnline: {}, firmwareUpload: { size: 1, head: '', segments: [] } }));
+    ws.onmessage = (e) => /firmware/.test(e.data) && resolve(JSON.parse(e.data));
+  }));
+  check('own page: the commands are refused', r.firmwareOnline.code === 'not_own_page' && r.firmwareUpload.code === 'not_own_page', r);
+  // An update address that is not the project's is named before it is used.
+  await dev.set('cfg_remote_update_url=https%3A%2F%2Felsewhere.example%2Ffeed&fwonline=9.9.9');
+  const mine = await open(dev, 'offline');
+  await button(mine, 'Check for updates').click();
+  await says(mine, /could not/);
+  await button(mine, 'Update').click();
+  check('own page: an update address of someone else is named', /does not come from this project but from https:\/\/elsewhere\.example\/feed/.test(await modal(mine).innerText()), await modal(mine).innerText());
+  const fs = require('fs');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'eom-update-'));
+  for (const [what, args] of [['demo', ['--demo', '--out', path.join(dir, 'demo.html')]], ['file', ['--out', dir]]]) {
+    require('child_process').execFileSync(process.env.PYTHON || 'python3', [path.join(UI, 'build_page.py'), '--quiet', ...args]);
+    await page.goto('file://' + path.join(dir, what === 'demo' ? 'demo.html' : 'index.html') + '#device');
+    await box(page).waitFor({ timeout: 8000 });
+    check('own page: ' + what + ': says that it cannot', (await box(page).innerText()).trim() === "This page cannot update a device. For that, open the page at the device's own address.", await box(page).innerText());
+  }
 });
 
 test('phone: fits', async () => {

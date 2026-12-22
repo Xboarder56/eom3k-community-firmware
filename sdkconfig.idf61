@@ -37,6 +37,11 @@ CONFIG_ESP_IPC_TASK_STACK_SIZE=1536
 #  - esp_http_server / esp_https_server events (esp_event posts per request; nothing subscribes).
 CONFIG_HTTPD_ENABLE_EVENTS=n
 CONFIG_ESP_HTTPS_SERVER_EVENTS=n
+
+# A callback before a WebSocket's handshake is answered: the only place where ESP-IDF 6 lets the firmware
+# read the page's Origin (4.4 calls the handler), for firmware updates (util/web_origin.h).
+CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
+
 #  - NimBLE's sample GATT services (src uses only GAP, services/gap/ble_svc_gap.h).
 CONFIG_BT_NIMBLE_ANS_SERVICE=n
 CONFIG_BT_NIMBLE_BAS_SERVICE=n

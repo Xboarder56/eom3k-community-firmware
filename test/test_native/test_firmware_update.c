@@ -29,6 +29,8 @@
 #define __system__event_manager_h
 #define __edge_o_matic__version_h
 #define __SEMVER_H
+#define __http_server_h
+#define __wifi_manager_h
 
 #include "config.h"
 #include "esp_err.h"
@@ -119,7 +121,7 @@ static um_update_status_t update_manager_check_online_updates(void) {
 static esp_err_t update_manager_update_from_web(um_progress_callback_t* progress, um_stop_callback_t* stop, void* arg);
 
 // The WebSocket side: the commands as they are registered, and their errors.
-typedef struct { uint32_t id; } websocket_client_t;
+typedef struct websocket_client { uint32_t id; bool own_page; } websocket_client_t;
 typedef enum { CMD_FAIL = -1, CMD_OK = 0, CMD_NOT_FOUND = 255 } command_err_t;
 typedef struct {
     const char* command;
@@ -134,6 +136,9 @@ static void websocket_add_error(cJSON* r, const char* message, const char* code)
     cJSON_AddStringToObject(r, "error", message);
     cJSON_AddStringToObject(r, "code", code);
 }
+static uint16_t dev_port = 80;
+static void http_server_get_address(bool* https, uint16_t* port) { *https = false; *port = dev_port; }
+static const char* wifi_manager_get_local_ip(void) { return "192.168.1.20"; }
 static bool websocket_close_all(uint32_t ms) { return true; }
 
 // The lock: taking it twice would hang the device.
@@ -302,7 +307,7 @@ static void _make_image(uint8_t* out, uint32_t* size, uint8_t fill) {
     *size = end + 32;
 }
 
-static websocket_client_t page = { 7 }, other = { 9 };
+static websocket_client_t page = { 7, true }, other = { 9, true };
 static cJSON* reply;
 static const char* _text(const char* key) {
     cJSON* i = cJSON_GetObjectItem(reply, key);
@@ -346,7 +351,7 @@ static const char* _piece(websocket_client_t* from, uint32_t offset, uint32_t le
     static char text[160], code[32];
     for (int i = 0; i < 4; i++) frame[i] = (uint8_t)(offset >> (8 * i));
     memcpy(frame + 4, file + offset, len);
-    api_firmware_piece(from->id, frame, len + 4, text, sizeof(text));
+    api_firmware_piece(from, frame, len + 4, text, sizeof(text));
     cJSON* r = cJSON_GetObjectItem(cJSON_Parse(text), "firmwareUpload");
     TEST_ASSERT_NOT_NULL_MESSAGE(r, text);
     cJSON* c = cJSON_GetObjectItem(r, "code");
@@ -560,9 +565,9 @@ void test_firmware_update_order_and_repeats(void) {
     TEST_ASSERT_EQUAL_STRING("bad_offset", _piece(&page, 0, 1021));
     char text[160];
     uint8_t frame[4] = { 0 };
-    api_firmware_piece(page.id, frame, 4, text, sizeof(text)); // nothing in it
+    api_firmware_piece(&page, frame, 4, text, sizeof(text)); // nothing in it
     TEST_ASSERT_NOT_NULL(strstr(text, "invalid_argument"));
-    api_firmware_piece(page.id, NULL, 0, text, sizeof(text));
+    api_firmware_piece(&page, NULL, 0, text, sizeof(text));
     TEST_ASSERT_NOT_NULL(strstr(text, "invalid_argument"));
     // An upload that starts again in the middle: first the old one must end.
     _send(&page, "firmwareUpload", _about_file(false));
@@ -786,4 +791,37 @@ void test_firmware_update_online(void) {
         if (!restarted) _is_over("cancelled");
     }
     Config.remote_update_url = NULL;
+}
+
+/** A page of another site, "null" or malformed (test_web_origin.c): refused before anything is looked at. */
+void test_firmware_update_from_another_page(void) {
+    websocket_client_t foreign = { 11, false };
+    _power_on();
+    dev.toys = 1;
+    dev.feed_newer = true;
+    for (int i = 0; i < 5; i++) {
+        cJSON* arg = i < 2 ? _about_file(i == 1) : cJSON_CreateObject();
+        if (i > 2) cJSON_AddTrueToObject(arg, "abort");
+        _send(&foreign, i == 2 || i == 4 ? "firmwareOnline" : "firmwareUpload", arg);
+        CODE("not_own_page");
+        TEST_ASSERT_EQUAL_STRING("http://192.168.1.20/", _text("address"));
+        _pass();
+        TEST_ASSERT_EQUAL_INT(FIRMWARE_JOB_IDLE, job.state);
+    }
+    TEST_ASSERT_EQUAL_INT(1, dev.toys);
+    TEST_ASSERT_EQUAL_INT(0, steps);
+    _send(&foreign, "firmwareInfo", cJSON_CreateObject());
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(reply, "allowed")));
+    dev_port = 8080;
+    _send(&page, "firmwareInfo", cJSON_CreateObject());
+    dev_port = 80;
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(reply, "allowed")));
+    TEST_ASSERT_EQUAL_STRING("http://192.168.1.20:8080/", _text("address"));
+
+    // Nor can it touch one of the own page's.
+    _upload(4092, 2);
+    TEST_ASSERT_EQUAL_STRING("not_own_page", _piece(&foreign, 2 * 4092, 4092));
+    _abort_from(&foreign);
+    CODE("not_own_page");
+    TEST_ASSERT_EQUAL_STRING("", _piece(&page, 2 * 4092, 4092));
 }

@@ -131,9 +131,20 @@ void test_http_server_ports(void) {
     setup(true, 8443, CERT, KEY);
     TEST_ASSERT_EQUAL(ESP_OK, http_server_connect());
     TEST_ASSERT_EQUAL(8443, last_port);
+    bool https = false;
+    uint16_t port = 0;
+    http_server_get_address(&https, &port);
+    TEST_ASSERT_TRUE(https && port == 8443);
+    // As started, whatever the settings say since.
+    Config.use_ssl = false;
+    Config.websocket_port = 81;
+    http_server_get_address(&https, &port);
+    TEST_ASSERT_TRUE(https && port == 8443);
     setup(false, 8080, NULL, NULL);
     TEST_ASSERT_EQUAL(ESP_OK, http_server_connect());
     TEST_ASSERT_EQUAL(8080, last_port);
+    http_server_get_address(&https, &port);
+    TEST_ASSERT_TRUE(!https && port == 8080);
     TEST_ASSERT_EQUAL(0, ssl_starts);
 }
 

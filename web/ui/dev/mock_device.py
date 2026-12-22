@@ -1398,6 +1398,17 @@ class Device:
         self.boot()
 
     # ---- firmware updates (src/api/firmware.c, src/util/firmware_job.c) ----
+    # Its own page is the one at 127.0.0.1; the same page opened as localhost is another site's (web_origin.c).
+    def fw_address(self):
+        return "http://127.0.0.1:%d" % ARGS.port
+
+    def fw_foreign(self, c):
+        return c.ws.request.headers.get("Origin") not in (None, self.fw_address())
+
+    def fw_own_page(self, c):
+        if self.fw_foreign(c):
+            raise Refused("not_own_page", "Firmware updates are taken from the device's own page only", address=self.fw_address() + "/")
+
     def fw_refused(self):
         if self.fwjob:
             raise Refused("updating", "Another firmware update is running")
@@ -1505,6 +1516,7 @@ class Device:
     def cmd_firmwareInfo(self, arg, c):
         job = self.fwjob
         out = {"version": self.fw, "partition": self.partition, "confirmed": time.monotonic() >= self.trial_until,
+               "allowed": not self.fw_foreign(c), "address": self.fw_address() + "/",
                "state": job["state"] if job else "idle"}
         if job:
             out.update(upload=job["upload"], done=job["done"], size=job["size"])
@@ -1513,6 +1525,7 @@ class Device:
         return out
 
     def cmd_firmwareOnline(self, arg, c):
+        self.fw_own_page(c)
         if arg.get("abort") is True:
             return self.fw_abort(c)
         if not self.config["remote_update_url"]:
@@ -1522,6 +1535,7 @@ class Device:
         return {"state": "preparing"}
 
     def cmd_firmwareUpload(self, arg, c):
+        self.fw_own_page(c)
         if arg.get("abort") is True:
             return self.fw_abort(c)
         version = self.fw_check(arg)

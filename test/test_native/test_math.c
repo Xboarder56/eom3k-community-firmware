@@ -262,6 +262,15 @@ void test_firmware_update_two_clients(void);
 void test_firmware_update_refusals(void);
 void test_firmware_update_things_that_happen_while_it_prepares(void);
 void test_firmware_update_online(void);
+void test_firmware_update_from_another_page(void);
+
+// test_web_origin.c
+void test_web_origin_own_addresses(void);
+void test_web_origin_scheme_and_port(void);
+void test_web_origin_foreign_sites(void);
+void test_web_origin_malformed(void);
+void test_web_origin_no_header(void);
+void test_web_origin_names_we_do_not_have(void);
 
 // test_transfer.c
 void test_transfer_plugin_names(void);
@@ -736,7 +745,16 @@ int main(void) {
     RUN_TEST(test_firmware_update_refusals);
     RUN_TEST(test_firmware_update_things_that_happen_while_it_prepares);
     RUN_TEST(test_firmware_update_online);
+    RUN_TEST(test_firmware_update_from_another_page);
     // end of test_firmware_update.c
+    // test_web_origin.c
+    RUN_TEST(test_web_origin_own_addresses);
+    RUN_TEST(test_web_origin_scheme_and_port);
+    RUN_TEST(test_web_origin_foreign_sites);
+    RUN_TEST(test_web_origin_malformed);
+    RUN_TEST(test_web_origin_no_header);
+    RUN_TEST(test_web_origin_names_we_do_not_have);
+    // end of test_web_origin.c
     // test_transfer.c
     RUN_TEST(test_transfer_plugin_names);
     RUN_TEST(test_transfer_log_names);

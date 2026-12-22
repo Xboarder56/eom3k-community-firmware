@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "orgasm_control.h"
+#include "system/http_server.h"
 #include "system/phone_link.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
@@ -20,9 +21,11 @@
 #include "util/list.h"
 #include "util/phone_policy.h"
 #include "util/redact.h"
+#include "util/web_origin.h"
 #include "util/web_ui_http.h"
 #include "util/ws_backpressure.h"
 #include "util/ws_peer.h"
+#include "wifi_manager.h"
 #include <errno.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -875,6 +878,7 @@ esp_err_t websocket_open_fd(httpd_handle_t hd, int sockfd) {
     client->connected_ms = esp_timer_get_time() / 1000;
     client->last_command_ms = 0;
     client->transport = WS_TRANSPORT_WS;
+    client->own_page = false;
     _list_take();
     if (list_add(&_client_list, client) != NULL) _sessions++;
     _list_give();
@@ -904,6 +908,22 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
     close(sockfd);
 }
 
+esp_err_t websocket_note_origin(httpd_req_t* req) {
+    websocket_client_t* client = (websocket_client_t*)req->sess_ctx;
+    if (client == NULL) return ESP_OK;
+    char origin[WEB_ORIGIN_MAX], mdns[64], dhcp[64];
+    web_origin_self_t self = {
+        .ip = wifi_manager_get_local_ip(), .mdns_name = mdns, .dhcp_name = dhcp
+    };
+    http_server_get_address(&self.https, &self.port);
+    wifi_manager_get_names(mdns, dhcp);
+    esp_err_t err = httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin));
+    // One that does not fit is longer than any of ours: foreign, like any other failure to read it.
+    client->own_page = err == ESP_ERR_NOT_FOUND ||
+                       (err == ESP_OK && web_origin_check(origin, &self) == WEB_ORIGIN_OWN);
+    return ESP_OK;
+}
+
 esp_err_t websocket_handler(httpd_req_t* req) {
     if (req->method == HTTP_GET) {
         // A GET here is either the upgrade or a browser opening the device's address. Checked
@@ -919,6 +939,7 @@ esp_err_t websocket_handler(httpd_req_t* req) {
                         HTTPD_WS_CLIENT_WEBSOCKET;
         if (web_ui_route(true, upgraded) == WEB_UI_ROUTE_PAGE) return web_ui_send_page(req);
         ESP_LOGD(TAG, "This was the handshake.");
+        websocket_note_origin(req); // ESP-IDF 4.4; 6 calls it by itself (http_server.c)
         return ESP_OK;
     }
 
@@ -1021,7 +1042,7 @@ esp_err_t websocket_handler(httpd_req_t* req) {
         // most one sector erased: the server is free for other clients after each.
         char reply[160];
         api_firmware_piece(
-            ((websocket_client_t*)req->sess_ctx)->id, ws_pkt.payload, ws_pkt.len, reply, sizeof(reply)
+            (websocket_client_t*)req->sess_ctx, ws_pkt.payload, ws_pkt.len, reply, sizeof(reply)
         );
         httpd_ws_frame_t resp_pkt = {
             .final = true,

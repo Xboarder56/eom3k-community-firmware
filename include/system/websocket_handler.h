@@ -35,6 +35,9 @@ struct websocket_client {
     // WS_TRANSPORT_WS, or WS_TRANSPORT_BLE for the one Phone Link client (system/phone_link.c),
     // which is never in the WebSocket client list and has no server or socket.
     uint8_t transport;
+    // Opened by the device's own page, or by a program and not a browser (websocket_note_origin). Only
+    // firmware updates ask (api/firmware.c). False until the handshake has said so.
+    bool own_page;
 };
 
 #define WS_TRANSPORT_WS 0
@@ -102,6 +105,9 @@ enum {
 #define WS_MAX_COMMANDS 16
 
 esp_err_t websocket_handler(httpd_req_t* req);
+
+/** At a WebSocket's handshake: keeps in its client whose page opened it. Refuses nothing. */
+esp_err_t websocket_note_origin(httpd_req_t* req);
 
 /**
  * Subscribe a client to readings at interval_ms spacing, or unsubscribe (enable false).

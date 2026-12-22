@@ -172,6 +172,12 @@ is being saved, a plugin is being installed, or in the first 30 seconds of a new
 While it runs nothing can start the motor and the device does nothing else. STOP can be pressed at any time; it
 changes nothing then. **Cancel** works until everything has arrived.
 
+**Only at the device's own address.** The device takes an update only from the page opened at its IP address or its own
+name (`eom3k.local`), so that no other web page can start one. Opened by a router's own name for it, through a
+proxy or a port forward, the page works, but says in place of the buttons which address to open. The
+demo page and a page opened from a file cannot update a device, and say so. If the update address
+(`remote_update_url`) is not this project's, the page names it before it starts.
+
 After the restart the page connects again and says how it ended:
 
 | It says | Meaning |

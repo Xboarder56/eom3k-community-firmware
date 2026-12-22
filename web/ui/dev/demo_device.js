@@ -584,6 +584,8 @@
 
   const CMD = {
     info: () => ({ device: 'Edge-o-Matic 3000', serial: 'DEMO0001', hwVersion: '2.4.1', fwVersion: FW, apiLevel: 1, features: FEATURES, readingsMaxHz: 50, maxFrame: 4096, maxDepth: 8 }),
+    // The page says that the demo cannot update anything.
+    firmwareInfo: () => ({ allowed: false, address: '', state: 'idle' }),
     getState: (arg, c) => ({
       runMode: MODES[D.mode], mode: D.mode, motor: D.motor, motorMax: D.config.motor_max_speed, arousal: Math.floor(D.arousal),
       threshold: inForce(), pressure: Math.round(D.pressure), denials: D.denials, pluginControl: D.mode === 2,

@@ -22,6 +22,7 @@
 #include "freertos/semphr.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
+#include "system/http_server.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/toast.h"
@@ -32,6 +33,7 @@
 #include "util/firmware_job.h"
 #include "util/i18n.h"
 #include "version.h"
+#include "wifi_manager.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -279,6 +281,34 @@ static bool _refused(cJSON* response) {
     return why.code != NULL;
 }
 
+/** The address of the device's own page, by number: the one that always works. "" without one. */
+static void _own_address(char* out, size_t size) {
+    bool https;
+    uint16_t port;
+    const char* ip = wifi_manager_get_local_ip();
+    http_server_get_address(&https, &port);
+    out[0] = '\0';
+    if (ip[0] == '\0') return;
+    if (port == (https ? 443 : 80)) {
+        snprintf(out, size, "%s://%s/", https ? "https" : "http", ip);
+    } else {
+        snprintf(out, size, "%s://%s:%u/", https ? "https" : "http", ip, (unsigned)port);
+    }
+}
+
+/**
+ * Updates are taken from the device's own page only (util/web_origin.h), before anything else is looked at.
+ * @return true if an error was added to the response.
+ */
+static bool _foreign_page(cJSON* response, const websocket_client_t* client) {
+    if (client->own_page) return false;
+    char address[48];
+    _own_address(address, sizeof(address));
+    cJSON_AddStringToObject(response, "address", address);
+    _fail(response, "Firmware updates are taken from the device's own page only", "not_own_page");
+    return true;
+}
+
 static bool _wants_abort(const cJSON* command) {
     return cJSON_IsTrue(cJSON_GetObjectItem(command, "abort"));
 }
@@ -350,6 +380,7 @@ static const char* _check_text(firmware_check_t check) {
 static command_err_t
 cmd_firmware_upload(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (client == NULL) return CMD_NOT_FOUND;
+    if (_foreign_page(response, client)) return CMD_FAIL;
     if (_wants_abort(command)) return _abort(response, client);
 
     const cJSON* head = cJSON_GetObjectItem(command, "head");
@@ -401,15 +432,15 @@ cmd_firmware_upload(cJSON* command, cJSON* response, websocket_client_t* client)
 }
 
 void api_firmware_piece(
-    uint32_t client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
+    const websocket_client_t* client, const uint8_t* frame, size_t len, char* reply, size_t reply_size
 ) {
-    const char* error = "invalid_argument";
+    const char* error = client->own_page ? "invalid_argument" : "not_own_page";
     _take();
-    if (frame != NULL && len > PIECE_HEADER) {
+    if (client->own_page && frame != NULL && len > PIECE_HEADER) {
         uint32_t offset = (uint32_t)frame[0] | (uint32_t)frame[1] << 8 | (uint32_t)frame[2] << 16 |
                           (uint32_t)frame[3] << 24;
         error = firmware_job_piece(
-            &job, &flash, client, offset, frame + PIECE_HEADER, len - PIECE_HEADER, _now_ms()
+            &job, &flash, client->id, offset, frame + PIECE_HEADER, len - PIECE_HEADER, _now_ms()
         );
     }
     uint32_t next = job.done;
@@ -440,6 +471,7 @@ void api_firmware_client_gone(uint32_t client) {
 static command_err_t
 cmd_firmware_online(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (client == NULL) return CMD_NOT_FOUND;
+    if (_foreign_page(response, client)) return CMD_FAIL;
     if (_wants_abort(command)) return _abort(response, client);
     if (Config.remote_update_url == NULL || Config.remote_update_url[0] == '\0') {
         return _fail(response, "Online updates are off (remote_update_url is empty)", "no_feed");
@@ -450,7 +482,7 @@ cmd_firmware_online(cJSON* command, cJSON* response, websocket_client_t* client)
 
 /**
  * {"firmwareInfo": {}}: {"version", "partition", "confirmed" (this firmware has kept itself),
- * "state", and during an update "upload", "done" and "size" in bytes; "result": why the last one since
+ * "allowed" and "address" (may this page update the device, and which page may), "state", and during an update "upload", "done" and "size" in bytes; "result": why the last one since
  * power-on ended without a new firmware}.
  */
 static command_err_t
@@ -462,6 +494,10 @@ cmd_firmware_info(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON_AddStringToObject(response, "version", EOM_VERSION);
     cJSON_AddStringToObject(response, "partition", running != NULL ? running->label : "");
     cJSON_AddBoolToObject(response, "confirmed", !_on_trial());
+    char address[48];
+    _own_address(address, sizeof(address));
+    cJSON_AddBoolToObject(response, "allowed", client != NULL && client->own_page);
+    cJSON_AddStringToObject(response, "address", address);
     cJSON_AddStringToObject(response, "state", firmware_job_state_name(now.state));
     if (now.state != FIRMWARE_JOB_IDLE) {
         cJSON_AddBoolToObject(response, "upload", now.upload);

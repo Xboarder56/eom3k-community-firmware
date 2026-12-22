@@ -122,8 +122,8 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
   - **The page says how it ended,** after the restart too: the new version, or that the old one is back.
   - An older version can be installed, with a warning. Not over Phone Link.
   - WebSocket: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, feature `firmwareUpdate`
-    ([doc/WebSocket.md](doc/WebSocket.md)). No password, as for every command: anyone on your network
-    can use them.
+    ([doc/WebSocket.md](doc/WebSocket.md)). Taken only from the page at the device's own address, or from a
+    program that is no browser: a web page from elsewhere cannot start one (`not_own_page`).
 - **Update via Internet** (also in the Update menu) refuses an image of another project before it erases
   anything, and gives up when the server sends nothing for 20 seconds.
 - **Web page: Browse plugins** (Plugins). Shows the plugins of eom3k-community-plugins and installs the one

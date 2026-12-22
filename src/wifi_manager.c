@@ -32,6 +32,9 @@ static char s_wifi_ip_addr_str[20] = "";
 static bool s_initialized = false;
 static wifi_manager_status_t s_wifi_status = WIFI_MANAGER_DISCONNECTED;
 static bool s_mdns_running = false;
+#if ESP_IDF_VERSION_MAJOR < 5
+static char s_mdns_name[64]; // its mDNS cannot be asked for its name
+#endif
 // Set once SNTP has set the clock; it stays set (SNTP keeps it right from then on).
 static volatile bool s_time_synced = false;
 
@@ -316,6 +319,9 @@ static void start_services(void) {
         if (mdns_err == ESP_OK) {
             mdns_hostname_set(Config.hostname);
             mdns_instance_name_set(Config.bt_display_name);
+#if ESP_IDF_VERSION_MAJOR < 5
+            strlcpy(s_mdns_name, Config.hostname, sizeof(s_mdns_name));
+#endif
             s_mdns_running = true;
             ESP_LOGI(TAG, "mDNS started: %s.local", Config.hostname);
         } else {
@@ -492,4 +498,18 @@ int8_t wifi_manager_get_rssi(void) {
 
 const char* wifi_manager_get_local_ip(void) {
     return s_wifi_ip_addr_str;
+}
+
+void wifi_manager_get_names(char mdns[64], char dhcp[64]) {
+    mdns[0] = dhcp[0] = '\0';
+    if (s_mdns_running) {
+#if ESP_IDF_VERSION_MAJOR < 5
+        strlcpy(mdns, s_mdns_name, 64);
+#else
+        if (mdns_hostname_get(mdns) != ESP_OK) mdns[0] = '\0';
+#endif
+    }
+    const char* name = NULL;
+    esp_netif_t* sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (sta != NULL && esp_netif_get_hostname(sta, &name) == ESP_OK && name != NULL) strlcpy(dhcp, name, 64);
 }
