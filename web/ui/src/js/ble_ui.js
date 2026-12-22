@@ -8,7 +8,8 @@
 //   calib.poll                  waits while the link is busy
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
 //   pagePlugins.build, .load    no Install card and Remove buttons, a note instead
-//   pageDevice.build            the Phone Link card; the Connections card's text
+//   pageDevice.build            the Phone Link card
+// And in the top bar the page's name with a link to the site's start page (bleTop).
 
 const BLE_TEXT = {
   chooser: 'The browser could not open its list of Bluetooth devices',
@@ -47,6 +48,31 @@ calib.poll = function () {
 };
 
 
+// ---- the top bar: which page this is, and the way back to the start page ----
+
+// Set by build_page.py --pages: --test and --version.
+const BLE_TEST = document.documentElement.dataset.channel === 'test';
+const BLE_VERSION = document.documentElement.dataset.version || '';
+
+const bleTop = {
+  build() {
+    setText($('.brand .b-long'), 'Edge-o-Matic phone control' + (BLE_TEST ? ', test version' : ''));
+    setText($('.brand .b-short'), BLE_TEST ? 'Phone, test' : 'Phone control');
+    // On the project's site this page is at .../phone/ or .../phone/test/, next to .../start/. A
+    // copy opened from anywhere else has no start page.
+    const at = /^(.*)\/phone\/(test\/)?(index\.html)?$/.exec(location.pathname);
+    this.back = h('a.ble-back', { href: at ? at[1] + '/start/' : '#', 'aria-label': 'All pages', text: '\u2039 All pages' });
+    this.known = !!at;
+    $('header.top').insertBefore(this.back, $('.brand'));
+  },
+  // Only while there is no device: with one connected a slip of the finger would leave the page,
+  // STOP and all, and an automatic session goes on without it.
+  render(start) {
+    if (!this.back) this.build();
+    this.back.hidden = !start || !this.known;
+  },
+};
+
 // ---- the start screen: no Bluetooth, Connect, pairing ----
 
 function bleUnsupported() {
@@ -71,9 +97,14 @@ const bleStart = {
     const unsup = bleUnsupported();
     this.el = h('section.ble-start', { id: 'ble-start', 'aria-label': 'Phone Link' },
       h('div.card', null,
-        h('h1', { text: 'Phone Link' }),
-        h('p', { text: 'Control your Edge-o-Matic 3000 from this phone or computer over Bluetooth.' }),
-        unsup ? h('p.ble-msg.warn', { text: unsup }) : [
+        h('h1', { text: 'Phone control over Bluetooth' }),
+        h('p', null, 'For the Edge-o-Matic 3000. ', h('b', { text: BLE_TEST ? 'A test version, for firmware release candidates.' : 'Experimental.' })),
+        unsup ? h('p.ble-msg.warn', { text: unsup }) : null,
+        h('h2', { text: 'You need' }),
+        h('ul.ble-need', null,
+          h('li', { text: 'On the device: firmware 2.1.3 or later, with Bluetooth and Phone Link on (Networking > Phone Link).' }),
+          h('li' + (unsup ? '.no' : '.yes'), { text: unsup ? 'A browser that can use Bluetooth: this one cannot.' : 'A browser that can use Bluetooth: this one can.' })),
+        unsup ? null : [
           this.msg,
           h('div.row', null, this.btn, this.forgetBtn),
           h('h2', { text: 'The first time' }),
@@ -81,7 +112,8 @@ const bleStart = {
           h('p.small.muted', { text: 'After that, Connect is all it takes.' }),
         ],
         h('p.small.muted', { text: BLE_TEXT.lease }),
-        h('p.small.muted', { text: 'Downloading recordings and installing or removing plugins work ' + BLE_TEXT.wifiOnly })));
+        h('p.small.muted', { text: 'Downloading recordings and installing or removing plugins work ' + BLE_TEXT.wifiOnly }),
+        BLE_VERSION ? h('p.small.muted', { text: 'This page belongs to firmware ' + BLE_VERSION + '.' }) : null));
     document.body.insertBefore(this.el, $('#main'));
     conn.on('link', () => this.render());
     if (!unsup && navigator.bluetooth.getAvailability) {
@@ -93,7 +125,11 @@ const bleStart = {
   },
   connect() {
     // Straight from the click: the browser opens its chooser only from one.
-    conn.choose().then(() => this.render());
+    this.empty = false;
+    conn.choose().then((ok) => {
+      this.empty = !ok;
+      this.render();
+    });
   },
   shown() {
     return !bleAvailable() || conn.state === 'idle' || (!everConnected && conn.state !== 'open');
@@ -101,6 +137,7 @@ const bleStart = {
   render() {
     if (!this.el) this.build();
     const on = this.shown();
+    bleTop.render(on);
     this.el.hidden = !on;
     document.body.classList.toggle('ble-off', on);
     if (!on || !this.msg) return;
@@ -124,6 +161,10 @@ const bleStart = {
       warn = true;
     } else if (ph === 'otherTab') {
       text = 'This page is connected in another tab. Close that tab, then Connect here.';
+      warn = true;
+    } else if (this.empty) {
+      // The browser's list was closed without a choice, or had nothing in it.
+      text = 'No device chosen. If the list was empty: the device needs firmware 2.1.3 or later with Bluetooth and Phone Link on, and must be near.';
       warn = true;
     }
     setText(this.msg, text);

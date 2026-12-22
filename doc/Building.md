@@ -26,6 +26,35 @@ test feed and replaced by the next one. A device with a test build will not be o
 stable release when switched back to the stable channel; it moves on at the next release (or flash
 a release over USB).
 
+These are addresses for the device, not pages to visit: what is there is a few lines of data.
+
+## The project's web pages
+
+Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
+
+| Page | What it is | Published by |
+|---|---|---|
+| [`/start/`](https://xboarder56.github.io/eom3k-community-firmware/start/) | The start page (`web/start/index.html`): leads to the other two | a final release |
+| [`/phone/`](https://xboarder56.github.io/eom3k-community-firmware/phone/) | Phone Link: the control page over Bluetooth ([WebUI.md](WebUI.md#phone-link)) | a final release |
+| `/phone/test/` | The same for the newest release candidate; its top line says "test version" | a release candidate |
+| [`/replay/`](https://xboarder56.github.io/eom3k-community-firmware/replay/), `/replay/test/` | The replay of recordings ([Replay.md](Replay.md#on-github-pages)) | a final release; a test build or release candidate |
+
+- **They come with a release,** so that a page always matches the firmware people have. Tagging `vX.Y.Z`
+  publishes `/phone/` and then `/start/`; tagging `vX.Y.Z-rc.N` publishes `/phone/test/` only and
+  leaves the other two alone (`release.yml`, job `site-pages`). Test builds do not publish a phone page. The
+  phone page's start screen names its firmware version.
+- **By hand,** for a wrong text on the start page or a page that failed to publish: Actions, "Phone page
+  and start page", "Run workflow", choose the page, tick "publish". Build `/phone/` from the tag of the latest
+  final release. Unticked, the run only builds and tests, and keeps the pages as a file to download.
+- **They cannot change the update channels.** `tools/publish_site_page.sh` (and
+  `tools/publish_replay_page.sh` for the replay) writes one `index.html` and compares every other
+  file of the site before and after; if one differs it publishes nothing. It takes a test version only for
+  `/phone/test/`, and a released one only for `/phone/`. `python3 tools/test_site_pages.py` tests this against a
+  stand-in repository.
+- To look at them on your computer: `tools/build_site_pages.sh 2.1.3 site`, then
+  `python3 -m http.server --directory site` and `http://localhost:8000/start/`. Bluetooth works there
+  too (Chrome). `node web/start/test.js` tests the pages together.
+
 ## Building
 
 Requirements: git, Python 3.11, about 2 GB of disk for the PlatformIO ESP-IDF 6.1.1 toolchain

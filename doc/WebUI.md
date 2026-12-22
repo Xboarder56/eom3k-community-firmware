@@ -251,8 +251,12 @@ this project's website:
 https://xboarder56.github.io/eom3k-community-firmware/phone/
 ```
 
-The page is published separately from the firmware. If that address says "404", it is not out yet; you
-can build it yourself (see "Developing") and open it from your own computer.
+The [start page](https://xboarder56.github.io/eom3k-community-firmware/start/) of the project's website leads there, and to the
+replay. Each final release publishes the page that matches it; before the first release with Phone Link
+the address says "404". Release candidates have theirs at `/phone/test/`
+([Building.md](Building.md#the-projects-web-pages)). The top line says which page you are on; its link
+back to the start page goes away while a device is connected, so that a slip of the finger does not
+take you away from STOP.
 
 That copy talks Bluetooth only: it never connects to a network address, and nothing in it reaches
 the device's own page, which stays as it is (built without any of the Bluetooth code) and keeps
@@ -344,9 +348,8 @@ node web/ui/tests/ble_page_test.js           # the page in Chromium against a fa
 service, frames, pairing states, lease and Stop, wrapped around the demo device's simulated session
 (`dev/demo_device.js`). It is for tests only and never part of a build. `ble_page_test.js` takes
 `PLAYWRIGHT` (where the package is) and `CHROMIUM` (a browser to use) from the environment, and
-writes the screenshots above with `SHOTS=<folder>`. The page goes to GitHub Pages only by hand:
-Actions > Phone page (`.github/workflows/phone-page.yml`, "publish" unticked by default) runs
-the tests and `tools/publish_phone_page.sh`, which writes `phone/index.html` and nothing else.
+writes the screenshots above with `SHOTS=<folder>`. How the page gets to GitHub Pages is in
+[Building.md](Building.md#the-projects-web-pages).
 For the bench: `tools/ble-phone/ble_check.py` ([its README](../tools/ble-phone/README.md)).
 
 **The page always connects to the device it came from** (`ws://` or `wss://` plus its own address

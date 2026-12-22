@@ -768,8 +768,8 @@ an entry without a NimBLE bond is removed. The store is read and changed only on
 8. On disconnect every pending request fails. Reconnect and start again at step 2; counters start
    at 0 on every connection, and subscriptions and the Live rate are not kept.
 9. A stop whose effect was not seen (Live flag bit 0) before the link was lost should be written
-   again as the first write of the next connection, unless the user has set the motor or the mode
-   since.
+   again as the first write of the next connection, if that comes within a minute and the user has not
+   set the motor or the mode since.
 
 Notes for a Web Bluetooth page:
 

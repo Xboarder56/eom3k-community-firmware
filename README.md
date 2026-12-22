@@ -117,9 +117,21 @@ The same replay runs in a browser on the
 the browser). It replays the recorded pressure, so it cannot know how your body would have
 answered a different stop: see [doc/Replay.md](doc/Replay.md).
 
+## Pages online
+
+Start here: **[xboarder56.github.io/eom3k-community-firmware/start/](https://xboarder56.github.io/eom3k-community-firmware/start/)**
+
+* [Phone control](https://xboarder56.github.io/eom3k-community-firmware/phone/), experimental: control your device over Bluetooth, with
+  firmware 2.1.3 or later and Chrome on Android or a computer
+  ([how](doc/UserGuide.md#phone-link-experimental)).
+* [Replay](https://xboarder56.github.io/eom3k-community-firmware/replay/): try settings on a recording. No device needed.
+
+At home, the page the device serves itself is the usual way to control it ([doc/WebUI.md](doc/WebUI.md)).
+
 ## Update channels and test builds
 
-Devices check the address in `remote_update_url` (in `config.json`) for updates:
+Devices look for updates at the address in `remote_update_url` (in `config.json`). These are addresses
+for the device, not pages to visit:
 
 | Channel | `remote_update_url` | What it offers |
 |---|---|---|

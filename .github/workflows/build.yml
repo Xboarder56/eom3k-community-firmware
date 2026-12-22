@@ -230,13 +230,13 @@ jobs:
           python3 web/ui/build_page.py --out "$RUNNER_TEMP/page"
           python3 web/ui/build_page.py --demo --out "$RUNNER_TEMP/demo.html"
 
-      # The Phone Link page is built from the same files: a change to them must not break it. It is
-      # published by hand only (phone-page.yml).
+      # The Phone Link page is built from the same files: a change to them must not break it. A release
+      # publishes it (release.yml, job site-pages).
       - name: Phone Link, wire format and publishing script
         run: |
           node web/ui/tests/ble_proto_test.js
           python3 tools/ble-phone/ble_check.py --selftest
-          python3 tools/ble-phone/test_publish.py
+          python3 tools/test_site_pages.py
 
       - name: Tests of the page (nothing asked of the network)
         env:
@@ -246,6 +246,7 @@ jobs:
           node web/ui/tests/live_test.js
           node web/ui/tests/phone_test.js
           node web/ui/tests/ble_page_test.js
+          node web/start/test.js
 
   # The replay tool and its web page compile the firmware's control code (src/orgasm_control.c and
   # others): a firmware change that breaks the replay or the page fails here.

@@ -66,6 +66,7 @@ const check = function (good, what) {
     await page.goto(pageUrl);
     await page.waitForFunction(() => document.body.dataset.ready === "1");
     check(await page.locator("#work").isHidden(), "the working area shows before a file is opened");
+    check(await page.locator("#back").isHidden(), "a page opened from the disk links to a start page it does not have");
 
     // The two files, from the disk.
     await afterRun(async function () {

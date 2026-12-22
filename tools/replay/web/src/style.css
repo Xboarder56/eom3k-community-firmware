@@ -103,6 +103,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
 .top, main, footer { max-width: 1480px; margin: 0 auto; padding: 0 var(--gap); }
 .top { padding-top: 14px; padding-bottom: 4px; }
 .brand-row { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; justify-content: space-between; }
+.name-row { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: baseline; }
+.back { display: inline-block; padding: 11px 0; color: var(--muted); text-underline-offset: 3px; white-space: nowrap; }
 .brand { font-weight: 700; letter-spacing: 0.02em; }
 .build { margin: 0; }
 footer { padding-top: 8px; padding-bottom: 32px; max-width: 1480px; }

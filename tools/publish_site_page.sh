@@ -1,19 +1,25 @@
 #!/bin/sh
-# Put the Bluetooth page (Phone Link: web/ui/build_page.py --pages, doc/WebUI.md) on gh-pages in its
-# own folder, next to the update feeds and the replay page, which are left exactly as they are.
+# Put the phone page (Phone Link: web/ui/build_page.py --pages) or the start page (web/start) on
+# gh-pages in its own folder, next to the update feeds and the replay page, which are left exactly as
+# they are. doc/Building.md, "The project's web pages".
 #
 # Usage (CI): GH_TOKEN=... GITHUB_REPOSITORY=owner/repo \
-#   tools/publish_phone_page.sh "<commit message>" <the built index.html> [folder, default: phone]
+#   tools/publish_site_page.sh "<commit message>" <the built index.html> <folder>
 #
-# The folder is phone (or phone/test, for a page of the test channel). Only <folder>/index.html is
-# written, so publishing phone/ keeps phone/test/ and the other way round.
+# The folder says which page it must be:
+#   phone        the phone page of the latest final release
+#   phone/test   the phone page of a release candidate (web/ui/build_page.py --pages --test)
+#   start        the start page
+# Only <folder>/index.html is written, so publishing phone/ keeps phone/test/ and the other way round.
 #
 # The update feeds are the site's root (version.txt, index.html) and test/ (tools/make_feed.py);
 # the replay page is replay/ (tools/publish_replay_page.sh). This script changes one file and
 # nothing else:
-#   - the folder can only be phone or phone/test;
-#   - the page must be the Bluetooth build: no network access (connect-src 'none'), the Bluetooth
-#     connection (BleConn), and no WebSocket connection to a device ("new Conn(");
+#   - no other folder is taken;
+#   - the page must be the one that belongs there: the phone page has no network access
+#     (connect-src 'none'), the Bluetooth connection (BleConn) and no WebSocket connection to a device
+#     ("new Conn("), and a test version goes to phone/test only; the start page says that it is one
+#     and has no script;
 #   - every other file of the site is compared before and after, and nothing is published if any
 #     of them differs;
 #   - gh-pages must exist already: the first feed creates the site, not this script.
@@ -28,20 +34,27 @@ export LC_ALL
 
 message="$1"
 page="$2"
-folder="${3-phone}"
+folder="${3-}"
 
+has() { grep -q -- "$1" "$page"; }
+is_phone_page() { has "connect-src 'none'" && has "new BleConn(" && ! has "new Conn("; }
+
+if [ ! -s "$page" ]; then
+    echo "$page: no such page." >&2
+    exit 1
+fi
 case "$folder" in
-    phone | phone/test) ;;
+    phone) is_phone_page && ! has 'data-channel="test"' ||
+        { echo "$page is not the phone page of a release (web/ui/build_page.py --pages)." >&2; exit 1; } ;;
+    phone/test) is_phone_page && has 'data-channel="test"' ||
+        { echo "$page is not a test version of the phone page (web/ui/build_page.py --pages --test)." >&2; exit 1; } ;;
+    start) has '<meta name="eom-page" content="start">' && has "default-src 'none'" && ! has "<script" ||
+        { echo "$page is not the start page (web/start/index.html)." >&2; exit 1; } ;;
     *)
-        echo "Folder \"$folder\": phone or phone/test only." >&2
+        echo "Folder \"$folder\": phone, phone/test or start only." >&2
         exit 1
         ;;
 esac
-if [ ! -s "$page" ] || ! grep -q "connect-src 'none'" "$page" || ! grep -q "new BleConn(" "$page" ||
-    grep -q "new Conn(" "$page"; then
-    echo "$page is not the built Bluetooth page (web/ui/build_page.py --pages)." >&2
-    exit 1
-fi
 page="$(cd "$(dirname "$page")" && pwd)/$(basename "$page")"
 
 # PAGES_REMOTE overrides the destination (local dry runs).

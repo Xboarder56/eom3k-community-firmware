@@ -1,6 +1,6 @@
 # Phone Link tools
 
-Bench and publishing tools for Phone Link, the device's Bluetooth LE link to a phone
+Bench tools for Phone Link, the device's Bluetooth LE link to a phone
 ([doc/BLE.md](../../doc/BLE.md) protocol 1.0; the page: [doc/WebUI.md](../../doc/WebUI.md#phone-link)).
 
 ```
@@ -9,13 +9,11 @@ python3 tools/ble-phone/ble_check.py --scan              # devices advertising P
 python3 tools/ble-phone/ble_check.py                     # connect, Info, Live, a few commands (changes nothing)
 python3 tools/ble-phone/ble_check.py --stop              # also writes the Stop characteristic at the end
 python3 tools/ble-phone/ble_check.py --lease --stop      # the lease: runs the motor slowly, then goes quiet
-python3 tools/ble-phone/test_publish.py                  # tests of tools/publish_phone_page.sh (local only)
 ```
 
 | File | What it is |
 |---|---|
 | `ble_check.py` | Bench check from a computer: scans, connects, reads Info (link state, MTU, lease), subscribes to TX and Live, sends `info`, `getState`, `streamEvents` and `logGet` (must be `not_over_ble`) as framed messages, keeps the link with a keepalive every second and counts Live readings. `--stop` and `--lease` are the only options that act on the motor. `--selftest` checks its own Python codec against the vectors. |
-| `test_publish.py` | Tests of `tools/publish_phone_page.sh` against a local git repository standing in for GitHub: the page lands in `phone/`, the update feeds and the replay page stay byte for byte. |
 
 ## Install (for ble_check.py on a device)
 

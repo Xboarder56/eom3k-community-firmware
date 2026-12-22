@@ -26,15 +26,16 @@ firmware's page is built without it, byte for byte as before; nothing under web/
 embedded.
 
 --pages writes web/ui/dist/phone/index.html: the Bluetooth build ("Phone Link", doc/WebUI.md and
-doc/BLE.md), published on GitHub Pages (tools/publish_phone_page.sh). It talks to the device over
+doc/BLE.md), published on GitHub Pages (tools/publish_site_page.sh). It talks to the device over
 Web Bluetooth only: the files in PAGES_JS go in before app.js, lines between "// @pages-begin" and
 "// @pages-end" are kept, lines between "// @ws-begin" and "// @ws-end" (the WebSocket connection)
 are dropped, style_ble.css is added, and a Content-Security-Policy allows no network access at all
 (Web Bluetooth is not network access). The firmware's page is the other way round: the marker
 lines are comments, so it is byte for byte what it was without them, and the build fails if
-anything of the Bluetooth build reaches it (PROD_FORBIDDEN).
+anything of the Bluetooth build reaches it (PROD_FORBIDDEN). With --pages, --version X names the
+firmware the page belongs to, on its start screen, and --test marks a test version (for /phone/test/).
 
-usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages]
+usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages [--version X] [--test]]
 """
 import argparse
 import gzip
@@ -285,10 +286,19 @@ def build_demo(minify=True):
     return html.encode("utf-8")
 
 
-def build_pages(minify=True):
+def build_pages(minify=True, version="", test=False):
     """Return the Bluetooth page's bytes and its gzipped size (see the top of this file)."""
-    data, gz = build(minify, dev=False, pages=True)
-    return data, len(gz)
+    data, _ = build(minify, dev=False, pages=True)
+    html = data.decode("utf-8")
+    attributes = ' data-channel="test"' if test else ""
+    if version:
+        if not re.fullmatch(r"[0-9A-Za-z.+_-]{1,64}", version):
+            raise BuildError("not a version: %r" % version)
+        attributes += ' data-version="%s"' % version
+    if html.count('<html lang="en">') != 1:
+        raise BuildError('the Bluetooth build expects <html lang="en"> once in the page')
+    data = html.replace('<html lang="en">', '<html lang="en"%s>' % attributes).encode("utf-8")
+    return data, len(gzip.compress(data, compresslevel=9, mtime=0))
 
 
 def _write_if_changed(path, data):
@@ -328,13 +338,18 @@ def main(argv=None):
     ap.add_argument("--dev", action="store_true", help="keep the development-only code (never for the firmware)")
     ap.add_argument("--demo", action="store_true", help="write the standalone demo page, web/ui/dist/demo.html (or --out FILE)")
     ap.add_argument("--pages", action="store_true", help="write the Bluetooth page for GitHub Pages, web/ui/dist/phone/index.html (or --out FILE)")
+    ap.add_argument("--version", default="", help="with --pages: the firmware version the page belongs to")
+    ap.add_argument("--test", action="store_true", help="with --pages: a test version, for /phone/test/")
     args = ap.parse_args(argv)
+    if (args.version or args.test) and not args.pages:
+        print("web UI build failed: --version and --test go with --pages", file=sys.stderr)
+        return 1
     if args.pages:
         if args.dev or args.demo:
             print("web UI build failed: --pages goes with neither --dev nor --demo", file=sys.stderr)
             return 1
         try:
-            data, gz_len = build_pages(not args.no_minify)
+            data, gz_len = build_pages(not args.no_minify, args.version, args.test)
         except BuildError as e:
             print("web UI build failed: %s" % e, file=sys.stderr)
             return 1

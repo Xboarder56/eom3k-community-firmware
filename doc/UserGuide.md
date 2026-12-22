@@ -577,8 +577,8 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 
 Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Phone Link lets a paired
 phone control the device over Bluetooth, without Wi-Fi, for control at close range. It needs Bluetooth
-on, and on the phone the page described in [WebUI.md, Phone Link](WebUI.md#phone-link): Chrome on
-Android, or Chrome or Edge on a computer. No iPhone browser can do it.
+on, and on the phone the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome
+or Edge on a computer. No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
 
 **Know what stops when the phone is lost** (out of range, battery empty, page closed):
 
