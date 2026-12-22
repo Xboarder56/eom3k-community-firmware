@@ -63,6 +63,9 @@ jobs:
       - name: WebSocket.md matches the code
         run: python3 tools/ws-stress/doc_check.py
 
+      - name: One module writes the motor (also checked by every build)
+        run: python3 tools/motor_owner_check.py --self-test && python3 tools/motor_owner_check.py
+
       # Every on-device menu drawn on the host with the firmware's own UI code (tools/ui-render):
       # a blank screen, a menu that no longer opens or a UI file that stops compiling fails here.
       - name: Device menus render (tools/ui-render --check)
