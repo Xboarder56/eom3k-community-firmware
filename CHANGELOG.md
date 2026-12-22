@@ -185,6 +185,8 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
+  kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less
   than about 25 ms): it acted only on a normal press, when the button came up. So a long, firm push
   left the motor running. STOP now stops the motor as the button goes down, however long it is

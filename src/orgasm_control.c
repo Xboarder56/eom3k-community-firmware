@@ -573,6 +573,9 @@ static void orgasm_control_updateMotorSpeed() {
                     jitter_max > 0 ? esp_random() % (unsigned long)jitter_max : 0;
                 controller->stop();
                 output_state.motor_speed = 0;
+                // Before the event: its handlers (plugins) run first and can take their time. The
+                // toys are told by the _set_speed below.
+                eom_hal_set_motor_speed(0);
                 arousal_state.update_flag = ocTRUE;
                 // Handlers get the arguments they always got; one that wants the reason asks.
                 denial_reason = control_over_name(over);
