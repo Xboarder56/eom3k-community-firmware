@@ -248,6 +248,69 @@ test('session: seen from hidden tabs and lost connections', async () => {
   check('session: no page errors', page.errors.length === 0, page.errors);
 });
 
+// ---- buttons that stay while their part is updated ----
+
+const focused = (page) => page.evaluate(() => document.activeElement.textContent.slice(0, 20));
+
+test('calibration: Stop takes every click', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_cal_enabled=1&calrest=60000');
+  const page = await open(dev);
+  await page.click('#cal-card > summary');
+  const stop = page.locator('#cal-card .cal-actions button', { hasText: 'Stop' });
+  const again = page.locator('#cal-card button', { hasText: /^(Calibrate|Try again)$/ });
+  let sent = 0;
+  const rounds = 10;
+  for (let i = 0; i < rounds; i++) {
+    await again.click();
+    await stop.waitFor({ timeout: 6000 });
+    await sleep(400 + i * 30);
+    await stop.scrollIntoViewIfNeeded();
+    const b = await stop.boundingBox();
+    const t = await dev.now();
+    // A click as a hand does it: 0.12 s between press and release.
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await sleep(120);
+    await page.mouse.up();
+    if (await until(async () => (await dev.frames(t)).some((f) => f.calibrate && f.calibrate.action === 'abort'), 800)) sent++;
+    else await stop.dispatchEvent('click');
+    await again.waitFor({ timeout: 6000 });
+  }
+  check('calibration: every click on Stop arrives (' + rounds + ' of 0.12 s)', sent === rounds, sent);
+  await again.click();
+  await stop.waitFor({ timeout: 6000 });
+  await stop.focus();
+  await sleep(1200);
+  check('calibration: Stop keeps the keyboard focus', (await focused(page)) === 'Stop', await focused(page));
+  const left = page.locator('#cal-card .cal p.small.muted');
+  const a = await left.innerText();
+  await sleep(1500);
+  check('calibration: its texts go on', a !== (await left.innerText()) && /s left/.test(a), a);
+  await page.keyboard.press('Enter');
+  await again.waitFor({ timeout: 6000 });
+  check('calibration: stopped with the keyboard', /Calibration stopped/.test(await text(page, '#cal-card .cal')));
+  check('calibration: no page errors', page.errors.length === 0, page.errors);
+});
+
+test('banner and save bar keep the focus', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#settings' });
+  const box = page.locator('#p-settings [data-key="cooldown_delay_ms"] input').first();
+  await box.fill('2500');
+  await page.locator('#savebar button', { hasText: 'Discard' }).focus();
+  await sleep(6500); // a poll of the state on the way
+  check('save bar: its button keeps the focus', (await focused(page)) === 'Discard', await focused(page));
+  await page.keyboard.press('Enter');
+  check('save bar: Discard with the keyboard', (await box.inputValue()) === '1000' && !(await page.locator('#savebar').isVisible()), await box.inputValue());
+  await dev.get('/_mock/down?s=12');
+  await page.locator('#banners button', { hasText: 'Reconnect' }).waitFor({ timeout: 5000 });
+  await sleep(4200); // well into the retries, 2 s or more apart
+  await page.locator('#banners button', { hasText: 'Reconnect' }).focus();
+  await sleep(2500);
+  check('banner: Reconnect keeps the focus while the seconds count down', (await focused(page)) === 'Reconnect', await focused(page));
+});
+
 // ---- loading ----
 
 test('loading: a page cut off part way', async () => {

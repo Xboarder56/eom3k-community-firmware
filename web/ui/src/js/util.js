@@ -38,6 +38,14 @@ function clear(el, ...kids) {
   return add(el, kids);
 }
 
+// As clear(el, build()), but only when key is another one than the last time: a button that is
+// replaced between press and release gets no click, and one with the focus loses it.
+function renew(el, key, build) {
+  if (el.renewKey === key) return;
+  el.renewKey = key;
+  clear(el, build());
+}
+
 function setText(el, v) {
   const s = v == null ? '' : String(v);
   if (el.textContent !== s) el.textContent = s;

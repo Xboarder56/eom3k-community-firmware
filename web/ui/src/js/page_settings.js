@@ -185,10 +185,13 @@ const pageSettings = {
     bar.hidden = !d.length || !onPage('settings') || isLocked();
     document.body.classList.toggle('has-savebar', !bar.hidden);
     if (bar.hidden) return;
-    clear(bar,
-      h('span.grow', { text: d.length + (d.length === 1 ? ' unsaved change' : ' unsaved changes') }),
-      h('button', { type: 'button', text: 'Discard', onclick: () => this.discard() }),
-      h('button.primary', { type: 'button', text: 'Save', disabled: !conn.open, onclick: (e) => busy(e.currentTarget, () => this.save(), 'Not saved') }));
+    // Built once: this runs at every key typed and every poll, and its buttons keep the focus.
+    if (!bar.firstChild) {
+      this.saveBtn = h('button.primary', { type: 'button', text: 'Save', onclick: (e) => busy(e.currentTarget, () => this.save(), 'Not saved').then(() => this.updateBar()) });
+      add(bar, h('span.grow'), h('button', { type: 'button', text: 'Discard', onclick: () => this.discard() }), this.saveBtn);
+    }
+    setText(bar.firstChild, d.length + (d.length === 1 ? ' unsaved change' : ' unsaved changes'));
+    this.saveBtn.disabled = !conn.open || !!this.saveBtn.dataset.busy;
   },
   discard() {
     for (const f of this.dirty()) for (const g of this.copies(f.key)) g.set(f.base);

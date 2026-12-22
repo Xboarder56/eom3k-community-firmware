@@ -231,6 +231,10 @@ Bluetooth stack is short of buffers, and a real session.
   reads the whole list and shows the newest first.
 - **Web page: a page load that was cut off left a STOP button that did nothing** and did not say so. Until the
   page has loaded completely, the button now says "Loading: use the STOP button on the device".
+- **Web page: Stop in the calibration missed about half of all mouse clicks,** because the card was built anew
+  four times a second and a button replaced under the pointer gets no click. (Touch worked, and the motor
+  is off during a calibration.) The buttons of the calibration, the Save bar and the "Not connected" banner now stay
+  in place, so they also keep the keyboard focus.
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

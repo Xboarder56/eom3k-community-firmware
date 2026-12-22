@@ -279,8 +279,13 @@ async function setDeviceLock(locked) {
 // Not connected: what to do about it (the STOP button on the device) is on this page's STOP
 // button, which is always on screen (stopCtl.show); the banner does not repeat it.
 function renderBanners() {
-  const root = clear($('#banners'));
-  if (conn.state !== 'open' && everConnected && conn.state !== 'paused') {
+  const off = conn.state !== 'open' && everConnected && conn.state !== 'paused';
+  renew($('#banners'), JSON.stringify([off, store.restartKeys, conn.open, store.otherTabs]), () => bannerList(off));
+}
+
+function bannerList(off) {
+  const root = document.createDocumentFragment();
+  if (off) {
     root.appendChild(h('div.banner.danger', { role: 'alert' },
       h('span.grow', { text: 'Not connected. The device carries on as it was.' }),
       h('button.small', { type: 'button', text: 'Reconnect', onclick: () => conn.now() })));
@@ -295,6 +300,7 @@ function renderBanners() {
   if (store.otherTabs) {
     root.appendChild(h('div.banner', null, h('span.grow', { text: 'Open in another tab too. Each tab uses one of the device\'s four connections.' })));
   }
+  return root;
 }
 
 // The knob's light: from getState knobLight, and the knob_light event between polls (app.js). A
@@ -326,7 +332,7 @@ function renderStatusPills() {
   const locked = s && s.lock && s.lock.locked;
   lock.hidden = !locked;
   if (locked) {
-    clear(lock, icon('lock'), h('span', { text: 'Locked' }));
+    if (!lock.firstChild) add(lock, icon('lock'), h('span', { text: 'Locked' }));
     const t = 'The device buttons and knob are locked' + (s.lock.reason ? ': ' + s.lock.reason : '') + '. Opens the Device page, where Unlock is.';
     lock.title = t;
     lock.setAttribute('aria-label', t);
