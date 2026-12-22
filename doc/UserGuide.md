@@ -124,12 +124,15 @@ has run normally for 30 seconds it keeps the new version. If it is switched off,
 restarts, before then, it goes back to the version it had before. You can then simply install the
 update again.
 
+A device that came with 2.0.0 or older, and was never flashed over USB since, does not go back by itself.
+Keep the firmware file of the version you have on the SD card before you update.
+
 ### Update channels: joining or leaving the test channel
 
 There are two channels:
 
 - **Stable** (the default): releases only.
-- **Test**: every test build, and each release. Test builds are for trying out new features
+- **Test**: every test build, release candidate and release. Test builds are for trying out new features
   before a release; they may have problems.
 
 The channel is the `remote_update_url` setting. There is no menu item for it. To change it, edit
@@ -168,6 +171,23 @@ The arousal level at which the motor stops (a denial). Lower stops sooner. The m
 2048; a value below 10 works as 10. In automatic mode you can also turn the knob on the main
 screen to change it, from 10 to 2048. A higher value set in `config.json` (up to 65535) is not
 raised further by the knob, and stays as it is until you turn the knob down.
+
+### Vibration Mode
+
+Main Menu > Edging Settings > **Vibration Mode**
+
+How the motor runs in automatic mode, between Motor Min Speed and Motor Max Speed:
+
+- **Ramp/Stop** (the default): speeds up slowly and stops at the Arousal Limit.
+- **Depletion**: speeds up too, but eases off as arousal rises.
+- **Enhancement**: speeds up with arousal. **It does not stop at the limit.**
+- **Pattern**: a smooth wave, 10 seconds long.
+- **Tide, Staircase, Heartbeat, Surge** (since 2.1.3, experimental): slow swells; twelve steps, four up and
+  one back; a double pulse that gets faster; a low hum with bursts at random. They stop at the limit like
+  Ramp/Stop. Heartbeat and Surge change speed fast, which can make the device stop sooner.
+
+**Motor Ramp Time 0** (Motor & Cooldown) means full speed at once, at the start and after every pause (since
+2.1.3; before, the motor stayed at Motor Min Speed). Details: [Configuration.md](Configuration.md).
 
 ### Calibrate Limit
 
@@ -619,7 +639,7 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Phone Link lets a paired
 phone control the device over Bluetooth, without Wi-Fi, for control at close range. It needs Bluetooth
 on, and on the phone the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome
-or Edge on a computer. No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
+or Edge on a computer (a release candidate has its page at `/phone/test/` instead). No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
 
 **Know what stops when the phone is lost** (out of range, battery empty, page closed):
 
