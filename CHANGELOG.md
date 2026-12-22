@@ -292,6 +292,8 @@ and no iPhone was tried.
 - **Closing or restarting a Bluetooth scan** at the moment a toy was found could crash the device.
 - **Half a message on a weak connection:** a reply the network took only in part was left unfinished, and
   the client read the next one as its rest. The device now finishes it or closes the connection.
+- **`info` and `pluginList`** lost up to 2 KB of memory until the next restart each time they ran short of
+  it, and `configList` left settings out. They answer `no_memory` now.
 - **Opening UI Settings > Language** read every `.json` file on the card whole: with a plugin of 48 KB it
   took nearly all the memory there is. It takes about 3 KB now.
 
