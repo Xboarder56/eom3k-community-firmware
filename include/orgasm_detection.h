@@ -65,6 +65,12 @@ void orgasm_detection_tick(uint16_t pressure, uint16_t arousal);
 // State getters for UI, logging, and API, etc. Future BLE client; read me!
 
 orgasm_detect_state_t orgasm_detection_get_state(void);
+/**
+ * Whether Clench Boost (od_clench_arousal_boost) adds to arousal at this step: a clench or a rhythm
+ * is seen, and it has not yet lasted od_sustained_fallback_ms. In AUTO and SUSTAINED the sustained
+ * fallback decides that by itself, by ending the state.
+ */
+bool orgasm_detection_boost_active(void);
 const char* orgasm_detection_get_state_str(void);
 uint8_t orgasm_detection_get_peak_count(void);
 long orgasm_detection_get_sustained_ms(void);

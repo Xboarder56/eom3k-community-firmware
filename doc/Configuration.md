@@ -1,9 +1,18 @@
 # Configuration
 
 Settings live in `config.json` at the root of the SD card. [`examples/config.json`](../examples/config.json)
-lists every setting at its firmware default (Wi-Fi name and password are placeholders). You only
-need the keys you want to change: missing keys keep their default, and out-of-range values are
-clamped with a warning in the serial log.
+lists the settings at their firmware defaults, except that Wi-Fi is on, with a placeholder name and
+password. You only need the keys you want to change: missing keys keep their default, and an
+out-of-range value becomes the nearest one allowed, with a warning in the serial log. A value the
+setting cannot hold at all is ignored instead: a text for a number, or anything outside 0-255 for
+`motor_max_speed`, `motor_min_speed`, `sensor_sensitivity`, `led_brightness` and
+`pressure_smoothing`. In the file the setting then has its default; over `configSet` it stays as it
+was.
+
+A card without a settings file gets one at the start (*2.1.3*), with every setting at its default. None
+is written while a `config.json`, `config.json.bak` or `config.json.bad` is there, readable or not. So to
+go back to the defaults, delete `config.json` and `config.json.bak`: with the second one left, it is
+loaded instead.
 
 Ways to change a setting:
 
@@ -13,6 +22,9 @@ Ways to change a setting:
 - editing `config.json` on the SD card and restarting.
 
 `$version` is the config file format. Leave it as it is: the firmware upgrades older files itself.
+From 1.2.0 or older (*2.1.3*), `edge_delay`, `max_additional_delay`, `minimum_on_time` and
+`motor_start_speed` become `cooldown_delay_ms`, `cooldown_random_ms`, `arousal_holdoff_ms` and
+`motor_min_speed`, unless the file already has those.
 
 ## How edging works
 
@@ -38,10 +50,10 @@ SD logging) no longer stretches them.
 | Setting | What the number means in practice |
 |---|---|
 | `motor_ramp_time_s` | The ramp from `motor_min_speed` to `motor_max_speed` takes about **1.4 times** this value: 60 takes about 85 s. *2.1.3* 0 is no ramp: Ramp/Stop and Depletion go to `motor_max_speed` at once, at the start and after every cooldown (up to 2.1.2 they stayed at `motor_min_speed`). |
-| `arousal_decay_rate` | Percentage of arousal kept per 1.42 s, about two thirds per second at the default 60. At low arousal it fades at least about **35 points per second**, whatever the value, so high values behave much alike. |
-| `arousal_decay_mode` | `0` (default): the decay described above. `1`: plain exponential; the rate is exactly the percentage kept per second, with no minimum loss. Mode 1 makes arousal fade faster, so it needs re-tuning. |
+| `arousal_decay_rate` | Percentage of arousal kept per 1.42 s, about two thirds per second at the default 60. At low arousal it fades at least about **35 points per second**, whatever the value, so high values behave much alike. 1-99; 0 works as 1 and 100 as 99. |
+| `arousal_decay_mode` | `0` (default): the decay described above. `1`: plain exponential; the rate is exactly the percentage kept per second, with no minimum loss. Which is faster depends on the height: from 600, arousal is down to a tenth after 4.5 s with mode 1 and 5.2 s with mode 0; from 172, after 4.5 s and 3.4 s (simulated, rate 60). So it needs re-tuning. |
 | `od_clench_arousal_boost_amount` | Points added per loop step while a clench is detected, about 35 times per second. |
-| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (1-100). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing no longer change with it: a device set to another value behaves as it would at 50. |
+| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (10-100; *2.1.3* lower values are raised to 10). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing do not change with it, but the height of a squeeze is read less exactly with fewer readings: at 10 arousal is about 3 % lower than at 50, at 100 about the same (simulated). |
 
 Settings in milliseconds (`cooldown_delay_ms`, `arousal_holdoff_ms`, all `od_*_ms`) were always real
 time and are unchanged.
@@ -53,14 +65,15 @@ time and are unchanged.
 | `sensitivity_threshold` | 600 | The Arousal Limit: arousal at which the motor stops. Lower stops sooner. 10-2048 from the menu and the main-screen knob; up to 65535 in the config file or over the API. |
 | `motor_min_speed`, `motor_max_speed` | 10, 128 | Speed range of the automatic ramp (0-255). |
 | `motor_ramp_time_s` | 30 | See the timing table. |
-| `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. |
+| `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. *2.1.3* It goes on by the clock in manual mode: STOP or MANUAL and then AUTO starts automatic mode in what is left of it, with the motor off. |
 | `cooldown_random_ms` | 1000 | Up to this much random time added to each cooldown. 0 for none. |
-| `arousal_holdoff_ms` | 1000 | After the motor restarts, arousal is not checked against the limit for this long. |
+| `arousal_holdoff_ms` | 1000 | After the motor starts, arousal is not checked against the limit for this long, so the motor does not stop at the limit in that time. 0-30000; *2.1.3* a higher value is lowered to 30000 (30 s, the menu's top) however it is set. |
 | `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement (the motor speeds up with arousal; **it does not stop at the limit**: there it goes to `motor_max_speed` and stays, with no denial and no cooldown), 4 Pattern (since 2.1.1-dev.17: a smooth wave from `motor_min_speed` to `motor_max_speed` and back, one wave every 10 s, starting at the minimum; it stops at the limit like Ramp/Stop and starts again at the minimum after the cooldown; before, the motor stayed off), and since 2.1.3 four experimental waveforms (not tried on a device): 5 Tide (slow swells, a mix of an 11 s and a 29 s wave, never under 40 % of the ramp), 6 Staircase (12 levels, a step every 8 s, four up and one back, about 2 min 15 s to the top; `motor_ramp_time_s` does not change it), 7 Heartbeat (two 0.13 s pulses at the ramp's height and a rest at 35 % of it, a beat every 1.2 s at the start of the ramp and every 0.6 s at its top), 8 Surge (30 % of the ramp, and every 6 to 18 s a burst to the ramp's height for 1.5 to 3 s, at random). All four stay between `motor_min_speed` and `motor_max_speed`, stop at the limit like Ramp/Stop and start again from the beginning after the cooldown; with `motor_ramp_time_s` 0 Tide, Heartbeat and Surge start at full height at once. Heartbeat and Surge change speed fast, and the motor's vibration shows in the pressure reading, so they may stop sooner. 2.1.2 and older read 5 to 8 as 4 (Pattern). 0 (`global_sync`) is accepted but has no controller of its own: it runs as Depletion. |
-| `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, from a plugin or the console applies on the next control tick, without a restart. |
-| `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). |
+| `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, or from a plugin applies on the next control tick, without a restart. |
+| `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). Squeezes then read smaller, more so with a higher `pressure_smoothing`: at 30 and up, normal squeezes no longer reached a limit of 300 in simulation, so the motor did not stop. |
+| `sensor_sensitivity` | 128 | Sensor Sensitivity (Edging Settings > Sensor & Scaling), the gain of the pressure sensor, 0-255; the sensor has 128 steps, so neighbouring values can be the same. Higher makes the resting pressure and every squeeze read larger. Aim for a resting pressure of about 60 to 70 % of the range when inflated, so that a squeeze still has room above it. Squeezes change size with it: set the Arousal Limit again afterwards (Calibrate Limit). |
 | `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
-| `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit, as always. |
+| `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit. Coming from 0.x or 1.0.1 and older: there a small dip in the pressure started the measurement of a squeeze again, so the same squeezes add more arousal now, and the limit needs setting again. |
 | `arousal_early_stop` | false | Early Stop. Stop as soon as the squeeze in progress would take arousal over the limit, instead of at its peak. See "Early Stop" below. |
 | `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings > Sensor & Scaling: "Limit Scaling". See "Pressure calibration" below. |
 | `cal_ref_clench` | 0 | The reference clench size, sensor counts (0: none yet). Set by the first applied pressure calibration and by "Set Reference". 0-4095. |
@@ -142,6 +155,9 @@ The screens, in order:
      and "Limit now". With the default 100, one firm squeeze from rest reaches the limit. APPLY
      makes it the Arousal Limit, saves it, and returns to Edging Settings on the "Arousal Limit"
      row with the message "Arousal Limit set to N."; BACK keeps the current one.
+   - "! Squeezes do not count" (*2.1.3*): the squeeze is smaller than `arousal_peak_min_amplitude`, so
+     such squeezes add nothing to arousal and **the motor would never stop**, whatever the limit.
+     Lower that setting, or put it back to 0, before you use the limit.
    - "! Sensor near its top": three squeezes on top of the resting pressure do not fit in the
      sensor's range (4095). Let some air out or lower `sensor_sensitivity`.
    - "! Noise high for limit": the noise is more than half of the smallest rise that counts at
@@ -292,13 +308,13 @@ works". The keys:
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
 | `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
-| `od_arousal_gate_percent` | 70 | Detection only arms once arousal is at least this percentage of the Arousal Limit (half of it for a report by rhythm). 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
+| `od_arousal_gate_percent` | 70 | A clench wakes the detector only while arousal is at least this percentage of the Arousal Limit. It is checked again when an orgasm is reported: the same level for a long clench (see "The long-clench rule and the arousal gate" below), half of it for a rhythm or a series. 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
-| `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path). |
+| `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path), if arousal is still at `od_arousal_gate_percent` then. With the default gate a steady hold is not reported; see below. |
 | `od_sustained_dropout_ms` | 500 | Pressure below the threshold this long resets to idle. See the note below before raising it. |
 | `od_peak_min_amplitude` | 40 | Smallest contraction counted on the rhythmic path. |
-| `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before it counts (1-8). |
-| `od_rhythmic_interval_min_ms`, `_max_ms` | 500, 1200 | Allowed time between contractions. |
+| `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before it counts (2-8; *2.1.3* 1 is raised to 2, and the menu keeps to this range). The rhythm rule needs at least 3, so 2 works as 3 there; in series mode 2 is two contractions. |
+| `od_rhythmic_interval_min_ms`, `_max_ms` | 500, 1200 | Allowed time between contractions. The minimum may not be above the maximum: *2.1.3* the menu lowers the minimum to the maximum and says so; over `configSet` and in the file the maximum is raised to the minimum. |
 | `od_rhythmic_interval_variance_ms` | 200 | How regular the series must be. |
 | `od_rhythmic_timeout_ms` | 1500 | No contraction for this long: back to the sustained path. |
 | `od_relax_gate` | false | Relaxation rule (opt-in, for testing): a contraction counts toward the rhythm only if the pressure came back below the baseline + `od_relax_gate_counts` since the contraction counted before it. Orgasm Detection > Extras: "Relax Gate". |
@@ -307,22 +323,37 @@ works". The keys:
 | `od_recovery_ms` | 3000 | Time back at the baseline after a detection before the detector is idle again. |
 | `od_auto_rezero_ms` | 0 | Auto Re-zero: un-stick the detector, see below. 0 off; otherwise 30000 or more. Orgasm Detection > Extras: "Auto Re-zero" (Off, 1 min, 2 min, 5 min). |
 | `od_auto_rezero_before_orgasm` | false | Also re-zero before an orgasm has been reported. |
-| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. Edging Settings > Arousal Tuning: "Clench Boost". |
+| `od_clench_arousal_boost` | false | While a clench is detected, add to arousal (so a clench brings the stop sooner). This is the only way the detector affects the motor. *2.1.3* It ends once the clench has lasted `od_sustained_fallback_ms`, in every `od_mode`, until the next clench. Edging Settings > Arousal Tuning: "Clench Boost". |
 | `od_clench_arousal_boost_amount` | 5 | 0-50. See the timing table. |
 | `od_series_min_rise` | 0 | Series mode only: the smallest rise that counts as one contraction, in sensor counts above the lowest reading of the last 2.5 s (0-4095). 0 uses `od_peak_min_amplitude`. Scaled by Limit Scaling. Orgasm Detection > Series (exp.): "Series Min Rise". |
 | `od_series_max_width_ms` | 1000 | Series mode only: the widest a contraction may be at half its height (200-2000 ms). Orgasm Detection > Series (exp.): "Series Max Width". |
 | `od_series_context_gate` | false | Series mode only: report only while automatic mode or a plugin has had the motor on within the last 15 s (manual mode does not count). Orgasm Detection > Series (exp.): "Series Gate". |
 
+### The long-clench rule and the arousal gate
+
+The long-clench rule needs two things: the clench has lasted `od_sustained_fallback_ms`, and arousal
+is at `od_arousal_gate_percent` of the limit at that moment, not only when the clench began. A
+squeeze adds to arousal when it lets go, so while you only hold, arousal fades: over 5 seconds at
+the default decay to a sixth or less. **At the default settings (gate 70 %) a clench that is simply held
+is therefore not reported**, however long it lasts. It is reported if arousal reaches the gate again
+while the clench is still held, for example through squeezes on top of it.
+
+In simulation (three squeezes, then a hold of 10 seconds, in Auto and in sustained only) a gate of
+70 or 50 was never reported, 20 was at limits of 172 and 300, and 10 also at a limit of 600. To have
+held clenches reported, lower `od_arousal_gate_percent` (which also lets the detector start at low
+arousal) or turn on `od_clench_arousal_boost`, which keeps arousal up during the clench (and stops
+the motor sooner). Stock 2.0.4 behaves the same.
+
 ### Raising `od_sustained_dropout_ms`
 
 A long clench counts as an orgasm once the pressure has been above `od_sustained_threshold` for
-`od_sustained_fallback_ms` (5 seconds). `od_sustained_dropout_ms` is how long the pressure may dip
+`od_sustained_fallback_ms` (5 seconds) and arousal is at the gate (see above). `od_sustained_dropout_ms` is how long the pressure may dip
 below the threshold in that time without the count starting again.
 
 Above about 1000, the gaps between separate squeezes are bridged as well: steady, deliberate
 squeezing (one squeeze a second or so, each taller than the threshold) then counts as one long
-clench, and after 5 seconds the detector reports an orgasm (`EVT_ORGASM_START`) although there was
-none. In simulation, six squeezes of 300 counts, one a second, were reported as an orgasm in 8 of
+clench, the squeezes keep arousal up, and after 5 seconds the detector reports an orgasm
+(`EVT_ORGASM_START`) although there was none. In simulation, six squeezes of 300 counts, one a second, were reported as an orgasm in 8 of
 8 runs with 1300 and in none with 500. Keep that in mind if a plugin acts on orgasm events. The
 event itself does not change the motor; `od_clench_arousal_boost`, if on, adds arousal during the
 clench as it does for any long clench.
@@ -366,8 +397,8 @@ Costs, in simulation of a few real recordings (not tested on a device):
 - Deliberate trains of squeezes about a second apart are reported, as they are with it off.
 - A report can come about a second later than with it off, or not at all with `od_relax_gate`
   also on.
-- Denials did not change in these recordings. `od_clench_arousal_boost`, if on, applies for as long
-  as the longer clench lasts.
+- Denials did not change in these recordings. `od_clench_arousal_boost`, if on, can apply for longer,
+  as the clench lasts longer.
 
 ### Series mode (`od_mode` 3, experimental)
 
@@ -415,10 +446,16 @@ last longer than in Auto, which those reports would have ended, or end sooner, a
 event and plugins. It never stops or starts the motor itself; denials are arousal against the
 limit as in every mode. With Clench Boost off (the default) it does not affect the motor
 at all: the motor and every stop are the same as in Auto. With the boost on, arousal rises while
-the detector's state is "clench" or "rhythm", and series mode changes how long that state lasts:
-longer, because the long-clench fallback and the rhythm confirmation that end it in Auto are left
-out, and shorter, because a series report ends it. Arousal, and so when the motor stops, can then
-differ from Auto.
+the detector's state is "clench" or "rhythm", but for `od_sustained_fallback_ms` from the start of
+the clench at most. Series mode changes how long that state lasts: longer, because the long-clench
+fallback and the rhythm confirmation that end it in Auto are left out, and shorter, because a
+series report ends it. Arousal, and so when the motor stops, can then differ from Auto.
+
+*2.1.3* The time limit on the boost is new in series and rhythmic-only mode. Before, a resting
+pressure that rose and stayed up (air added) kept the boost on, arousal over the limit and the motor
+off for good. After such a rise the boost stays off until the pressure has been back near the old
+rest or Auto Re-zero has taken the new one (with `od_auto_rezero_before_orgasm`, if nothing was
+reported).
 
 **Its values are not fitted to anyone's recordings.** The interval bounds, the count and the
 relaxation level are the existing rhythm settings; the width limit is from published measurements
@@ -457,7 +494,7 @@ orgasm and then waits for the pressure to return to the old zero point, which ne
 stays in its detected state for the rest of the session and reports nothing more. Like a kitchen
 scale zeroed with a light bowl that then gets a heavier one: it shows "weight added" forever.
 
-This does not affect arousal, the motor or edging (unless `od_clench_arousal_boost` is on). It
+This does not affect arousal, the motor or edging, unless `od_clench_arousal_boost` is on. It
 silences the detector's events and its columns in recordings.
 
 With `od_auto_rezero_ms` set (120000, two minutes, is a good value), once the pressure has stayed
@@ -510,7 +547,7 @@ optionally the summer-time name and the rules for when it starts and ends. Examp
 Names are 3 to 10 letters, or 3 to 10 letters, digits, `+` and `-` in `<...>` (`<+0530>-5:30`).
 Offsets are `[+-]hh[:mm[:ss]]`, hours up to 24; a rule's time after `/` has no sign, hours up
 to 167. At most 63 characters. A `configSet` or `setTime` with anything else is refused; in
-`config.json` or from the console it is replaced by `UTC0`, with a warning in the serial log.
+`config.json` it is replaced by `UTC0`, with a warning in the serial log.
 
 ### Automatic recordings
 
@@ -560,13 +597,40 @@ A mark is a note in the recording that says "this moment matters". There are two
 A recording that `record_auto_sessions` starts shows no "Recording started" message, so the first
 click of a session is a mark and not the dismissal of that message.
 
+## Screen, knob light and other settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `screen_dim_seconds` | 0 | Screen Dim Delay (UI Settings): dim the screen after this many seconds without a button press or knob turn. 0 off. |
+| `screen_timeout_seconds` | 0 | Screen Timeout: turn the screen off after this many seconds. 0 off. |
+| `enable_screensaver` | false | Screensaver: show one at the dim level when Screen Timeout runs out, instead of turning the screen off. |
+| `led_brightness` | 128 | LED Brightness, the knob's light: 0-255. |
+| `denial_count_mode` | 0 | Denial Display, how the main screen writes the denial count: 0 decimal, 1 "8-Bit" (000 to 255, then 000 again), 2 hex (00 to FF, then 00 again). |
+| `reverse_menu_scroll` | false | Reverse Scroll: turn the knob the other way in menus. |
+| `force_bt_coex` | false | Let Bluetooth and Wi-Fi be on at the same time. Without it, Bluetooth is turned off while Wi-Fi is on. There may be too little memory for both. No menu item. |
+| `classic_serial` | false | Send a line of data over the USB serial port at every control step, for other software: the average pressure, arousal, motor speed, limit in use, then the detector's state, mode, baseline, sustained time, contraction count and last interval. The raw pressure, the first column in 0.x, is not sent. No menu item. |
+
+## Network settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `wifi_on` | false | Wi-Fi, the control page and the WebSocket. Turned off from the page, only the device's Networking menu or the file turns it on again. |
+| `wifi_ssid`, `wifi_key` | empty | Name and password of your Wi-Fi network. |
+| `hostname` | `eom3k` | The device's name on the network. |
+| `mdns_enabled` | true | Announce the device on the local network, so that `<hostname>.local` opens it. |
+| `websocket_port` | 80 | Port of the page and the WebSocket. Not used with `use_ssl`: the port is then 443. |
+| `use_ssl` | false | HTTPS. Needs a certificate and its key on the SD card; without them the server does not start, and only the serial log says why. |
+| `ssl_cacert_path`, `ssl_prvtkey_path` | not set | The certificate and the key on the SD card. Not set: `cert.pem` and `key.pem`. |
+| `bt_on`, `bt_display_name` | false, `Edge-o-Matic 3000` | Bluetooth, and the device's Bluetooth name. |
+| `language_file_name` | empty | Language file on the SD card for the device's screen (UI Settings). Empty is English. |
+
 ## Settings that need a restart
 
 Every setting above applies at once. The settings below are read only when the device starts (the
-network ones also when Wi-Fi connects). A change from `configSet`, the console's `config set` or a
-plugin is stored and saved, but does nothing until the device restarts. `configSchema` marks them
-`"restart": true`, `configSet` replies with `restartNeeded` and `restartKeys`, `config set` prints
-"A restart will be required", and a plugin's `set_system_config` returns 1.
+network ones also when Wi-Fi connects). A change from `configSet` or a plugin is
+stored and saved, but does nothing until the device restarts. `configSchema` marks them
+`"restart": true`, `configSet` replies with `restartNeeded` and `restartKeys`, and a plugin's
+`set_system_config` returns 1.
 
 | Setting | Needs restart | Also applied by |
 |---|---|---|
@@ -604,6 +668,12 @@ screen does not update meanwhile; the motor and stops go on. The SD writer keeps
 waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
 "Screenshot failed." A write that fails later is shown when it ends.
 
+**A card taken out while the device runs** (*2.1.3*) is noticed at the next write to it: a settings
+save, a recording (every 15 seconds at the latest), a screenshot. The card's icon goes out, the
+screen says "SD card is gone: put it in and restart.", and `getState` `sdCard` is false. The card is
+read in at power-on only, so one that was put back works again after a restart. The card is not
+checked at other times: each check would hold up the screen for a second or more once it is gone.
+
 **Saving again while a save runs.** A newer version of a file that is still waiting replaces it
 (the latest settings are written once). A file being written is never changed under the writer:
 the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
@@ -624,11 +694,12 @@ stored upside down.
 
 - loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
   time, and its `/plugincfg` file;
-- choosing a language in the menu (the language file);
+- opening the Language menu, which reads every `.json` file on the card to find the languages (up to
+  two folders deep), and choosing one: not in a session, the limit is not checked meanwhile;
 - installing an update from the card (the Update menu; the device does nothing else then);
 - a restart from the Update menu waits up to 3 s for saves still running;
 - every settings change from a menu asks the HAL whether a card is there
-  (`eom_hal_get_sd_size_bytes`); whether that touches the card was not checked.
+  (`eom_hal_get_sd_size_bytes`), which answers with what it read at power-on and does not touch it.
 
 How long these take was not measured on a device. A settings save on the control loop, before it
 moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make

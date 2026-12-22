@@ -563,3 +563,113 @@ void test_detection_reports_its_source(void) {
     TEST_ASSERT_EQUAL_STRING("sustained", orgasm_detection_get_last_source());
     TEST_ASSERT_NULL(orgasm_detection_get_report_source());
 }
+
+// ---- Clench Boost (orgasm_detection_boost_active)
+
+// The resting pressure rises by 300 and stays: how long (ms) the boost is on in the next 60 s.
+static int boost_ms_after_a_lasting_rise(int mode, bool episode) {
+    start(episode);
+    Config.od_mode = mode;
+    int on = 0;
+    for (int t = 0; t < 60000; t += STEP_MS) {
+        clock_us += STEP_MS * 1000;
+        orgasm_detection_tick(REST + 300, 1000);
+        if (orgasm_detection_boost_active()) on += STEP_MS;
+    }
+    return on;
+}
+
+void test_detection_boost_ends_with_a_lasting_rise_in_every_mode(void) {
+    static const int modes[] = { OD_MODE_AUTO, OD_MODE_SUSTAINED, OD_MODE_RHYTHMIC, OD_MODE_SERIES };
+    for (int episode = 0; episode < 2; episode++) {
+        int in_auto = boost_ms_after_a_lasting_rise(OD_MODE_AUTO, episode);
+        TEST_ASSERT_INT_WITHIN(STEP_MS, 8000, in_auto);
+        for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+            TEST_ASSERT_EQUAL(in_auto, boost_ms_after_a_lasting_rise(modes[i], episode));
+            // Only the boost ends: rhythm and series modes stay in the clench and report nothing.
+            bool reports = modes[i] == OD_MODE_AUTO || modes[i] == OD_MODE_SUSTAINED;
+            TEST_ASSERT_EQUAL(reports ? 1 : 0, orgasm_events);
+            TEST_ASSERT_EQUAL(
+                reports ? OD_STATE_DETECTED : OD_STATE_SUSTAINED, orgasm_detection_get_state()
+            );
+        }
+    }
+}
+
+void test_detection_boost_ends_also_during_a_rhythm(void) {
+    // Regular small swings on the raised pressure (a pulse) keep the state at rhythm in series mode.
+    for (int episode = 0; episode < 2; episode++) {
+        start(episode);
+        Config.od_mode = OD_MODE_SERIES;
+        Config.od_series_min_rise = 200;
+        hold(REST + 300, 1000);
+        for (int i = 0; i < 5; i++) contraction(REST + 300, 60, REST + 300, 900);
+        TEST_ASSERT_EQUAL(OD_STATE_RHYTHMIC, orgasm_detection_get_state());
+        TEST_ASSERT_TRUE(orgasm_detection_boost_active());
+        for (int i = 0; i < 5; i++) contraction(REST + 300, 60, REST + 300, 900);
+        TEST_ASSERT_EQUAL(OD_STATE_RHYTHMIC, orgasm_detection_get_state());
+        TEST_ASSERT_FALSE(orgasm_detection_boost_active());
+        // The rhythm stops, the clench stays: the boost does not start again.
+        for (int t = 0; t < 10000; t += STEP_MS) {
+            hold(REST + 300, STEP_MS);
+            TEST_ASSERT_FALSE(orgasm_detection_boost_active());
+        }
+        TEST_ASSERT_EQUAL(0, orgasm_events);
+    }
+}
+
+void test_detection_boost_is_back_for_the_next_clench(void) {
+    start_series();
+    TEST_ASSERT_FALSE(orgasm_detection_boost_active());
+    hold(REST + 300, 10000);
+    TEST_ASSERT_FALSE(orgasm_detection_boost_active());
+    hold(REST, 3000);
+    TEST_ASSERT_EQUAL(OD_STATE_IDLE, orgasm_detection_get_state());
+    hold(REST + 300, 1000);
+    TEST_ASSERT_TRUE(orgasm_detection_boost_active());
+}
+
+void test_detection_boost_in_auto_is_the_state(void) {
+    // Auto below the gate at 8 s: no report, the state and the boost go on, as always.
+    start(false);
+    hold(REST + 300, 1000);
+    for (int t = 0; t < 20000; t += STEP_MS) {
+        clock_us += STEP_MS * 1000;
+        orgasm_detection_tick(REST + 300, 0);
+    }
+    TEST_ASSERT_EQUAL(OD_STATE_SUSTAINED, orgasm_detection_get_state());
+    TEST_ASSERT_TRUE(orgasm_detection_boost_active());
+}
+
+// ---- od_rhythmic_min_peaks at its lowest value
+
+void test_detection_lowest_min_peaks_needs_a_series(void) {
+    // Series mode: single squeezes well apart are no series, two contractions in rhythm are one.
+    start_series();
+    Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MIN;
+    for (int i = 0; i < 3; i++) contraction(REST, 300, REST, 6000);
+    TEST_ASSERT_EQUAL(0, orgasm_events);
+    for (int i = 0; i < 2; i++) contraction(REST, 300, REST, 900);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+
+    // The rhythm rule needs three whatever is set: it reports at the same contraction with 2 as
+    // with 3.
+    int at[2];
+    for (int i = 0; i < 2; i++) {
+        start(false);
+        Config.od_mode = OD_MODE_RHYTHMIC;
+        Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MIN + i;
+        for (at[i] = 0; at[i] < 8 && orgasm_events == 0; at[i]++) contraction(REST, 300, REST, 900);
+        TEST_ASSERT_EQUAL(1, orgasm_events);
+    }
+    TEST_ASSERT_EQUAL(at[1], at[0]);
+    TEST_ASSERT_GREATER_OR_EQUAL(3, at[0]);
+}
+
+void test_detection_highest_min_peaks_still_reports(void) {
+    start(false);
+    Config.od_mode = OD_MODE_RHYTHMIC;
+    Config.od_rhythmic_min_peaks = OD_RHYTHMIC_MIN_PEAKS_MAX;
+    for (int i = 0; i < 12; i++) contraction(REST, 300, REST, 900);
+    TEST_ASSERT_EQUAL(1, orgasm_events);
+}

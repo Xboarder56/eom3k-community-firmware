@@ -236,6 +236,12 @@ void test_row_user_stop_marker(void);
 void test_row_recording_start_event(void);
 void test_ring_write_csv_first_tags_only_the_first_row(void);
 void test_detection_reports_its_source(void);
+void test_detection_lowest_min_peaks_needs_a_series(void);
+void test_detection_highest_min_peaks_still_reports(void);
+void test_detection_boost_ends_with_a_lasting_rise_in_every_mode(void);
+void test_detection_boost_ends_also_during_a_rhythm(void);
+void test_detection_boost_is_back_for_the_next_clench(void);
+void test_detection_boost_in_auto_is_the_state(void);
 void test_scale_is_one_without_a_calibration(void);
 void test_scale_is_clench_over_reference_rounded(void);
 void test_scale_is_held_to_half_and_double(void);
@@ -298,6 +304,7 @@ void test_ar_recording_by_hand_is_left_alone(void);
 void test_ar_restart_by_hand_makes_it_a_recording_by_hand(void);
 void test_ar_failed_start_is_tried_once_per_session(void);
 void test_ar_recording_lost_to_an_error_is_not_finished_later(void);
+void test_ar_a_recording_a_client_asked_for_is_not_finished(void);
 void test_ar_close_that_was_not_reported_cannot_finish_a_later_recording(void);
 void test_ar_setting_turned_off_in_the_session_still_gives_the_post_roll(void);
 void test_ar_clock_wrap_in_the_post_roll(void);
@@ -331,6 +338,7 @@ void test_cal_suggested_limit_stays_in_the_menu_range(void);
 void test_cal_noise_is_the_larger_of_rest_and_motor(void);
 void test_cal_warns_when_three_squeezes_do_not_fit_under_the_ceiling(void);
 void test_cal_warns_when_noise_is_over_half_the_gate(void);
+void test_cal_warns_when_the_squeezes_do_not_count(void);
 void test_cal_apply_is_refused_just_after_the_result_appears(void);
 void test_cal_begin_needs_the_first_screen_and_a_buffer(void);
 void test_cal_remaining_time(void);
@@ -393,6 +401,9 @@ void test_rename_ignores_anything_but_an_object(void);
 void test_migrate_6_moves_the_former_feed_addresses(void);
 void test_migrate_6_leaves_other_values_alone(void);
 void test_migrate_chain_to_6(void);
+void test_migrate_4_carries_the_edge_timing_over(void);
+void test_migrate_4_never_replaces_a_new_setting(void);
+void test_migrate_4_adds_nothing_that_is_not_there(void);
 
 // test_ws_backpressure.c
 void test_ws_readings_sent_when_heap_and_socket_allow(void);
@@ -442,6 +453,9 @@ void test_config_recovery_loads_the_backup_when_the_file_is_unusable(void);
 void test_config_recovery_without_a_backup_changes_nothing(void);
 void test_config_recovery_path(void);
 void test_config_recovery_size_check(void);
+void test_config_recovery_new_file_only_on_a_card_without_any(void);
+void test_card_watch_only_a_card_that_does_not_answer_is_gone(void);
+void test_card_watch_says_a_change_once(void);
 void test_reset_reason_name(void);
 void test_control_gap(void);
 void test_motor_watchdog_trips(void);
@@ -456,6 +470,7 @@ void test_motor_watchdog_leaves_alone(void);
 void test_motor_watchdog_clock_wrap(void);
 void test_wall_clock_epoch_valid(void);
 void test_wall_clock_recording_name(void);
+void test_clock_screenshot_name(void);
 
 // test_detection.c
 void test_detection_episode_off_loses_contractions_under_threshold(void);
@@ -696,6 +711,9 @@ int main(void) {
     RUN_TEST(test_migrate_6_moves_the_former_feed_addresses);
     RUN_TEST(test_migrate_6_leaves_other_values_alone);
     RUN_TEST(test_migrate_chain_to_6);
+    RUN_TEST(test_migrate_4_carries_the_edge_timing_over);
+    RUN_TEST(test_migrate_4_never_replaces_a_new_setting);
+    RUN_TEST(test_migrate_4_adds_nothing_that_is_not_there);
     // end of test_config_rename.c
     // test_redact.c
     RUN_TEST(test_redact_config_get_prints_stars);
@@ -741,6 +759,12 @@ int main(void) {
     RUN_TEST(test_row_recording_start_event);
     RUN_TEST(test_ring_write_csv_first_tags_only_the_first_row);
     RUN_TEST(test_detection_reports_its_source);
+    RUN_TEST(test_detection_lowest_min_peaks_needs_a_series);
+    RUN_TEST(test_detection_highest_min_peaks_still_reports);
+    RUN_TEST(test_detection_boost_ends_with_a_lasting_rise_in_every_mode);
+    RUN_TEST(test_detection_boost_ends_also_during_a_rhythm);
+    RUN_TEST(test_detection_boost_is_back_for_the_next_clench);
+    RUN_TEST(test_detection_boost_in_auto_is_the_state);
     RUN_TEST(test_scale_is_one_without_a_calibration);
     RUN_TEST(test_scale_is_clench_over_reference_rounded);
     RUN_TEST(test_scale_is_held_to_half_and_double);
@@ -801,6 +825,7 @@ int main(void) {
     RUN_TEST(test_ar_restart_by_hand_makes_it_a_recording_by_hand);
     RUN_TEST(test_ar_failed_start_is_tried_once_per_session);
     RUN_TEST(test_ar_recording_lost_to_an_error_is_not_finished_later);
+    RUN_TEST(test_ar_a_recording_a_client_asked_for_is_not_finished);
     RUN_TEST(test_ar_close_that_was_not_reported_cannot_finish_a_later_recording);
     RUN_TEST(test_ar_setting_turned_off_in_the_session_still_gives_the_post_roll);
     RUN_TEST(test_ar_clock_wrap_in_the_post_roll);
@@ -848,6 +873,7 @@ int main(void) {
     RUN_TEST(test_cal_noise_is_the_larger_of_rest_and_motor);
     RUN_TEST(test_cal_warns_when_three_squeezes_do_not_fit_under_the_ceiling);
     RUN_TEST(test_cal_warns_when_noise_is_over_half_the_gate);
+    RUN_TEST(test_cal_warns_when_the_squeezes_do_not_count);
     RUN_TEST(test_cal_apply_is_refused_just_after_the_result_appears);
     RUN_TEST(test_cal_begin_needs_the_first_screen_and_a_buffer);
     RUN_TEST(test_cal_remaining_time);
@@ -909,6 +935,7 @@ int main(void) {
     RUN_TEST(test_wall_clock_tz_valid);
     RUN_TEST(test_wall_clock_epoch_valid);
     RUN_TEST(test_wall_clock_recording_name);
+    RUN_TEST(test_clock_screenshot_name);
     RUN_TEST(test_wall_clock_iso_local);
     RUN_TEST(test_restart_policy_check);
     RUN_TEST(test_restart_policy_recheck);
@@ -917,6 +944,9 @@ int main(void) {
     RUN_TEST(test_config_recovery_without_a_backup_changes_nothing);
     RUN_TEST(test_config_recovery_path);
     RUN_TEST(test_config_recovery_size_check);
+    RUN_TEST(test_config_recovery_new_file_only_on_a_card_without_any);
+    RUN_TEST(test_card_watch_only_a_card_that_does_not_answer_is_gone);
+    RUN_TEST(test_card_watch_says_a_change_once);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
     RUN_TEST(test_plugin_delay);

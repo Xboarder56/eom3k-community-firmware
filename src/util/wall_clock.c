@@ -189,6 +189,27 @@ bool wall_clock_iso_local(char* out, size_t size, int64_t epoch, const struct tm
     return true;
 }
 
+bool wall_clock_screenshot_name(
+    char* out, size_t size, const struct tm* local, uint32_t boot, uint32_t uptime_s
+) {
+    int n;
+    if (local != NULL) {
+        n = snprintf(
+            out, size, "screenshot-%04d%02d%02d-%02d%02d%02d.bmp", local->tm_year + 1900,
+            local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min, local->tm_sec
+        );
+    } else {
+        n = snprintf(
+            out, size, "screenshot-boot%lu-%06lu.bmp", (unsigned long)boot, (unsigned long)uptime_s
+        );
+    }
+    if (n < 0 || (size_t)n >= size) {
+        if (size > 0) out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
 wall_clock_name_state_t wall_clock_name_state(int stat_result, int stat_errno) {
     if (stat_result == 0) return WALL_CLOCK_NAME_TAKEN;
     return stat_errno == ENOENT ? WALL_CLOCK_NAME_FREE : WALL_CLOCK_NAME_ERROR;

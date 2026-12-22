@@ -285,7 +285,7 @@ Each item:
 |secret|Boolean|`true` for the Wi-Fi password: do not display its value|
 |localOnly|Boolean|`true` for a setting `configSet` refuses to change (`remote_console_enabled`): show it read-only|
 |restart|Boolean|`true` for a setting that takes effect only after a restart (see `configSet`)|
-|help|String|Help text, as shown on the device. A few settings have none|
+|help|String|Help text, as shown on the device where the setting has a menu item|
 
 `min`, `max` and `minNonZero` are what the firmware would correct a value to **now**: a few
 depend on another setting (`motor_min_speed` cannot exceed `motor_max_speed`,
@@ -299,7 +299,7 @@ again after changing those. `configSet` corrects an out-of-range value instead o
         {"key": "wifi_ssid", "type": "string", "default": "", "maxLen": 64, "help": "Your WiFi SSID."},
         {"key": "wifi_key", "type": "string", "default": "", "maxLen": 64, "secret": true, "help": "…"},
         {"key": "motor_max_speed", "type": "int", "default": 128, "min": 0, "max": 255, "help": "…"},
-        {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 1, "max": 100, "unit": "Hz", "help": "…"},
+        {"key": "update_frequency_hz", "type": "int", "default": 50, "min": 10, "max": 100, "unit": "Hz", "help": "…"},
         {"key": "od_mode", "type": "enum", "default": 0, "min": 0, "max": 3,
          "values": ["auto", "rhythmic", "sustained", "series"], "help": "…"},
         {"key": "od_auto_rezero_ms", "type": "int", "default": 0, "min": 0, "minNonZero": 30000, "unit": "ms", "help": "…"}
@@ -436,8 +436,8 @@ Since 2.1.1. Returns the SD card's size. Supports `nonce`.
 |type|String|Type of card (always empty)|
 
 The card is mounted once, at power-on, and these are its values then: a card taken out later still
-shows its size, and a card put in later shows 0 until a restart. `getState` has the same as
-`sdCard`.
+shows its size, and a card put in later shows 0 until a restart. `getState` `sdCard` says whether a
+card is there; since 2.1.3 it turns false when a card that was taken out is noticed.
 
 **Example:**
 ```json
@@ -752,7 +752,7 @@ by one client also resets it for every other.
 |recording|Boolean|An SD-card recording (CSV) is running (since 2.1.1, feature `recordingState`)|
 |recordingDropped|Numeric|Since 2.1.1 (feature `recordingControl`): rows the running recording has lost, or else the last one since power-on, because the SD card fell more than about 1.3 s (at 100 Hz; 3.8 s at the usual 34 Hz) behind. Normally 0. A lost row's events and marks go into the next row, so the file shows a gap in `millis` but no lost event.|
 |recordingWriterStackMin|Numeric|Since 2.1.1 (feature `recordingControl`): the least free stack, in bytes, any recording's writer task has had since power-on, the card's error paths included; 0 before the first recording. A diagnostic: the stack is 6144 bytes, and a figure under about 512 is worth reporting.|
-|sdCard|Boolean|Since 2.1.1-dev.15: an SD card was mounted at power-on. The card is mounted only then, so a card taken out later is not noticed (and one put in later is not used) until a restart. `getSDStatus` has its size|
+|sdCard|Boolean|Since 2.1.1-dev.15: an SD card was mounted at power-on. The card is mounted only then, so one put in or put back later is not used until a restart. Since 2.1.3 false also once the card no longer answers, noticed at the next write to it (settings, a recording, a screenshot); true again after a write that works. Before, a card taken out was not noticed until a restart. `getSDStatus` has its size|
 |recordingName|String or null|Since 2.1.1-dev.15: the file name of the open recording (`"log-20261204-101500.csv"`, as `logList` names it), also while a stopped one is still being saved; `null` if none is open|
 |recordingElapsedMs|Numeric or null|Since 2.1.1-dev.15: ms since the running recording started; `null` when none is running|
 |timeValid|Boolean|Since 2.1.1-dev.15: the clock is set (reads 2025 or later), by a time server or `setTime`. Recordings are named by date only then|
@@ -911,8 +911,7 @@ A later `status` during the squeezes:
 Since 2.1.1 (feature `recordingControl`). Start or stop the SD-card recording, like "Start
 Recording" and "Stop Recording" in the Edging Menu, but without a message on the device's screen
 (the recording mark on the screen shows it). Both take `{}` and support `nonce`. Starting while a
-recording runs, or stopping while none does, changes nothing and is not an error: the reply
-reports the current state.
+recording runs, or stopping while none does, is not an error: the reply reports the current state.
 
 The device carries the request out at the next step of its control loop and then replies, usually
 within a few hundred milliseconds (opening the file, or the last save of a stop). The reply has
@@ -925,7 +924,7 @@ slower, the reply has `"starting": true` and no `name`: the recording runs (`rec
 still being opened waits for that open the same way, and replies `"starting": true` too if it is
 slow. If the file cannot be opened, a start that
 waited replies `open_failed`; after `"starting": true` the recording ends on its own (`getState`
-`recording` goes `false`) and the device shows "Error opening logfile!".
+`recording` goes `false`) and the device shows "Not recording: check the SD card."
 
 A stop ends the recording at once: `recording` is `false` from then on (in `getState` too), and
 the device saves and closes the file in the background, which a slow card can make take a while.
@@ -937,7 +936,9 @@ Until the file is closed, `logList` shows it with `"recording": true`, `logGet` 
 are refused with `recording_active`, and a start is refused with `saving`.
 
 A recording started here is like one started from the menu: `record_auto_sessions` never finishes
-it. While it runs, `logGet` and `serialCmd cat` are refused with `recording_active`; stop it
+it. Since 2.1.3 that also holds for a start while a recording that `record_auto_sessions` began is
+running (in the session or in the three minutes after it): the same file goes on until it is
+stopped. Before, it ended with the three minutes. While it runs, `logGet` and `serialCmd cat` are refused with `recording_active`; stop it
 first.
 
 Refused with `code`: `no_sd` (no SD card), `open_failed` (the file could not be opened),
@@ -1411,7 +1412,7 @@ sample it is and carries the rest of what a row of an SD-card recording holds:
 |threshold|Numeric|The limit arousal was compared with in that sample: `sensitivity_threshold` plus the offset a plugin has set, never less than 10 and, when `arousal_limit_floor_percent` (Limit Floor) is above 0, never less than that percentage of `sensitivity_threshold`; the floor only holds back an offset that lowers the limit (doc/Configuration.md, "Limit Floor"). This is the recording's `sensitivity_threshold` column. `getState` reports the limit in force without the offset. With Limit Scaling (`cal_enabled`) on, the limit is `sensitivity_threshold` times the calibration scale, before the offset and the floor.|
 |detectMode|String|`"R"` if the orgasm detector's last detection was by rhythm, `"S"` if by sustained clench (and before any detection): the recording's `detect_mode_used` column.|
 |ctl|String|What automatic mode is doing: `"running"` (motor on, watching the limit), `"cooldown"` (motor stopped after a denial) or `"resuming"` (motor restarted, `arousal_holdoff_ms` not over yet). Only automatic mode changes it; in manual and plugin mode it keeps its last value, so read it together with `runMode`.|
-|ctlLeftMs|Numeric|Milliseconds of cooldown left at that sample: `cooldown_delay_ms` plus the random extra time drawn for this cooldown (up to `cooldown_random_ms`), minus the time spent. A squeeze that takes arousal over the limit during the cooldown starts it again. 0 when not in an automatic-mode cooldown.|
+|ctlLeftMs|Numeric|Milliseconds of cooldown left at that sample: `cooldown_delay_ms` plus the random extra time drawn for this cooldown (up to `cooldown_random_ms`), minus the time spent. A squeeze that takes arousal over the limit during the cooldown starts it again. 0 when not in an automatic-mode cooldown. Since 2.1.3 the time also passes in manual mode: automatic mode started before it is over starts in `cooldown` with the rest.|
 |trough|Numeric|The low point squeezes are measured from, in pressure units (0-65535): the lowest pressure since the last squeeze that counted (the averaged pressure with `use_average_values`), following the pressure slowly upward if `arousal_drift_follow_s` is set. When the pressure turns down after rising at least `arousal_peak_min_amplitude` above it (a tenth of the limit if that is 0), the height above `trough` is added to arousal. It is not the orgasm detector's `detectBaseline`. Recordings have no column for it.|
 
 `seq`, `sampleMs`, `threshold`, `ctl`, `ctlLeftMs` and `trough` are stored together at the end

@@ -1,8 +1,11 @@
 #include "ui/screenshot.h"
+#include "data_logger.h"
 #include "eom-hal.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "system/sd_writer.h"
 #include "util/bmp_mono.h"
+#include "util/wall_clock.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -20,13 +23,17 @@ static bool _frame_buffer(const uint8_t** fb, uint8_t* tw, uint8_t* th) {
 }
 
 static void _default_name(char* out, size_t len) {
+    // As recordings are named: before the clock is set, a time of 1970 would come again at the next
+    // start and replace this file.
     time_t t = time(NULL);
     struct tm tm;
-    localtime_r(&t, &tm);
-    snprintf(
-        out, len, "%s/screenshot-%04d%02d%02d-%02d%02d%02d.bmp", eom_hal_get_sd_mount_point(),
-        tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec
+    bool valid = wall_clock_epoch_valid((int64_t)t) && localtime_r(&t, &tm) != NULL;
+    char name[48];
+    wall_clock_screenshot_name(
+        name, sizeof(name), valid ? &tm : NULL, data_logger_get_boot_number(),
+        (uint32_t)(esp_timer_get_time() / 1000000)
     );
+    snprintf(out, len, "%s/%s", eom_hal_get_sd_mount_point(), name);
 }
 
 // Write the BMP now, on the calling task, from a copy of the frame buffer. Bytes written, 0 on

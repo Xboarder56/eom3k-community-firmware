@@ -76,10 +76,11 @@ static void report_result(void) {
     ESP_LOGI(
         TAG,
         "Calibration: rest %d, noise %d (rest %d, motor %d), squeeze %d, headroom %d, "
-        "suggested limit %d (current %d)%s%s",
+        "suggested limit %d (current %d)%s%s%s",
         r->rest, r->noise, r->noise_rest, r->noise_motor, r->squeeze, r->headroom, r->suggested,
         Config.sensitivity_threshold, r->near_ceiling ? ", sensor near its ceiling" : "",
-        r->noise_high ? ", noise high for this limit" : ""
+        r->noise_high ? ", noise high for this limit" : "",
+        r->not_counted ? ", squeeze under arousal_peak_min_amplitude: not counted" : ""
     );
 
     portENTER_CRITICAL(&summary_lock);

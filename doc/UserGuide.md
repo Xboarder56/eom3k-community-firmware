@@ -15,7 +15,8 @@ On the main screen (the one with the arousal bar):
   Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
   Auto CSV Record and Knob Marks.
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
-- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control.
+- **Right button (AUTO / MANUAL)** switches between automatic edging and manual control. If you go
+  back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
@@ -29,7 +30,7 @@ the same settings, so a change in one shows in the other.
 Main Menu > Update > **Check for Updates**
 
 The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
-(`.bin`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
+(`.bin` or `.BIN`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
 If nothing is found you see "No updates found."
 
@@ -122,6 +123,9 @@ BACK leaves at any step and changes nothing. The screens are:
 
 Warnings that may appear on the result screen:
 
+- "! Squeezes do not count": `arousal_peak_min_amplitude` (config file or web page only) is set higher
+  than your squeeze. Such squeezes add nothing to arousal, so the motor would never stop, whatever
+  the limit. Lower it or set it to 0.
 - "! Sensor near its top": your squeezes nearly reach the top of the sensor's range. Let a little
   air out of the plug, or lower Sensor Sensitivity.
 - "! Noise high for limit": the sensor reading is unsteady compared with the suggested limit, so
@@ -215,7 +219,10 @@ once arousal is high enough (Arousal Gate). From there, one of two rules reports
 - **The rhythm rule:** a series of contractions, evenly spaced (Rhythm Interval Min to Max apart,
   no more uneven than Rhythm Variance). After Rhythmic Min Peaks of them, it reports an orgasm.
 - **The long-clench rule (Sustained Fallback):** the clench has lasted Sustained Fallback (5 s)
-  without letting go for longer than Sustained Dropout.
+  without letting go for longer than Sustained Dropout, and arousal is still at Arousal Gate. While
+  you only hold, arousal fades, so **at the default gate of 70 % a clench that is simply held is not
+  reported**. A gate of 10 to 20 %, or Clench Boost, makes it report; see
+  [Configuration.md](Configuration.md#the-long-clench-rule-and-the-arousal-gate).
 
 An optional third rule, the **relaxation rule** (Relax Gate, off by default, for testing), makes
 the rhythm rule stricter: a contraction counts only if the pressure came back down near your
@@ -274,16 +281,16 @@ anything or not.
 | Detection Armed | `od_detection_armed` | On | Send the edge and orgasm reports. | Off to only record what the detector does, without plugins or apps reacting. |
 | Detection Mode | `od_mode` | Auto | Auto uses both rules; Rhythmic Only and Sustained Only use one. Series (exp.) only reports a series of short contractions that relax in between (experimental, see below). | Sustained Only if your contractions are never regular; Rhythmic Only if long holds give false reports; Series to test it. |
 | Sustained Threshold | `od_sustained_threshold` | 200 | How far above rest the pressure must rise to count as a clench. | Higher if ordinary squeezes start a clench; lower if your clenches are weak. |
-| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit (half of it for the rhythm rule's report). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
+| Arousal Gate | `od_arousal_gate_percent` | 70 % | Watch for a clench only once arousal is this share of the Arousal Limit and report a long clench only if it still is after Sustained Fallback (half of it for a report by rhythm or series). A plugin that raises the limit does not raise this gate. | Lower if real orgasms come at low arousal; 0 to always watch. |
 | ***Rhythm Rule >*** | | | | |
-| Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported. | Higher for fewer false reports, at the cost of a later report. |
+| Rhythmic Min Peaks | `od_rhythmic_min_peaks` | 4 | Contractions in a regular series before an orgasm is reported (2 to 8; the rhythm rule needs at least 3, so 2 works as 3 there). | Higher for fewer false reports, at the cost of a later report. |
 | Peak Min Amplitude | `od_peak_min_amplitude` | 40 | The smallest rise that counts as one contraction. | Lower if contractions are missed; higher if noise counts. |
-| Rhythm Interval Min | `od_rhythmic_interval_min_ms` | 500 ms | The shortest time between two contractions. | Rarely. |
+| Rhythm Interval Min | `od_rhythmic_interval_min_ms` | 500 ms | The shortest time between two contractions. Not above the Max: the menu then lowers it to the Max and says so. | Rarely. |
 | Rhythm Interval Max | `od_rhythmic_interval_max_ms` | 1200 ms | The longest time between two contractions. | Higher if your contractions are slower (see the example below). |
 | Rhythm Variance | `od_rhythmic_interval_variance_ms` | 200 ms | How uneven the spacing may be (standard deviation). | Higher if your rhythm is less regular. |
 | Rhythm Timeout | `od_rhythmic_timeout_ms` | 1500 ms | No contraction for this long: the series is over. | Higher together with Rhythm Interval Max. |
 | ***Long Clench Rule >*** | | | | |
-| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm. | Higher if long deliberate holds are reported. |
+| Sustained Fallback | `od_sustained_fallback_ms` | 5000 ms | A clench this long is reported as an orgasm, if arousal is still at Arousal Gate (at the default gate a steady hold is not). | Higher if long deliberate holds are reported. |
 | Sustained Dropout | `od_sustained_dropout_ms` | 500 ms | How long the pressure may dip during the clench without it starting again. | Up to about 1000 ms; see below. |
 | ***Extras >*** | | | | |
 | Recovery Time | `od_recovery_ms` | 3000 ms | Time back near rest after a report before watching again. | Rarely. |
@@ -336,7 +343,7 @@ session. With Auto Re-zero set, once the new level has lasted that long and has 
 10 seconds, the detector takes it as the new resting pressure and starts watching again. 2 min is
 a good value.
 
-It does not affect the motor or edging. Side effect: a very long orgasm whose contractions pause
+It does not affect the motor or edging, unless Clench Boost is on. Side effect: a very long orgasm whose contractions pause
 for about 10 seconds and then resume may be reported twice; a longer time makes that less likely.
 If a value that is not one of the choices was set in `config.json`, the list shows an extra row,
 "Keep ...", and the value only changes if you pick another row.
@@ -345,7 +352,8 @@ If a value that is not one of the choices was set in `config.json`, the list sho
 
 Main Menu > Orgasm Detection > Long Clench Rule > **Sustained Dropout** (default 500 ms)
 
-A clench that lasts 5 seconds (Sustained Fallback) counts as an orgasm. Sustained Dropout is how
+A clench that lasts 5 seconds (Sustained Fallback) counts as an orgasm if arousal is still at Arousal
+Gate (see "How orgasm detection works" above). Sustained Dropout is how
 long the pressure may dip during that time without the count starting again.
 
 **Keep it at about 1000 ms or less.** Above that, the gaps between separate squeezes are bridged
@@ -360,6 +368,10 @@ Main Menu > Edging Settings > Arousal Tuning > **Clench Boost** (off by default)
 
 While the detector sees a clench, add to arousal, so a clench brings the stop sooner. Boost Amount
 is how much is added each control step (about 35 times a second).
+
+The boost ends once the clench has lasted Sustained Fallback (5 seconds unless you changed it), and
+is back for the next clench. Before 2.1.3 it did not end by itself with Detection Mode Rhythmic
+Only or Series: when the resting pressure rose and stayed up (air added), the motor stayed off.
 
 ## Recording
 
@@ -643,7 +655,11 @@ from lit.
 ## Settings only in config.json
 
 Some settings have no menu item. Change them in `config.json` on the SD card (then restart), or
-with the WebSocket `configSet` command. Each is described in [Configuration.md](Configuration.md):
+with the WebSocket `configSet` command. After a typing mistake the file cannot be used (a comma too
+many, say): the device says "Settings restored from config.json.bak.", uses that copy of the last
+settings and keeps your file as `config.json.bad`. Without a copy it uses the defaults.
+
+Each is described in [Configuration.md](Configuration.md):
 
 - `time_zone`: the time zone of recording names, such as `PST8PDT,M3.2.0,M11.1.0`.
 - `remote_update_url`: the update channel (see [Updates](#update-channels-joining-or-leaving-the-test-channel)).

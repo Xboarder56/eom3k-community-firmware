@@ -158,13 +158,16 @@ const check = function (good, what) {
     check(!(await page.isChecked("#special-allAuto")), "reset leaves automatic mode for the whole recording on");
 
     // Settings are shown only while they matter: the series settings only in series mode, the
-    // sustained fallback not in it; settings a replay cannot use are not offered at all.
+    // sustained fallback there only with Clench Boost; settings a replay cannot use are not offered at all.
     await page.evaluate(() => { document.querySelector("#controls details:has(#set-od_mode)").open = true; });
     check(await page.locator("#set-od_series_min_rise").isHidden(), "a series setting shows outside series mode");
     check(await page.locator("#set-od_sustained_fallback_ms").isVisible(), "the sustained fallback is hidden in auto mode");
     await afterRun(() => page.selectOption("#set-od_mode", "3"));
     check(await page.locator("#set-od_series_min_rise").isVisible(), "the series settings stay hidden in series mode");
-    check(await page.locator("#set-od_sustained_fallback_ms").isHidden(), "the sustained fallback shows in series mode");
+    check(await page.locator("#set-od_sustained_fallback_ms").isVisible(), "the sustained fallback, which ends Clench Boost, is hidden in series mode with the boost on");
+    await page.evaluate(() => { document.querySelector("#controls details:has(#set-od_clench_arousal_boost)").open = true; });
+    await afterRun(() => page.uncheck("#set-od_clench_arousal_boost"));
+    check(await page.locator("#set-od_sustained_fallback_ms").isHidden(), "the sustained fallback shows in series mode without Clench Boost");
     await afterRun(() => page.click("#reset"));
     check(await page.locator("#set-od_series_min_rise").isHidden(), "the series settings stay after a reset to auto mode");
     for (const key of ["update_frequency_hz", "inflation_target_percent"]) {

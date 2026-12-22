@@ -61,6 +61,7 @@ void calibrate_compute_result(
     // The smallest rise that adds to arousal, as orgasm_control works it out.
     int gate = params->fixed_gate > 0 ? params->fixed_gate : out->suggested / 10;
     out->noise_high = 2 * out->noise > gate;
+    out->not_counted = squeeze < params->fixed_gate;
 }
 
 void calibrate_judge_scale(
@@ -78,6 +79,8 @@ void calibrate_judge_scale(
             ((int64_t)r->squeeze * 1000 + params->ref_clench / 2) / params->ref_clench;
         r->scale_permille = permille > 1000000 ? 1000000 : (int)permille;
     }
+    // Once applied, a fixed gate is scaled like the limit.
+    r->not_counted = (int64_t)r->squeeze * 1000 < (int64_t)params->fixed_gate * r->scale_permille;
 
     if (max_reading >= params->pressure_max - CALIBRATE_SCALE_CLIP_MARGIN) {
         r->reject = CALIBRATE_REJECT_CLIPPED;

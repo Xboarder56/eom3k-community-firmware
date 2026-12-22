@@ -10,6 +10,7 @@
 #include "polyfill.h"
 #include "system/sd_writer.h"
 #include "system/config_saver.h"
+#include "system/sd_card_watch.h"
 #include "system/event_manager.h"
 #include "system/sd_display_bus.h"
 #include "ui/knob_light.h"
@@ -172,6 +173,7 @@ cleanup:
 }
 
 static esp_err_t _load_from_sd(const char* path, config_t* cfg);
+static bool sSaveConverted;
 static void _save_converted(void);
 
 // What config_load_from_sd()'s answer means for the backup (util/config_recovery.h).
@@ -223,6 +225,19 @@ static esp_err_t _load_backup(const char* file, esp_err_t err) {
     return ESP_OK;
 }
 
+static int _stat_errno(const char* path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? 0 : errno;
+}
+
+// The card has no settings file, nor what is left of one (config_recovery_none_there).
+static bool _no_settings_file(const char* path) {
+    char bak[CONFIG_PATH_MAX + 8], bad[CONFIG_PATH_MAX + 8];
+    return config_recovery_path(bak, sizeof(bak), path, ".bak") &&
+           config_recovery_path(bad, sizeof(bad), path, ".bad") &&
+           config_recovery_none_there(_stat_errno(path), _stat_errno(bak), _stat_errno(bad));
+}
+
 esp_err_t config_init(void) {
     esp_err_t err;
     nvs_handle_t nvs = 0;
@@ -265,7 +280,11 @@ defaults:
             esp_err_to_name(err)
         );
 
+        // A new card gets a settings file, to edit and so that this is said once. Not if the file
+        // used last (a name of its own, perhaps) is there and could not be read.
+        bool write_new = Config._filename[0] == '\0' || _no_settings_file(Config._filename);
         config_load_default(&Config);
+        if (write_new && _no_settings_file(Config._filename)) sSaveConverted = true;
 
         if (err == ESP_ERR_INVALID_ARG) {
             ui_toast("%s", _("Configuration file corrupt. Default values will be used."));
@@ -338,8 +357,7 @@ int config_od_auto_rezero_min_ms(const config_t* cfg) {
 static void _validate_ranges(config_t* cfg, bool quiet) {
     // Matches orgasm_control_set_arousal_threshold(); arousal is a 16-bit value.
     CLAMP(sensitivity_threshold, 10, 65535);
-    // 0 stops the control loop entirely; above the 100 Hz system tick it cannot run faster.
-    CLAMP(update_frequency_hz, 1, 100);
+    CLAMP(update_frequency_hz, UPDATE_FREQUENCY_HZ_MIN, UPDATE_FREQUENCY_HZ_MAX);
     CLAMP(arousal_decay_rate, 0, 100);
     CLAMP(arousal_decay_mode, 0, 1);
     CLAMP(arousal_peak_min_amplitude, 0, 4095);
@@ -360,7 +378,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     if (cfg->arousal_drift_follow_s != 0) CLAMP(arousal_drift_follow_s, 5, 3600);
     CLAMP(cooldown_delay_ms, 0, INT_MAX);
     CLAMP(cooldown_random_ms, 0, INT_MAX);
-    CLAMP(arousal_holdoff_ms, 0, INT_MAX);
+    CLAMP(arousal_holdoff_ms, 0, AROUSAL_HOLDOFF_MS_MAX);
     CLAMP(motor_ramp_time_s, 0, INT_MAX);
     CLAMP(screen_dim_seconds, 0, INT_MAX);
     CLAMP(screen_timeout_seconds, 0, INT_MAX);
@@ -382,8 +400,7 @@ static void _validate_ranges(config_t* cfg, bool quiet) {
     CLAMP(od_sustained_fallback_ms, 0, INT_MAX);
     CLAMP(od_sustained_dropout_ms, 0, INT_MAX);
     CLAMP(od_peak_min_amplitude, 0, INT_MAX);
-    // Detection keeps the last 8 peaks.
-    CLAMP(od_rhythmic_min_peaks, 1, 8);
+    CLAMP(od_rhythmic_min_peaks, OD_RHYTHMIC_MIN_PEAKS_MIN, OD_RHYTHMIC_MIN_PEAKS_MAX);
     CLAMP(od_rhythmic_interval_min_ms, 0, INT_MAX);
     CLAMP(od_rhythmic_interval_max_ms, cfg->od_rhythmic_interval_min_ms, INT_MAX);
     CLAMP(od_rhythmic_interval_variance_ms, 0, INT_MAX);
@@ -576,7 +593,7 @@ static void _validate_config(config_t* cfg) {
 
 // A file of an older version was converted: save it, but only once it is loaded whole, with its
 // version and file name set (_save_converted). The saver runs on its own task, on the other core
-// too, and writes Config as it is at that moment.
+// too, and writes Config as it is at that moment. Also the first file of a new card (config_init).
 static bool sSaveConverted;
 
 static void _save_converted(void) {
@@ -601,7 +618,7 @@ static bool _migrate_config(cJSON* root) {
     case MIGRATION_ERR_TOO_NEW:
         ui_toast(
             "%s",
-            _("Your config file was created with a newer firmware version and cannot be used.")
+            _("Settings are from a newer firmware: unknown ones are dropped at the next save.")
         );
         break;
 
@@ -941,6 +958,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     esp_err_t err = _write_settings_file(path, json);
     sd_display_bus_unlock_card();
     cJSON_free(json);
+    sd_card_watch_used(err == ESP_OK);
 
     // Update config path:
     if (err == ESP_OK && strcmp(path, cfg->_filename)) {

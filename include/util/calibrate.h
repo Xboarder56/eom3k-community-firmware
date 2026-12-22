@@ -145,6 +145,9 @@ typedef struct {
     bool near_ceiling;
     // The noise is more than half of the smallest rise that would count at the suggested limit.
     bool noise_high;
+    // The squeeze is under arousal_peak_min_amplitude: such squeezes add nothing to arousal, so no
+    // limit is ever reached.
+    bool not_counted;
     // Pressure calibration only (calibrate_judge_scale), else 0:
     int smallest;              // smallest and largest of the three squeezes
     int largest;

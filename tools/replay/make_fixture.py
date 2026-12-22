@@ -138,8 +138,9 @@ def finish(trace, rng):
     return out
 
 
-def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides=None):
-    """Write the recording and its config.json. `overrides`: settings on top of SETTINGS."""
+def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides=None, do=()):
+    """Write the recording and its config.json. `overrides`: settings on top of SETTINGS.
+    `do`: more things the pretend user does, [(ms, action)] (host.c, --do)."""
     if variant not in VARIANTS:
         raise replay.ReplayError("unknown variant %s (one of: %s)" % (variant, ", ".join(VARIANTS)))
     info = replay.Info(replay.build(quiet=quiet))
@@ -167,7 +168,8 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
         actions += [(520000, "manual"), (550000, "stop")]
     else:
         actions += [(240000, "manual"), (300000, "stop")]
-    actions.sort()
+    actions += do
+    actions.sort(key=lambda action: action[0])
 
     settings = dict(SETTINGS)
     settings.update(overrides or {})

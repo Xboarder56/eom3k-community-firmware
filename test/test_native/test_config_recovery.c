@@ -4,6 +4,7 @@
 #include "../../src/util/config_recovery.c"
 
 #include <string.h>
+#include <errno.h>
 #include <unity.h>
 
 void test_config_recovery_loads_the_backup_when_the_file_is_unusable(void) {
@@ -69,4 +70,16 @@ void test_config_recovery_size_check(void) {
     plan = config_recovery_plan(config_recovery_size_check(0), true);
     TEST_ASSERT_TRUE(plan.load_bak);
     TEST_ASSERT_TRUE(plan.set_aside);
+}
+
+void test_config_recovery_new_file_only_on_a_card_without_any(void) {
+    TEST_ASSERT_TRUE(config_recovery_none_there(ENOENT, ENOENT, ENOENT));
+    // One of them is there, readable or not.
+    TEST_ASSERT_FALSE(config_recovery_none_there(0, ENOENT, ENOENT));
+    TEST_ASSERT_FALSE(config_recovery_none_there(ENOENT, 0, ENOENT));
+    TEST_ASSERT_FALSE(config_recovery_none_there(ENOENT, ENOENT, 0));
+    // A card error says nothing about whether it is there.
+    TEST_ASSERT_FALSE(config_recovery_none_there(EIO, ENOENT, ENOENT));
+    TEST_ASSERT_FALSE(config_recovery_none_there(ENOENT, EIO, ENOENT));
+    TEST_ASSERT_FALSE(config_recovery_none_there(ENOENT, ENOENT, ENODEV));
 }

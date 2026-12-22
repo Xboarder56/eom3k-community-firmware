@@ -53,6 +53,15 @@ bool wall_clock_recording_name(
 );
 
 /**
+ * The file name of a screenshot, named like a recording: screenshot-YYYYMMDD-HHMMSS.bmp, or
+ * screenshot-boot<N>-<SSSSSS>.bmp when `local` is NULL.
+ * @return false if it does not fit; `out` is then empty.
+ */
+bool wall_clock_screenshot_name(
+    char* out, size_t size, const struct tm* local, uint32_t boot, uint32_t uptime_s
+);
+
+/**
  * Whether a recording name is free on the card, from stat() on its path: `stat_result` its return
  * value, `stat_errno` errno right after it. Only "no such file" (ENOENT) is free; any other error
  * (a card error, a name the card refuses) is not known to be free, and "w+" on a file that is

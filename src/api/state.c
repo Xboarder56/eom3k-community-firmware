@@ -14,6 +14,7 @@
 #include "esp_timer.h"
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
+#include "system/sd_card_watch.h"
 #include "system/action_manager.h"
 #include "system/diagnostics.h"
 #include "system/websocket_handler.h"
@@ -93,8 +94,10 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     cJSON_AddNumberToObject(
         response, "recordingWriterStackMin", data_logger_get_writer_stack_min()
     );
-    // An SD card was mounted at power-on (a card taken out later is not noticed) (2.1.1-dev.15).
-    cJSON_AddBoolToObject(response, "sdCard", eom_hal_get_sd_size_bytes() > 0);
+    // An SD card was mounted at power-on (2.1.1-dev.15) and answered when it was last used (2.1.3).
+    cJSON_AddBoolToObject(
+        response, "sdCard", eom_hal_get_sd_size_bytes() > 0 && !sd_card_watch_gone()
+    );
     // The open recording file (also while a stopped one is still being saved) and how long the
     // running one has been recording; null when there is none (2.1.1-dev.15).
     char recording_name[48];

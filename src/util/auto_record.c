@@ -41,6 +41,11 @@ void auto_record_started(auto_record_t* ar, bool ok) {
     ar->post_roll = false;
 }
 
+void auto_record_taken_over(auto_record_t* ar) {
+    ar->auto_started = false;
+    ar->post_roll = false;
+}
+
 void auto_record_closed(auto_record_t* ar) {
     ar->auto_started = false;
     ar->post_roll = false;

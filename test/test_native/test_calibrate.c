@@ -444,6 +444,25 @@ void test_cal_warns_when_noise_is_over_half_the_gate(void) {
     TEST_ASSERT_TRUE(result(50, 0, 2870, 10, -1, 300).noise_high); // limit 150, gate 15
 }
 
+void test_cal_warns_when_the_squeezes_do_not_count(void) {
+    // Under a fixed arousal_peak_min_amplitude a squeeze adds nothing, whatever the limit.
+    TEST_ASSERT_TRUE(result(100, 400, 2870, 10, -1, 300).not_counted);
+    TEST_ASSERT_TRUE(result(100, 301, 2870, 10, -1, 300).not_counted);
+    TEST_ASSERT_FALSE(result(100, 300, 2870, 10, -1, 300).not_counted);
+    TEST_ASSERT_FALSE(result(100, 0, 2870, 10, -1, 300).not_counted); // a tenth of the limit
+
+    // Limit Scaling scales the fixed one too: 250 x 1.5 is over 300, 250 x 1 is not.
+    calibrate_params_t p = { .limit_percent = 100, .fixed_gate = 250, .pressure_max = PRESSURE_MAX,
+                             .scale_mode = true, .ref_clench = 200 };
+    calibrate_result_t r;
+    calibrate_compute_result(&r, &p, 2000, 10, -1, 300);
+    calibrate_judge_scale(&r, &p, 290, 310, 2310);
+    TEST_ASSERT_TRUE(r.not_counted);
+    p.ref_clench = 300;
+    calibrate_judge_scale(&r, &p, 290, 310, 2310);
+    TEST_ASSERT_FALSE(r.not_counted);
+}
+
 void test_cal_apply_is_refused_just_after_the_result_appears(void) {
     reset();
     measure(4, 300, 300, 300);

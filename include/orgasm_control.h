@@ -131,8 +131,8 @@ int orgasm_control_get_effective_threshold(void);
 int orgasm_control_get_detector_gate_base(void);
 /**
  * The pressure calibration scale in thousandths (cal_clench / cal_ref_clench, 500-2000), or 1000
- * when cal_enabled is off or nothing is calibrated. The limit, the plugin's offset and a fixed
- * arousal_peak_min_amplitude are multiplied by it.
+ * when cal_enabled is off or nothing is calibrated. The limit, a fixed arousal_peak_min_amplitude
+ * and the detector's settings in counts are multiplied by it; the plugin's offset is not.
  */
 int orgasm_control_get_cal_scale_permille(void);
 /** Session-only threshold offset (negative = more sensitive). Never saved; cleared on manual. */

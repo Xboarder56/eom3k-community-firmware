@@ -192,6 +192,9 @@ jobs:
       - name: Release feed channels (a prerelease tag leaves the stable feed alone)
         run: python3 tools/test_release_feeds.py
 
+      - name: Recording download tool (which recording is the latest)
+        run: python3 tools/test_recording_download.py
+
   # The replay tool and its web page compile the firmware's control code (src/orgasm_control.c and
   # others): a firmware change that breaks the replay or the page fails here.
   replay:

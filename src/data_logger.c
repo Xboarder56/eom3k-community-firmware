@@ -10,6 +10,7 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
+#include "system/sd_card_watch.h"
 #include "system/sd_display_bus.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -305,6 +306,8 @@ static void writer_task(void* arg) {
     last_open.ok = ok;
     strlcpy(last_open.name, ok ? recording_name : "", sizeof(last_open.name));
     portEXIT_CRITICAL(&marker_lock);
+    // After the result is known to whoever waits for it: this can take a while.
+    sd_card_watch_used(ok);
     note_stack();
 
     // The first row names the firmware that wrote the recording (events: recording_start=...).
@@ -334,8 +337,10 @@ static void writer_task(void* arg) {
 
             if (!ok) {
                 portENTER_CRITICAL(&marker_lock);
+                bool first_failure = !writer.failed;
                 writer.failed = true;
                 portEXIT_CRITICAL(&marker_lock);
+                if (first_failure) sd_card_watch_used(false);
             }
         }
         note_stack();
@@ -488,7 +493,9 @@ static void closing_tick(void) {
             TAG, "The recording file could not be opened; writer stack: %u bytes never used",
             (unsigned)stack_free
         );
-        if (!closing.failure_shown) ui_toast("%s", _("Error opening logfile!"));
+        if (!closing.failure_shown) {
+            ui_toast("%s", sd_card_watch_text(_("Not recording:\ncheck the SD card.")));
+        }
     } else {
         // The margin on the card's error path (sdspi logs under the writer's own fprintf).
         ESP_LOGE(
@@ -497,7 +504,7 @@ static void closing_tick(void) {
             "power-on)",
             (unsigned)stack_free, (unsigned)stack_min
         );
-        if (!closing.failure_shown) ui_toast("%s", _("Recording save error!"));
+        if (!closing.failure_shown) ui_toast("%s", sd_card_watch_text(_("Recording save error!")));
     }
 }
 
@@ -522,7 +529,7 @@ static void opening_tick(void) {
         if (!opening.quiet) ui_toast(_("Recording started:\n%s"), name);
     } else {
         // Shown also after a quiet start, as when the file was opened here. The writer logged why.
-        ui_toast("%s", _("Error opening logfile!"));
+        ui_toast("%s", sd_card_watch_text(_("Not recording:\ncheck the SD card.")));
         close_recording(true, true);
     }
 }
@@ -540,6 +547,10 @@ static void count_boot(void) {
         ESP_LOGW(TAG, "Could not count this start");
     }
     nvs_close(nvs);
+}
+
+uint32_t data_logger_get_boot_number(void) {
+    return boot_number;
 }
 
 void data_logger_init(void) {
@@ -579,7 +590,7 @@ static void start_recording(bool quiet) {
 
     // Not blocking (not dismissable) any more: the file is opened in the background, and a card
     // that hangs must not leave a message up that only a stop button gets past.
-    if (!quiet) ui_toast("%s", _("Preapring recording..."));
+    if (!quiet) ui_toast("%s", _("Preparing recording..."));
 
     // The name comes from now; the writer chooses it, opens the file and writes the header, all
     // on the card, which may be slow or fail. Rows wait in its ring meanwhile.
@@ -591,7 +602,7 @@ static void start_recording(bool quiet) {
 
     if (!writer_start()) {
         ESP_LOGE(TAG, "Couldn't start the recording's writer (low memory)");
-        ui_toast("%s", _("Error opening logfile!"));
+        ui_toast("%s", _("Not recording:\nlow memory."));
         return;
     }
 
@@ -728,8 +739,8 @@ static bool sd_present(void) {
 /**
  * Carry out a start or stop that another task asked for (data_logger_request). Quiet, like the
  * automatic start and finish: a message would take the next button press, and the client that
- * asked gets the result. A start while a recording is open, or a stop while none is, changes
- * nothing. Never waits for the card's writer: a stop only tells it to finish.
+ * asked gets the result. A start while a recording is open only makes it the client's (it is not
+ * finished by itself any more); a stop while none is changes nothing. Never waits for the card's writer: a stop only tells it to finish.
  */
 static void request_tick(void) {
     portENTER_CRITICAL(&marker_lock);
@@ -745,9 +756,11 @@ static void request_tick(void) {
 
     if (action == RECORD_REQUEST_START) {
         if (logger_state.active) {
-            // Already recording. One whose file is still being opened has no name yet: the
+            // Already recording: from now on the client's, also one that record_auto_sessions
+            // started and would finish. One whose file is still being opened has no name yet: the
             // requester waits for the open as for its own start, and replies "starting" if it
             // takes too long, never OK without a name.
+            auto_record_taken_over(&auto_record);
             if (opening.pending) opened_seq = opening.seq;
         } else if (!sd_present()) {
             result = RECORD_RESULT_NO_SD;
@@ -908,7 +921,7 @@ void data_logger_tick(unsigned long tick_ms) {
     portEXIT_CRITICAL(&marker_lock);
     if (failed) {
         ESP_LOGE(TAG, "Writing the recording failed");
-        ui_toast("%s", _("Recording save error!"));
+        ui_toast("%s", sd_card_watch_text(_("Recording save error!")));
         close_recording(false, true);
         return;
     }

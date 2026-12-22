@@ -27,6 +27,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Bluetooth:** the first start of 2.1.3 clears the pairings of plugins that use encrypted
   Bluetooth (`ble_secure`). Pair those accessories again. To go back to 2.0.x or the stock firmware
   later, install 2.1.1 or 2.1.2 first and let it start once.
+- **From 1.2.0 or older (0.x too):** Edge Delay, Max Additional Delay, Minimum On Time and Motor Start
+  Speed now keep their values, as Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
+  Speed. Updating to 1.3.0 up to 2.1.2 dropped them: if you came that way, check those four in
+  Edging Settings.
 - No setting changes value, but **Motor Ramp Time 0 now means full speed at once** (see below).
 
 ### In short
@@ -185,6 +189,80 @@ Bluetooth stack is short of buffers, and a real session.
 
 ### Fixed
 
+- **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
+  lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
+  that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
+  that. The boost now ends in every mode once a clench has lasted Sustained Fallback (5 s by default) and
+  is back for the next clench. Auto and Sustained Only work as before, and there are no other orgasm
+  reports than before. Checked on the host; not yet tried on a device.
+- **Update Frequency below 10 could keep the Arousal Limit from working.** With `update_frequency_hz` 1
+  the pressure was read once a second, most squeezes fell between two readings, and automatic mode
+  never stopped the motor; at 2 and 3 it stopped much later. The lowest value is now 10, and a lower
+  one in `config.json` or from a client is raised to it. The default is 50, and the setting is not in the
+  device's menus. Checked on the host.
+- **Arousal Hold-Off had no upper limit outside the device's menu.** The Arousal Limit is not checked during
+  the hold-off, so a typing mistake such as 300000 on the web page or in `config.json` gave five
+  minutes without a stop after every start. It is now at most 30000 (30 s, the menu's top) however it
+  is set. Checked on the host.
+- **An update from 1.2.0 or older (0.x too) dropped four timing settings.** Edge Delay, Max Additional Delay, Minimum
+  On Time and Motor Start Speed were deleted from the settings file, and the settings that replaced
+  them started at their defaults: the 0.6.4 pause of 10 to 20 seconds after a stop became 1 to 2
+  seconds. Their values now go to Cooldown Delay, Cooldown Jitter, Arousal Hold-Off and Motor Min
+  Speed. One of these that is already in the file is not changed, Arousal Hold-Off is held at 30 s,
+  and Motor Min Speed at Motor Max Speed. A device already updated to 1.3.0 or later has lost the old values.
+  Checked on the host; not yet tried on a device.
+- **The menu took rhythm settings that switch the rhythm rule off.** Rhythmic Min Peaks went from 0 to 15,
+  but the detector remembers 8 contractions: with 9 or more the rhythm rule never reported, until the
+  value became 8 by itself at the next start. The menu now offers 2 to 8. 1 is no longer possible
+  anywhere (raised to 2): with it, Series mode reported an orgasm after a single squeeze; the rhythm
+  rule needs three contractions with 1, 2 or 3 alike. Rhythm Interval Min saved above Rhythm Interval
+  Max stopped both the rhythm rule and Series mode: the menu now lowers Min to Max and says so, as it
+  does for the motor speeds. Checked on the host with the firmware's own menu code; not yet tried on a
+  device.
+- **The texts about the long-clench rule said too much** (help, guide, Configuration.md, web page). A
+  clench that lasts Sustained Fallback is reported as an orgasm only if arousal is still at Arousal
+  Gate at that moment. While you only hold, arousal fades, so at the default gate of 70 % a steady
+  hold is not reported, as in stock 2.0.4. The texts now say so; the detector works as before.
+- **Setting texts corrected.** Help on the device and the page: the Arousal Limit stops the motor (it said
+  "orgasm detection"), Sensor Sensitivity is explained, Pressure Smoothing warns that 30 or more with
+  averaged values can hide squeezes from the limit, Auto Re-zero does affect the motor with Clench
+  Boost on, and mDNS, the SSL files, the language file and the update address have a help text.
+  [Configuration.md](doc/Configuration.md) now has every setting (the screen, knob light and network ones
+  were missing), says which values are corrected and which ignored, and when Arousal Decay Mode 1 is
+  faster or slower. `examples/config.json` has the three Series settings.
+- **MANUAL or STOP, then AUTO, skipped the rest of the pause after a stop.** The motor started again at
+  once, however long Cooldown Delay was. The pause now goes on meanwhile, as up to 1.2.0, and automatic
+  mode starts in what is left of it, with the motor off. A plugin that has taken the motor or starts
+  automatic mode itself still starts at once. Checked on the host; not yet tried on a device.
+- **Calibrate Limit suggested a limit that could never be reached** when `arousal_peak_min_amplitude`
+  (config file and web page only) was set above your squeeze: such squeezes add nothing to arousal,
+  and the motor never stops. The result now says "! Squeezes do not count", with Limit Scaling too.
+  Checked on the host; not yet tried on a device.
+- **A new SD card got no `config.json`** until a setting was changed, so there was no file to edit and
+  "Configuration not found. Default values will be used." came at every start. The first start now
+  writes one with the defaults, as 0.x did. It never does if a settings file or a copy of one is on the card,
+  also when it could not be read. Checked on the host; not yet tried on a device.
+- **An SD card taken out while the device runs was never noticed.** The card's icon stayed, and saving and
+  recording failed until a restart, also with the card back in. At the next write that fails (a setting,
+  a recording, a screenshot) the device now checks whether the card still answers. If not, the icon goes
+  out and the screen says "SD card is gone: put it in and restart." The device does not look for the card
+  in between, because that would hold up the screen. Checked on the host in part; not yet tried on a
+  device.
+- **A recording asked for with `recordingStart` could end by itself.** If an automatic recording (Auto CSV
+  Record) was still running, in the session or the three minutes after it, the request was answered with
+  that file, which then ended with the three minutes. The request now takes the recording over: it runs
+  until it is stopped. The web page hides its Start button at that time, so this concerned other clients.
+  Checked on the host; not yet tried on a device.
+- **`tools/recording_download.py --latest` could fetch an old recording.** One made before the clock was
+  set (`log-boot...`) sorted after every dated one and stayed "the latest" for good. Dated recordings now
+  come last, and one with `-1` after its name comes after the one without.
+- **Files on the SD card:** an update file whose name ends in `.BIN` is offered in the Update menu like one
+  in `.bin`; a screenshot taken before the clock is set is named by the start's number
+  (`screenshot-boot12-000345.bmp`), so a later start no longer replaces it; a language or certificate file
+  the card cannot give the size of is not read, where it could have overrun the device's memory.
+- **Messages:** a recording that cannot be made says "Not recording: check the SD card." (or "low memory")
+  instead of "Error opening logfile!"; settings from a newer firmware are used, and the message now says
+  so and that unknown ones are dropped at the next save; "Preparing recording..." is spelled right.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

@@ -778,8 +778,7 @@ void orgasm_control_tick() {
         // Clench arousal boost: add to arousal while in sustained/rhythmic phase (from a reading,
         // so not for a sensor fault)
         if (Config.od_clench_arousal_boost && !arousal_state.sample_faulted) {
-            orgasm_detect_state_t od_state = orgasm_detection_get_state();
-            if (od_state == OD_STATE_SUSTAINED || od_state == OD_STATE_RHYTHMIC) {
+            if (orgasm_detection_boost_active()) {
                 // The setting is points per tick of the length the loop has always run at.
                 _set_arousal(
                     arousal_state.arousal_exact + (float)Config.od_clench_arousal_boost_amount *
@@ -950,6 +949,11 @@ bool orgasm_control_plugin_allowed(const char* what) {
 
 bool orgasm_control_start_automatic_control(void) {
     if (!orgasm_control_plugin_allowed("start_automatic_control")) return false;
+    // A plugin that starts automatic mode has made its own rest: at once, without what is left of a
+    // pause (_pause_left()).
+    if (output_state.output_mode != OC_AUTOMAITC_CONTROL) {
+        output_state.control_state = OC_STATE_RESUMING;
+    }
     orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
     return output_state.output_mode == OC_AUTOMAITC_CONTROL;
 }
@@ -1080,6 +1084,20 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     _change_mode(mode, NULL, NULL);
 }
 
+/**
+ * The pause after a denial goes on in manual mode, by the clock: whether some of it is left when
+ * automatic mode starts again (MANUAL or STOP, then AUTO). As up to 1.2.0, but with the motor off.
+ * control_state stays OC_STATE_COOLDOWN in manual mode for this; a plugin that takes the motor or
+ * starts automatic mode itself ends the pause.
+ */
+static bool _pause_left(void) {
+    return output_state.control_state == OC_STATE_COOLDOWN &&
+           control_cooldown_left_ms(
+               output_state.cooldown_start_ms, Config.cooldown_delay_ms,
+               output_state.cooldown_jitter_ms, (unsigned long)(esp_timer_get_time() / 1000UL)
+           ) > 0;
+}
+
 static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const void* caller) {
     char name[sizeof(plugin_owner)];
     name_cut(name, sizeof(name), owner);
@@ -1116,9 +1134,17 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     output_state.control_motor = mode != OC_MANUAL_CONTROL;
     portEXIT_CRITICAL(&owner_lock);
 
+    // A plugin that takes the motor ends the pause after a denial.
+    if (mode == OC_PLUGIN_CONTROL) output_state.control_state = OC_STATE_RESUMING;
+
     // Entering automatic (from manual or plugin control) restarts the vibration mode, so edging
     // never resumes with a stale cooldown or ramp left over from before a plugin took control.
-    if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
+    // From manual, a pause that is not over yet goes on: the control step starts the vibration mode
+    // when it is.
+    if (old == OC_MANUAL_CONTROL && mode == OC_AUTOMAITC_CONTROL && _pause_left()) {
+        output_state.controller = orgasm_control_getVibrationMode();
+        output_state.motor_speed = 0;
+    } else if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
         (old == OC_PLUGIN_CONTROL && mode == OC_AUTOMAITC_CONTROL)) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
         output_state.controller = controller;

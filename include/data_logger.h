@@ -17,6 +17,9 @@ extern "C" {
 
 void data_logger_init(void);
 
+/** Number of this start, for the names of files made before the clock is set. */
+uint32_t data_logger_get_boot_number(void);
+
 /**
  * @brief Called once per orgasm_control tick to write CSV data.
  * @param millis_offset  Milliseconds since recording started (for CSV timestamp column).
@@ -32,7 +35,7 @@ void data_logger_closing_poll(void);
 /**
  * @brief Start a recording. Refused, with a message, while the last one is still being saved
  *        (data_logger_file_open()); never waits for the card. The writer task opens the file in
- *        the background: "Recording started" shows when it has, or "Error opening logfile!" and
+ *        the background: "Recording started" shows when it has, or "Not recording: check the SD card." and
  *        the recording ends if it cannot.
  */
 void data_logger_start_recording(void);

@@ -1,7 +1,7 @@
 /**
  * Settings renamed during the 2.1.1 test builds (src/util/config_rename.c): a config file that
- * still uses an old name keeps its value under the new one. Also the update address migrations
- * (src/config/system/migrate.c, 5 and 6).
+ * still uses an old name keeps its value under the new one. Also the migrations of the
+ * edge timing settings and the update address (src/config/system/migrate.c, 4 to 6).
  *
  * Runs on the real cJSON: the copy in test/vendor/cjson (1.7.16; the firmware uses ESP-IDF's
  * 1.7.15, whose object functions used here behave the same), so the native tests need no
@@ -196,5 +196,59 @@ void test_migrate_chain_to_6(void) {
     // A newer file is refused, as before.
     cJSON* root = cJSON_Parse("{\"$version\":7}");
     TEST_ASSERT_EQUAL(MIGRATION_ERR_TOO_NEW, config_system_migrate(root));
+    cJSON_Delete(root);
+}
+
+// ---- migration 4: the edge timing settings of 0.x and 1.x ----
+
+// The whole chain on `json`, then the four settings that took over (-1: not in the file).
+static void expect_timing(const char* json, int min_speed, int delay, int random_ms, int holdoff) {
+    static const char* const old_keys[] = { "motor_start_speed", "edge_delay",
+                                            "max_additional_delay", "minimum_on_time" };
+    static const char* const new_keys[] = { "motor_min_speed", "cooldown_delay_ms",
+                                            "cooldown_random_ms", "arousal_holdoff_ms" };
+    const int want[] = { min_speed, delay, random_ms, holdoff };
+    cJSON* root = cJSON_Parse(json);
+    TEST_ASSERT_NOT_NULL(root);
+    TEST_ASSERT_EQUAL_MESSAGE(MIGRATION_COMPLETE, config_system_migrate(root), json);
+    for (size_t i = 0; i < 4; i++) {
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_HasObjectItem(root, old_keys[i]), old_keys[i]);
+        cJSON* item = cJSON_GetObjectItem(root, new_keys[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want[i], item == NULL ? -1 : item->valueint, new_keys[i]);
+    }
+    cJSON_Delete(root);
+}
+
+void test_migrate_4_carries_the_edge_timing_over(void) {
+    // 0.6.4's defaults (no $version), a 1.2.0 file (version 2).
+    expect_timing(
+        "{\"motor_max_speed\":128,\"motor_start_speed\":10,\"edge_delay\":10000,"
+        "\"max_additional_delay\":10000,\"minimum_on_time\":1000}",
+        10, 10000, 10000, 1000
+    );
+    expect_timing(
+        "{\"$version\":2,\"motor_start_speed\":25,\"edge_delay\":10000,"
+        "\"max_additional_delay\":0,\"minimum_on_time\":2500}",
+        25, 10000, 0, 2500
+    );
+}
+
+void test_migrate_4_never_replaces_a_new_setting(void) {
+    expect_timing(
+        "{\"$version\":2,\"motor_start_speed\":25,\"motor_min_speed\":0,\"edge_delay\":10000,"
+        "\"cooldown_delay_ms\":3000,\"max_additional_delay\":9000,\"cooldown_random_ms\":0,"
+        "\"minimum_on_time\":500,\"arousal_holdoff_ms\":700}",
+        0, 3000, 0, 700
+    );
+}
+
+void test_migrate_4_adds_nothing_that_is_not_there(void) {
+    // Missing or not a number: the new settings are left to their defaults.
+    expect_timing("{\"$version\":2,\"edge_delay\":4000}", -1, 4000, -1, -1);
+    expect_timing("{\"$version\":2,\"edge_delay\":\"4000\",\"minimum_on_time\":null}", -1, -1, -1, -1);
+    // From version 4 on the old names mean nothing and are not looked at.
+    cJSON* root = cJSON_Parse("{\"$version\":5,\"edge_delay\":4000}");
+    TEST_ASSERT_EQUAL(MIGRATION_COMPLETE, config_system_migrate(root));
+    TEST_ASSERT_FALSE(cJSON_HasObjectItem(root, "cooldown_delay_ms"));
     cJSON_Delete(root);
 }

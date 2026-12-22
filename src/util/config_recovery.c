@@ -1,4 +1,5 @@
 #include "util/config_recovery.h"
+#include <errno.h>
 #include <string.h>
 
 config_recovery_t config_recovery_plan(config_load_result_t main_result, bool bak_exists) {
@@ -27,4 +28,8 @@ bool config_recovery_path(char* out, size_t size, const char* path, const char* 
     memcpy(out, path, len);
     memcpy(out + len, suffix, add + 1);
     return true;
+}
+
+bool config_recovery_none_there(int main_errno, int bak_errno, int bad_errno) {
+    return main_errno == ENOENT && bak_errno == ENOENT && bad_errno == ENOENT;
 }

@@ -135,7 +135,7 @@ static const ui_input_numeric_t AROUSAL_HOLDOFF_INPUT = {
     UnsignedInputValues(
         "Arousal Hold-Off", &Config.arousal_holdoff_ms, UNIT_MILLISECONDS, on_config_save
     ),
-    .max = 30000,
+    .max = AROUSAL_HOLDOFF_MS_MAX,
     .step = 100,
     .input.help = AROUSAL_HOLDOFF_MS_HELP
 };

@@ -211,6 +211,7 @@ static int scale_result_lines(const calibrate_t* c, char lines[][LINE_CHARS]) {
             lines[n++], LINE_CHARS, _("Limit %d acts as %d"), limit,
             arousal_scale_apply(limit, permille)
         );
+        if (r->not_counted) snprintf(lines[n++], LINE_CHARS, "%s", _("! Squeezes do not count"));
     }
     if (c->params.ref_clench > 0) {
         snprintf(lines[n++], LINE_CHARS, _("Clench %d  Ref %d"), r->squeeze, c->params.ref_clench);
@@ -238,6 +239,7 @@ static int result_lines(const calibrate_t* c, char lines[][LINE_CHARS]) {
 
     snprintf(lines[n++], LINE_CHARS, _("Suggested limit %d"), r->suggested);
     snprintf(lines[n++], LINE_CHARS, _("Limit now %d"), orgasm_control_get_arousal_threshold());
+    if (r->not_counted) snprintf(lines[n++], LINE_CHARS, "%s", _("! Squeezes do not count"));
     if (r->near_ceiling) snprintf(lines[n++], LINE_CHARS, "%s", _("! Sensor near its top"));
     if (r->noise_high) snprintf(lines[n++], LINE_CHARS, "%s", _("! Noise high for limit"));
     if (detector > OD_STATE_IDLE) {

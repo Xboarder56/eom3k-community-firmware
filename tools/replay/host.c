@@ -521,6 +521,8 @@ static int cmd_replay(int argc, char** argv) {
     bool following = false;       // the cooldown under way ends where the recording's did
     bool cooldown_seeded = false; // ... and it began before the first row
     size_t restart_row = 0;
+    // The mode was changed to manual in a cooldown that followed the recording.
+    bool paused_following = false;
     int64_t previous_us = now_us;
 
     printf("%s", RECORDING_CSV_HEADER);
@@ -535,9 +537,21 @@ static int cmd_replay(int argc, char** argv) {
         }
         int row_mode = marker_mode(row->markers);
         if (i > 0 && force_mode < 0 && row_mode >= 0 && row_mode != mode) {
+            bool pause = replay_ctl_state() == REPLAY_CTL_COOLDOWN;
+            if (row_mode != OC_AUTOMAITC_CONTROL) {
+                paused_following = row_mode == OC_MANUAL_CONTROL && pause && following;
+                following = false;
+            } else if (paused_following && pause) {
+                // Back in automatic mode: the rest of that pause also ends where the recording's
+                // did. At once if its motor came on with the change of mode: the pause was over,
+                // or the firmware is one that dropped the rest of it (1.3.0 to 2.1.2).
+                size_t restart = row->motor > 0 ? i : recorded_restart_row(i);
+                following = restart > i + 1;
+                restart_row = restart;
+                if (!following) replay_end_cooldown();
+            }
             mode = row_mode;
             enter_mode(mode, row);
-            following = false;
         }
         if (mode == OC_MANUAL_CONTROL) motor_out = (uint8_t)row->motor;
         if (mode == OC_PLUGIN_CONTROL) replay_set_motor_speed(row->motor); // the plugin's speed
@@ -694,7 +708,8 @@ static int cmd_record(int argc, char** argv) {
         } else if (!strcmp(key, "--stalls")) {
             stalls = atoi(value) != 0;
         } else if (!strcmp(key, "--do")) {
-            // --do=<ms>:<action>, in time order: auto, manual, record, stop, mark,
+            // --do=<ms>:<action>, in time order: auto, manual, plugin,
+            // plugin-auto, client-stop, record, stop, mark,
             // motor:<speed>, set:<key>:<value>
             if (action_count == 128) die("too many actions");
             char* colon = strchr(value, ':');
@@ -744,7 +759,14 @@ static int cmd_record(int argc, char** argv) {
         while (action_next < action_count && ms >= actions[action_next].ms) {
             char* what = actions[action_next++].what;
             if (!strcmp(what, "auto")) {
+                orgasm_control_user_input(STOP_INPUT_SET_MODE, OC_AUTOMAITC_CONTROL);
                 orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+            } else if (!strcmp(what, "plugin-auto")) { // a plugin's start_automatic_control
+                orgasm_control_start_automatic_control();
+            } else if (!strcmp(what, "client-stop")) { // the WebSocket's stop
+                orgasm_control_stop();
+            } else if (!strcmp(what, "plugin")) {
+                orgasm_control_set_output_mode(OC_PLUGIN_CONTROL);
             } else if (!strcmp(what, "manual")) {
                 orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
             } else if (!strcmp(what, "record")) {

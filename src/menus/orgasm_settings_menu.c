@@ -2,6 +2,8 @@
 #include "config.h"
 #include "esp_log.h"
 #include "ui/menu.h"
+#include "ui/toast.h"
+#include "util/i18n.h"
 #include "util/unit_str.h"
 #include <stdio.h>
 
@@ -158,17 +160,29 @@ static const ui_input_numeric_t PEAK_MIN_AMPLITUDE_INPUT = {
 
 static const ui_input_numeric_t RHYTHMIC_MIN_PEAKS_INPUT = {
     UnsignedInputValues("Rhythmic Min Peaks", &Config.od_rhythmic_min_peaks, "", on_config_save),
-    .max = 15,
+    .min = OD_RHYTHMIC_MIN_PEAKS_MIN,
+    .max = OD_RHYTHMIC_MIN_PEAKS_MAX,
     .step = 1,
     .input.help = OD_RHYTHMIC_MIN_PEAKS_HELP,
 };
+
+// With Rhythm Interval Min above Max no interval fits, and neither the rhythm rule nor Series mode
+// reports anything. A menu save writes Config directly, past the range check: keep Min at or below
+// Max here, as the motor speeds are kept (edging_settings_menu.c), and say so when Min moved.
+static void on_rhythm_interval_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
+    bool lowered =
+        final && Config.od_rhythmic_interval_min_ms > Config.od_rhythmic_interval_max_ms;
+    if (lowered) Config.od_rhythmic_interval_min_ms = Config.od_rhythmic_interval_max_ms;
+    on_config_save(value, final, arg);
+    if (lowered) ui_toast_append("%s", _("Interval Min lowered to Max."));
+}
 
 static const ui_input_numeric_t RHYTHMIC_INTERVAL_MIN_INPUT = {
     UnsignedInputValues(
         "Rhythm Interval Min",
         &Config.od_rhythmic_interval_min_ms,
         UNIT_MILLISECONDS,
-        on_config_save
+        on_rhythm_interval_save
     ),
     .max = 2000,
     .step = 50,
@@ -180,7 +194,7 @@ static const ui_input_numeric_t RHYTHMIC_INTERVAL_MAX_INPUT = {
         "Rhythm Interval Max",
         &Config.od_rhythmic_interval_max_ms,
         UNIT_MILLISECONDS,
-        on_config_save
+        on_rhythm_interval_save
     ),
     .max = 3000,
     .step = 50,
