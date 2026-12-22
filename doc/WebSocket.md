@@ -1036,8 +1036,10 @@ A lock taken over Phone Link is released when that phone's link is lost.
 ```
 
 ### `pluginList`
-Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "type",
-"description", "hasSettings"}]}`. `type` is `feature` or `ble_driver`. `hasSettings` (since 2.1.3,
+Since 2.1.0-rc.5. Lists loaded plugins: `{"plugins": [{"name", "displayName", "version", "type",
+"description", "hasSettings"}]}`. `type` is `feature` or `ble_driver`. `version` (since 2.1.3): the
+version in the plugin's file, `""` if it has none, it is longer than 23 characters, or the file had
+to be read whole (over 48 KB). `hasSettings` (since 2.1.3,
 feature `pluginConfig`): the plugin declares settings (a non-empty `config` block); `pluginConfig`
 has them.
 

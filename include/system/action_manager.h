@@ -17,6 +17,12 @@ void action_manager_dispatch_event(const char* event, int val);
 
 size_t action_manager_get_plugin_count(void);
 mta_plugin_t* action_manager_get_plugin(size_t index);
+/**
+ * @brief The "version" in the file a loaded plugin came from, "" if it has none or it is not known
+ * (a file the loader had to read whole). Valid as long as the plugin is (see
+ * action_manager_read_begin).
+ */
+const char* action_manager_get_plugin_version(const mta_plugin_t* plugin);
 mta_plugin_t* action_manager_find_plugin(const char* name);
 /**
  * @brief The file a loaded plugin came from, e.g. "/sdcard/plugins/foo/plugin.json".

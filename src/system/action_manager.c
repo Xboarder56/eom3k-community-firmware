@@ -11,6 +11,7 @@
 #include "util/plugin_live.h"
 #include "util/plugin_toast.h"
 #include "util/plugin_parts.h"
+#include "util/plugin_version.h"
 #include "../../lib/mt-actions/include/mt_actions.h"
 #include "actions/index.h"
 #include "cJSON.h"
@@ -49,6 +50,7 @@ typedef struct {
     mta_plugin_t* plugin;
     mta_scope_t* scope; // NULL for ble_driver plugins (scope is per-instance)
     char* path;         // the file it was loaded from
+    char version[TRANSFER_PLUGIN_VERSION_MAX + 1]; // its "version", "" if not known
 } plugin_entry_t;
 
 static list_t _plugins = LIST_DEFAULT();
@@ -342,9 +344,10 @@ static size_t plugin_file_read(void* user, size_t offset, void* buffer, size_t s
  * Loads the plugin from its file a part at a time (mta_load_plugin_stream): the file is never
  * in memory whole, as text or as a cJSON tree. Gives the plugin mta_load_plugin() gives for the
  * same file. NULL if it is not loaded this way; *whole says whether reading it whole
- * (load_whole) may still load it.
+ * (load_whole) may still load it. `version` (of version_size bytes) gets the plugin's version.
  */
-static mta_plugin_t* load_in_parts(const char* path, bool* whole) {
+static mta_plugin_t*
+load_in_parts(const char* path, bool* whole, char* version, size_t version_size) {
     *whole = true;
     int fd = open(path, O_RDONLY);
 
@@ -386,6 +389,8 @@ static mta_plugin_t* load_in_parts(const char* path, bool* whole) {
             *whole = false;
         } else if (result != MTA_LOAD_OK) {
             ESP_LOGW(TAG, "Not loaded in parts, reading it whole: %s", path);
+        } else {
+            plugin_version_read(plugin_file_read, &file, (size_t)size, version, version_size);
         }
     }
 
@@ -505,9 +510,10 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
     ESP_LOGI(TAG, "Loading plugin: %s", path);
     mta_plugin_t* plugin = NULL;
     bool whole = true;
+    char version[TRANSFER_PLUGIN_VERSION_MAX + 1] = "";
 
 #if PLUGIN_LOAD_IN_PARTS
-    plugin = load_in_parts(path, &whole);
+    plugin = load_in_parts(path, &whole, version, sizeof(version));
 #endif
     // whole_ok false: the caller counted on the part-by-part loader's memory (a live load).
     if (plugin == NULL && whole && !whole_ok) {
@@ -581,6 +587,7 @@ static plugin_entry_t* load_entry(const char* path, bool whole_ok) {
 
     entry->plugin = plugin;
     entry->scope = NULL;
+    memcpy(entry->version, version, sizeof(version));
     entry->path = strdup(path);
 
     if (entry->path == NULL) {
@@ -920,6 +927,16 @@ mta_plugin_t* action_manager_get_plugin(size_t index) {
     }
 
     return NULL;
+}
+
+const char* action_manager_get_plugin_version(const mta_plugin_t* plugin) {
+    plugin_entry_t* entry = NULL;
+
+    list_foreach(_plugins, entry) {
+        if (entry->plugin == plugin) return entry->version;
+    }
+
+    return "";
 }
 
 mta_plugin_t* action_manager_find_plugin(const char* name) {

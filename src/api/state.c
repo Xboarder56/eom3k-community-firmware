@@ -352,6 +352,7 @@ static command_err_t cmd_plugin_list(cJSON* command, cJSON* response, websocket_
         }
         cJSON_AddStringToObject(entry, "name", name ? name : "");
         cJSON_AddStringToObject(entry, "displayName", display);
+        cJSON_AddStringToObject(entry, "version", action_manager_get_plugin_version(plugin));
         cJSON_AddStringToObject(entry, "type", type ? type : "");
         cJSON_AddStringToObject(entry, "description", description ? description : "");
         // From the plugin's config block, which does not change while it is loaded (its values

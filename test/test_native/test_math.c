@@ -108,6 +108,11 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
+// test_plugin_version.c
+void test_plugin_version_found(void);
+void test_plugin_version_none(void);
+void test_plugin_version_reads_no_further(void);
+
 // test_menu_history.c
 void test_menu_history_back_from_slot_0_wraps_to_the_last(void);
 void test_menu_history_forward_wraps_to_slot_0(void);
@@ -1236,5 +1241,8 @@ int main(void) {
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);
+    RUN_TEST(test_plugin_version_found);
+    RUN_TEST(test_plugin_version_none);
+    RUN_TEST(test_plugin_version_reads_no_further);
     return UNITY_END();
 }
