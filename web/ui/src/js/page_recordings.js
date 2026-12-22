@@ -165,7 +165,8 @@ const pageRecordings = {
  * A recording's CSV as the chart draws it. The rounds of an automatic (or plugin) session: each
  * runs from the start, or the end of a cooldown, to its denial; the cooldown lasts until the motor
  * runs again. The device writes a denial row on every check while arousal stays over the limit,
- * so those rows count as one denial until the motor has run again. "orgasm|series" (the experimental
+ * so those rows count as one denial until the motor has run again. A round has the number of the
+ * denial that ends it, counted from the start of the file. "orgasm|series" (the experimental
  * series detector) is one orgasm; "recording_start=<version>" in the first row names the
  * firmware and is no event. Older files without the mode in their first row: automatic if they
  * have denials. sensor_fault is on every row without a reading: one mark where the device stops the
@@ -193,7 +194,7 @@ function parseRecording(text) {
   let goodT = null; // while a fault lasts: the first good row since
   let fault = false;
   const startRound = (t) => {
-    round = { n: rounds.length + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
+    round = { n: stops + 1, start: t, stop: null, end: null, peak: 0, limit: 0 };
   };
   const endSession = (t) => {
     if (cool && rounds.length) rounds[rounds.length - 1].end = t;
@@ -357,7 +358,7 @@ function recordingChart(card, rec, name, close) {
       setView(r.start - 4000, (r.end || end) - r.start + 7000, true);
     } },
     h('b', { text: (fin ? (stopped.length ? 'Final run' : 'Session') : 'Round ' + r.n) + ' \u00b7 ' + fmtRound((fin ? r.end : r.stop) - r.start) }),
-    h('span', { text: fin ? (r.orgasm != null ? 'orgasm at ' + tt(r.orgasm) : 'peak ' + Math.round(r.peak) + ', no stop') : 'peak ' + Math.round(r.peak) + ', stopped at ' + r.limit })));
+    h('span', { text: fin ? (r.orgasm != null ? 'orgasm at ' + tt(r.orgasm) : 'peak ' + Math.round(r.peak) + ', no stop') : 'peak ' + Math.round(r.peak) + ', limit ' + r.limit })));
   });
   const pSwitch = h('input.switch', { type: 'checkbox', checked: view.showP, onchange: (e) => {
     view.showP = e.target.checked;
@@ -376,10 +377,10 @@ function recordingChart(card, rec, name, close) {
     canvas,
     readEl,
     chips,
-    chartLegend(),
+    chartLegend('in this recording'),
     h('details.fhelp.howto', null, h('summary', { text: 'How to read this chart.' }), h('p', { text:
-      (stopped.length ? 'Arousal climbs to the red limit; there the motor stops (a numbered denial), a grey cooldown follows, and the next round starts. Tap a round to zoom to it.'
-        : rec.rounds.length ? 'Arousal never reached the red limit: no denial in this recording.'
+      (stopped.length ? 'When arousal reaches the red limit (with Early Stop, a little before), the motor stops: a numbered denial. A grey cooldown follows, and the next round starts. Tap a round to zoom to it.'
+        : rec.rounds.length ? 'No denial in this recording.'
           : 'No automatic session in this recording, so no rounds.') +
       ' Each bump of pressure is a clench. Tap or hover over the chart to read a moment.' })));
   requestAnimationFrame(draw);

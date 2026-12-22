@@ -116,6 +116,111 @@ test('chart: time without readings is a gap', async () => {
   check('chart: a moment without readings is read out as that', /Arousal/.test(said[0]) && /no readings/.test(said[1]) && !/Arousal/.test(said[1]) && /Arousal/.test(said[2]), said);
 });
 
+test('recording: rounds and denials have the same numbers', async () => {
+  const page = await bare(CHART);
+  // The file's own parser, without the page object around it.
+  const src = fs.readFileSync(path.join(UI, 'src', 'js', 'page_recordings.js'), 'utf8');
+  await page.addScriptTag({ content: src.slice(src.indexOf('function parseRecording'), src.indexOf('// Seconds rounded')) });
+  const r = await page.evaluate(() => {
+    // Two automatic sessions: two denials and a final run, then manual, then one denial.
+    const rows = ['millis,pressure,arousal,motor_speed,sensitivity_threshold,baseline,events'];
+    let t = 0;
+    const part = (ms, motor, ev) => {
+      for (let i = 0; i < ms; i += 100) rows.push([t += 100, 1000, 50, motor, 100, 1000, i ? '' : ev || ''].join(','));
+    };
+    part(8000, 90, 'mode_auto'); part(2000, 0, 'denial'); part(8000, 90); part(2000, 0, 'denial');
+    part(8000, 90); part(5000, 0, 'mode_manual');
+    part(8000, 90, 'mode_auto'); part(2000, 0, 'denial'); part(8000, 90);
+    const rec = parseRecording(rows.join('\n'));
+    return { denials: rec.ev.filter((e) => e.k === 'denial').map((e) => [e.n, e.t]), rounds: rec.rounds.filter((q) => !q.fin).map((q) => [q.n, q.stop]), fin: rec.rounds.filter((q) => q.fin).length };
+  });
+  check('recording: with two sessions in one file, each round has the number of its denial', JSON.stringify(r.denials) === JSON.stringify(r.rounds) && r.denials.length === 3 && r.fin === 2, r);
+});
+
+test('recording: chart texts', async () => {
+  const dev = await mockDevice();
+  await dev.set('fixture=rounds');
+  const page = await open(dev, { hash: '#recordings' });
+  await page.locator('#p-recordings li', { hasText: 'fixture-rounds' }).locator('button:has-text("Chart")').click();
+  await page.waitForSelector('#p-recordings canvas.lanes', { timeout: 20000 });
+  const chips = await page.locator('.rchip').allInnerTexts();
+  check('recording: a round says its peak and the limit, not "stopped at" it', /peak \d+, limit 170/.test(chips[0]) && !/stopped at/.test(chips.join()), chips);
+  check('recording: the legend says what the numbers count', /Denial \(in this recording\)/.test(await text(page, '#p-recordings .legend')));
+  check('recording: the help names Early Stop', /Early Stop/.test(await page.locator('.howto').textContent()));
+});
+
+// ---- the session on Live ----
+
+const hide = (page, on) => page.evaluate((x) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => x });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, on);
+const secs = (s) => {
+  const m = /(\d+):(\d\d)/.exec(s);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+};
+
+test('live: denials on the chart have the device\'s numbers', async () => {
+  const page = await bare(CHART);
+  const n = await page.evaluate(() => {
+    document.body.innerHTML = '<canvas></canvas><p></p>';
+    const c = new LiveChart(document.querySelector('canvas'), document.querySelector('p'));
+    const read = (t, denials) => c.push({ millis: t, sampleMs: t, denials, runMode: 'AUTOMAITC_CONTROL', arousal: 1, motor: 1, threshold: 9 });
+    const deny = (t) => c.event({ name: 'orgasm_denial', millis: t });
+    read(1000, 7);
+    deny(1500); // the event first, then its reading
+    read(1600, 8);
+    read(3000, 9); // the reading first
+    deny(2990);
+    deny(9000); // two while the page is hidden
+    deny(12000);
+    read(20000, 11);
+    deny(21000);
+    return c.ev.filter((e) => e.k === 'denial').map((e) => e.n);
+  });
+  check('live: the chart numbers denials as the device counts them', JSON.stringify(n) === '[8,9,10,11,12]', n);
+});
+
+test('session: seen from hidden tabs and lost connections', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_sensitivity_threshold=6000');
+  const page = await open(dev);
+  const sess = () => text(page, '.hero .sess');
+  await hide(page, true);
+  await sleep(300);
+  await dev.set('mode=auto');
+  await sleep(6000);
+  await hide(page, false);
+  await sleep(1500);
+  let s = await sess();
+  check('session: one that began in a hidden tab is timed from its start', secs(s) >= 7 && secs(s) <= 9, s);
+  await hide(page, true);
+  await sleep(300);
+  await dev.set('mode=manual&motor=0');
+  await sleep(3000);
+  await dev.set('mode=auto');
+  await sleep(2000);
+  await hide(page, false);
+  await sleep(1500);
+  s = await sess();
+  check('session: stopped and started again in a hidden tab: the new one is shown', secs(s) >= 3 && secs(s) <= 5, s);
+  await dev.set('mode=manual&motor=0');
+  await sleep(500);
+  await dev.get('/_mock/down?s=4');
+  await dev.set('mode=auto');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 20000 });
+  await sleep(1500);
+  s = await sess();
+  check('session: one that began while the page was not connected is marked as joined', /^Session \d+:\d\d\+$/.test(s), s);
+  await dev.get('/_mock/down?s=11');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'offline', null, { timeout: 9000 });
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 40000 });
+  await sleep(1500);
+  s = await sess();
+  check('session: "~" once the connection was lost for more than 10 s', /^Session ~\d+:\d\d\+$/.test(s), s);
+  check('session: no page errors', page.errors.length === 0, page.errors);
+});
+
 run(async () => {
   browser = await launch();
   const words = process.argv.slice(2);

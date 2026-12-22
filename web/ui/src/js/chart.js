@@ -16,9 +16,10 @@ function chartColors() {
 }
 
 // The legend under a chart: only what the lanes and the flags do not name themselves.
-function chartLegend() {
+// counted: what the denials' numbers count.
+function chartLegend(counted) {
   const key = (c, t, cls) => h('span', null, h('i' + (cls || ''), { style: 'background:var(' + c + ')' }), t);
-  return h('div.legend', null, key('--c-limit', 'Limit'), key('--c-limit', 'Denial', '.dot'), key('--c-cool', 'Cooldown', '.blk'),
+  return h('div.legend', null, key('--c-limit', 'Limit'), key('--c-limit', 'Denial (' + counted + ')', '.dot'), key('--c-cool', 'Cooldown', '.blk'),
     key('--c-orgasm', 'Orgasm', '.dot'), key('--c-stop', 'STOP'), h('span', { text: 'M1 knob mark' }));
 }
 
@@ -303,7 +304,10 @@ function drawLanes(cv, d, ev, o) {
     if (e.k !== 'denial' && e.k !== 'orgasm') continue;
     x.beginPath();
     const si = sampleAt(d, e.t);
-    x.arc(X(e.t), Ya(e.k === 'denial' ? d.lim[si] || 0 : d.a[si] || 0), 5, 0, 7); // a denial on the limit it reached
+    // A denial on the limit it reached; one before the limit (Early Stop) where arousal was.
+    const a = d.a[si] || 0;
+    const lim = d.lim[si] || 0;
+    x.arc(X(e.t), Ya(e.k !== 'denial' ? a : inGap(d, si, e.t) ? lim : Math.min(a, lim)), 5, 0, 7);
     x.fillStyle = e.k === 'denial' ? C.limit : C.orgasm;
     x.fill();
     x.lineWidth = 2;
@@ -617,7 +621,8 @@ class LiveChart {
     this.d = newSeries();
     this.ev = [];
     this.lastT = null;
-    this.stops = 0;
+    this.count = null; // the device's count of denials, and its time
+    this.countT = -1;
     this.lastLim = null;
   }
 
@@ -638,6 +643,8 @@ class LiveChart {
     if (this.lastLim != null && lim !== this.lastLim && auto) this.ev.push({ t, k: 'limit', n: lim });
     this.lastLim = lim;
     this.lastT = t;
+    this.count = r.denials || 0;
+    this.countT = r.millis;
     // Keep the longest window (5 min, page_live.js LIVE_WINDOWS) and a little more; trim in blocks.
     if (d.t.length > 500 && t - d.t[500] > 340000) {
       for (const k in d) d[k].splice(0, 500);
@@ -647,21 +654,22 @@ class LiveChart {
     this.redraw();
   }
 
-  // An event from the device: a denial (numbered by the session), an orgasm, a mark, a STOP that
+  // An event from the device: a denial (numbered by the device's count, as on its
+  // screen and in the Live page's Denials), an orgasm, a mark, a STOP that
   // ended a running session (user_stop: the device's STOP button, this or another page or app), a
   // pressure sensor fault.
   event(e) {
     if (typeof e.millis !== 'number') return;
     let ev = null;
     if (e.name === 'orgasm_denial') {
-      // Numbered within the session this page counts (as the Live page's Denials).
-      if (session.cur !== this.sess) {
-        this.sess = session.cur;
-        this.stops = session.cur ? session.cur.denials : 0;
+      // A reading made after it has it in its count already.
+      if (this.count == null) this.count = store.state ? store.state.denials || 0 : 0;
+      if (this.countT < e.millis) {
+        this.count++;
+        this.countT = e.millis;
       }
-      ev = { k: 'denial', n: ++this.stops };
-    }
-    else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
+      ev = { k: 'denial', n: this.count };
+    } else if (e.name === 'orgasm_start') ev = { k: 'orgasm', label: 'Orgasm' };
     else if (e.name === 'mark') ev = { k: 'mark', label: 'M' + e.value };
     else if (e.name === 'user_stop') ev = { k: 'stop' };
     else if (e.name === 'sensor_fault' && e.value) ev = { k: 'fault' };

@@ -72,7 +72,7 @@ const pageLive = {
       this.chart.redraw();
     } });
     // The denial count is the device's (the number on its screen); a tap offers its reset.
-    const stops = h('button.hs.hs-btn', { type: 'button', 'aria-label': 'Denials: reset the count', onclick: () => liveCtl.askReset() },
+    const stops = h('button.hs.hs-btn', { type: 'button', title: 'The device\'s count, as on its screen, since it started or since the last reset. The chart\'s denials have the same numbers.', 'aria-label': 'Denials: reset the count', onclick: () => liveCtl.askReset() },
       h('div.stat-l', { text: 'Denials' }), (v.stops = h('div.hs-v', { text: '-' })), h('div.stat-s', null, h('u', { text: 'reset' })));
     liveCtl.build();
     liveCtl.resetBtn = stops;
@@ -94,7 +94,7 @@ const pageLive = {
         h('div.cbar', null, h('div.seg.win', { role: 'group', 'aria-label': 'Chart time span' }, this.winBtns), h('label.switchrow', null, 'Pressure', pSwitch)),
         this.canvas,
         this.readEl,
-        chartLegend(),
+        chartLegend('device\'s count'),
         h('div.sense', null, sense('detect', 'Detection'), sense('pressure', 'Pressure')),
         this.note),
       calib.build(),
@@ -104,6 +104,7 @@ const pageLive = {
     store.on('reading', (r) => this.reading(r));
     store.on('event', (e) => this.event(e));
     store.on('state', (s) => this.stateNote(s));
+    conn.on('state', (s) => s !== 'open' && session.lost());
     this.renderSession();
   },
   setWindow(ms) {
@@ -153,34 +154,39 @@ const pageLive = {
     setText(v.pressureS, typeof r.detectBaseline === 'number' ? 'above rest' : 'raw');
     v.pressure.title = typeof r.detectBaseline === 'number' ? 'Reads ' + r.pressure + ', rest ' + r.detectBaseline : '';
     this.chart.push(r);
-    const had = !!session.cur;
     session.feed(r);
     // A round runs from the session's start, or the end of a cooldown, to the next stop: timed,
     // like the session, on the device's clock (millis), so the two always agree.
     const c = session.cur;
     const cool = r.runMode === 'AUTOMAITC_CONTROL' && r.ctl === 'cooldown';
+    // After a time without readings the round may be another one, begun at a moment not seen.
+    const gap = r.millis - this.readT > 2000;
     if (!c) this.roundT = null;
     else if (this.roundT == null || this.roundT < c.t0 || this.roundT > c.endT) {
       this.roundT = c.t0;
       this.roundOpen = c.joined;
-    } else if (this.wasCool && !cool) {
+    } else if ((this.wasCool && !cool) || (gap && r.denials !== this.readD)) {
       this.roundT = c.endT;
-      this.roundOpen = false;
+      this.roundOpen = gap;
     }
     this.wasCool = cool;
+    this.readT = r.millis;
+    this.readD = r.denials;
     this.renderNow(r);
-    if (had !== !!c && onPage('live')) this.renderSession();
+    if (this.running !== !!c && onPage('live')) this.renderSession();
   },
   // One count of denials: the device's, since start-up or its reset (the number on its screen),
-  // and the round is the one after it. The times are the session's as this page saw it; a "+"
-  // marks one that had begun before the page opened. Each figure has one short line under it,
+  // and the round is the one after it; the chart's numbers are the same count (LiveChart.event).
+  // The times are the session's as this page saw it; a "+" marks one whose start it did not see, a
+  // "~" one during which it lost the connection for longer. Each figure has one short line under it,
   // empty when there is nothing to say, so the controls below stay where they are.
   renderNow(r) {
     const v = this.v;
     const c = session.cur;
     setText(v.stops, r.denials);
-    setText(v.sess, c ? 'Session ' + fmtDur(c.endT - c.t0) + (c.joined ? '+' : '') : '');
-    v.sess.title = c && c.joined ? 'Since this page opened: the session had already begun.' : '';
+    setText(v.sess, c ? 'Session ' + sessionTime(c, c.endT - c.t0) : '');
+    v.sess.title = !c ? '' : (c.joined ? 'Since this page saw it: the session had already begun. ' : '') +
+      (c.about ? 'The connection was lost meanwhile: it may have been stopped and started again.' : '');
     setText(v.round, c ? (r.denials || 0) + 1 : '-');
     setText(v.roundS, !c ? '' : this.wasCool ? 'cooldown' : fmtDur(c.endT - this.roundT) + (this.roundOpen ? '+' : ''));
     const pk = c && this.limit ? c.peak : 0;
@@ -199,6 +205,7 @@ const pageLive = {
   // under the ring, and its other figures wait for that section). Its name says when it ended.
   renderSession() {
     const c = session.cur;
+    this.running = !!c;
     const s = !c && session.last;
     this.lastCard.hidden = !s;
     if (!s) return;
@@ -213,6 +220,7 @@ const pageLive = {
       h('dl.facts', null, sessionFacts(s, false).map((f) => h('div', null, h('dt', { text: f[0] }), h('dd', { text: f[1] })))));
   },
   event(e) {
+    session.event(e);
     this.chart.event(e);
     // At once, not at the next getState.
     if (e.name === 'sensor_fault') this.fault.hidden = !e.value;

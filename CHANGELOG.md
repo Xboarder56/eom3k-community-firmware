@@ -217,6 +217,15 @@ Bluetooth stack is short of buffers, and a real session.
   the Live chart joined the last reading to the next one: a motor that had stopped at once looked as if
   it had slowed down gradually, and a cooldown could stretch over the gap. The lines now stop where there
   were no readings for more than 2 seconds, and the limit line starts with the first reading.
+- **Web page: denials and rounds had different numbers in different places.** On Live the chart numbered
+  denials from the start of the session and the figures above it used the device's count, so one
+  denial could be "Denial 1" and "8". The chart now has the device's numbers, the legend says so, and in a
+  recording with several sessions a round has the number of the denial that ends it. A round's chip says "limit 176"
+  instead of "stopped at 176": with Early Stop the motor stops before the limit is reached.
+- **Web page: a session that began while the page was hidden or not connected had a wrong time,** without
+  the "+" that marks one the page did not see begin, and a stop and a new start in a hidden tab
+  counted as one session. A hidden tab now follows starts, stops and denials; after a lost connection
+  the time has a "+" or, if the connection was away for more than 10 seconds during a session, a "~".
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends
