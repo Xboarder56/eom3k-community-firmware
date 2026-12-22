@@ -1,6 +1,8 @@
 // conn.js: the one WebSocket a tab holds to the device (doc/WebUI.md, "Connection").
 //
-// - Reconnects by itself with a growing, jittered delay (0.5 s to 15 s).
+// - Reconnects by itself with a growing, jittered delay (0.5 s to 15 s), which starts again from the
+//   shortest only after a connection that lasted 10 s: with more pages and apps than the device has
+//   room for, each new connection closes another one, and all of them would go round for ever.
 // - request() adds a nonce to object commands and matches the reply by it; bare commands
 //   (setMode, setMotor) are matched by name, oldest first. Replies on one connection come back in
 //   the order the commands were sent, so a top-level error (no_memory) belongs to the oldest one.
@@ -10,6 +12,7 @@
 //   it never reaches the page.
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000, 15000];
+const LASTED_MS = 10000;
 const SECRET_KEYS = new Set(['wifi_key']);
 
 // The page always talks to the device it came from: the WebSocket at the same address.
@@ -44,8 +47,7 @@ class Conn {
     this.paused = false;
     this.lastMsgAt = 0;
     this.maxFrame = 4096;
-    // Whether a STOP with no answer is sent again on the next connection (ui.js, stopCtl).
-    this.resendsStop = false;
+    this.openAt = 0; // when this connection opened (Date.now()), until it is lost
   }
 
   on(key, fn) {
@@ -68,6 +70,7 @@ class Conn {
 
   _state(s) {
     this.state = s;
+    if (s === 'open') this.openAt = Date.now();
     this.emit('state', s);
   }
 
@@ -87,7 +90,6 @@ class Conn {
     const guard = setTimeout(() => this._drop(ws), 6000);
     ws.onopen = () => {
       clearTimeout(guard);
-      this.attempt = 0;
       this.lastMsgAt = Date.now();
       this._state('open');
       this.emit('open');
@@ -95,12 +97,13 @@ class Conn {
     ws.onmessage = (ev) => this._message(ev.data);
     ws.onclose = () => {
       clearTimeout(guard);
-      this._drop(ws);
+      this._drop(ws, true);
     };
   }
 
-  // Forget a socket (closed, timed out or given up) and plan the next attempt.
-  _drop(ws) {
+  // Forget a socket (closed, timed out or given up) and plan the next attempt. closed: from outside,
+  // not by this page.
+  _drop(ws, closed) {
     if (ws !== this.ws) return;
     this.ws = null;
     ws.onopen = ws.onmessage = ws.onclose = null;
@@ -110,12 +113,14 @@ class Conn {
       // already closed
     }
     for (const p of this.pending.slice()) this._settle(p, new DeviceError('disconnected'));
-    this.emit('close');
+    this.emit('close', closed);
     if (this.paused) this._state('paused');
     else this._retry();
   }
 
   _retry() {
+    if (this.openAt && Date.now() - this.openAt > LASTED_MS) this.attempt = 0;
+    this.openAt = 0;
     const base = RETRY_MS[Math.min(this.attempt, RETRY_MS.length - 1)];
     this.attempt++;
     const wait = Math.round(base * (0.8 + Math.random() * 0.4));
@@ -227,7 +232,7 @@ class Conn {
       // A top-level error (no_memory, parse_error, frame_too_large): it answers the oldest request.
       const err = replyError(msg);
       if (err && this.pending.length) this._settle(this.pending[0], err);
-      if (err && !this.pending.length) this.emit('deviceError', err);
+      else if (err) this.emit('deviceError', err);
     }
     for (const key in msg) {
       if (key === 'code' || key === 'error' || key === 'errno') continue;

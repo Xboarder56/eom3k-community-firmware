@@ -124,6 +124,8 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; }
 .ok-text { color: var(--ok); }
 .ic { width: 22px; height: 22px; flex: none; }
 [hidden] { display: none !important; }
+/* For screen readers only. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* top bar: the name, then what there is to say, as plain words with a dot or an icon */
 .top {
@@ -490,6 +492,8 @@ button.hs-btn { display: block; min-width: 0; min-height: var(--tap); padding: 0
 .orgasm span { font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .orgasm.fired { background: var(--c-orgasm); color: var(--bg); }
 .orgasm.fired span { color: var(--bg); }
+/* No reading for 3 s: the figures are old (page_live.js, stale). */
+.hero.stale .ring-w, .hero.stale .hero-s, .hero.stale .seg.modes small { opacity: 0.35; }
 .lc-note, .fault-note { margin: 12px 0 0; color: var(--warn); }
 .lc > .lockhint { flex: 0 0 100%; margin: 0; }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }

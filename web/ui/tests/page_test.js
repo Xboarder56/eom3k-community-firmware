@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const path = require('path');
 const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
 
@@ -668,6 +669,194 @@ test('colours: red words in light and dark', async () => {
     });
     check('colours: a red label is readable, ' + scheme + ' (4.5 to 1 or more): ' + c.toFixed(1), c >= 4.5, c);
   }
+});
+
+// ---- the connection ----
+
+// A TCP relay in front of the mock. freeze(): its connections go silent without a close, as when
+// Wi-Fi is lost; new ones work.
+async function relay(dev) {
+  const conns = new Set();
+  const srv = net.createServer((c) => {
+    const o = { c, u: net.connect(dev.port, '127.0.0.1'), frozen: false };
+    conns.add(o);
+    for (const [from, to] of [[o.c, o.u], [o.u, o.c]]) {
+      from.on('data', (x) => o.frozen || to.write(x));
+      from.on('error', () => undefined);
+      from.on('close', () => o.frozen || to.destroy());
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return {
+    dev: Object.assign({}, dev, { base: 'http://127.0.0.1:' + srv.address().port }),
+    freeze: () => conns.forEach((o) => (o.frozen = true)),
+    close: () => {
+      srv.close();
+      conns.forEach((o) => (o.c.destroy(), o.u.destroy()));
+    },
+  };
+}
+const isState = (page, st, ms) => page.waitForFunction((x) => document.querySelector('#stop').dataset.state === x, st, { timeout: ms || 15000 });
+const pressStop = (page) => page.locator('#stop').dispatchEvent('pointerdown', { button: 0, pointerType: 'touch' });
+const stopped = async (dev) => {
+  const s = await dev.state();
+  return s.mode === 'MANUAL_CONTROL' && s.motor === 0;
+};
+
+test('stop: on a connection that died silently', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_sensitivity_threshold=6000');
+  const link = await relay(dev);
+  const page = await open(link.dev);
+  await dev.set('mode=auto');
+  await sleep(1500);
+  link.freeze();
+  const t0 = Date.now();
+  await pressStop(page);
+  await until(() => stopped(dev), 8000);
+  const took = (Date.now() - t0) / 1000;
+  check('stop: lost with its connection, it is sent on a new one: stopped within 3 s', (await stopped(dev)) && took < 3, took);
+  await until(async () => /sent again/.test((await toasts(page)).join()), 3000);
+  check('stop: the page says that it was sent again', /not confirmed before the connection was lost: sent again/.test((await toasts(page)).join(' | ')), await toasts(page));
+  // Answered: a later loss of the connection sends nothing.
+  await sleep(4000);
+  await dev.set('mode=auto');
+  let t = await dev.now();
+  await dev.get('/_mock/drop');
+  await isState(page, 'offline', 5000);
+  await isState(page, 'ready');
+  await sleep(1500);
+  check('stop: one that was answered is not sent again after a reconnect', !(await dev.frames(t)).some((f) => 'stop' in f) && !(await stopped(dev)));
+  // Pressed while not connected, and connected within the minute.
+  await dev.get('/_mock/down?s=3');
+  await isState(page, 'offline', 5000);
+  await pressStop(page);
+  await until(() => stopped(dev), 15000);
+  check('stop: pressed while not connected, it is sent on connecting', await stopped(dev));
+  await sleep(3000);
+  // The same, but more than a minute old by then: something new may run.
+  await dev.set('mode=auto');
+  await sleep(500);
+  await dev.get('/_mock/down?s=3');
+  await isState(page, 'offline', 5000);
+  await pressStop(page);
+  t = await dev.now();
+  await page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 70000;
+  });
+  await until(async () => /too old to send/.test((await toasts(page)).join()), 25000);
+  await sleep(1000);
+  check('stop: more than a minute old it is not sent, and the page says so', /too old to send/.test((await toasts(page)).join()) && !(await dev.frames(t)).some((f) => 'stop' in f) && !(await stopped(dev)), await toasts(page));
+  check('stop: no page errors', page.errors.length === 0, page.errors);
+  link.close();
+});
+
+test('stop: never sent again after something new', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_sensitivity_threshold=6000');
+  const page = await open(dev);
+  // A stop the device was too busy to answer in time; then it answers, and Automatic is chosen.
+  await dev.set('mode=auto');
+  await dev.set('busy=3000');
+  await pressStop(page);
+  await until(() => stopped(dev), 8000);
+  await sleep(7000);
+  await page.click('.seg.modes button:has-text("Automatic")');
+  await sleep(1000);
+  const t = await dev.now();
+  await dev.get('/_mock/drop');
+  await isState(page, 'offline', 5000);
+  await isState(page, 'ready');
+  await sleep(2000);
+  check('stop: after a new start a reconnect does not send the old stop', !(await dev.frames(t)).some((f) => 'stop' in f) && !(await stopped(dev)), await dev.frames(t));
+});
+
+test('stop: said to a screen reader', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev);
+  await page.evaluate(() => {
+    window.said = [];
+    const el = document.querySelector('#stop-said');
+    new MutationObserver(() => window.said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await dev.set('mode=auto');
+  await sleep(500);
+  await pressStop(page);
+  await sleep(4000);
+  const r = await page.evaluate(() => [window.said, document.querySelector('#stop-said').getAttribute('aria-live')]);
+  check('stop: "Stopping", then "Stopped", once each', JSON.stringify(r) === '[["Stopping","Stopped",""],"assertive"]', r);
+});
+
+test('reads: what failed after a connect is read again', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_sensitivity_threshold=6000&failreads=5');
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(dev.base + '/');
+  await sleep(1500);
+  check('reads: said once, with "trying again"', (await toasts(page)).filter((x) => /^Reading the device, trying again: /.test(x)).length === 1, await toasts(page));
+  await until(async () => /^\d+$/.test(await text(page, '.ring .big')), 25000);
+  await sleep(1000);
+  check('reads: a first load gets there without a reload', /^\d+$/.test(await text(page, '.ring .big')) && (await page.locator('#p-settings .field').count()) > 60, await page.locator('#p-settings .field').count());
+  await dev.set('failreads=2');
+  await dev.get('/_mock/drop');
+  await isState(page, 'offline', 5000);
+  await dev.set('mode=auto');
+  await until(async () => /Automatic/.test(await text(page, '.seg.modes button[aria-pressed="true"]')), 15000);
+  check('reads: after a reconnect too', /Automatic/.test(await text(page, '.seg.modes button[aria-pressed="true"]')));
+});
+
+test('reads: old figures look old', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev);
+  const old = () => page.evaluate(() => [Number(getComputedStyle(document.querySelector('.ring-w')).opacity) < 0.5, document.querySelector('.hero').innerText.includes('No readings are coming')]);
+  check('reads: fresh at first', (await old()).join() === 'false,false', await old());
+  await dev.set('endreadings=1');
+  const t0 = Date.now();
+  await until(async () => (await old())[0], 6000);
+  const took = (Date.now() - t0) / 1000;
+  check('reads: greyed out about 3 s after the last reading, with a line that says so', took > 2 && took < 4.5 && (await old()).join() === 'true,true', [took, await old()]);
+  await until(async () => !(await old())[0], 8000);
+  check('reads: asked for again, and fresh once they come', (await old()).join() === 'false,false', await old());
+});
+
+test('clients: five pages', async () => {
+  const dev = await mockDevice();
+  const pages = [];
+  const opens = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 5; i++) {
+    const page = await (await browser.newContext()).newPage(); // a context each: not "another tab"
+    page.on('websocket', () => opens[i]++);
+    await page.goto(dev.base + '/');
+    pages.push(page);
+    await sleep(1200);
+  }
+  let said = 0;
+  const from = opens.slice();
+  for (let k = 0; k < 30; k++) {
+    for (const p of pages) if (/room for four/.test(await p.locator('#banners').innerText())) said++;
+    await sleep(1000);
+  }
+  const n = opens.map((x, i) => x - from[i]);
+  check('clients: with five pages none connects more than 7 times in 30 s (it was 12)', Math.max(...n) <= 7, n);
+  check('clients: they say why', said > 10, said);
+  await pages[4].close();
+  await until(async () => (await Promise.all(pages.slice(0, 4).map(async (p) => (await p.locator('#stop').getAttribute('data-state')) === 'ready' && (await p.locator('#banners').innerText()) === ''))).every(Boolean), 45000);
+  const end = await Promise.all(pages.slice(0, 4).map((p) => p.locator('#banners').innerText()));
+  check('clients: one closed: the others stay connected and the banner goes', end.every((x) => x === ''), end);
+});
+
+test('errors: one notice for one answer', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev);
+  await sleep(1500);
+  await dev.set('toperror=resetDenials');
+  await page.click('.hs-btn');
+  await page.click('.modal button:has-text("Reset to 0")');
+  await sleep(800);
+  const t = await toasts(page);
+  check('errors: a bare no_memory gives one notice', t.filter((x) => /short of memory/.test(x)).length === 1, t);
 });
 
 // ---- loading ----

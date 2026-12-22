@@ -39,7 +39,6 @@ const bleAvailable = () => !!(window.isSecureContext && navigator.bluetooth);
 class BleConn extends Conn {
   constructor() {
     super('');
-    this.resendsStop = true;
     this.dev = null;
     this.ch = null;
     this.gen = 0; // one per link: what an old link's callbacks find changed
@@ -267,7 +266,6 @@ class BleConn extends Conn {
       await this._op(() => ch.live.startNotifications());
       await this._write(ch.live, bleLiveWrite(this.liveHz), true);
       if (gone()) return;
-      this.attempt = 0;
       this.everOpen = true;
       this.lastMsgAt = Date.now();
       this._phase('open');

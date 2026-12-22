@@ -73,6 +73,18 @@ stopped and started again meanwhile. The last finished session of a minute or mo
 only (its local storage; "Forget" removes it); nothing is stored on the device. For figures that do
 not depend on a page being open, record the session and open the recording's summary.
 
+## The connection
+
+After every connect the page reads the device again: its version, its state and its settings. A read that
+fails (the device is busy, short of memory, or updating) is tried again every 3 seconds. **When no reading
+has come for about 3 seconds the figures on Live are greyed out**, with a line that says so, and the page
+asks for readings again. A Wi-Fi connection that has gone silent is given up after 9 seconds, 3 when the
+page comes back to the front.
+
+The page connects again by itself, first after half a second, then after longer and longer waits of up to 15 seconds; they
+start over once a connection has lasted 10 seconds. The device has room for four connections, and a fifth page or app
+closes the one that was quiet the longest: the page then says so. Close a page or app you do not need.
+
 ## Saved, or only in use
 
 A changed setting is in use at once; the device writes it to the SD card a moment later. Since 2.1.3 it says
@@ -203,6 +215,14 @@ the user's. A slider drag still going when STOP is pressed is not such an action
 nothing more until that drag ends; a new touch, a key, assistive technology, − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
 2.5 s after the checking ended when the action did not end the hold (a speed of 0).
 
+**A STOP that got lost with its connection** (Wi-Fi gone without a close, a phone that slept) is sent again
+as soon as the page is connected again, before anything else, and the page says so. Over Wi-Fi, if nothing
+at all has come from the device for 1.2 seconds after STOP, the page opens a new connection for it at once. A
+STOP pressed while not connected is sent too, if the page connects within a minute. It is not sent
+again once the device has answered it, once you have set the speed or the mode on the page since, or
+when it is more than a minute old: by then someone may have started something new at the device. The page then says that
+it was not sent.
+
 What it cannot do:
 
 - **When the page is not connected it cannot stop anything.** The button then says so: use the
@@ -267,10 +287,8 @@ what it had not yet run (each such request fails with "Not done: STOP came first
 (the device refuses them over Bluetooth): their buttons are not shown, and a line says to use the
 device's own page. One tab at a time holds the link; another tab says so and does not connect.
 
-**A STOP that got lost.** If the link drops before the device has said that it stopped, the page sends
-the STOP again as soon as it is connected, before anything else, and says so. Not if you have set the
-speed or the mode on the page since. A STOP pressed while there is no link is sent then too; until then
-use the STOP button on the device.
+**A STOP that got lost** with the link is sent again on the next one, as over Wi-Fi (see "STOP").
+Until then use the STOP button on the device.
 
 **The motor by hand needs the page in front.** While this phone sets the motor speed in manual mode,
 the device stops the motor when it hears nothing from the phone for its lease time (3 s by default),
