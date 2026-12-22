@@ -81,3 +81,7 @@ CONFIG_FREERTOS_USE_TIMERS=n
 # 2020, without a reason given. The idle tasks had used 656 bytes at most (60 s after boot, with the
 # start-up task's clean-up behind them; four runs, 2026-12-07). Saves 2 x 768 bytes of heap.
 CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1536
+
+# Off: powering the flash down in light sleep, which this firmware never enters. On (from
+# sdkconfig.defaults) it makes ESP-IDF 6 keep its light-sleep code's pin table in RAM: 1008 bytes.
+CONFIG_ESP_SLEEP_POWER_DOWN_FLASH=n
