@@ -33,6 +33,10 @@ const MODE_NAMES = { MANUAL_CONTROL: 'Manual', AUTOMAITC_CONTROL: 'Automatic', P
 const modeName = (m) => MODE_NAMES[m] || m || '-';
 const isManualStopped = (r) => !!r && r.runMode === 'MANUAL_CONTROL' && r.motor === 0;
 
+// With Wi-Fi off in the settings a page that came over Wi-Fi cannot connect after the restart.
+const WIFI_OFF_TEXT = 'After the restart this page cannot connect, until Wi-Fi is turned on again at the device (Networking > Enable WiFi).';
+const overWifi = () => /^wss?:/.test(conn.url);
+
 // ---- restart marker ----
 // Kept in sessionStorage with the device's start time (page clock minus its millis), so a page
 // reload keeps it and a device restart clears it.

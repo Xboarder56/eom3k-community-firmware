@@ -876,6 +876,9 @@ class Device:
             cv = self.coerce(k, v)
             if cv is not None or k in self.by_key:
                 new[k] = cv
+        after = dict(self.config, **new)
+        if after["wifi_on"] and after["bt_on"] and not after["force_bt_coex"]:
+            new["bt_on"] = False  # config_defs.c, _validate_config
         changed = [k for k, v in new.items() if self.config.get(k) != v]
         restart = [k for k in changed if self.by_key[k].get("restart")]
         self.config.update(new)

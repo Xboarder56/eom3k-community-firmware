@@ -415,6 +415,40 @@ test('plugins: unsaved settings outlive a lost connection', async () => {
   check('plugins: no page errors', page.errors.length === 0, page.errors);
 });
 
+test('network: Wi-Fi off and Bluetooth on', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#settings' });
+  await page.click('.levels button:has-text("Advanced")');
+  await page.click('#p-settings details.group > summary:has-text("Networking")');
+  const sw = (k) => page.locator('#p-settings [data-key="' + k + '"] input');
+  const save = () => page.locator('#savebar button', { hasText: 'Save' }).click();
+  await sw('bt_on').click();
+  await save();
+  await sleep(1500);
+  let t = (await toasts(page)).join(' | ');
+  check('network: Bluetooth refused beside Wi-Fi: the reason, and what to turn on', /Bluetooth stays off because Wi-Fi is on/.test(t) && /Bluetooth With WiFi/.test(t) && !/limits/.test(t) && !(await sw('bt_on').isChecked()), t);
+  await sw('bt_on').click();
+  await sw('force_bt_coex').click();
+  await save();
+  await sleep(1500);
+  check('network: with both on it stays on', (await dev.state()).config.bt_on === true && (await sw('bt_on').isChecked()));
+  await sw('wifi_on').click();
+  const t0 = await dev.now();
+  await save();
+  const ask = await text(page, '.modal');
+  check('network: turning Wi-Fi off asks, and says that only the device can undo it', /cannot connect, until Wi-Fi is turned on again at the device/.test(ask), ask);
+  await page.click('.modal button:has-text("Cancel")');
+  await sleep(500);
+  check('network: Cancel sends nothing and keeps the change unsaved', !(await dev.frames(t0)).some((f) => f.configSet) && /1 unsaved/.test(await text(page, '#savebar')));
+  await save();
+  await page.click('.modal button:has-text("Turn off")');
+  await sleep(1500);
+  await page.click('#banners button:has-text("Restart")');
+  const q = await text(page, '.modal');
+  check('network: the restart question says so too, and does not promise to come back', /cannot connect/.test(q) && !/connects again by itself/.test(q), q);
+  await page.keyboard.press('Escape');
+});
+
 test('install: the connection lost while the device loads the plugin', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#plugins' });

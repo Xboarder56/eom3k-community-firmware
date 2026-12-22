@@ -94,6 +94,7 @@ const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for other software. The first column of 0.x, the raw pressure, is not sent.',
   time_zone: 'Time zone of the clock that names recordings (a POSIX TZ string).',
+  bt_on: 'Bluetooth, for toys. While WiFi is on, the device turns it off again unless Bluetooth With WiFi (under Advanced) is on too.',
   remote_console_enabled: 'Lets programs on your network run read-only console commands.',
   arousal_drift_follow_s: 'Lets the resting level follow a slow pressure drift, so it is not counted as arousal. 0 is off.',
   motor_max_speed: 'The fastest the motor goes in automatic mode (255 is full speed).',
@@ -240,7 +241,7 @@ const QUICK = {
 // names the wrong thing (motor_max_speed: "auto-ramp mode"; sensitivity_threshold: "orgasm
 // detection"), sends to the manual, or uses other names than this page's choices.
 const PAGE_HELP = new Set(['motor_max_speed', 'sensitivity_threshold', 'sensor_sensitivity', 'pressure_smoothing',
-  'classic_serial', 'od_detection_armed', 'od_mode', 'od_clench_arousal_boost', 'od_sustained_dropout_ms']);
+  'classic_serial', 'bt_on', 'od_detection_armed', 'od_mode', 'od_clench_arousal_boost', 'od_sustained_dropout_ms']);
 
 function labelOf(key) {
   return LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());

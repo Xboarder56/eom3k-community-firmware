@@ -160,9 +160,10 @@ async function onOpen() {
 
 async function restartDevice() {
   const net = store.restartKeys.some((k) => /^(wifi_|hostname|websocket_port|use_ssl|ssl_|mdns)/.test(k));
+  const gone = overWifi() && store.config && store.config.wifi_on === false;
   const ok = await confirmDialog('Restart the device?',
-    'Back in 10 to 20 seconds; this page connects again by itself. A running recording is saved first.' +
-    (net ? ' Network settings have changed: the device may come back at another address, where this page cannot find it.' : ''),
+    (gone ? 'Wi-Fi is off in the settings. ' + WIFI_OFF_TEXT : 'Back in 10 to 20 seconds; this page connects again by itself.') + ' A running recording is saved first.' +
+    (net && !gone ? ' Network settings have changed: the device may come back at another address, where this page cannot find it.' : ''),
     'Restart', true);
   if (!ok) return;
   try {

@@ -245,6 +245,10 @@ Bluetooth stack is short of buffers, and a real session.
   was loading a new plugin, the page could not know the outcome but said "Not installed". It now says that
   the install is not confirmed, looks at the device's list once it is connected again, and says what it
   finds.
+- **Web page: turning Wi-Fi off had no real warning.** The page said it would connect again by itself. It now
+  asks, and says that after the restart only the device can turn Wi-Fi on again.
+- **Web page: Bluetooth turned on beside Wi-Fi went off again "for the device's limits".** The page now gives the
+  reason, Wi-Fi is on, and names the setting that allows both (Bluetooth With WiFi, under Advanced).
 - **Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good.** After a
   lasting rise of the resting pressure, such as air added during a session, the detector saw a clench
   that never ended, and the boost held arousal over the limit. In Auto the long-clench rule ends

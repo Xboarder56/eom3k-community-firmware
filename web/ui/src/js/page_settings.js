@@ -210,6 +210,10 @@ const pageSettings = {
       out[f.key] = f.get();
     }
     if (!d.length) return;
+    if (out.wifi_on === false && overWifi()) {
+      if (!(await confirmDialog('Turn Wi-Fi off?', WIFI_OFF_TEXT, 'Turn off', true))) return;
+      if (isLocked()) throw new Error(LOCKED_TEXT);
+    }
     const r = await conn.request('configSet', out);
     if (r.restartNeeded) markRestart(r.restartKeys || d.filter((f) => f.item.restart).map((f) => f.key));
     const c = await conn.request('configList');
@@ -220,7 +224,11 @@ const pageSettings = {
     this.updateBar();
     const fixed = d.filter((f) => !f.item.secret && f.key in store.config && store.config[f.key] !== out[f.key]);
     if (fixed.length) {
-      toast('Saved. The device kept its limits for: ' + fixed.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, store.config[f.key])).join(', '), 'warn', 10000);
+      // The one a limit does not explain: no Bluetooth beside Wi-Fi without force_bt_coex.
+      const bt = out.bt_on === true && !store.config.bt_on;
+      const rest = fixed.filter((f) => !bt || f.key !== 'bt_on');
+      toast('Saved.' + (rest.length ? ' The device kept its limits for: ' + rest.map((f) => labelOf(f.key) + ' = ' + valueText(f.item, store.config[f.key])).join(', ') + '.' : '') +
+        (bt ? ' Bluetooth stays off because Wi-Fi is on. To have both, turn on Bluetooth With WiFi as well (Advanced, Networking).' : ''), 'warn', 10000);
     } else {
       toast('Saved.', 'ok');
     }
