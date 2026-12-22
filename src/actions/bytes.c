@@ -24,7 +24,7 @@
 
 static const char* TAG = "actions:bytes";
 
-// Kept small: driver plugins run on the 4 KB plugin task stack.
+// Kept small: driver plugins run on the plugin task, with a 6 KB stack.
 #define BYTES_DATA_MAX 128
 #define BYTES_KEY_MAX 64
 

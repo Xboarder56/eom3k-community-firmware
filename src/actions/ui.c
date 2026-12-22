@@ -12,8 +12,13 @@
 
 static const char* TAG = "actions:ui";
 
+static uint8_t _channel(int value) {
+    return value < 0 ? 0 : value > 255 ? 255 : (uint8_t)value;
+}
+
 /**
- * Set the rotary encoder's RGB status LED.
+ * Set the rotary encoder's RGB status LED. Values outside 0-255 are held at the nearer end (since
+ * 2.1.3; before, 256 was 0).
  *
  * @plugin set_led_color
  * @module ui
@@ -36,7 +41,7 @@ host_set_led_color(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, ui
 
     ESP_LOGD(TAG, "Setting LED color to R:%d G:%d B:%d", v[0].val.i, v[1].val.i, v[2].val.i);
 
-    knob_light_set((uint8_t)v[0].val.i, (uint8_t)v[1].val.i, (uint8_t)v[2].val.i);
+    knob_light_set(_channel(v[0].val.i), _channel(v[1].val.i), _channel(v[2].val.i));
     return mta_return_void(plugin, scope);
 }
 
@@ -65,8 +70,9 @@ host_notify(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t a
 }
 
 /**
- * Lock all button/encoder input at the UI layer. The only way out is
- * holding BACK+OK for 5s, or a power cycle.
+ * Lock all button/encoder input at the UI layer, the device's STOP button included. It ends with
+ * unlock_controls(), by holding BACK+OK for 5s, from a WebSocket client (setLock), when this plugin
+ * is turned off or removed (since 2.1.3), or with a power cycle.
  *
  * @plugin lock_controls
  * @module ui

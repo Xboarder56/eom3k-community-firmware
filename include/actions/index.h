@@ -61,10 +61,11 @@ static inline void actions_register_all(void) {
     mta_register_event("speed_change", NULL);
 
     /**
-     * Fires when the arousal level changes.
+     * Fires when the arousal level changes, and at every control step while the main page is not
+     * on the screen, also if the level is the same.
      * @event arousal_change
      * @module arousal
-     * @payload level:int Current arousal percentage (0-100)
+     * @payload level:int Current arousal in the counts of the Arousal Limit, as get_arousal() (not a percentage)
      */
     mta_register_event("arousal_change", "arousal:read");
 
@@ -119,10 +120,20 @@ static inline void actions_register_all(void) {
      */
     mta_register_event("config_changed", NULL);
 
+    /**
+     * Fires when the pressure sensor has given no reading for about 0.3 s and the motor was stopped
+     * for it (1), and when the readings are back (0). Nothing restarts by itself. Not sent to BLE
+     * drivers, which get mode_set 0 and speed_change 0. Since 2.1.3.
+     * @event sensor_fault
+     * @module system
+     * @payload fault:int 1 stopped, 0 readings are back
+     */
+    mta_register_event("sensor_fault", NULL);
+
     // BLE driver events (emitted directly by plugin_driver.c)
 
     /**
-     * Fires when a BLE peripheral connects.
+     * Fires when a BLE peripheral connects. A tick can come before it.
      * @event connect
      * @module ble
      */

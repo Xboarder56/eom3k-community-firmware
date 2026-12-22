@@ -177,7 +177,7 @@ Bluetooth stack is short of buffers, and a real session.
   arousal, denials, permits and orgasm events, so one that runs a pattern of its own (the Coyote's
   denial zap, up to 10 s) could not end it on STOP. The arguments are those other plugins get:
   the mode (0 manual, 1 automatic, 2 plugin), and 0 (doc/PluginHostAPI.md). A plugin has to use
-  them; those in the plugin repository do not yet.
+  them; in the plugin repository the Coyote does from its version 0.1.1.
 - **A plugin's `delay` waits at most 100 ms per call.** It took any length and held up the whole
   device meanwhile, with the motor at its speed. A longer delay is cut to 100 ms with a warning in
   the log; a negative one, which waited more or less for ever, does not wait. None of the plugins
@@ -273,6 +273,9 @@ Bluetooth stack is short of buffers, and a real session.
 - **`ble_write` cut a message at 63 bytes and reported success.** Longer data is now an error that names
   the limit, and nothing is sent; the limit is in doc/PluginHostAPI.md. No plugin in the plugin
   repository sends more than 20 bytes.
+- **For plugin authors:** doc/PluginHostAPI.md lists the traps of the plugin language, and says what
+  `arousal_change` and `sensor_fault` carry. `set_led_color` holds a value over 255 at 255 (256
+  was 0, off).
 - **Depletion with Motor Min Speed 0 stopped without a stop:** the motor eased off to 0 at the limit,
   but no denial was counted, no cooldown ran and plugins were not told, so it started again as soon
   as arousal fell. It is now a stop like any other (lost in 1.3.0).

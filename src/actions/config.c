@@ -8,7 +8,8 @@
 #define PERM_SYSCFG_WRITE "syscfg:write"
 
 /**
- * Read a system configuration value by key.
+ * Read a system configuration value by key. It is text: a value of one digit counts as its
+ * character code in a calculation (9 as 57).
  * @TODO This should return typed values.
  *
  * @plugin get_system_config

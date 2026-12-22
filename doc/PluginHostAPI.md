@@ -82,6 +82,57 @@ A plugin that took the motor (`request_motor_control`) loses it, and the motor s
 It is the WebSocket `stop` (manual mode, motor 0): no plugin can take the motor again until the user
 does something ([WebSocket.md](WebSocket.md), `stop`).
 
+## Traps in the plugin language
+
+None of these gives an error at load, and most give none at all. Checked with this firmware; older
+versions do the same.
+
+Values and variables:
+
+* **Text made while running is lost.** A plugin variable keeps numbers, byte arrays, and text that is
+  written in the plugin file. Text from `concat`, `to_string` or `http_response_body` is gone when the
+  handler ends, and the variable then holds the number 0. Keep the number and make the text again, or
+  copy the text into a byte array (`bytes_append`).
+* **One character counts as its code.** In a calculation or a comparison the text `"5"` is 53, so
+  `"5"` + 1 is 54, while `"12"` + 1 is 13. `get_system_config` returns text: a setting of 9 reads as
+  57 there.
+* **Text that starts with `$` is taken for a variable.** `notify("$5")` is an error. Put something in
+  front of it.
+* **A function cannot calculate straight into a plugin variable.** In a function, `$x += 1`,
+  `$x = $x + 1` and a call's result put into `$x` are lost. Calculate in a local variable, then
+  `$x = local`. In an event handler all of these work.
+* **An argument hides a plugin variable of the same name.** In `on :speed_change with speed`, `$speed`
+  is the argument.
+* **Numbers from a calculation are exact up to 16,777,216** (32-bit floats). `millis()` passes that
+  after 4 hours and 40 minutes: times are then a few ms off.
+
+Errors and limits:
+
+* **An error in a condition does not end the handler.** `if` then runs its `else` part, and `unless`
+  its main part. An error anywhere else ends the handler.
+* **A function called without its permission ends the handler with no message and no log line.**
+* **A `while` loop ends after 10,000 rounds** without saying so.
+* A plugin's errors are shown on the screen at most once every 10 seconds (since 2.1.3). The log has
+  them all.
+
+Settings:
+
+* **`set_config` cannot change an on/off setting:** "failed to store key". So a plugin cannot turn
+  itself off.
+* **`set_config` does not check the setting's range:** 50 is stored with a maximum of 20.
+* A changed setting has no event. A toy driver that uses one in `speed_change` applies it at the
+  next speed.
+
+Events:
+
+* `arousal_change` carries the arousal value itself, in the same counts as the Arousal Limit (not a
+  percentage). It is also sent when nothing changed: at every control step while a menu or another
+  page than the main one is open.
+* `mode_set` is sent each time a mode is set, also when it is the mode the device is in.
+* A driver can get a `tick` before its `connect`.
+* `sensor_fault` (since 2.1.3, not for drivers): `1` when the pressure sensor gives no reading and the
+  motor was stopped for it, `0` when the readings are back.
+
 ## HTTP and HTTPS (`net:http`)
 
 Requests never block. `http_request` returns at once, and the result arrives later as the
