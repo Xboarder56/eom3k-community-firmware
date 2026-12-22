@@ -439,6 +439,13 @@ Bluetooth stack is short of buffers, and a real session.
   arrived (before, 11 to 13). One can still be lost when several events come at once; the log then says so
   (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
 
+- **Use SSL without a certificate locked you out.** Without `cert.pem` and `key.pem` on the SD card no web
+  server started and nothing said so; the setting could then be turned off only in `config.json`. The
+  device now starts the plain HTTP server instead and says so on its screen. **The port setting now
+  counts with SSL too:** it always listened on 443. Port 80, the default, still means 443; if you have
+  another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
+  yet tried on a device.
+
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and
   show it as connected, without the control page or mDNS. Such a link is now dropped at once.

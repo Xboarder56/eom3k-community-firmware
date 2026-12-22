@@ -7,7 +7,10 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "system/websocket_handler.h"
+#include "ui/toast.h"
 #include "util/fs.h"
+#include "util/https_setup.h"
+#include "util/i18n.h"
 #include "util/idf_compat.h"
 
 #define DEFAULT_CACERT_PATH "cert.pem"
@@ -34,6 +37,63 @@ static void init_routes(httpd_handle_t server) {
         ESP_LOGI(TAG, "* Route: %s", route.uri);
         httpd_register_uri_handler(server, &route);
     }
+}
+
+// A file named by a setting, or by its default, from the card. NULL if there is none; free() it.
+static char* read_pem(const char* setting, const char* default_name, size_t* len) {
+    char path[CONFIG_PATH_MAX];
+    char* text = NULL;
+    sniprintf(path, sizeof(path), "%s/%s", fs_sd_root(), setting ? setting : default_name);
+    *len = fs_read_file(path, &text);
+    return text;
+}
+
+// HTTPS with the settings of the plain server. ESP_ERR_NOT_FOUND: no usable certificate or key.
+static esp_err_t start_ssl(httpd_handle_t* server, const httpd_config_t* config) {
+    httpd_ssl_config_t ssl_config = HTTPD_SSL_CONFIG_DEFAULT();
+
+    // Take our server settings, but keep the task stack the TLS default asks for: a TLS
+    // handshake does not fit the plain server's stack, which this assignment used to set.
+    size_t ssl_stack_size = ssl_config.httpd.stack_size;
+    ssl_config.httpd = *config;
+
+    if (ssl_config.httpd.stack_size < ssl_stack_size) {
+        ssl_config.httpd.stack_size = ssl_stack_size;
+    }
+
+    // httpd_ssl_start() listens on this one, whatever httpd.server_port says.
+    ssl_config.port_secure = https_setup_port(Config.websocket_port);
+    ESP_LOGI(
+        TAG,
+        "Starting SSL server on port: %d (%d bytes free)",
+        ssl_config.port_secure,
+        esp_get_free_heap_size()
+    );
+
+    size_t cert_len = 0, key_len = 0;
+    char* cert = read_pem(Config.ssl_cacert_path, DEFAULT_CACERT_PATH, &cert_len);
+    char* key = read_pem(Config.ssl_prvtkey_path, DEFAULT_PRVTKEY_PATH, &key_len);
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+
+    if (!https_setup_is_certificate(cert)) {
+        ESP_LOGE(TAG, "Error reading CA Certificate.");
+    } else if (!https_setup_is_private_key(key)) {
+        ESP_LOGE(TAG, "Error reading SSL Private Key.");
+    } else {
+        ESP_LOGI(TAG, "%s", cert);
+        ESP_LOGI(TAG, "SSL private key loaded (%d bytes).", (int)key_len);
+        ssl_config.EOM_SSL_CERT = (const uint8_t*)cert;
+        ssl_config.EOM_SSL_CERT_LEN = cert_len;
+        ssl_config.prvtkey_pem = (const uint8_t*)key;
+        ssl_config.prvtkey_len = key_len;
+        ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
+        err = httpd_ssl_start(server, &ssl_config); // keeps copies of both
+        if (err != ESP_OK) *server = NULL;
+    }
+
+    free(cert);
+    free(key);
+    return err;
 }
 
 static httpd_handle_t start_webserver(void) {
@@ -71,70 +131,24 @@ static httpd_handle_t start_webserver(void) {
     config.open_fn = websocket_open_fd;
     config.close_fn = websocket_close_fd;
 
-    if (!Config.use_ssl) {
+    if (Config.use_ssl) {
+        err = start_ssl(&server, &config);
+        if (err != ESP_OK) {
+            // Plain HTTP instead. Without any server the page and the WebSocket are gone, STOP
+            // included, and "Use SSL" can then be turned off only in config.json on a computer.
+            // It gives nothing away that HTTPS kept: neither asks for a password.
+            config.server_port = https_setup_fallback_port(Config.websocket_port);
+            ESP_LOGE(TAG, "No HTTPS (%s): starting plain HTTP instead", esp_err_to_name(err));
+            if (err == ESP_ERR_NOT_FOUND) {
+                ui_toast("%s", _("No certificate on\nthe SD card:\nusing http, not SSL"));
+            } else {
+                ui_toast("%s", _("SSL did not start:\nusing http instead."));
+            }
+        }
+    }
+    if (server == NULL) {
         ESP_LOGI(TAG, "Starting server on port: %d", config.server_port);
         err = httpd_start(&server, &config);
-    } else {
-        ESP_LOGI(
-            TAG,
-            "Starting SSL server on port: %d (%d bytes free)",
-            config.server_port,
-            esp_get_free_heap_size()
-        );
-
-        httpd_ssl_config_t ssl_config = HTTPD_SSL_CONFIG_DEFAULT();
-
-        // Take our server settings, but keep the task stack the TLS default asks for: a TLS
-        // handshake does not fit the plain server's stack, which this assignment used to set.
-        size_t ssl_stack_size = ssl_config.httpd.stack_size;
-        ssl_config.httpd = config;
-
-        if (ssl_config.httpd.stack_size < ssl_stack_size) {
-            ssl_config.httpd.stack_size = ssl_stack_size;
-        }
-
-        char path[CONFIG_PATH_MAX];
-
-        sniprintf(
-            path,
-            CONFIG_PATH_MAX,
-            "%s/%s",
-            fs_sd_root(),
-            Config.ssl_cacert_path ? Config.ssl_cacert_path : DEFAULT_CACERT_PATH
-        );
-
-        ssl_config.EOM_SSL_CERT_LEN = fs_read_file(path, (char**)&ssl_config.EOM_SSL_CERT);
-
-        if (ssl_config.EOM_SSL_CERT_LEN <= 0) {
-            ESP_LOGE(TAG, "Error reading CA Certificate.");
-            return NULL;
-        } else {
-            ESP_LOGI(TAG, "%s", ssl_config.EOM_SSL_CERT);
-        }
-
-        sniprintf(
-            path,
-            CONFIG_PATH_MAX,
-            "%s/%s",
-            fs_sd_root(),
-            Config.ssl_prvtkey_path ? Config.ssl_prvtkey_path : DEFAULT_PRVTKEY_PATH
-        );
-
-        ssl_config.prvtkey_len = fs_read_file(path, (char**)&ssl_config.prvtkey_pem);
-
-        if (ssl_config.prvtkey_len <= 0) {
-            ESP_LOGE(TAG, "Error reading SSL Private Key.");
-            free(ssl_config.EOM_SSL_CERT);
-            return NULL;
-        } else {
-            ESP_LOGI(TAG, "SSL private key loaded (%d bytes).", (int)ssl_config.prvtkey_len);
-        }
-
-        ESP_LOGI(TAG, "SSL Certificates provisioned. (%d bytes free)", esp_get_free_heap_size());
-        err = httpd_ssl_start(&server, &ssl_config);
-
-        free(ssl_config.EOM_SSL_CERT);
-        free(ssl_config.prvtkey_pem);
     }
 
     if (err != ESP_OK) {

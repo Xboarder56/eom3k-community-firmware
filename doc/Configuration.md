@@ -582,6 +582,22 @@ the serial console starts, which this firmware does not do, so they have no effe
 Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
 load from and save to config.json, `configList` lists them and `configSet` accepts them.
 
+### HTTPS (`use_ssl`)
+
+`use_ssl` makes the device's web page and WebSocket use HTTPS (`https://`, `wss://`). It needs a certificate
+and its private key on the SD card, as PEM files: `cert.pem` and `key.pem` in the card's root, or the
+names in `ssl_cacert_path` and `ssl_prvtkey_path` (the key without a password). Browsers warn about a certificate you made
+yourself. HTTPS takes a lot of the device's memory.
+
+- **Port** (since 2.1.3): `websocket_port`, except that 80, its default, means 443. Before, it was always 443.
+- **No certificate** (since 2.1.3): if a file is missing or is not a PEM file, or HTTPS cannot start,
+  the device starts the plain HTTP server on `websocket_port` instead (80 if that is 443) and says so on its
+  screen. Otherwise neither the page nor its STOP button could be reached, and the setting could be
+  turned off only in `config.json`. A certificate that is there but wrong (expired, or not the
+  key's) is not noticed at the start: turn `use_ssl` off in `config.json` then.
+
+HTTPS encrypts the connection. It adds no password: anyone who can reach the device can still use the page.
+
 ## Writing to the SD card
 
 The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
