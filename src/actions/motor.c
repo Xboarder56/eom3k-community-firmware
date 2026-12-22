@@ -7,6 +7,17 @@
 
 static const char* TAG = "actions:motor";
 
+/**
+ * What stands for the calling plugin when it has the motor (orgasm_control_request_plugin_control).
+ * A driver plugin runs the motor for as long as its toy's connection lasts, and two toys can use the
+ * same plugin: the connection (the scope's user data: ble_conn_ctx_t, plugin_driver.c). Any other
+ * plugin: the plugin itself.
+ */
+static const void* _holder(mta_plugin_t* plugin, mta_scope_t* scope) {
+    const void* connection = mta_scope_get_user_data(scope);
+    return connection != NULL ? connection : plugin;
+}
+
 static const char* _mode_str(orgasm_output_mode_t mode) {
     switch (mode) {
     case OC_MANUAL_CONTROL: return "manual";
@@ -92,17 +103,15 @@ static int host_request_motor_control(
 
     // Refused quietly while the user stop holds: no error, so that a plugin that asks on every
     // tick puts no message on the screen. The first refusal is logged.
-    // The name is copied (getState pluginControlBy). A driver plugin runs the motor for as long as
-    // its toy's connection lasts (the scope's user data: ble_conn_ctx_t, plugin_driver.c), any other
-    // for as long as it is loaded.
-    const void* holder = mta_scope_get_user_data(scope);
-    if (holder == NULL) holder = plugin;
-    (void)orgasm_control_request_plugin_control(mta_plugin_get_name(plugin), holder);
+    // The name is copied (getState pluginControlBy).
+    (void)orgasm_control_request_plugin_control(mta_plugin_get_name(plugin), _holder(plugin, scope));
     return mta_return_void(plugin, scope);
 }
 
 /**
- * Release plugin motor control, returning the device to manual mode.
+ * Release plugin motor control, returning the device to manual mode at the speed set last. Does
+ * nothing, with no error, unless this plugin has the motor (since 2.1.3): not in automatic or
+ * manual mode, nor after another plugin has taken the motor.
  *
  * @plugin release_motor_control
  * @module motor
@@ -123,7 +132,9 @@ static int host_release_motor_control(
 
     ESP_LOGD(TAG, "Releasing plugin control of the motor");
 
-    orgasm_control_release_plugin_control();
+    if (!orgasm_control_release_plugin_control(_holder(plugin, scope))) {
+        ESP_LOGD(TAG, "Not released: the plugin does not have the motor");
+    }
     return mta_return_void(plugin, scope);
 }
 
@@ -157,8 +168,9 @@ static int host_start_automatic_control(
 
 /**
  * Directly set the motor speed. Only takes effect while this plugin holds
- * motor control via request_motor_control(). Does nothing, with no error, while a user stop
- * holds (WebSocket "stop").
+ * motor control via request_motor_control(); otherwise it is an error. A plugin that has lost the
+ * motor (to the user or another plugin) gets the error once, then the call does nothing (since
+ * 2.1.3). Does nothing, with no error, while a user stop holds (WebSocket "stop").
  *
  * @plugin set_motor_speed
  * @module motor
@@ -175,26 +187,26 @@ host_set_motor_speed(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
     int ret = mta_read_args(plugin, scope, args, arg_count, specs, 1, v, "set_motor_speed");
     if (ret != 0) return ret;
 
-    // A user stop took control away: refused quietly (logged once) rather than raised, since a
-    // raise puts a message on the screen on every call, and a message eats the button presses
-    // that would end the stop.
-    if (!orgasm_control_plugin_allowed("set_motor_speed")) return mta_return_void(plugin, scope);
-
-    if (!orgasm_control_is_plugin_control()) {
-        return mta_raise(
-            plugin,
-            MTA_RT_ERR_HOST_DISPATCH_FAILED,
-            "set_motor_speed: plugin does not hold motor control (call request_motor_control first)"
-        );
-    }
-
     ESP_LOGD(TAG, "Setting motor speed to: %d", v[0].val.i);
 
     int speed = v[0].val.i;
     if (speed < 0) speed = 0;
     if (speed > 255) speed = 255;
 
-    (void)orgasm_control_set_motor_speed_direct((uint8_t)speed);
+    // Checked and set in one step: another task can take the motor away at any moment.
+    switch (orgasm_control_set_motor_speed_direct(_holder(plugin, scope), (uint8_t)speed)) {
+    case OC_PLUGIN_SPEED_NOT_HOLDER:
+        return mta_raise(
+            plugin,
+            MTA_RT_ERR_HOST_DISPATCH_FAILED,
+            "set_motor_speed: plugin does not hold motor control (call request_motor_control first)"
+        );
+    // Refused quietly rather than raised: a raise puts a message on the screen on every call, and a
+    // message eats button presses (after a stop, those that would end it).
+    case OC_PLUGIN_SPEED_STOPPED:
+    case OC_PLUGIN_SPEED_NOT_HOLDER_AGAIN: ESP_LOGD(TAG, "Speed not set: no motor control"); break;
+    case OC_PLUGIN_SPEED_OK: break;
+    }
     return mta_return_void(plugin, scope);
 }
 

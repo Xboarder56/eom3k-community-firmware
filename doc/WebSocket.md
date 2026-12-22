@@ -567,6 +567,9 @@ Sets the current run mode.
 |---|---|---|
 |mode|String|`automatic` or `manual`, or a run-mode name: `MANUAL_CONTROL`, `AUTOMAITC_CONTROL` (spelled so) or `PLUGIN_CONTROL` (any letter case)|
 
+`PLUGIN_CONTROL` gives the motor to no plugin: since 2.1.3 a plugin sets a speed only after its own
+`request_motor_control`. If a plugin has the motor already, it keeps it.
+
 The value is the bare string. The reply has `mode`: the run mode now, as a run-mode name. Any other
 value fails with `invalid_argument`. Automatic or plugin control ends a `stop` (see there); manual
 does not.

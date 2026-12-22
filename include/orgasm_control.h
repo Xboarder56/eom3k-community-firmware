@@ -162,7 +162,9 @@ orgasm_output_mode_t orgasm_control_str_to_output_mode(const char* str);
 // Plugin motor control (backs the mt-actions motor:* host functions)
 /**
  * False, and nothing changes, while the user stop is latched. `holder` stands for what must stay
- * there for the plugin to run the motor (orgasm_control_plugin_gone): only compared, never followed.
+ * there for the plugin to run the motor (a toy's connection, or the plugin): only compared, never
+ * followed. From then on only a caller with the same holder can set the speed or release the motor;
+ * another plugin that asks takes the motor over.
  */
 bool orgasm_control_request_plugin_control(const char* owner, const void* holder);
 /**
@@ -171,20 +173,30 @@ bool orgasm_control_request_plugin_control(const char* owner, const void* holder
  */
 void orgasm_control_plugin_gone(const void* holder);
 /**
- * Plugin `name` raised an error. If it has the motor and no longer runs it
- * (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). Any task.
+ * A handler of the plugin that `holder` stands for failed. If it has the motor and no longer runs
+ * it (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). Any task.
  */
-void orgasm_control_plugin_error(const char* name);
+void orgasm_control_plugin_error(const void* holder);
 /**
  * The name of the plugin that took the motor (owner, above), cut to NAME_CUT_PLUGIN_MAX bytes;
  * "" when no plugin has the motor, or when plugin control was set another way (setMode). Any
  * task. Returns the length.
  */
 size_t orgasm_control_get_plugin_owner(char* out, size_t out_size);
-void orgasm_control_release_plugin_control(void);
+/**
+ * `holder` gives the motor back: manual mode at the speed set last. False, and nothing changes
+ * (no event either), if it does not have the motor or a stop holds. Any task.
+ */
+bool orgasm_control_release_plugin_control(const void* holder);
 oc_bool_t orgasm_control_is_plugin_control(void);
-/** False, and nothing changes, while the user stop is latched. */
-bool orgasm_control_set_motor_speed_direct(uint8_t speed);
+typedef enum {
+    OC_PLUGIN_SPEED_OK,
+    OC_PLUGIN_SPEED_STOPPED,    // refused: the user stop is latched
+    OC_PLUGIN_SPEED_NOT_HOLDER, // refused: the caller does not have the motor
+    OC_PLUGIN_SPEED_NOT_HOLDER_AGAIN, // the same, and it was told before (util/motor_holders.h)
+} oc_plugin_speed_t;
+/** `holder` sets the motor speed; nothing changes unless it has the motor. Any task. */
+oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint8_t speed);
 
 /**
  * The user stop (WebSocket "stop"). Any task; never waits on anything. Latches, then sets manual

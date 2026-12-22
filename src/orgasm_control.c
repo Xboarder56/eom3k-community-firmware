@@ -17,6 +17,7 @@
 #include "util/control_report.h"
 #include "util/i18n.h"
 #include "util/inflation.h"
+#include "util/motor_holders.h"
 #include "util/name_cut.h"
 #include "util/plugin_errors.h"
 #include "util/pressure_fault.h"
@@ -140,25 +141,35 @@ static orgasm_stop_cause_t stop_cause;
  * The plugin that took the motor with request_motor_control (getState pluginControlBy). A copy of
  * its name, never a pointer: a plugin replaced while it runs leaves nothing dangling. Cleared by
  * every change of output mode except plugin control to plugin control, so a plugin mode set
- * another way (setMode from manual or automatic) has no name. owner_lock
- * guards the copy only; it is written by the plugin task and the tasks that set the mode, read by
- * the web server task.
+ * another way (setMode from manual or automatic) has no name.
+ *
+ * owner_lock guards who has the motor: this, the holder, and the changes of output_mode with it, so
+ * that "has this caller the motor?" and what follows from it (its speed, its release) are one step
+ * for every task. Held for plain stores and the motor's write only; nothing waits under it.
  */
 static portMUX_TYPE owner_lock = portMUX_INITIALIZER_UNLOCKED;
 static char plugin_owner[NAME_CUT_PLUGIN_MAX + 1];
-// Under owner_lock too: what stands for that plugin (orgasm_control_plugin_gone), only compared, and
-// its run of errors.
+// What stands for that plugin, only compared: its toy's connection for a driver plugin, else the
+// plugin (src/actions/motor.c). NULL: no plugin has the motor.
 static const void* plugin_holder;
+// Its run of errors, and who had the motor before.
 static plugin_errors_t plugin_errors;
+static motor_holders_t motor_holders;
+// Speeds set by hand (orgasm_control_set_motor_speed), counted: a change to manual mode under way on
+// another task must not write its speed over a later one, STOP's 0 above all.
+static uint32_t hand_speeds;
 
-static void plugin_owner_set(const char* name, const void* holder) {
-    char copy[sizeof(plugin_owner)];
-    name_cut(copy, sizeof(copy), name);
-    portENTER_CRITICAL(&owner_lock);
-    if (strcmp(plugin_owner, copy) != 0) plugin_errors_clear(&plugin_errors);
-    memcpy(plugin_owner, copy, sizeof(plugin_owner));
-    plugin_holder = holder;
-    portEXIT_CRITICAL(&owner_lock);
+// Under owner_lock.
+static bool has_motor(const void* holder) {
+    return holder != NULL && plugin_holder == holder &&
+           output_state.output_mode == OC_PLUGIN_CONTROL;
+}
+
+// Under owner_lock.
+static void forget_owner(void) {
+    plugin_owner[0] = '\0';
+    plugin_holder = NULL;
+    plugin_errors_clear(&plugin_errors);
 }
 
 #define update_check(variable, value)                                                              \
@@ -924,34 +935,35 @@ void orgasm_control_control_motor(orgasm_output_mode_t control) {
     orgasm_control_set_output_mode(control);
 }
 
+// The one place that changes the output mode; false if it was refused. `caller`, if not NULL, is a
+// plugin's holder: for manual mode it gives the motor back, which only the plugin that has it can;
+// for plugin control it takes the motor, named `owner`. Neither while a stop holds.
+static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const void* caller);
+// The stop. `only_for`: only if this plugin (its holder) has the motor.
+static void _stop(orgasm_stop_cause_t cause, const void* only_for);
+
 bool orgasm_control_request_plugin_control(const char* owner, const void* holder) {
     if (!orgasm_control_plugin_allowed("request_motor_control")) return false;
-    orgasm_control_set_output_mode(OC_PLUGIN_CONTROL);
-    // Named only if the mode did change (not during a firmware update, when set_output_mode
-    // refuses it and leaves the mode and the name as they were).
-    if (output_state.output_mode == OC_PLUGIN_CONTROL && !update_mode_active()) plugin_owner_set(owner, holder);
-    return true;
+    // Not during a firmware update: the mode and the name stay as they were.
+    if (update_mode_active()) return true;
+    return _change_mode(OC_PLUGIN_CONTROL, owner, holder);
 }
 
 void orgasm_control_plugin_gone(const void* holder) {
+    if (holder == NULL) return;
+    _stop(OC_STOP_PLUGIN_GONE, holder);
     portENTER_CRITICAL(&owner_lock);
-    bool held = holder != NULL && plugin_holder == holder;
-    if (held) plugin_holder = NULL;
+    if (plugin_holder == holder) forget_owner();
+    motor_holders_gone(&motor_holders, holder);
     portEXIT_CRITICAL(&owner_lock);
-    if (held && output_state.output_mode == OC_PLUGIN_CONTROL) {
-        orgasm_control_stop_for(OC_STOP_PLUGIN_GONE);
-    }
 }
 
-void orgasm_control_plugin_error(const char* name) {
-    if (output_state.output_mode != OC_PLUGIN_CONTROL) return;
-    char copy[sizeof(plugin_owner)];
-    name_cut(copy, sizeof(copy), name);
+void orgasm_control_plugin_error(const void* holder) {
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     portENTER_CRITICAL(&owner_lock);
-    bool failed = copy[0] != '\0' && strcmp(copy, plugin_owner) == 0 &&
-                  plugin_errors_add(&plugin_errors, (uint32_t)(esp_timer_get_time() / 1000));
+    bool failed = has_motor(holder) && plugin_errors_add(&plugin_errors, now_ms);
     portEXIT_CRITICAL(&owner_lock);
-    if (failed) orgasm_control_stop_for(OC_STOP_PLUGIN_ERRORS);
+    if (failed) _stop(OC_STOP_PLUGIN_ERRORS, holder);
 }
 
 size_t orgasm_control_get_plugin_owner(char* out, size_t out_size) {
@@ -965,8 +977,8 @@ size_t orgasm_control_get_plugin_owner(char* out, size_t out_size) {
     return name_cut(out, out_size, copy);
 }
 
-void orgasm_control_release_plugin_control(void) {
-    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+bool orgasm_control_release_plugin_control(const void* holder) {
+    return holder != NULL && _change_mode(OC_MANUAL_CONTROL, NULL, holder);
 }
 
 oc_bool_t orgasm_control_is_plugin_control(void) {
@@ -978,8 +990,11 @@ void orgasm_control_set_motor_speed(uint8_t speed) {
         if (speed) return;
         last_speed = 0;
     }
+    portENTER_CRITICAL(&owner_lock);
+    hand_speeds++;
     output_state.motor_speed = speed;
     eom_hal_set_motor_speed(speed);
+    portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
     ui_redraw_all();
 }
@@ -993,33 +1008,68 @@ void orgasm_control_stop_before_wait(void) {
     _set_speed(0);
 }
 
-bool orgasm_control_set_motor_speed_direct(uint8_t speed) {
-    if (!orgasm_control_plugin_allowed("set_motor_speed")) return false;
-    if (speed && update_mode_active()) return true;
-    output_state.motor_speed = speed;
+oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint8_t speed) {
+    if (!orgasm_control_plugin_allowed("set_motor_speed")) return OC_PLUGIN_SPEED_STOPPED;
+    bool updating = speed && update_mode_active();
+    oc_plugin_speed_t result = OC_PLUGIN_SPEED_OK;
     portENTER_CRITICAL(&owner_lock);
-    plugin_errors_clear(&plugin_errors);
+    if (stop_latched) {
+        // A stop since the check above. One from here on zeroes the speed after this (under this
+        // lock too).
+        result = OC_PLUGIN_SPEED_STOPPED;
+    } else if (!has_motor(holder)) {
+        result = motor_holders_refuse(&motor_holders, holder) ? OC_PLUGIN_SPEED_NOT_HOLDER
+                                                              : OC_PLUGIN_SPEED_NOT_HOLDER_AGAIN;
+    } else if (!updating) {
+        output_state.motor_speed = speed;
+        plugin_errors_clear(&plugin_errors);
+        motor_holders_drove(&motor_holders, holder);
+    }
     portEXIT_CRITICAL(&owner_lock);
-    return true;
+    return result;
 }
 
 void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     if (mode != OC_MANUAL_CONTROL && update_mode_active()) return;
+    _change_mode(mode, NULL, NULL);
+}
+
+static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const void* caller) {
+    char name[sizeof(plugin_owner)];
+    name_cut(name, sizeof(name), owner);
+    // Who has the motor is checked and changed in one step with the mode.
+    portENTER_CRITICAL(&owner_lock);
+    if (caller != NULL && (stop_latched || (mode == OC_MANUAL_CONTROL && !has_motor(caller)))) {
+        portEXIT_CRITICAL(&owner_lock);
+        return false;
+    }
     orgasm_output_mode_t old = output_state.output_mode;
-    // Forget which plugin took the motor, except from plugin control to plugin control (a plugin
-    // that asks again on every tick: its name stays, no gap). request_plugin_control names it
-    // after this.
-    if (mode != OC_PLUGIN_CONTROL || old != OC_PLUGIN_CONTROL) plugin_owner_set(NULL, NULL);
+    uint32_t hand = hand_speeds;
+    // Manual mode starts from the speed that was commanded last (see below).
+    uint8_t commanded = orgasm_control_get_motor_speed();
+    if (mode == OC_PLUGIN_CONTROL && caller != NULL) {
+        if (plugin_holder != caller) plugin_errors_clear(&plugin_errors);
+        memcpy(plugin_owner, name, sizeof(plugin_owner));
+        plugin_holder = caller;
+        motor_holders_took(&motor_holders, caller);
+    } else if (mode != OC_PLUGIN_CONTROL || old != OC_PLUGIN_CONTROL) {
+        // No plugin has the motor any more. (A client's setMode plugin leaves the one that has it.)
+        forget_owner();
+    }
+    // A plugin starts from the speed the motor has.
+    if (mode == OC_PLUGIN_CONTROL && old == OC_MANUAL_CONTROL) {
+        output_state.motor_speed = eom_hal_get_motor_speed();
+    }
     output_state.output_mode = mode;
     output_state.control_motor = mode != OC_MANUAL_CONTROL;
+    portEXIT_CRITICAL(&owner_lock);
 
     // Entering automatic (from manual or plugin control) restarts the vibration mode, so edging
     // never resumes with a stale cooldown or ramp left over from before a plugin took control.
     if ((old == OC_MANUAL_CONTROL && mode != OC_MANUAL_CONTROL) ||
         (old == OC_PLUGIN_CONTROL && mode == OC_AUTOMAITC_CONTROL)) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
-        output_state.motor_speed =
-            (mode == OC_PLUGIN_CONTROL) ? eom_hal_get_motor_speed() : controller->start();
+        if (mode != OC_PLUGIN_CONTROL) output_state.motor_speed = controller->start();
         output_state.control_state = OC_STATE_RESUMING;
         output_state.resume_start_ms = esp_timer_get_time() / 1000UL;
     } else if (old != OC_MANUAL_CONTROL && mode == OC_MANUAL_CONTROL) {
@@ -1029,10 +1079,23 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
         // Not from the motor's last written value: a plugin's set_motor_speed() and the control
         // step's own speed are only written at the next control step, so a plugin that sets 0
         // and releases the motor in one handler would leave it running at its old speed.
-        uint8_t speed = orgasm_control_get_motor_speed();
-        if (stop_latched || update_mode_active()) speed = 0;
-        output_state.motor_speed = speed;
-        _set_speed(speed);
+        bool updating = update_mode_active();
+        portENTER_CRITICAL(&owner_lock);
+        uint8_t speed = stop_latched || updating ? 0 : commanded;
+        // Not over a speed set by hand meanwhile on another task (the STOP button's 0): the control
+        // step tells the accessories of that one. Nor into a mode started meanwhile.
+        bool write = hand_speeds == hand && output_state.output_mode == OC_MANUAL_CONTROL;
+        bool changed = write && speed != last_speed;
+        if (write) output_state.motor_speed = speed;
+        if (changed) {
+            last_speed = speed;
+            eom_hal_set_motor_speed(speed);
+        }
+        portEXIT_CRITICAL(&owner_lock);
+        if (changed) {
+            arousal_state.update_flag = ocTRUE;
+            event_manager_dispatch(EVT_SPEED_CHANGE, NULL, speed);
+        }
     }
     // A session ends when control returns to manual.
     if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;
@@ -1046,6 +1109,7 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     arousal_state.update_flag = ocTRUE;
     ui_redraw_all();
     event_manager_dispatch(EVT_MODE_SET, NULL, mode);
+    return true;
 }
 
 void orgasm_control_refresh_led(void) {
@@ -1079,7 +1143,12 @@ void orgasm_control_resume_control() {
  * ---- User stop (WebSocket "stop") ----
  */
 
-void orgasm_control_stop_for(orgasm_stop_cause_t cause) {
+static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
+    portENTER_CRITICAL(&owner_lock);
+    if (only_for != NULL && !has_motor(only_for)) {
+        portEXIT_CRITICAL(&owner_lock);
+        return;
+    }
     // Latch first: from here on _set_speed writes only 0 and plugins are refused.
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
@@ -1092,19 +1161,26 @@ void orgasm_control_stop_for(orgasm_stop_cause_t cause) {
 
     // What the device's STOP button does (manual mode, motor 0), with plain stores only: no
     // events (plugin handlers run on the caller's task), no UI, no bus, no lock that the control
-    // task or a plugin can hold. control_motor first, so a control step under way that has not
-    // reached its own motor write yet takes the manual path. The control task does the rest
-    // (_apply_stop). Allowed during a firmware update: it only lowers the outputs.
+    // task or a plugin can hold for more than a few instructions (owner_lock: a plugin's speed or
+    // release is made before this, and undone by it, or refused). control_motor first, so a control
+    // step under way that has not reached its own motor write yet takes the manual path. The
+    // control task does the rest (_apply_stop). Allowed during a firmware update: it only lowers the
+    // outputs.
     output_state.control_motor = OC_MANUAL_CONTROL;
     output_state.prev_control_motor = OC_MANUAL_CONTROL;
     output_state.output_mode = OC_MANUAL_CONTROL;
     output_state.motor_speed = 0;
     eom_hal_set_motor_speed(0);
+    portEXIT_CRITICAL(&owner_lock);
     arousal_state.update_flag = ocTRUE;
 }
 
+void orgasm_control_stop_for(orgasm_stop_cause_t cause) {
+    _stop(cause, NULL);
+}
+
 void orgasm_control_stop(void) {
-    orgasm_control_stop_for(OC_STOP_USER);
+    _stop(OC_STOP_USER, NULL);
 }
 
 bool orgasm_control_sensor_fault(void) {

@@ -866,8 +866,9 @@ static void action_manager_error_reporter(
 
     ESP_LOGE(TAG, "[%s] %s: %s", plugin_name ? plugin_name : "?", kind_str, msg);
     ui_toast("Plugin error (%s)\n%s", plugin_name ? plugin_name : "?", msg);
-    // A plugin that has the motor and only fails: stopped.
-    orgasm_control_plugin_error(plugin_name);
+    // If it has the motor and only fails, the motor stops. A driver plugin's failures are counted per
+    // toy, where its handlers are called (plugin_driver.c).
+    orgasm_control_plugin_error(plugin);
 }
 
 void action_manager_init(void) {

@@ -24,6 +24,20 @@ To wait longer, keep the time and go on in a later `tick`, whose argument is the
 Do not call `delay` in a loop. If handlers hold up the device for 5 seconds with the motor on, the
 motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
 
+## Only the plugin that has the motor drives it (since 2.1.3)
+
+`request_motor_control` takes the motor, also from another plugin that has it. From then on, and
+until it is released, lost (below) or the user or another plugin takes it:
+
+- `set_motor_speed` works only for that plugin. For any other it is an error. A plugin that had the
+  motor and lost it gets that error once, and its further calls do nothing, until it has the motor
+  and has set a speed again. Check `get_output_mode()` if you need to know.
+- `release_motor_control` works only for that plugin: manual mode at the speed set last. For any other
+  it does nothing, with no error and no `mode_set` event. It never ends automatic mode.
+
+For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
+took the motor has it.
+
 ## Losing the motor (since 2.1.3)
 
 A plugin that took the motor (`request_motor_control`) loses it, and the motor stops, when:

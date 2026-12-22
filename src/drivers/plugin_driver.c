@@ -352,6 +352,27 @@ static const mta_io_backend_t _ble_io_backend = {
     .close = ble_io_close,
 };
 
+/**
+ * Run a handler of one toy's plugin, if it has one. A failure counts against this toy only
+ * (orgasm_control_plugin_error): another with the same plugin may have the motor.
+ */
+static void dispatch_to(mta_driver_instance_t* instance, const char* event, int arg) {
+    if (!mta_event_has_handler(mta_driver_instance_get_plugin(instance), event)) return;
+    if (mta_driver_instance_dispatch(instance, event, arg, NULL) != 0) {
+        orgasm_control_plugin_error(mta_driver_instance_get_device(instance));
+    }
+}
+
+typedef struct {
+    const char* event;
+    int arg;
+} dispatch_all_t;
+
+static void dispatch_all_cb(mta_driver_instance_t* instance, void* arg) {
+    const dispatch_all_t* d = (const dispatch_all_t*)arg;
+    dispatch_to(instance, d->event, d->arg);
+}
+
 static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
     // Map firmware event names to plugin event names
     const char* plugin_event = NULL;
@@ -380,7 +401,8 @@ static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
     // leave a toy running.
     if (mta_defer_dispatch(plugin_driver_dispatch_event, event, event_arg_int)) return;
 
-    mta_driver_instance_dispatch_all(plugin_event, event_arg_int);
+    dispatch_all_t d = { .event = plugin_event, .arg = event_arg_int };
+    mta_driver_instance_foreach(dispatch_all_cb, &d);
 }
 
 static void plugin_driver_event_handler(
@@ -508,7 +530,7 @@ static bool try_claim(peer_t* peer) {
         mta_driver_instance_add(instance);
 
         // Fire connect event
-        mta_driver_instance_dispatch(instance, "connect", 0, NULL);
+        dispatch_to(instance, "connect", 0);
         _device_bound(peer, mta_plugin_get_name(plugin));
 
         ESP_LOGI(
@@ -669,7 +691,7 @@ typedef struct {
 
 static void tick_dispatch_cb(mta_driver_instance_t* instance, void* arg) {
     tick_dispatch_ctx_t* tctx = (tick_dispatch_ctx_t*)arg;
-    mta_driver_instance_dispatch(instance, "tick", (int)tctx->now_ms, NULL);
+    dispatch_to(instance, "tick", (int)tctx->now_ms);
 }
 
 void plugin_driver_tick(void) {
@@ -1210,7 +1232,7 @@ static void rx_deliver_all(void) {
 
         _rx_current = _rx_item;
         _rx_current_ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(f.instance);
-        mta_driver_instance_dispatch(f.instance, event, _rx_item->value, NULL);
+        dispatch_to(f.instance, event, _rx_item->value);
         _rx_current = NULL;
         _rx_current_ctx = NULL;
     }
