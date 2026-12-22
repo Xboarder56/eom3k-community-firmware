@@ -32,6 +32,7 @@
 #include "lwip/opt.h"
 #include "lwip/sockets.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "update_mode.h"
 #include "util/fs.h"
 #include "util/web_ui_http.h"
@@ -203,7 +204,7 @@ static esp_err_t _send_builtin(httpd_req_t* req, int64_t deadline_ms) {
 static bool _card_free(void) {
     return _sd_page_present && !update_mode_active() &&
            orgasm_control_get_output_mode() == OC_MANUAL_CONTROL &&
-           eom_hal_get_motor_speed() == 0 && !data_logger_file_open() &&
+           motor_output_speed() == 0 && !data_logger_file_open() &&
            eom_hal_get_sd_size_bytes() > 0;
 }
 

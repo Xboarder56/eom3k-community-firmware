@@ -5,6 +5,7 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
+#include "system/motor_output.h"
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "ui/knob_light.h"
@@ -49,7 +50,7 @@ void api_broadcast_readings(void) {
 
     ok = ok && _add_number(root, "pressure", orgasm_control_get_last_pressure());
     ok = ok && _add_number(root, "pavg", orgasm_control_get_average_pressure());
-    ok = ok && _add_number(root, "motor", eom_hal_get_motor_speed());
+    ok = ok && _add_number(root, "motor", motor_output_speed());
     ok = ok && _add_number(root, "arousal", orgasm_control_get_arousal());
     ok = ok && _add_number(root, "denials", edging_stats_page_get_denial_count());
     ok = ok && _add_number(root, "millis", esp_timer_get_time() / 1000);

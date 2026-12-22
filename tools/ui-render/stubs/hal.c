@@ -21,7 +21,7 @@ WEAK void eom_hal_register_encoder_handler(eom_hal_encoder_callback_t cb) { host
 uint8_t host_buttons;
 WEAK uint8_t eom_hal_get_button_state(void) { return host_buttons; }
 WEAK const char* eom_hal_get_device_serial_const(void) { return "HOST-RENDER"; }
-WEAK uint8_t eom_hal_get_motor_speed(void) { return host_motor; }
+WEAK uint8_t motor_output_speed(void) { return host_motor; } /* system/motor_output.h: what the screens show */
 WEAK void eom_hal_set_motor_speed(uint8_t s) { host_motor = s; }
 int host_sensitivity = -1, host_led_brightness = -1;
 WEAK void eom_hal_set_sensor_sensitivity(uint8_t s) { host_sensitivity = s; }

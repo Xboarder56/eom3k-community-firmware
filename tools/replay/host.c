@@ -18,6 +18,7 @@
 #include "orgasm_detection.h"
 #include "replay.h"
 #include "system/event_manager.h"
+#include "system/motor_output.h"
 #include "ui/control_lock.h"
 #include "update_mode.h"
 #include "util/arousal_limit.h"
@@ -49,9 +50,6 @@ uint16_t eom_hal_get_pressure_reading(void) {
 }
 void eom_hal_set_motor_speed(uint8_t speed) {
     motor_out = speed;
-}
-uint8_t eom_hal_get_motor_speed(void) {
-    return motor_out;
 }
 void eom_hal_set_encoder_rgb(uint8_t r, uint8_t g, uint8_t b) {}
 // The knob light (ui/knob_light.c, 2.1.1-dev.17): the control code sets it through this.
@@ -661,7 +659,7 @@ static void record_step(unsigned long tick_ms) {
     recording_sample_t sample = {
         .avg_pressure = orgasm_control_get_average_pressure(),
         .arousal = orgasm_control_get_arousal(),
-        .motor_speed = eom_hal_get_motor_speed(),
+        .motor_speed = motor_output_speed(),
         .sensitivity_threshold = orgasm_control_get_effective_threshold(),
         .detect_state = orgasm_detection_get_state(),
         .detect_mode = orgasm_detection_last_was_rhythmic() ? 'R' : 'S',

@@ -7,6 +7,7 @@
 #include "menus/index.h"
 #include "orgasm_control.h"
 #include "system/event_manager.h"
+#include "system/motor_output.h"
 #include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -268,10 +269,10 @@ float _get_arousal_bar_max(void) {
 
 static void _draw_meters(u8g2_t* d, orgasm_output_mode_t mode) {
     if (mode == OC_MANUAL_CONTROL) {
-        ui_draw_bar_graph(d, 10, 'S', eom_hal_get_motor_speed(), 255);
+        ui_draw_bar_graph(d, 10, 'S', motor_output_speed(), 255);
     } else {
         ui_draw_shaded_bar_graph(
-            d, 10, 'S', eom_hal_get_motor_speed(), 255, Config.motor_max_speed
+            d, 10, 'S', motor_output_speed(), 255, Config.motor_max_speed
         );
     }
 
@@ -289,7 +290,7 @@ static void _draw_meters(u8g2_t* d, orgasm_output_mode_t mode) {
 
 static void _draw_speed_change(u8g2_t* d) {
     char msg[32];
-    snprintf(msg, sizeof(msg), _("Speed: %0.0f%%"), (float)eom_hal_get_motor_speed() / 2.55f);
+    snprintf(msg, sizeof(msg), _("Speed: %0.0f%%"), (float)motor_output_speed() / 2.55f);
 
     u8g2_SetFont(d, UI_FONT_DEFAULT);
     u8g2_SetDrawColor(d, 1);
@@ -473,7 +474,7 @@ static ui_render_flag_t on_encoder(int delta, void* arg) {
     uint64_t millis = esp_timer_get_time() / 1000UL;
 
     if (mode == OC_MANUAL_CONTROL) {
-        int speed = eom_hal_get_motor_speed() + delta;
+        int speed = motor_output_speed() + delta;
         uint8_t speed_byte = speed > 0xFF ? 0xFF : (speed < 0x00 ? 0x00 : speed);
 
         orgasm_control_set_motor_speed(speed_byte);

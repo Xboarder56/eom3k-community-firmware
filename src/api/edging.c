@@ -1,8 +1,8 @@
 #include "api/index.h"
-#include "eom-hal.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "util/phone_policy.h"
@@ -123,7 +123,7 @@ static command_err_t cmd_edging_stop(cJSON* command, cJSON* response, websocket_
     (void)client;
     orgasm_control_stop();
     cJSON_AddStringToObject(response, "mode", orgasm_control_get_output_mode_str());
-    cJSON_AddNumberToObject(response, "motor", eom_hal_get_motor_speed());
+    cJSON_AddNumberToObject(response, "motor", motor_output_speed());
     cJSON_AddBoolToObject(response, "stopLatched", orgasm_control_stop_latched());
     // After the latch: a reading whose millis is later than this was made after the stop.
     cJSON_AddNumberToObject(response, "millis", esp_timer_get_time() / 1000);

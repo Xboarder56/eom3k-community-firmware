@@ -21,7 +21,6 @@
 #include "bluetooth_manager.h"
 #include "config.h"
 #include "data_logger.h"
-#include "eom-hal.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -36,6 +35,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "assets/icons.h"
+#include "system/motor_output.h"
 #include "system/phone_link_ble.h"
 #include "system/websocket_handler.h"
 #include "ui/control_lock.h"
@@ -1873,7 +1873,7 @@ void phone_link_main_tick(void) {
     r.pressure = orgasm_control_get_last_pressure();
     r.arousal = orgasm_control_get_arousal();
     r.threshold = info.threshold;
-    r.motor = eom_hal_get_motor_speed();
+    r.motor = motor_output_speed();
     r.run_mode = mode == OC_AUTOMAITC_CONTROL ? PHONE_LIVE_RUN_AUTOMATIC
                  : mode == OC_PLUGIN_CONTROL  ? PHONE_LIVE_RUN_PLUGIN
                                               : PHONE_LIVE_RUN_MANUAL;

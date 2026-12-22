@@ -1,13 +1,13 @@
 #include "drivers/plugin_driver.h"
 #include "actions/http.h"
 #include "api/broadcast.h"
-#include "eom-hal.h"
 #include "freertos/semphr.h"
 #include "mt_actions_internal.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
 #include "system/event_manager.h"
 #include "bluetooth_manager.h"
+#include "system/motor_output.h"
 #include "system/phone_link_ble.h"
 #include "util/ble_tx_retry.h"
 #include "util/phone_policy.h"
@@ -751,10 +751,10 @@ static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
         ctx->op_requested != BLE_OP_NONE || ctx->op_running != BLE_OP_NONE) {
         return;
     }
-    uint8_t speed = eom_hal_get_motor_speed();
+    uint8_t speed = motor_output_speed();
     dispatch_to(instance, "speed_change", speed);
     // Changed meanwhile: the control step's own event may have come before this one. Again, then.
-    ctx->tell_speed = eom_hal_get_motor_speed() != speed;
+    ctx->tell_speed = motor_output_speed() != speed;
 }
 
 void plugin_driver_tick(void) {

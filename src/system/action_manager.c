@@ -20,6 +20,7 @@
 #include "esp_timer.h"
 #include "nvs.h"
 #include "system/event_manager.h"
+#include "system/motor_output.h"
 #include "system/plugin_config_remote.h"
 #include "system/sd_writer.h"
 #include "ui/toast.h"
@@ -1107,7 +1108,7 @@ static void live_run(const plugin_live_job_t* job, plugin_live_report_t* report)
         report->result = PLUGIN_LIVE_UPDATING;
         return;
     }
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || motor_output_speed() > 0) {
         report->result = PLUGIN_LIVE_SESSION_ACTIVE;
         return;
     }

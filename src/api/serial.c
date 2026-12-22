@@ -25,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "system/websocket_handler.h"
 #include "update_mode.h"
 #include "util/console_policy.h"
@@ -230,7 +231,7 @@ static command_err_t cmd_serial_cmd(cJSON* command, cJSON* response, websocket_c
     // Reading a file keeps the card busy: like logGet, not while a session or a recording runs.
     if (console_policy_file_arg(argc, argv) != NULL) {
         if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL ||
-            eom_hal_get_motor_speed() > 0) {
+            motor_output_speed() > 0) {
             return _fail(
                 response,
                 "Not while automatic or plugin mode is running or the motor is on",

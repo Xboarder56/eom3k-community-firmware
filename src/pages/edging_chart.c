@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "ui/graphics.h"
 #include "ui/page.h"
 #include "ui/toast.h"
@@ -39,7 +40,7 @@ static ui_render_flag_t on_loop(void* arg) {
     if (millis - last_update_ms > 1000UL / 15) {
         last_update_ms = millis;
         data[idx].arousal = orgasm_control_get_arousal();
-        data[idx].speed = eom_hal_get_motor_speed();
+        data[idx].speed = motor_output_speed();
         idx = (idx + 1) % CHART_WIDTH;
 
         return RENDER;

@@ -10,6 +10,7 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
+#include "system/motor_output.h"
 #include "system/sd_card_watch.h"
 #include "system/sd_display_bus.h"
 #include "ui/toast.h"
@@ -900,7 +901,7 @@ void data_logger_tick(unsigned long tick_ms) {
     recording_sample_t sample = {
         .avg_pressure = orgasm_control_get_average_pressure(),
         .arousal = orgasm_control_get_arousal(),
-        .motor_speed = eom_hal_get_motor_speed(),
+        .motor_speed = motor_output_speed(),
         .sensitivity_threshold = orgasm_control_get_effective_threshold(),
         .detect_state = orgasm_detection_get_state(),
         .detect_mode = orgasm_detection_last_was_rhythmic() ? 'R' : 'S',

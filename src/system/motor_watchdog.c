@@ -1,8 +1,8 @@
 #include "system/motor_watchdog.h"
-#include "eom-hal.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "util/motor_watchdog.h"
 
 static const char* TAG = "motor_watchdog";
@@ -20,7 +20,7 @@ static void on_check(void* arg) {
     (void)arg;
     uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
     uint32_t step_ms = (uint32_t)orgasm_control_get_last_update_ms();
-    if (!motor_watchdog_check(&watchdog, now_ms, step_ms, eom_hal_get_motor_speed() > 0)) return;
+    if (!motor_watchdog_check(&watchdog, now_ms, step_ms, motor_output_speed() > 0)) return;
 
     orgasm_control_stop_for(OC_STOP_WATCHDOG);
     // The early log takes no lock and little stack, and gets out also if the main task never runs

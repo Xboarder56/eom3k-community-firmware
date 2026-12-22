@@ -14,6 +14,7 @@
 #include "esp_timer.h"
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
+#include "system/motor_output.h"
 #include "system/sd_card_watch.h"
 #include "system/action_manager.h"
 #include "system/diagnostics.h"
@@ -51,7 +52,7 @@ extern void edging_stats_page_reset_denial_count(void);
 static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON_AddStringToObject(response, "runMode", orgasm_control_get_output_mode_str());
     cJSON_AddNumberToObject(response, "mode", orgasm_control_get_output_mode());
-    cJSON_AddNumberToObject(response, "motor", eom_hal_get_motor_speed());
+    cJSON_AddNumberToObject(response, "motor", motor_output_speed());
     cJSON_AddNumberToObject(response, "motorMax", Config.motor_max_speed);
     // A plugin's speed scale for automatic mode, percent; `motor` has it applied (2.1.3).
     cJSON_AddNumberToObject(response, "motorScale", orgasm_control_get_motor_scale());

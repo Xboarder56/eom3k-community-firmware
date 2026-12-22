@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
 #include "util/phone_frame.h"
@@ -48,7 +49,7 @@ static volatile bool _restart_pending = false;
 static bool _restart_still_wanted(const char* when) {
     restart_recheck_t verdict = restart_policy_recheck(
         orgasm_control_get_output_mode() == OC_MANUAL_CONTROL,
-        eom_hal_get_motor_speed(),
+        motor_output_speed(),
         update_mode_active()
     );
     if (verdict == RESTART_RECHECK_GO) return true;
@@ -146,7 +147,7 @@ cmd_system_restart(cJSON* command, cJSON* response, websocket_client_t* client) 
     restart_policy_t verdict = restart_policy_check(
         _restart_pending,
         orgasm_control_get_output_mode() == OC_MANUAL_CONTROL,
-        eom_hal_get_motor_speed()
+        motor_output_speed()
     );
 
     if (verdict == RESTART_POLICY_SESSION_ACTIVE) {

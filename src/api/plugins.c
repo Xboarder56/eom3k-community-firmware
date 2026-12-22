@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
+#include "system/motor_output.h"
 #include "system/plugin_config_remote.h"
 #include "system/websocket_handler.h"
 #include "ui/toast.h"
@@ -103,7 +104,7 @@ static bool _refused(cJSON* response) {
         websocket_add_error(response, "Not during a firmware update", "updating");
         return true;
     }
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || motor_output_speed() > 0) {
         websocket_add_error(
             response,
             "Not while automatic or plugin mode is running or the motor is on: set manual mode "

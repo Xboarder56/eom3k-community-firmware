@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
+#include "system/motor_output.h"
 #include "ui/control_lock.h"
 #include "ui/page.h"
 #include "ui/toast.h"
@@ -127,7 +128,7 @@ calibrate_failure_t calibration_blocked(void) {
     // During the motor check the motor must be at the speed set here; a different speed means
     // something else has taken it. At every other time it must be off.
     uint8_t expected = motor_ours ? motor_speed : 0;
-    if (eom_hal_get_motor_speed() != expected) return CALIBRATE_FAIL_MOTOR_ON;
+    if (motor_output_speed() != expected) return CALIBRATE_FAIL_MOTOR_ON;
     // Pressure calibration (the run's mode while measuring, else the setting's): any button must
     // be able to stop it, and nothing else may be written to the card meanwhile.
     bool scale = measuring(cal.phase) ? scale_run : Config.cal_enabled;
@@ -139,7 +140,7 @@ calibrate_failure_t calibration_blocked(void) {
 calibrate_failure_t calibration_scale_blocked(void) {
     if (update_mode_active()) return CALIBRATE_FAIL_UPDATING;
     if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) return CALIBRATE_FAIL_NOT_MANUAL;
-    if (eom_hal_get_motor_speed() != 0) return CALIBRATE_FAIL_MOTOR_ON;
+    if (motor_output_speed() != 0) return CALIBRATE_FAIL_MOTOR_ON;
     if (control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
     if (api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
     return CALIBRATE_FAIL_NONE;

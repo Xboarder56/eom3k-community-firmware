@@ -7,6 +7,7 @@
 #include "data_logger.h"
 #include "eom-hal.h"
 #include "orgasm_control.h"
+#include "system/motor_output.h"
 #include "system/websocket_handler.h"
 #include "update_mode.h"
 #include "util/base64.h"
@@ -133,7 +134,7 @@ static bool _get_refused(cJSON* response) {
         websocket_add_error(response, "Not during a firmware update", "updating");
         return true;
     }
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || eom_hal_get_motor_speed() > 0) {
+    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL || motor_output_speed() > 0) {
         websocket_add_error(
             response,
             "Not while automatic or plugin mode is running or the motor is on: set manual mode "
