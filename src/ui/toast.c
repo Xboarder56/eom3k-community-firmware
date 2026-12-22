@@ -363,3 +363,16 @@ int ui_toast_is_dismissable(void) {
 const char* ui_toast_get_str(void) {
     return toast.multiline_msg == NULL ? toast.str : toast.multiline_msg;
 }
+
+uint32_t ui_toast_get_id(void) {
+    uint32_t id = 0;
+    SemaphoreHandle_t held = toast_lock();
+    if (toast_state_active(&toast)) {
+        // FNV-1a. Bit 0 set: never 0, which means no toast.
+        id = 2166136261u;
+        for (const char* c = ui_toast_get_str(); *c != '\0'; c++) id = (id ^ (uint8_t)*c) * 16777619u;
+        id |= 1;
+    }
+    toast_unlock(held);
+    return id;
+}

@@ -490,7 +490,8 @@ accessory off and retry.
 however long you hold it, even while a message is showing. Other buttons only close the message.
 Each press also sends toys and wired accessories a stop, even if the motor is off already (since
 2.1.3): if a toy keeps running, press STOP again.
-A button you catch together with STOP does nothing.
+A button you catch together with STOP does nothing. Neither does one you let go after the screen has
+changed, for example when you press the left and right button together in a menu.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
 controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does

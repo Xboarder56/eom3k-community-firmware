@@ -154,6 +154,13 @@ void ui_toast_draw_frame(
  */
 const char* ui_toast_get_str(void);
 
+/**
+ * @brief A number for the text on screen, to see whether another message has come up since.
+ *
+ * @return uint32_t 0 if no toast is shown. The same text again gives the same number.
+ */
+uint32_t ui_toast_get_id(void);
+
 #ifdef __cplusplus
 }
 #endif

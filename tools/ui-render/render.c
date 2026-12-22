@@ -426,6 +426,50 @@ static void check_stop_button(void) {
     reset_device();
 }
 
+/* A button's release counts only on the screen it went down on. BACK and OK pushed together in a menu
+ * or on the chart page: BACK leaves it, and the release of OK must not start automatic mode on the
+ * main screen, nor end a session there. A message that comes up while a button is down stays. */
+static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button_event_t end) {
+    host_button_cb(first, EOM_HAL_BUTTON_DOWN); host_buttons = first;
+    run_ms(30);
+    host_button_cb(second, EOM_HAL_BUTTON_DOWN); host_buttons |= second;
+    run_ms(100);
+    host_button_cb(first, end); host_buttons = second;
+    host_button_cb(second, end); host_buttons = 0;
+    run_ms(60);
+}
+extern const ui_page_t EDGING_CHART_PAGE;
+static void check_press_screen(void) {
+    for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
+        static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
+        reset_device(); open_main_screen();
+        if (start == 2) { ui_open_page(&EDGING_CHART_PAGE, NULL); run_ms(50); }
+        else click(start == 0 ? EOM_HAL_BUTTON_MENU : EOM_HAL_BUTTON_BACK);
+        host_mode = m; host_motor = m ? 120 : 0;
+        both(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+        if (uitest_current_menu() || uitest_current_page() != &PAGE_EDGING_STATS) PROBLEM("BACK with OK does not leave %s", from[start]);
+        if (host_mode != m) PROBLEM("BACK with OK in %s: mode %d became %d", from[start], m, host_mode);
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode == m) PROBLEM("OK does nothing on the main screen after BACK with OK in %s", from[start]);
+    }
+    static const eom_hal_button_t bs[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int i = 0; i < 4; i++) for (int before = 0; before < 2; before++) {
+        reset_device(); open_main_screen();
+        if (before) { ui_toast("%s", "First"); run_ms(50); }
+        host_mode = 1; host_motor = 120;
+        host_button_cb(bs[i], EOM_HAL_BUTTON_DOWN); run_ms(50);
+        ui_toast("%s", "Second"); run_ms(30);
+        if (bs[i] == EOM_HAL_BUTTON_MID) { host_mode = 1; host_motor = 120; } /* started again meanwhile */
+        host_button_cb(bs[i], EOM_HAL_BUTTON_PRESS); run_ms(30);
+        if (!ui_toast_is_active()) PROBLEM("button %d closes a message that came up while it was down", bs[i]);
+        if (uitest_current_menu()) PROBLEM("button %d opens a menu behind a message", bs[i]);
+        if (bs[i] == EOM_HAL_BUTTON_MID && (host_mode || host_motor)) PROBLEM("STOP let go over a new message leaves the motor on");
+        click(bs[i]);
+        if (ui_toast_is_active()) PROBLEM("button %d does not close the message at the next press", bs[i]);
+    }
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -523,6 +567,7 @@ int main(int argc, char** argv) {
         shot("main-screen", "Main screen", "Main screen  after MID");
         host_pressure = 2870;
         check_stop_button();
+        check_press_screen();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_menu_wait("Check for Updates", "");

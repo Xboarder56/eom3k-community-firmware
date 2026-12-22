@@ -196,6 +196,11 @@ Bluetooth stack is short of buffers, and a real session.
   motor, then the release of AUTO/MANUAL (right) switched automatic mode on. Any button that is
   down together with STOP is now ignored until it is let go; its next push works as usual. Checked
   on the host; not yet tried on a device.
+- **The left and right button pressed together in a menu could start the motor.** The left one closed
+  the menu (or left the chart page), then the release of the right one started automatic mode on the
+  main screen, or ended it with the motor left on. A button now acts only if the screen is still
+  the one it was pushed on. So a message that comes up while you are pressing a button is no
+  longer closed unseen either. Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

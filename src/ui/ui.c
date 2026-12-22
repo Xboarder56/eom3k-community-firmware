@@ -15,6 +15,7 @@
 #include "ui/toast.h"
 #include "util/i18n.h"
 #include "util/oled_level.h"
+#include "util/press_screen.h"
 #include "util/stop_grab.h"
 #include "util/wake_press.h"
 #include <string.h>
@@ -123,18 +124,34 @@ static int handle_toast_stop_button(eom_hal_button_t button, eom_hal_button_even
     return is_stop_button(button) && ui_stop_button(event);
 }
 
-// Presses that woke the screen: the rest of each is swallowed (util/wake_press.h). Main task.
-static wake_press_t wake_press = WAKE_PRESS_INIT;
-// Buttons caught together with STOP: ignored (util/stop_grab.h). Main task.
+// Three filters keep a button from doing what its push was not meant for. handle_button asks them in
+// this order; none ever keeps STOP from stopping the motor. Main task.
+// 1. Buttons caught together with STOP: ignored (util/stop_grab.h).
 static stop_grab_t stop_grab = STOP_GRAB_INIT;
+// 2. Presses that woke the screen: the rest of each is swallowed (util/wake_press.h).
+static wake_press_t wake_press = WAKE_PRESS_INIT;
+// 3. Releases that come on another screen than the one the button went down on
+//    (util/press_screen.h).
+static press_screen_t press_screen;
 _Static_assert(
     (int)EOM_HAL_BUTTON_PRESS == WAKE_EVENT_PRESS && (int)EOM_HAL_BUTTON_HOLD == WAKE_EVENT_HOLD &&
         (int)EOM_HAL_BUTTON_DOWN == WAKE_EVENT_DOWN,
     "wake_event_t follows the HAL's button events"
 );
 
+static press_screen_id_t screen_now(void) {
+    return (press_screen_id_t){
+        .page = UI.current_page,
+        .menu = UI.menu_history[UI.menu_history_depth],
+        .input = UI.current_input,
+        .message = ui_toast_get_id(),
+    };
+}
+
 static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     ui_render_flag_t rf = PASS;
+    press_screen_id_t screen = screen_now();
+    if (event == EOM_HAL_BUTTON_DOWN) press_screen_down(&press_screen, (uint8_t)button, &screen);
     // Read before the wake below: dimmed, off or the screensaver.
     bool screen_off = UI.idle_state != UI_ACTIVE;
     ui_reset_idle_timer();
@@ -161,6 +178,14 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
             &wake_press, (uint8_t)button, (wake_event_t)event, screen_off, is_stop_button(button),
             (uint32_t)(esp_timer_get_time() / 1000)
         )) {
+        return;
+    }
+
+    // The screen the button went down on is gone, or a message came up since: the release does
+    // nothing. On the main screen that of STOP still stops the motor, but closes no message.
+    if (event != EOM_HAL_BUTTON_DOWN &&
+        press_screen_changed(&press_screen, (uint8_t)button, &screen)) {
+        if (is_stop_button(button) && ui_stop_button(event)) UI.force_rerender = 1;
         return;
     }
 

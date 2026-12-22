@@ -62,6 +62,8 @@ python3 tools/ui-render/sheet.py --compare <before-out> <after-out> <file.png> \
 
 It also checks the main screen's STOP button (`check_stop_button()` in `render.c`): a very short tap,
 a press and a hold must each stop the motor as the button goes down, with and without a message up.
+And that a button let go on another screen than the one it was pushed on does nothing
+(`check_press_screen()`): BACK and OK together in a menu, or a message that comes up meanwhile.
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.
@@ -73,7 +75,7 @@ toys and wired accessories must have been sent speed 0 before the wait begins.
 | Status | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, or an input left without SAVE kept its trial value |
+| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, a button acted on the wrong screen, or an input left without SAVE kept its trial value |
 | 2 | A file under `src/ui` or `src/menus` did not compile, or the link failed |
 | 3 | The render timed out (120 s) |
 
