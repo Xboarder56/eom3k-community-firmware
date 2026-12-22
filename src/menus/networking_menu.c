@@ -229,10 +229,6 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 #ifdef EOM_BETA
             ui_menu_add_item(m, _("Scan for Networks"), NULL, NULL);
 #endif
-        } else {
-#ifdef EOM_BETA
-            ui_menu_add_item(m, _("Maus-Link Connect"), NULL, NULL);
-#endif
         }
     }
 

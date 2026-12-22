@@ -1013,9 +1013,6 @@ cleanup:
     return ret;
 }
 
-esp_err_t websocket_connect_to_bridge(const char* address, int port) {
-    return ESP_FAIL;
-}
 /* ---- Closing every session before a restart (api/system.c) ---- */
 
 // Set on the httpd task once the sessions are closed.
