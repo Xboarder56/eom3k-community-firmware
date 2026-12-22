@@ -55,7 +55,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
   set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
   kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
-  slow connection. In 2.1.1 and 2.1.2, check the limit under the ring: it is the device's.
+  slow connection. In 2.1.1 and 2.1.2, go by the limit inside the ring: it is the one in use.
 - **Web page:** a cleaner look with far fewer words, tidied for phones; a setting's help is behind
   a "?". Apart from the quick settings fix, every control does and sends the same as before.
 - **Fixes:** a plugin that stops the motor and hands it back at once now leaves it stopped, a
