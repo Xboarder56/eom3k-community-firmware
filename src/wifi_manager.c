@@ -20,6 +20,7 @@
 #include "system/http_server.h"
 #include "esp_timer.h"
 #include "util/wifi_backoff.h"
+#include "util/wifi_join.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -61,6 +62,32 @@ static volatile bool s_want_connected = false;
 static esp_timer_handle_t s_retry_timer = NULL;
 static uint32_t s_backoff_step = 0;
 static uint32_t s_backoff_logged_ms = 0; // the pause last logged: one line per new pause
+// The most telling failure of an attempt since a connect was asked for or the link was last up
+// (util/wifi_join.h). Written on the event task, except where a connect clears it.
+static volatile wifi_join_failure_t s_failure = WIFI_JOIN_NO_FAILURE;
+
+// A password was given for the network asked for: only WPA2 or WPA3 will do then.
+static volatile bool s_has_password = false;
+
+// util/wifi_join.c knows the driver's reasons by number.
+_Static_assert(
+    WIFI_AUTH_OPEN < WIFI_AUTH_WPA2_PSK && WIFI_AUTH_WEP < WIFI_AUTH_WPA2_PSK &&
+        WIFI_AUTH_WPA_PSK < WIFI_AUTH_WPA2_PSK && WIFI_AUTH_WPA3_PSK > WIFI_AUTH_WPA2_PSK,
+    "the modes below WPA2 are the weaker ones"
+);
+_Static_assert(
+    WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT == 15 && WIFI_REASON_NO_AP_FOUND == 201 &&
+        WIFI_REASON_AUTH_FAIL == 202 && WIFI_REASON_HANDSHAKE_TIMEOUT == 204,
+    "wifi_join_failure() has the driver's reason codes"
+);
+#if ESP_IDF_VERSION_MAJOR >= 6
+_Static_assert(
+    WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY == 210 &&
+        WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD == 211 &&
+        WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD == 212,
+    "wifi_join_failure() has the driver's reason codes"
+);
+#endif
 // Set between the esp_wifi_stop() of a connect and the station's next start: the disconnection
 // that stop reports is not a drop to retry.
 static volatile bool s_restarting = false;
@@ -133,12 +160,27 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
             wifi_config_t config = { 0 };
             esp_wifi_get_config(WIFI_IF_STA, &config);
 
-            if (config.ap.ssid[0] != '\0' && Config.wifi_on && s_want_connected) {
-                ESP_LOGI(TAG, "Auto-connect WiFi to: %s", config.ap.ssid);
+            if (config.sta.ssid[0] != '\0' && Config.wifi_on && s_want_connected) {
+                // A name of 32 bytes has no NUL, and the password follows it in the struct.
+                ESP_LOGI(
+                    TAG, "Auto-connect WiFi to: %.*s", (int)sizeof(config.sta.ssid),
+                    (const char*)config.sta.ssid
+                );
                 esp_wifi_connect();
             }
         } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
-            drop_unwanted_link();
+            if (drop_unwanted_link()) return;
+            // The driver is told to take nothing weaker (threshold.authmode). Should it ever do
+            // so all the same, an open network of the same name must not get the device: leave
+            // before it asks for an address. The disconnection counts as a failed attempt.
+            wifi_auth_mode_t mode = ((wifi_event_sta_connected_t*)event_data)->authmode;
+            if (s_has_password && mode < WIFI_AUTH_WPA2_PSK) {
+                ESP_LOGE(TAG, "WiFi link without WPA2 or WPA3 (mode %d): dropping it", (int)mode);
+                s_failure = wifi_join_worse(s_failure, WIFI_JOIN_SECURITY);
+                esp_wifi_disconnect();
+                return;
+            }
+            s_failure = WIFI_JOIN_NO_FAILURE;
         } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
             // mDNS stays up: it follows the link through its own WIFI_EVENT/IP_EVENT handler and
             // announces again on the next IP. Never mdns_free() here. This runs on the event loop
@@ -156,17 +198,31 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                        !Config.wifi_on) {
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 return;
-            } else if (s_retry_num < WIFI_MAX_CONNECTION_RETRY) {
+            }
+
+            uint8_t reason = ((wifi_event_sta_disconnected_t*)event_data)->reason;
+            wifi_join_failure_t failure = wifi_join_failure(reason, s_has_password);
+            s_failure = wifi_join_worse(s_failure, failure);
+
+            if (s_retry_num < WIFI_MAX_CONNECTION_RETRY) {
                 s_wifi_status = WIFI_MANAGER_RECONNECTING;
                 esp_wifi_connect();
                 s_retry_num++;
-                ESP_LOGI(TAG, "WiFi Disconnected, Retrying (attempt %d)", s_retry_num);
+                ESP_LOGI(
+                    TAG, "WiFi Disconnected (%s, reason %u), Retrying (attempt %d)",
+                    wifi_join_failure_text(failure), (unsigned)reason, s_retry_num
+                );
             } else {
                 // The quick retries are used up: tell a waiting connect, and go on trying after
                 // ever longer pauses (each failed attempt lands here again).
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
-                if (s_backoff_step == 0) ESP_LOGW(TAG, "WiFi Disconnected, exceeded retry limit.");
+                if (s_backoff_step == 0) {
+                    ESP_LOGW(
+                        TAG, "WiFi Disconnected (%s, reason %u), exceeded retry limit.",
+                        wifi_join_failure_text(failure), (unsigned)reason
+                    );
+                }
                 schedule_retry();
             }
         }
@@ -290,9 +346,23 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
         return ESP_ERR_INVALID_ARG;
     }
 
+    // Without a password: an open network. With one: WPA2 or WPA3, never anything weaker of the
+    // same name (WEP and WPA1 are not supported).
+    bool has_password = key != NULL && key[0] != '\0';
+
     wifi_config_t wifi_config = {
         .sta = {
-            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            // Listen on every channel, then join the strongest access point of that name. The
+            // default (WIFI_FAST_SCAN) joins the first one found, starting on the channel last
+            // used: after a drop it went back to the same access point, however far away.
+            // The driver spends up to 120 ms on a channel, so this makes an attempt that succeeds
+            // up to 2 s longer (4.4: 13 channels; 6.1: 11, and 12 and 13 passively, 360 ms each).
+            // An attempt that finds nothing goes over all channels either way: the radio time the
+            // retries take from Bluetooth while a network is away is the same.
+            .scan_method = WIFI_ALL_CHANNEL_SCAN,
+            .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+            .threshold.rssi = -127, // any signal
+            .threshold.authmode = has_password ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN,
             .pmf_cfg = {
                 .capable = true,
                 .required = false,
@@ -300,8 +370,8 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
         },
     };
 
-    strlcpy((char*)wifi_config.sta.ssid, ssid, 32);
-    strlcpy((char*)wifi_config.sta.password, key ? key : "", 64);
+    wifi_join_copy(wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid), ssid);
+    wifi_join_copy(wifi_config.sta.password, sizeof(wifi_config.sta.password), key);
 
     // A fresh start: no pause running, all quick retries left, no answer from an earlier attempt
     // (the menu's Connect used to see the failure bit of the boot's attempt and give up at once).
@@ -314,6 +384,8 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
 
     s_restarting = true; // cleared by the station's start event
     esp_wifi_stop();
+    s_failure = WIFI_JOIN_NO_FAILURE;
+    s_has_password = has_password;
     xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
     // Reachable from the menu's Wi-Fi On (no restart), so not ESP_ERROR_CHECK: with too little heap
     // the start fails (ESP_ERR_NO_MEM), and an abort there halted the device. The station stays
@@ -328,7 +400,7 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
         return err;
     }
 
-    ESP_LOGI(TAG, "Connecting to WiFi: \"%s\"", wifi_config.sta.ssid);
+    ESP_LOGI(TAG, "Connecting to WiFi: \"%s\"", ssid);
     return ESP_OK;
 }
 
@@ -403,6 +475,10 @@ void wifi_manager_disconnect(void) {
         ESP_LOGI(TAG, "mDNS stopped (disconnect request)");
     }
     esp_wifi_disconnect();
+}
+
+wifi_join_failure_t wifi_manager_get_failure(void) {
+    return s_failure;
 }
 
 wifi_manager_status_t wifi_manager_get_status(void) {

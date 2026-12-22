@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 #define WIFI_SSID_HELP _HELPSTR("Your WiFi SSID.")
-#define WIFI_KEY_HELP _HELPSTR("Your WiFi Password.")
+#define WIFI_KEY_HELP _HELPSTR("Your WiFi Password. Empty for a network without one; anyone nearby can then open the control page.")
 #define WIFI_ON_HELP _HELPSTR("Enable WiFi and the control page. While Bluetooth is on, turn that off first, unless force_bt_coex is set.")
 #define BT_DISPLAY_NAME_HELP _HELPSTR("Bluetooth device name, you might wanna change this.")
 #define BT_ON_HELP _HELPSTR("Enable Bluetooth, for toys. While WiFi is on, turn that off first, unless force_bt_coex is set.")

@@ -1,7 +1,9 @@
 #include "util/control_lock_state.h"
+#include "util/name_cut.h"
 
 #include <string.h>
 
+// By bytes, wherever that falls: control_lock_state_held_by() compares the owner's name so.
 static void copy_cut(char* to, size_t size, const char* from) {
     if (from == NULL) from = "";
     strncpy(to, from, size - 1);
@@ -17,7 +19,8 @@ void control_lock_state_init(control_lock_state_t* s) {
 
 void control_lock_state_engage(control_lock_state_t* s, const char* reason, const char* owner) {
     s->locked = true;
-    copy_cut(s->reason, sizeof(s->reason), reason);
+    // Shown and sent to clients: never cut inside a character.
+    name_cut(s->reason, sizeof(s->reason), reason);
     copy_cut(s->owner, sizeof(s->owner), owner);
     s->seq++;
 }

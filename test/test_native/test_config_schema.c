@@ -178,6 +178,60 @@ void test_schema_storage_matches_the_config_struct(void) {
     }
 }
 
+// configSet's "ignored": the values a setting takes, by type (the CFG_* macros' rules).
+void test_schema_takes_only_values_that_fit_the_setting(void) {
+    collect();
+    const config_value_kind_t string = CONFIG_VALUE_STRING, number = CONFIG_VALUE_NUMBER,
+                              boolean = CONFIG_VALUE_BOOL, null = CONFIG_VALUE_NULL;
+    char name[34];
+    memset(name, 'n', sizeof(name));
+    name[33] = '\0';
+    const config_schema_item_t* item = find("wifi_ssid");
+    TEST_ASSERT_FALSE(config_schema_takes(item, string, 0, name));
+    name[32] = '\0'; // the most a network name can have
+    TEST_ASSERT_TRUE(config_schema_takes(item, string, 0, name));
+    TEST_ASSERT_TRUE(config_schema_takes(item, string, 0, ""));
+    TEST_ASSERT_FALSE(config_schema_takes(item, number, 5, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, null, 0, NULL));
+
+    item = find("remote_update_url"); // no fixed length; null is the default
+    TEST_ASSERT_TRUE(config_schema_takes(item, string, 0, name));
+    TEST_ASSERT_TRUE(config_schema_takes(item, null, 0, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, boolean, 1, NULL));
+
+    item = find("motor_max_speed"); // one byte
+    TEST_ASSERT_TRUE(config_schema_takes(item, number, 0, NULL));
+    TEST_ASSERT_TRUE(config_schema_takes(item, number, 255.9, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, number, 256, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, number, -1, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, string, 0, "255"));
+    TEST_ASSERT_FALSE(config_schema_takes(item, boolean, 1, NULL));
+
+    item = find("sensitivity_threshold"); // corrected when out of range, not left out
+    TEST_ASSERT_TRUE(config_schema_takes(item, number, -5, NULL));
+    TEST_ASSERT_FALSE(config_schema_takes(item, number, 3e9, NULL));
+
+    item = find("wifi_on");
+    TEST_ASSERT_TRUE(config_schema_takes(item, boolean, 0, NULL));
+    TEST_ASSERT_TRUE(config_schema_takes(item, number, 1, NULL)); // older clients
+    TEST_ASSERT_FALSE(config_schema_takes(item, string, 0, "true"));
+    TEST_ASSERT_FALSE(config_schema_takes(item, CONFIG_VALUE_OTHER, 0, NULL));
+}
+
+// What configList gives beside the settings may be sent back without being called unknown.
+void test_schema_members_that_are_no_settings(void) {
+    static const char* const not_settings[] = { "nonce", "_filename", "$version", "notSaved" };
+    for (size_t i = 0; i < sizeof(not_settings) / sizeof(not_settings[0]); i++) {
+        TEST_ASSERT_TRUE_MESSAGE(config_schema_is_not_a_setting(not_settings[i]), not_settings[i]);
+    }
+    TEST_ASSERT_TRUE(config_schema_is_not_a_setting(NULL));
+    TEST_ASSERT_FALSE(config_schema_is_not_a_setting("motor_max_sped"));
+    collect();
+    for (size_t i = 0; i < item_count; i++) {
+        TEST_ASSERT_FALSE_MESSAGE(config_schema_is_not_a_setting(items[i].key), items[i].key);
+    }
+}
+
 void test_schema_units_come_from_the_key(void) {
     TEST_ASSERT_EQUAL_STRING("ms", config_schema_unit("cooldown_delay_ms"));
     TEST_ASSERT_EQUAL_STRING("s", config_schema_unit("motor_ramp_time_s"));

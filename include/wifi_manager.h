@@ -3,6 +3,7 @@
 
 #include "esp_err.h"
 #include "esp_wifi.h"
+#include "util/wifi_join.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -37,6 +38,8 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key);
 void wifi_manager_tick(void);
 void wifi_manager_disconnect(void);
 wifi_manager_status_t wifi_manager_get_status(void);
+/** Why the attempts of the last connect failed; WIFI_JOIN_NO_FAILURE if none has, or once linked. */
+wifi_join_failure_t wifi_manager_get_failure(void);
 esp_err_t wifi_manager_scan(wifi_ap_record_t* ap_info, uint16_t* count);
 const char* wifi_manager_get_local_ip(void);
 int8_t wifi_manager_get_rssi(void);

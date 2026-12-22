@@ -16,7 +16,8 @@ extern "C" {
 static const char* CONFIG_FILENAME = "/config.json";
 
 // String Lengths
-#define WIFI_SSID_MAX_LEN 64
+// Bytes, the most a network name can have.
+#define WIFI_SSID_MAX_LEN 32
 #define WIFI_KEY_MAX_LEN 64
 
 // Some Experiments

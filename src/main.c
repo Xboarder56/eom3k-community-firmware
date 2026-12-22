@@ -32,6 +32,7 @@
 #include "util/ble_bond_purge.h"
 #include "util/i18n.h"
 #include "version.h"
+#include "util/wifi_level.h"
 #include "wifi_manager.h"
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
@@ -168,6 +169,12 @@ static void ui_task(void* args) {
     // }
 }
 
+_Static_assert(
+    WIFI_LEVEL_DISCONNECTED == WIFI_ICON_DISCONNECTED && WIFI_LEVEL_POOR == WIFI_ICON_NO_SIGNAL &&
+        WIFI_LEVEL_WEAK == WIFI_ICON_WEAK_SIGNAL && WIFI_LEVEL_STRONG == WIFI_ICON_STRONG_SIGNAL,
+    "wifi_level() gives the symbol's number"
+);
+
 static void loop_task(void* args) {
     // for (;;) {
     static long lastStatusTick = 0;
@@ -183,17 +190,21 @@ static void loop_task(void* args) {
     wifi_manager_tick();
 
     // Periodically send out WiFi status:
-    if (millis() - lastStatusTick > 1000 * 10) {
+    bool wifi_due = millis() - lastStatusTick > 1000 * 10;
+    if (wifi_due) {
         lastStatusTick = millis();
         api_broadcast_network_status();
+    }
 
-        // Update Icons
-        if (wifi_manager_get_status() == WIFI_MANAGER_CONNECTED) {
-            int8_t rssi = wifi_manager_get_rssi();
-            ui_set_icon(UI_ICON_WIFI, WIFI_ICON_STRONG_SIGNAL);
-        } else {
-            ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
-        }
+    // The Wi-Fi symbol: at once when the link comes or goes (reading the status is one variable),
+    // its strength with the status above. The driver is asked for the signal only then, as before.
+    static bool wifi_was_up = false;
+    static int wifi_shown = WIFI_LEVEL_DISCONNECTED;
+    bool wifi_up = wifi_manager_get_status() == WIFI_MANAGER_CONNECTED;
+    if (wifi_due || wifi_up != wifi_was_up) {
+        wifi_was_up = wifi_up;
+        wifi_shown = wifi_level(wifi_up, wifi_up ? wifi_manager_get_rssi() : -1, wifi_shown);
+        ui_set_icon(UI_ICON_WIFI, wifi_shown);
     }
 
     if (millis() - lastTick > 1000 / 15) {

@@ -41,6 +41,14 @@ static bool _is_redirect(esp_http_client_handle_t client) {
     return status >= 300 && status < 400;
 }
 
+/** An error page is not the file, even if its text reads like one ("404" is a version). */
+static esp_err_t _check_status(esp_http_client_handle_t client) {
+    int status = esp_http_client_get_status_code(client);
+    if (update_feed_status_ok(status)) return ESP_OK;
+    ESP_LOGE(TAG, "The server answered with HTTP status %d", status);
+    return ESP_ERR_INVALID_RESPONSE;
+}
+
 esp_err_t _http_update_event_handler(esp_http_client_event_t* evt) {
     struct um_progress_cb_data* cb = (struct um_progress_cb_data*)evt->user_data;
     static int output_len = 0;
@@ -270,6 +278,7 @@ esp_err_t update_manager_update_from_web(um_progress_callback_t* progress_cb, vo
         return ESP_ERR_NO_MEM;
     }
     err = esp_http_client_perform(client);
+    if (err == ESP_OK) err = _check_status(client);
     esp_http_client_cleanup(client); // releases the connection (socket) and client memory
     free(manifest_url);
 
@@ -366,6 +375,7 @@ esp_err_t update_manager_check_latest_version(semver_t* version) {
     esp_http_client_handle_t client = esp_http_client_init(&config);
 
     esp_err_t err = esp_http_client_perform(client);
+    if (err == ESP_OK) err = _check_status(client);
     esp_http_client_cleanup(client); // releases the connection (socket) and client memory
     free(url);
 
@@ -378,18 +388,17 @@ esp_err_t update_manager_check_latest_version(semver_t* version) {
     ESP_LOGI(TAG, "Got %d bytes", size);
     // ESP_LOG_BUFFER_HEXDUMP(TAG, buffer, size, ESP_LOG_INFO);
 
-    char version_str[40] = "";
-
-    if (semver_parse(buffer + (buffer[0] == 'v' ? 1 : 0), version) == -1) {
-        ESP_LOGE(TAG, "Failed to parse version string \"%s\"!", buffer);
+    const char* text = update_feed_version(buffer);
+    if (text == NULL || semver_parse(text, version) == -1) {
+        ESP_LOGE(TAG, "Failed to parse version string \"%.100s\"!", text ? text : buffer);
         free(buffer);
         return ESP_FAIL;
     }
 
-    semver_render(version, version_str);
+    // The text itself: semver_render() writes into buffers of fixed size without a check, which a
+    // long version (40 characters and more, a build from a branch) overran.
+    ESP_LOGI(TAG, "Found version: %s", text);
     free(buffer);
-
-    ESP_LOGI(TAG, "Found version: %s", version_str);
     return ESP_OK;
 }
 
@@ -425,12 +434,7 @@ um_update_status_t update_manager_check_online_updates() {
 
     int compare = semver_compare(EOM_PARSED_VERSION, v_remote);
 
-    char s_current[40] = { 0 };
-    char s_remote[40] = { 0 };
-    semver_render(&v_remote, s_remote);
-    semver_render(&EOM_PARSED_VERSION, s_current);
-
-    ESP_LOGI(TAG, "Comparing version %s <=> %s == %d", s_current, s_remote, compare);
+    ESP_LOGI(TAG, "Compared with this version, %s: %d", EOM_VERSION, compare);
 
     if (compare < 0) {
         _update_status = UM_UPDATE_AVAILABLE;

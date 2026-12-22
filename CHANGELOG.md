@@ -55,7 +55,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   restarts by itself.
 - **Wi-Fi comes back by itself.** After a router restart or an outage the device keeps trying to
   reconnect (before, it gave up after five tries and the control page stayed unreachable until a
-  restart).
+  restart). With several access points it now joins the strongest one, and the web page also
+  connects on iPhones when the device's name is long.
 - **Quick settings on the Live page: a value changed back was not sent.** With the Arousal Limit
   set to 600 and then, without leaving the box, back to 180, the page showed 180 but the device
   kept 600, so the motor ran on past the limit shown. Fixed, also for quick taps on − and + over a
@@ -92,6 +93,11 @@ Bluetooth stack is short of buffers, and a real session.
 <!-- /release-notes -->
 
 ### Added
+- **Wi-Fi networks without a password.** Leave `wifi_key` empty, or press "No password" at WiFi
+  Password on the web page's Settings. **On such a network anyone nearby can open the device's control page and
+  run the motor: the page has no password.** With a password set, the device joins only WPA2 or WPA3, never an
+  open or weaker network of the same name. WEP and WPA1 stay unsupported. Checked with a
+  simulated radio; not yet tried on a device.
 - **Four new vibration modes, experimental** (Edging Settings > Vibration Mode; `vibration_mode` 5 to
   8; the web page's Vibration Mode). Not yet tried on a device. Each stays between Motor Min Speed and
   Motor Max Speed and stops at the Arousal Limit like Ramp/Stop: the stop, cooldown, hold-off, Clench
@@ -571,6 +577,12 @@ Bluetooth stack is short of buffers, and a real session.
   online feed before using it, and refuses an answer that is too large (over 8 KB) or too deeply
   nested, instead of halting on an unexpected value.
 
+- **Check for Updates crashed on versions of 40 characters or more,** such as a build of your own from a
+  branch with a long name; releases are shorter. Their length no longer matters.
+- **Updates from your own server:** a `version.txt` that ends in a line break, as editors write it, is
+  understood again (it was in 0.6.4), and an error page is no longer read as a version ("404" was
+  offered as an update). Checked on the host; not yet tried on a device.
+
 - **Update via Internet stayed offered after a failed check.** Each check now starts afresh, so
   an earlier "update available" no longer stands when the next check fails.
 
@@ -584,6 +596,71 @@ Bluetooth stack is short of buffers, and a real session.
 
 - **Going back in the menus after many submenus** could open the wrong menu once the menu history
   had wrapped around (after ten levels).
+
+- **With several access points, Wi-Fi settled on a weak one.** The device joined the first access
+  point of your network it found, starting on the channel it had used last, so after a drop it went back
+  to the same one, however far away. It now listens on all channels and joins the strongest, at
+  every connect and reconnect. That makes a connect up to 2 seconds longer; while the network is
+  away nothing changes, also for Bluetooth toys. It still stays with an access point for as long
+  as the link holds. Checked with a simulated radio; not yet tried on a device.
+
+- **The web page stayed on "connecting" on iPhones when the device's address was long.** The web server
+  refused requests with more than about 510 bytes of headers. Safari's request for the page's
+  connection has about 494 at `eom3k.local`, and the address counts twice, so a name of 20 characters
+  or more (`edge-o-matic-3000.local`) was too long: the page loaded but never connected, STOP
+  included. The limit is now 1024 bytes. Checked on the host with the real web server; not yet tried with an
+  iPhone.
+
+- **Networks with a 32-character name, and keys of 64 hex digits, could not be joined.** Both lost
+  their last character on the way to the Wi-Fi driver. A name (`wifi_ssid`) can now have at most 32
+  bytes, the longest there is; the setting used to take 64. Checked with a simulated radio; not yet
+  tried on a device.
+
+- **Networking > Connect says why it failed:** "Wrong password?", "Network not found.", "The
+  network needs a password." or "Network has no WPA2 or WPA3." instead of "ESP_FAIL". The log has the reason too. The guide now says which
+  networks work (doc/UserGuide.md). Not yet tried on a device.
+
+- **A lock text cut inside an accented letter or emoji took every browser offline.** A reason longer than
+  63 bytes (`setLock`, or a plugin's `lock_controls`) could be cut in the middle of a character; browsers
+  must close a connection that sends such text, so the page stayed offline, STOP and Unlock included, until
+  the lock was released at the device. The cut now falls between characters. Likewise a text the
+  device cannot read, such as an accented network name in a `config.json` saved in an old Windows encoding:
+  its bad bytes are now sent as `?`. Checked on the host with the real web server; not yet tried on a
+  device.
+
+- **The WebSocket `configSet` answered like a success when nothing was saved or taken.** Its reply now has
+  `notSaved` (`no_sd` without a card, `save_failed` when the last save could not write it) and
+  `ignored`, the names it left out: not a setting, a wrong type, or a text too long, such as a 65-character
+  Wi-Fi password. The `configList` message and the `config_changed` event that follow a save
+  have `notSaved` too. Both members are absent when all is well, so existing clients see no difference;
+  the web page does not show them yet. Feature `configResult` (doc/WebSocket.md). Checked on the host
+  with the real web server; not yet tried on a device.
+
+- **The Wi-Fi symbol showed full strength at any signal.** It has its four pictures again: a cross without a
+  connection, a dot below -80 dBm, one arc, and two from -60 dBm. It also follows a drop or a new connection
+  at once (before, up to 10 seconds later). Not yet tried on a device.
+
+- **WebSocket clients missed events, denials included, while the server was busy** (starting a recording, a
+  settings save, a slow page load). Only four messages can wait for it, and in automatic mode the knob's
+  colour (`knob_light`, up to 5 a second) took the places. Only one `knob_light` waits now, and the
+  latest colour always follows. In a test with the server busy half of the time 18 to 19 of 19 denials
+  arrived (before, 11 to 13). One can still be lost when several events come at once; the log then says so
+  (doc/WebSocket.md). Checked on the host with the real web server; not yet tried on a device.
+
+- **Use SSL without a certificate locked you out.** Without `cert.pem` and `key.pem` on the SD card no web
+  server started and nothing said so. `configSet`, and so the web page, now leaves `use_ssl` out
+  when the files are missing or are not PEM files (`ignored` in the reply). If HTTPS still cannot
+  start, there is no web page, as before, but the device's screen says why and what to do; it
+  never uses plain HTTP instead. How to turn SSL off on the card is in doc/Configuration.md. **The port setting now
+  counts with SSL too:** it always listened on 443. Port 80, the default, still means 443; if you have
+  another port set, use `https://<name>:<port>/`. Checked on the host up to the start of the HTTPS server; not
+  yet tried on a device.
+
+- **Small things for apps and lists.** A WebSocket `nonce` comes back as it was sent, also a number above
+  2147483647 (a clock in milliseconds) or a text. A plugin without a `display_name` is listed by its
+  name instead of `<untitled>`, on the device too. Update files on the SD card are also found with
+  `.BIN` in capitals. doc/WebSocket.md now describes the limit of four connections and what gets no
+  answer; doc/Serial.md is no longer empty.
 
 - **Wi-Fi came back after Disconnect or Wi-Fi off.** If a reconnect attempt was already starting
   when you chose Disconnect (or turned Wi-Fi off), the device could join the network again and

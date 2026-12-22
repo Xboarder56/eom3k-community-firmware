@@ -76,6 +76,38 @@ void test_control_lock_long_names_compare_cut(void) {
     TEST_ASSERT_FALSE(s.locked);
 }
 
+// The reason goes into WebSocket messages, which must be valid UTF-8: a cut never splits a character.
+void test_control_lock_reason_is_never_cut_inside_a_character(void) {
+    control_lock_state_t s;
+    control_lock_state_init(&s);
+    char reason[CONTROL_LOCK_REASON_MAX + 8];
+    // Two bytes at 62 and 63: the second does not fit.
+    memset(reason, 'a', sizeof(reason));
+    strcpy(reason + 62, "\xC3\xA9!");
+    control_lock_state_engage(&s, reason, NULL);
+    TEST_ASSERT_EQUAL_size_t(62, strlen(s.reason));
+    // Four bytes at 60 to 63.
+    strcpy(reason + 60, "\xF0\x9F\x94\x92!");
+    control_lock_state_engage(&s, reason, NULL);
+    TEST_ASSERT_EQUAL_size_t(60, strlen(s.reason));
+    // At 59 to 62 it fits.
+    strcpy(reason + 59, "\xF0\x9F\x94\x92!");
+    control_lock_state_engage(&s, reason, NULL);
+    TEST_ASSERT_EQUAL_size_t(63, strlen(s.reason));
+    control_lock_state_engage(&s, NULL, NULL);
+    TEST_ASSERT_EQUAL_STRING("", s.reason);
+}
+
+// The owner's name stays cut by bytes, so that it compares equal when it is cut inside a character.
+void test_control_lock_owner_cut_inside_a_character_still_matches(void) {
+    control_lock_state_t s;
+    control_lock_state_init(&s);
+    const char* name = "0123456789012345678901234567890\xC3\xA9-lock"; // 31 bytes, then 2
+    control_lock_state_engage(&s, "r", name);
+    TEST_ASSERT_TRUE(control_lock_state_held_by(&s, name));
+    TEST_ASSERT_TRUE(control_lock_state_release_if_owner(&s, name));
+}
+
 // Every change moves seq on; a release that unlocked nothing does not.
 void test_control_lock_seq_moves_on_each_change(void) {
     control_lock_state_t s;

@@ -373,7 +373,8 @@ function infoBtn(id, name, kids) {
  * One row with the name, a "?" and the control. The "?" opens the help (infoBtn): one text (the
  * device's help, or HINTS where PAGE_HELP says so), then the key, the range and the default. A tap
  * on the name goes to its field.
- * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled.
+ * The Wi-Fi password (secret) is write-only: its box starts empty and is never filled. An empty box
+ * is no change; "No password" next to it is the way to save an empty one (an open network).
  * A setting the device takes only from its own menu (localOnly), or one it measures (MEASURED), is
  * shown as text.
  * opts.event: the input event that calls onChange ('input' by default, 'change' to apply at once).
@@ -401,6 +402,13 @@ function makeField(it, onChange, opts) {
   }
 
   const f = { key, item: it, input, base: undefined };
+  // "No password" pressed: the empty box is to be saved.
+  let none = null;
+  const setNone = (on) => {
+    if (!none) return;
+    none.setAttribute('aria-pressed', String(on));
+    input.placeholder = on ? 'None: open network' : 'Hidden: type to replace';
+  };
   const note = it.unit === 'ms' || it.unit === 's' ? h('span.unit.conv') : null;
   const renote = () => note && setText(note, unitNote(it, input ? f.get() : f.base));
   f.get = () => {
@@ -413,7 +421,10 @@ function makeField(it, onChange, opts) {
   f.put = (v) => {
     f.shown = v; // what the page put there: another value in the box is the user's
     if (ro) setText(ro, valueText(it, v));
-    else if (it.secret) input.value = '';
+    else if (it.secret) {
+      input.value = '';
+      setNone(false);
+    }
     else if (it.type === 'bool') input.checked = !!v;
     else input.value = v == null || Number.isNaN(v) ? '' : String(v);
     renote();
@@ -424,7 +435,7 @@ function makeField(it, onChange, opts) {
   };
   f.dirty = () => {
     if (!input) return false;
-    if (it.secret) return input.value !== '';
+    if (it.secret) return input.value !== '' || none.getAttribute('aria-pressed') === 'true';
     const b = f.base == null && it.type === 'string' ? '' : f.base;
     return f.get() !== b;
   };
@@ -434,6 +445,16 @@ function makeField(it, onChange, opts) {
   if (input) {
     input.addEventListener(opts.event || (it.type === 'bool' || it.type === 'enum' ? 'change' : 'input'), () => onChange(f));
     input.addEventListener('input', renote);
+  }
+  if (input && it.secret) {
+    none = h('button.small', { type: 'button', text: 'No password', 'aria-pressed': 'false', onclick: () => {
+      const on = none.getAttribute('aria-pressed') !== 'true';
+      input.value = '';
+      setNone(on);
+      onChange(f);
+    } });
+    input.addEventListener('input', () => setNone(false));
+    ctl = [input, none];
   }
   if (input && it.type === 'int' && opts.step) {
     const bump = (d) => {
