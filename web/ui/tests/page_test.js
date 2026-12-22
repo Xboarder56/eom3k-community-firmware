@@ -169,7 +169,7 @@ test('recordings: the whole list, newest first', async () => {
   l = await names();
   check('recordings: one just made without a clock is in sight', /^log-boot/.test(l[0]) && /^log-boot/.test(l[1]) && l.length === 154, l.slice(0, 3));
   await dev.set('time_valid=1');
-  await sleep(2500);
+  await sleep(4000); // the page's next look at the device's state: 3 s at most here
   await page.click('#p-recordings button:has-text("Refresh")');
   await until(async () => /^log-2/.test((await names())[0]), 4000);
   l = await names();
