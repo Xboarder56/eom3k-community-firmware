@@ -33,3 +33,10 @@ if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
     idf_component_get_property(fatfs_lib fatfs COMPONENT_LIB)
     target_compile_definitions(${fatfs_lib} PRIVATE FILENAME_MAX=300)
 endif()
+
+# PSA Crypto (mbedTLS 4) keeps 44 bytes for each of 32 stored keys from boot on: 1.4 KB. Stored keys are
+# ones that outlive a restart; nothing here has any (Wi-Fi, Bluetooth, TLS and plugins import theirs
+# as temporary keys, which have a table of their own that grows as needed). 2 instead of 32.
+if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
+    target_compile_definitions(tfpsacrypto PRIVATE MBEDTLS_PSA_KEY_SLOT_COUNT=2)
+endif()
