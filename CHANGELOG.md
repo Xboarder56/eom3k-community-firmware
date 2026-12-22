@@ -253,6 +253,9 @@ Bluetooth stack is short of buffers, and a real session.
   that file, which then ended with the three minutes. The request now takes the recording over: it runs
   until it is stopped. The web page hides its Start button at that time, so this concerned other clients.
   Checked on the host; not yet tried on a device.
+- **`tools/recording_download.py --latest` could fetch an old recording.** One made before the clock was
+  set (`log-boot...`) sorted after every dated one and stayed "the latest" for good. Dated recordings now
+  come last, and one with `-1` after its name comes after the one without.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

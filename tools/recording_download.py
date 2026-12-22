@@ -5,7 +5,7 @@ feature).
 
     python3 recording_download.py <device-ip>                       # list the recordings
     python3 recording_download.py <device-ip> log-20261204-101500.csv [more names...]
-    python3 recording_download.py <device-ip> --latest              # the last one in name order
+    python3 recording_download.py <device-ip> --latest              # the last one by its date
     python3 recording_download.py <device-ip> --all -o recordings/
 
 Files are written to the folder given with -o (default: the current one). A file that is already
@@ -45,6 +45,24 @@ def failed(reply):
 # letters, digits, "-", "_" and ".", not starting with a dot, ending in ".csv". A name becomes a
 # file name here, so whatever else a device sends is not trusted: no folders, no "..".
 LOG_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,59}\.[cC][sS][vV]")
+
+
+# The names the firmware gives (wall_clock_recording_name): by the clock, or, before it is set, by the
+# number of the start and the seconds since it. "-1" to "-9" when the name was taken.
+DATED = re.compile(r"log-(\d{8})-(\d{6})(?:-(\d))?\.csv", re.I)
+BOOT = re.compile(r"log-boot(\d+)-(\d+)(?:-(\d))?\.csv", re.I)
+
+
+def name_order(name):
+    """Sort key: recordings in the order they were made, as far as the names tell. Those made before
+    the clock was set cannot be placed among the dated ones and come before them, as do dates of
+    1970 (firmware before 2.1.1); other names come first."""
+    dated, boot = DATED.fullmatch(name), BOOT.fullmatch(name)
+    match = dated or boot
+    if match is None:
+        return (0, 0, 0, 0, name)
+    group = 2 if boot else (3 if dated.group(1) >= "2000" else 1)
+    return (group, int(match.group(1)), int(match.group(2)), int(match.group(3) or 0), name)
 
 
 def safe_name(name):
@@ -135,7 +153,7 @@ async def run(url, a):
         if "logGet" not in info.get("features", []):
             print(f"firmware {info.get('fwVersion')} has no logGet")
             return False
-        logs = sorted(await list_logs(ws), key=lambda log: log["name"])
+        logs = sorted(await list_logs(ws), key=lambda log: name_order(log["name"]))
 
         if a.all:
             wanted = logs
@@ -169,7 +187,7 @@ def main():
     ap.add_argument("host")
     ap.add_argument("names", nargs="*", help="recordings to download; none lists them")
     ap.add_argument("--port", type=int, default=80)
-    ap.add_argument("--latest", action="store_true", help="download the last one in name order")
+    ap.add_argument("--latest", action="store_true", help="download the last one by its date; one made\nbefore the clock was set (log-boot...) only if no other is there")
     ap.add_argument("--all", action="store_true", help="download every recording not yet here")
     ap.add_argument("-o", "--out", default=".", help="folder to write to")
     a = ap.parse_intermixed_args()
