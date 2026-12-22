@@ -199,6 +199,9 @@ Bluetooth stack is short of buffers, and a real session.
 - **`setMode` to plugin control from a client left the motor running with nobody in charge.** With no
   plugin holding the motor it kept its last speed, without a limit. It is now set to 0. If a plugin
   has the motor, nothing changes. Checked on the host; not yet tried on a device.
+- **`ble_subscribe` worked only for the first characteristic of a service.** For any other the
+  search for its notification setting ended before it began (error `-3`). It now ends at the next
+  characteristic. Checked on the host; not yet tried with a toy.
 - **A plugin without the motor could end automatic mode, or drive another plugin's motor.** Any
   plugin's `release_motor_control` switched to manual mode at the present speed, also from automatic
   mode, where the motor then ran on without a limit; and while one plugin had the motor, another

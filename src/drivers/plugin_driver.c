@@ -1026,9 +1026,15 @@ const struct ble_gatt_chr* plugin_driver_find_chr(
             if (ble_uuid_cmp(&want.u, &have.u) != 0) continue;
 
             if (end_handle != NULL) {
-                // Descriptors sit between this value handle and the next characteristic.
-                *end_handle = (chr->next != NULL) ? chr->next->chr.def_handle - 1
-                                                  : svc->svc.end_handle;
+                // Descriptors sit between this value handle and the next characteristic: the one
+                // with the smallest handle above it, wherever it is in the list, which runs from
+                // the last found to the first.
+                uint16_t end = svc->svc.end_handle;
+                for (struct peer_chr_node* it = svc->chrs; it != NULL; it = it->next) {
+                    uint16_t def = it->chr.def_handle;
+                    if (def > chr->chr.def_handle && def - 1 < end) end = def - 1;
+                }
+                *end_handle = end;
             }
             return &chr->chr;
         }
