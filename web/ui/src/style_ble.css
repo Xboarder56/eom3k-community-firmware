@@ -3,6 +3,7 @@
 /* The start screen stands in for the pages until the first connection. */
 body.ble-off main, body.ble-off footer.bottom, body.ble-off #banners { display: none; }
 .ble-start { max-width: 640px; margin: 0 auto; padding: var(--pad); }
+.ble-start .card { border-top: 0; padding-top: 0; }
 .ble-start h1 { font-size: 1.4rem; margin: 0 0 8px; }
 .ble-start h2 { margin-top: 18px; }
 .ble-start .row { margin: 12px 0 4px; }
@@ -14,3 +15,10 @@ button.ble-connect { min-width: 160px; min-height: 52px; font-size: 1.1rem; }
 /* While the device waits for the knob or the system pairs, the step that matters stands out. */
 .ble-waiting .ble-steps li:last-child { color: var(--accent); }
 .ble-note { margin: 10px 0 0; }
+.ble-need { margin: 0; padding-left: 1.4em; }
+.ble-need li { margin: 4px 0; }
+.ble-need li.yes::marker { content: "\2713\00a0\00a0"; color: var(--ok); }
+.ble-need li.no::marker { content: "\2717\00a0\00a0"; color: var(--danger-ink); }
+
+/* The way back to the site's start page, in the top bar. */
+.ble-back { display: inline-flex; align-items: center; min-height: var(--tap); white-space: nowrap; font-size: var(--fs-small); color: var(--muted); }

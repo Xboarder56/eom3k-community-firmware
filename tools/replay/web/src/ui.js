@@ -138,7 +138,17 @@
         return out;
     }
 
+    // The page's name in the top line leads back to the project's start page, where there is one: the
+    // site has this page at .../replay/ and .../replay/test/, next to .../start/.
+    function linkBack() {
+        var at = /^(.*)\/replay\/(test\/)?(index\.html)?$/.exec(location.pathname);
+        if (!at || location.protocol === "file:") return;
+        $("back").href = at[1] + "/start/";
+        $("back").hidden = false;
+    }
+
     function start() {
+        linkBack();
         state.meta = JSON.parse($("replay-meta").textContent);
         $("version").textContent = "Built from firmware " + state.meta.firmware + " (" + state.meta.commit + ").";
         $("built-from").textContent = state.meta.firmware + " (" + state.meta.commit + ")";
