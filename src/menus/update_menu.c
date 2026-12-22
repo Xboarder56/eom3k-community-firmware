@@ -136,7 +136,7 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     um_update_status_t online_status = UM_UPDATE_NOT_CHECKED;
     um_update_status_t local_status = UM_UPDATE_NOT_CHECKED;
 
-    ui_toast_blocking("%s", _("Checking for updates..."));
+    menu_toast_wait(_("Checking for updates..."));
     online_status = update_manager_check_online_updates();
 
     if (online_status == UM_UPDATE_AVAILABLE) {

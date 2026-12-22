@@ -441,7 +441,7 @@ static void both(eom_hal_button_t first, eom_hal_button_t second, eom_hal_button
     run_ms(60);
 }
 extern const ui_page_t EDGING_CHART_PAGE;
-extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU;
+extern const ui_menu_t UPDATE_MENU, BLUETOOTH_SCAN_MENU, NETWORKING_MENU, UI_LANGUAGE_MENU, CONNECTED_ACCESSORIES_MENU;
 static void check_press_screen(void) {
     for (int start = 0; start < 3; start++) for (int m = 0; m < 2; m++) {
         static const char* from[] = { "the Main Menu", "the Edging Menu", "the chart page" };
@@ -770,6 +770,62 @@ static void check_save_message(void) {
     if (ui_toast_is_active()) PROBLEM("each failed save from the knob brings up a message");
     end_save(1); reset_device();
 }
+/* Texts that did not fit, or did not say what was so. */
+static void check_texts(void) {
+    /* A long title moves through its bar, whole letters only, and back to its start. */
+    static int value = 1234567890;
+    static ui_input_numeric_t in = IntegerInput("", &value, "", NULL);
+    in.input.title = "Pattern \u00e9\u00e8 (1=Breathe 2=Tide 3=Pulse 4=Heart)"; in.input.flags.translate_title = 0;
+    reset_device(); open_main_screen(); ui_open_input((ui_input_t*)&in, NULL);
+    uint8_t first[128], *buf = u8g2_GetBufferPtr(&host_display); int changes = 0; bool back = false;
+    run_ms(50); memcpy(first, buf + 128, 128);
+    shot("texts", "Long texts", "An input with a long title and a 10-digit number");
+    uint8_t last[128]; memcpy(last, first, 128);
+    for (int i = 0; i < 1500; i++) { pass(); if (memcmp(last, buf + 128, 128)) { changes++; memcpy(last, buf + 128, 128); back |= !memcmp(first, last, 128); } if (i == 600) shot("texts", "Long texts", "The same, a while later"); }
+    if (changes < 20 || !back) PROBLEM("a long input title does not move through its bar and back (%d steps)", changes);
+    ui_close_all();
+    /* All digits of a large number: another last digit looks different. */
+    uint8_t a[1024];
+    value = 86400000; ui_open_input((ui_input_t*)&in, NULL); run_ms(20); memcpy(a, buf, sizeof a); ui_close_input();
+    value = 86400001; ui_open_input((ui_input_t*)&in, NULL); run_ms(20);
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("a number input cuts off the 8th digit");
+    ui_close_all();
+    reset_device(); Config.sensitivity_threshold = 12000; open_main_screen(); host_mode = 1; turn(1); memcpy(a, buf, sizeof a); turn(1); run_ms(20);
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("the main screen cuts off the limit's 5th digit");
+    /* A label of the full length keeps its end mark. */
+    char longest[UI_MENU_TITLE_MAX + 20]; memset(longest, 'x', sizeof longest); longest[sizeof longest - 1] = 0;
+    reset_device(); ui_open_menu(&UPDATE_MENU, NULL);
+    ui_menu_item_t* it = ui_menu_add_item(&UPDATE_MENU, longest, NULL, NULL);
+    if (!it || memchr(it->label, 0, UI_MENU_TITLE_MAX) == NULL) PROBLEM("a long label is stored without its end");
+    /* Why a row cannot be chosen; saving Denial Display; no accessories. */
+    static const struct { const char* set; const char* row; const char* want; } rows[] = {
+        { "wifi_on=1", "\x04 Enable Bluetooth", "Turn WiFi off first." }, { "bt_on=1", "\x04 Enable WiFi", "Turn Bluetooth off first." } };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); apply_state(rows[i].set); open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(50);
+        cursor_to(i); click(EOM_HAL_BUTTON_OK);
+        if (strcmp(ui_toast_get_str(), rows[i].want)) PROBLEM("Networking row %d says \"%s\", not \"%s\"", i + 1, ui_toast_get_str(), rows[i].want);
+        dismiss_toast();
+    }
+    reset_device(); open_row("Denial Display"); turn(1); click(EOM_HAL_BUTTON_OK);
+    if (strcmp(ui_toast_get_str(), "Saved!")) PROBLEM("Denial Display saves without a word");
+    reset_device(); ui_open_menu(&CONNECTED_ACCESSORIES_MENU, NULL); run_ms(50);
+    if (strcmp(ui_toast_get_str(), "Nothing connected.")) PROBLEM("Accessories is empty without a word");
+    /* A menu action that ends a session says so. */
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork"); host_motor = 120;
+    host_wait_text[0] = 0; press_row("Connect to HomeNetwork");
+    if (!strstr(host_wait_text, "Motor stopped") || !strstr(host_wait_text, "Connecting to HomeNetwork")) PROBLEM("Connect during a session says \"%s\"", host_wait_text);
+    reset_device(); apply_state("wifi_on=1 wifi_ssid=HomeNetwork"); press_row("Connect to HomeNetwork");
+    if (strstr(host_wait_text, "Motor stopped")) PROBLEM("Connect without a session says \"%s\"", host_wait_text);
+    /* The buttons read LOCKED while they are. */
+    reset_device(); open_main_screen(); host_arousal_still = true; run_ms(15000); memcpy(a, buf, sizeof a);
+    control_lock_engage("test"); check_drawn("the lock");
+    if (!memcmp(a, buf, sizeof a)) PROBLEM("the main screen does not show that the controls are locked");
+    shot("main-screen", "Main screen", "Main screen  controls locked");
+    ui_toast("%s", "Message from a plugin"); run_ms(30); shot("main-screen", "Main screen", "A message  controls locked"); ui_toast_clear();
+    control_lock_release(); check_drawn("the unlock");
+    if (memcmp(a, buf, sizeof a)) PROBLEM("the main screen still shows the lock after the unlock");
+    reset_device();
+}
 static void check_input_preview(const char* label, uint8_t* saved, int* applied) {
     static const char* ways[] = { "BACK", "holding BACK", "holding MID (HELP), then BACK", "a client closing the menus", "another input opening", "SAVE" };
     enum { BACK, HOLD_BACK, HOLD_MID, CLOSE_ALL, OTHER_INPUT, SAVE, WAYS };
@@ -848,6 +904,7 @@ int main(int argc, char** argv) {
         check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
+        check_texts();
         check_languages();
         check_save_message();
         check_wifi_row();

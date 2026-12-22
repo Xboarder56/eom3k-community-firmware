@@ -77,6 +77,7 @@ And that the bars stay full above full scale (`check_bars()`).
 And that Networking's Wi-Fi row says and does what fits the link (`check_wifi_row()`).
 And that Language offers only files the fonts can show and survives odd ones (`check_languages()`), and
 that a failed settings save takes "Saved!" back (`check_save_message()`).
+And that long texts are shown whole and messages say what is so (`check_texts()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.
@@ -89,7 +90,7 @@ toys and wired accessories must have been sent speed 0 before the wait begins.
 | Status | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, a button acted on the wrong screen, a change was not drawn, or an input left without SAVE kept its trial value |
+| 1 | A screen was blank, the walk lost its way in a menu, STOP did not stop the motor, a button acted on the wrong screen, a change was not drawn, a text was wrong or cut off, or an input left without SAVE kept its trial value |
 | 2 | A file under `src/ui` or `src/menus` did not compile, or the link failed |
 | 3 | The render timed out (120 s) |
 

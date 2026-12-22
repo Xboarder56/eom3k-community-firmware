@@ -245,6 +245,22 @@ Bluetooth stack is short of buffers, and a real session.
 - **Languages the screen cannot show are no longer offered.** The device's fonts have Western European
   letters only, so with Russian or Japanese every label was blank, STOP included. A device set to one of
   them now shows English.
+- **Texts on the device's screen:**
+  - While the controls are locked the button labels read LOCKED, as in earlier versions.
+  - Connect to Wi-Fi, pairing, turning Bluetooth off and Check for Updates say "Motor stopped, now in manual."
+    if they ended a session.
+  - A recording that cannot start says whether the SD card is missing or to check it (was "Error opening
+    logfile!"); "Preapring recording..." is spelled right.
+  - Greyed Enable WiFi and Enable Bluetooth say which one to turn off first (was "Please see manual").
+  - Accessories: a wired accessory is no longer struck through, an empty list says "Nothing connected.", and
+    a row stays selected after DISC.
+  - Motor speeds, Sensor Sensitivity and LED Brightness (0 to 255) also show the percentage.
+  - A setting's title that is too long for its bar moves through it (many plugin settings), numbers of 8 or more
+    digits and limits of 5 digits are shown whole, and scrolling rows no longer cut accented letters in half.
+  - Denial Display and plugin settings say "Saved!". Limit Scaling's left button reads CANCEL while it measures.
+  - The screensaver's plug follows the pressure again.
+
+  Checked on the host; not yet tried on a device.
 - **Toys and wired accessories kept running while a menu made the device wait.** In manual mode,
   Networking > Connect to ..., turning Bluetooth off, pairing a toy and Check for Updates stopped only
   the device's own motor. Other toys and wired accessories kept their speed until the wait was over (up to 40 s

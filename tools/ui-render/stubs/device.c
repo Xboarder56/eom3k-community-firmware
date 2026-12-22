@@ -6,7 +6,9 @@
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
 WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
 int host_toy, host_waits, host_wait_toy;
-void host_wait(void) { host_waits++; if (host_toy > host_wait_toy) host_wait_toy = host_toy; }
+char host_wait_text[257];
+const char* ui_toast_get_str(void);
+void host_wait(void) { host_waits++; snprintf(host_wait_text, sizeof host_wait_text, "%s", ui_toast_get_str()); if (host_toy > host_wait_toy) host_wait_toy = host_toy; }
 WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; host_toy = 0; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }

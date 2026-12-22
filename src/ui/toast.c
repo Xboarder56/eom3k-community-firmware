@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
@@ -338,7 +339,7 @@ static void toast_render_locked(void) {
             display,
             EOM_DISPLAY_WIDTH / 2,
             EOM_DISPLAY_HEIGHT - UI_BUTTON_HEIGHT,
-            _("Press any key...")
+            control_lock_is_locked() ? _("Controls locked") : _("Press any key...")
         );
     }
 }

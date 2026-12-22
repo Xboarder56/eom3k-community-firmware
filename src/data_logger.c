@@ -461,6 +461,16 @@ static uint32_t close_recording(bool quiet, bool failure_shown) {
     return seq;
 }
 
+static bool sd_present(void) {
+    return eom_hal_get_sd_size_bytes() > 0;
+}
+
+static void toast_open_failed(void) {
+    ui_toast(
+        "%s", sd_present() ? _("Not recording: check the SD card.") : _("Not recording:\nno SD card.")
+    );
+}
+
 // On the control task, every step: once the writer of a stopped recording has ended, log and show
 // how it went.
 static void closing_tick(void) {
@@ -488,7 +498,7 @@ static void closing_tick(void) {
             TAG, "The recording file could not be opened; writer stack: %u bytes never used",
             (unsigned)stack_free
         );
-        if (!closing.failure_shown) ui_toast("%s", _("Error opening logfile!"));
+        if (!closing.failure_shown) toast_open_failed();
     } else {
         // The margin on the card's error path (sdspi logs under the writer's own fprintf).
         ESP_LOGE(
@@ -522,7 +532,7 @@ static void opening_tick(void) {
         if (!opening.quiet) ui_toast(_("Recording started:\n%s"), name);
     } else {
         // Shown also after a quiet start, as when the file was opened here. The writer logged why.
-        ui_toast("%s", _("Error opening logfile!"));
+        toast_open_failed();
         close_recording(true, true);
     }
 }
@@ -579,7 +589,7 @@ static void start_recording(bool quiet) {
 
     // Not blocking (not dismissable) any more: the file is opened in the background, and a card
     // that hangs must not leave a message up that only a stop button gets past.
-    if (!quiet) ui_toast("%s", _("Preapring recording..."));
+    if (!quiet) ui_toast("%s", _("Preparing recording..."));
 
     // The name comes from now; the writer chooses it, opens the file and writes the header, all
     // on the card, which may be slow or fail. Rows wait in its ring meanwhile.
@@ -591,7 +601,7 @@ static void start_recording(bool quiet) {
 
     if (!writer_start()) {
         ESP_LOGE(TAG, "Couldn't start the recording's writer (low memory)");
-        ui_toast("%s", _("Error opening logfile!"));
+        ui_toast("%s", _("Not recording:\nlow memory."));
         return;
     }
 
@@ -719,10 +729,6 @@ static void auto_record_tick(unsigned long tick_ms) {
     } else if (action == AUTO_RECORD_FINISH) {
         finish_recording(true);
     }
-}
-
-static bool sd_present(void) {
-    return eom_hal_get_sd_size_bytes() > 0;
 }
 
 /**

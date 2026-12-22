@@ -477,10 +477,12 @@ longer disconnects the first.
 
 Pairing, and Networking > **Connect to ...** for Wi-Fi, make the device wait, for up to about
 40 seconds. It first stops the motor, the toys already connected and wired accessories, and switches to
-manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). Wi-Fi
+manual (toys and accessories since 2.1.3; before, they could keep their speed meanwhile). If anything was
+running, the message says "Motor stopped, now in manual." Wi-Fi
 reconnecting by itself stops nothing.
 
-To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC).
+To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC). A wired accessory is listed
+there too; unplug it to disconnect it.
 
 ### Turning Bluetooth off, and Check for Updates
 
@@ -504,9 +506,8 @@ A button you catch together with STOP does nothing. Neither does one you let go 
 changed, for example when you press the left and right button together in a menu.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
-controls. While locked, **all buttons and the knob are ignored, including STOP**. Messages close by
-themselves after 5 seconds (since 2.1.3). The screen does
-not show the lock, so if nothing responds, the controls may be locked. To unlock, **hold the left
+controls. While locked, **all buttons and the knob are ignored, including STOP**. Since 2.1.3 the three
+button labels then read **LOCKED**, and messages close by themselves after 5 seconds. To unlock, **hold the left
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
 lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the

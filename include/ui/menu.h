@@ -50,6 +50,8 @@ typedef struct ui_menu_item {
     ui_menu_item_callback_t on_option;
     ui_menu_item_callback_t on_render;
     void (*freer)(void*);
+    // Shown when a row without an on_select is chosen; NULL for a general message.
+    const char* why_disabled;
 } ui_menu_item_t;
 
 #define StaticMenuItemValues(labelStr, selectCb, argPtr)                                           \

@@ -288,7 +288,7 @@ static void _draw_meters(u8g2_t* d, orgasm_output_mode_t mode) {
 }
 
 static void _draw_speed_change(u8g2_t* d) {
-    char msg[15];
+    char msg[32];
     snprintf(msg, sizeof(msg), _("Speed: %0.0f%%"), (float)eom_hal_get_motor_speed() / 2.55f);
 
     u8g2_SetFont(d, UI_FONT_DEFAULT);
@@ -299,7 +299,7 @@ static void _draw_speed_change(u8g2_t* d) {
 }
 
 static void _draw_arousal_change(u8g2_t* d) {
-    char msg[16];
+    char msg[32];
     snprintf(msg, sizeof(msg), _("Threshold: %d"), orgasm_control_get_arousal_threshold());
 
     u8g2_SetFont(d, UI_FONT_DEFAULT);

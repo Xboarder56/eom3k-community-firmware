@@ -6,7 +6,9 @@
 #include "ui/ui.h"
 #include "util/i18n.h"
 
-static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg);
+static void on_wired_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
+    ui_toast("%s", _("Wired accessory. Unplug it to disconnect."));
+}
 
 static void on_cu_device(
     maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* arg
@@ -15,7 +17,7 @@ static void on_cu_device(
     ui_menu_t* m = (ui_menu_t*)arg;
     assert(m != NULL);
 
-    ui_menu_add_item(m, device->product_name, NULL, NULL);
+    ui_menu_add_item(m, device->product_name, on_wired_select, NULL);
 }
 
 static void on_bt_disconnect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
@@ -28,9 +30,7 @@ static void on_bt_disconnect(const ui_menu_t* m, const ui_menu_item_t* item, UI_
     plugin_driver_disconnect_peer(peer);
     // Small delay to let the async disconnect complete before refreshing.
     vTaskDelay(pdMS_TO_TICKS(100));
-    ui_menu_clear(m);
-    on_open(m, arg);
-    ui_toast_clear();
+    ui_reenter_menu(); // item is gone after this
 }
 
 static void on_bt_device(peer_t* device, void* arg) {
@@ -49,6 +49,7 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     maus_bus_enumerate_devices(on_cu_device, (void*)m);
     plugin_driver_enumerate(on_bt_device, (void*)m);
     ui_toast_clear();
+    if (ui_menu_get_nth_item(m, 0) == NULL) ui_toast("%s", _("Nothing connected."));
 }
 
 DYNAMIC_MENU(CONNECTED_ACCESSORIES_MENU, "Accessories", on_open);

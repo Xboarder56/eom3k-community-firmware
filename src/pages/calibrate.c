@@ -286,7 +286,8 @@ static void on_render(u8g2_t* d, void* arg) {
         ui_draw_button_disable(d, 0b010);
         break;
     default:
-        ui_draw_button_labels(d, _("BACK"), NULL, NULL);
+        // Limit Scaling: any button stops the measuring, and the next one leaves.
+        ui_draw_button_labels(d, c->params.scale_mode ? _("CANCEL") : _("BACK"), NULL, NULL);
         ui_draw_button_disable(d, 0b011);
         break;
     }

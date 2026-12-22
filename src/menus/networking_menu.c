@@ -119,7 +119,9 @@ on_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE
         // Connecting blocks this task (wifi_manager_connect_to_ap waits up to 30 s, then up to
         // WIFI_TIMEOUT_TICKS for the link).
         menu_stop_before_wait();
-        ui_toast_blocking(_("Connecting to %s..."), Config.wifi_ssid);
+        char text[64];
+        snprintf(text, sizeof(text), _("Connecting to %s..."), Config.wifi_ssid);
+        menu_toast_wait(text);
         esp_err_t err = wifi_manager_connect_to_ap(Config.wifi_ssid, Config.wifi_key);
 
         if (err == ESP_OK) {
@@ -192,8 +194,9 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_item_t* wifi_item = ui_menu_add_input(m, (ui_input_t*)&WIFI_ON_INPUT);
 
     if (Config.wifi_on) {
-        if (!Config.force_bt_coex) {
+        if (!Config.force_bt_coex && bt_item != NULL) {
             bt_item->on_select = NULL;
+            bt_item->why_disabled = _("Turn WiFi off first.");
         }
 
         wifi_manager_status_t wifi_status = wifi_manager_get_status();
@@ -218,8 +221,9 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     }
 
     if (Config.bt_on) {
-        if (!Config.force_bt_coex) {
+        if (!Config.force_bt_coex && wifi_item != NULL) {
             wifi_item->on_select = NULL;
+            wifi_item->why_disabled = _("Turn Bluetooth off first.");
         }
 
         ui_menu_add_menu(m, &BLUETOOTH_SCAN_MENU);

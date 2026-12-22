@@ -5,8 +5,10 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
+#include "util/utf8.h"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "util/idf_compat.h"
 
 static const char* TAG = "ui:input";
@@ -14,6 +16,27 @@ static const char* TAG = "ui:input";
 static int _numeric_value = 0;
 static int _chart_value = 0;
 static char* _string_buffer = NULL;
+
+// The title bar holds this many characters; a longer title moves through it (_title_offset).
+enum { TITLE_CHARS = 22, TITLE_WAIT_MS = 1500, TITLE_STEP_MS = 250 };
+static uint32_t _opened_ms;
+
+static const char* _title(const ui_input_t* i) {
+    return i->flags.translate_title ? _(i->title) : i->title;
+}
+
+// The first character shown of a title: the start for a while, then one more at each step up to the
+// end, which stays for a while too, and from the start again.
+static size_t _title_offset(const ui_input_t* i) {
+    size_t chars = utf8_length(_title(i));
+    if (chars <= TITLE_CHARS) return 0;
+    uint32_t steps = chars - TITLE_CHARS;
+    uint32_t t = (uint32_t)(esp_timer_get_time() / 1000) - _opened_ms;
+    t %= 2 * TITLE_WAIT_MS + steps * TITLE_STEP_MS;
+    if (t < TITLE_WAIT_MS) return 0;
+    uint32_t step = (t - TITLE_WAIT_MS) / TITLE_STEP_MS + 1;
+    return step < steps ? step : steps;
+}
 
 static void _set_value(const ui_input_t* i, int save, UI_INPUT_ARG_TYPE arg) {
     switch (i->type) {
@@ -170,6 +193,7 @@ ui_render_flag_t ui_input_handle_encoder(const ui_input_t* i, int delta, UI_INPU
 
 void ui_input_handle_open(const ui_input_t* i, UI_INPUT_ARG_TYPE arg) {
     if (i == NULL) return;
+    _opened_ms = esp_timer_get_time() / 1000;
 
     switch (i->type) {
     case INPUT_TYPE_NUMERIC: {
@@ -214,7 +238,13 @@ void ui_input_handle_open(const ui_input_t* i, UI_INPUT_ARG_TYPE arg) {
 
 ui_render_flag_t ui_input_handle_loop(const ui_input_t* i, UI_INPUT_ARG_TYPE arg) {
     static unsigned long last_update_ms = 0;
+    static size_t shown_offset = 0;
     unsigned long millis = esp_timer_get_time() / 1000UL;
+    ui_render_flag_t rf = NORENDER;
+
+    size_t offset = _title_offset(i);
+    if (offset != shown_offset) rf = RENDER;
+    shown_offset = offset;
 
     if (i->type == INPUT_TYPE_NUMERIC && millis - last_update_ms > 100) {
         last_update_ms = millis;
@@ -223,11 +253,11 @@ ui_render_flag_t ui_input_handle_loop(const ui_input_t* i, UI_INPUT_ARG_TYPE arg
         if (input->chart_getter != NULL) {
             int old_value = _chart_value;
             _chart_value = input->chart_getter(_numeric_value, 0, arg);
-            return old_value == _chart_value ? NORENDER : RENDER;
+            if (old_value != _chart_value) rf = RENDER;
         }
     }
 
-    return NORENDER;
+    return rf;
 }
 
 void _render_numeric(const ui_input_t* i, u8g2_t* d, UI_INPUT_ARG_TYPE arg) {
@@ -247,10 +277,11 @@ void _render_numeric(const ui_input_t* i, u8g2_t* d, UI_INPUT_ARG_TYPE arg) {
         max = input->max;
     }
 
-    char value_str[8];
-    sniprintf(value_str, 8, "%d", _numeric_value);
+    char value_str[12]; // any int
+    sniprintf(value_str, sizeof(value_str), "%d", _numeric_value);
 
-    u8g2_SetFont(d, UI_FONT_LARGE);
+    // Up to 8 digits fit in the large font between the two arrows.
+    u8g2_SetFont(d, strlen(value_str) <= 8 ? UI_FONT_LARGE : UI_FONT_DEFAULT);
     const uint8_t value_y = 24;
     uint8_t width = ui_draw_str_center(d, EOM_DISPLAY_WIDTH / 2, value_y, value_str);
 
@@ -290,6 +321,15 @@ void _render_numeric(const ui_input_t* i, u8g2_t* d, UI_INPUT_ARG_TYPE arg) {
 
             u8g2_DrawHLine(d, 12, value_y + 19 + 2, max_w);
             u8g2_DrawBox(d, 12, value_y + 19, floor(max_w * perc), 5);
+
+            // Motor speeds, the sensitivity and the knob light are set from 0 to 255; the main
+            // screen shows the first two in percent.
+            if (i->type == INPUT_TYPE_BYTE && max == 0xFF) {
+                char percent_str[13];
+                sniprintf(percent_str, sizeof(percent_str), "%d%%", (_numeric_value * 100 + 127) / 255);
+                u8g2_SetFont(d, UI_FONT_SMALL);
+                ui_draw_str_right(d, EOM_DISPLAY_WIDTH - 9, value_y + 8, percent_str);
+            }
         } else {
             u8g2_SetFont(d, UI_FONT_SMALL);
             ui_draw_str_center(
@@ -382,9 +422,18 @@ void ui_input_handle_render(const ui_input_t* i, u8g2_t* d, UI_INPUT_ARG_TYPE ar
     u8g2_SetDrawColor(d, 0);
 
     // Draw Title
-    ui_draw_str_center(
-        d, EOM_DISPLAY_WIDTH / 2, 7, i->flags.translate_title ? _(i->title) : i->title
-    );
+    const char* title = _title(i);
+    if (utf8_length(title) <= TITLE_CHARS) {
+        ui_draw_str_center(d, EOM_DISPLAY_WIDTH / 2, 7, title);
+    } else {
+        char part[TITLE_CHARS * 4 + 1];
+        const char* from = title + utf8_offset(title, _title_offset(i));
+        size_t bytes = utf8_offset(from, TITLE_CHARS);
+        if (bytes > sizeof(part) - 1) bytes = sizeof(part) - 1;
+        memcpy(part, from, bytes);
+        part[bytes] = '\0';
+        ui_draw_str_center(d, EOM_DISPLAY_WIDTH / 2, 7, part);
+    }
 
     u8g2_SetDrawColor(d, 1);
 

@@ -4,7 +4,9 @@
 #include "assets/icons.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "ui/control_lock.h"
 #include "ui/ui.h"
+#include "util/i18n.h"
 #include <math.h>
 
 static const char* TAG = "ui:graphcis";
@@ -89,6 +91,9 @@ void ui_draw_scrollbar(u8g2_t* d, size_t index, size_t count, size_t window_size
 void ui_draw_button_labels(
     u8g2_t* d, const char* left_str, const char* mid_str, const char* right_str
 ) {
+    // No button does anything then, on any screen, STOP included.
+    if (control_lock_is_locked()) left_str = mid_str = right_str = _("LOCKED");
+
     u8g2_SetDrawColor(d, 0);
     u8g2_DrawBox(
         d,
@@ -139,7 +144,7 @@ void ui_draw_button_labels(
  * @param btnmsk
  */
 void ui_draw_button_disable(u8g2_t* d, uint8_t btnmsk) {
-    uint8_t i = 0;
+    if (control_lock_is_locked()) return; // all read LOCKED
     for (uint8_t i = 0; i < 3; i++) {
         if (!(btnmsk & (4 >> i))) continue;
 
