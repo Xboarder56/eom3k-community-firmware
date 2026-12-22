@@ -238,6 +238,10 @@ Bluetooth stack is short of buffers, and a real session.
   (config file and web page only) was set above your squeeze: such squeezes add nothing to arousal,
   and the motor never stops. The result now says "! Squeezes do not count", with Limit Scaling too.
   Checked on the host; not yet tried on a device.
+- **A new SD card got no `config.json`** until a setting was changed, so there was no file to edit and
+  "Configuration not found. Default values will be used." came at every start. The first start now
+  writes one with the defaults, as 0.x did. It never does if a settings file or a copy of one is on the card,
+  also when it could not be read. Checked on the host; not yet tried on a device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

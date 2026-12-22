@@ -44,6 +44,14 @@ config_recovery_t config_recovery_plan(config_load_result_t main_result, bool ba
  */
 config_load_result_t config_recovery_size_check(long size);
 
+/**
+ * No settings file could be loaded: whether the card has none, so that one with the defaults may be
+ * written. Each argument is what stat() said of config.json, its .bak and its .bad: 0 (it exists) or
+ * errno. Only "no such file" counts for all three: after a card error a file may be there that
+ * could not be read, and it is not to be replaced.
+ */
+bool config_recovery_none_there(int main_errno, int bak_errno, int bad_errno);
+
 /** path + suffix into out (size bytes); false, and out empty, if it does not fit. */
 bool config_recovery_path(char* out, size_t size, const char* path, const char* suffix);
 

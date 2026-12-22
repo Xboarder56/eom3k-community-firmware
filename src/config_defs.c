@@ -172,6 +172,7 @@ cleanup:
 }
 
 static esp_err_t _load_from_sd(const char* path, config_t* cfg);
+static bool sSaveConverted;
 static void _save_converted(void);
 
 // What config_load_from_sd()'s answer means for the backup (util/config_recovery.h).
@@ -223,6 +224,19 @@ static esp_err_t _load_backup(const char* file, esp_err_t err) {
     return ESP_OK;
 }
 
+static int _stat_errno(const char* path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? 0 : errno;
+}
+
+// The card has no settings file, nor what is left of one (config_recovery_none_there).
+static bool _no_settings_file(const char* path) {
+    char bak[CONFIG_PATH_MAX + 8], bad[CONFIG_PATH_MAX + 8];
+    return config_recovery_path(bak, sizeof(bak), path, ".bak") &&
+           config_recovery_path(bad, sizeof(bad), path, ".bad") &&
+           config_recovery_none_there(_stat_errno(path), _stat_errno(bak), _stat_errno(bad));
+}
+
 esp_err_t config_init(void) {
     esp_err_t err;
     nvs_handle_t nvs = 0;
@@ -265,7 +279,11 @@ defaults:
             esp_err_to_name(err)
         );
 
+        // A new card gets a settings file, to edit and so that this is said once. Not if the file
+        // used last (a name of its own, perhaps) is there and could not be read.
+        bool write_new = Config._filename[0] == '\0' || _no_settings_file(Config._filename);
         config_load_default(&Config);
+        if (write_new && _no_settings_file(Config._filename)) sSaveConverted = true;
 
         if (err == ESP_ERR_INVALID_ARG) {
             ui_toast("%s", _("Configuration file corrupt. Default values will be used."));
@@ -574,7 +592,7 @@ static void _validate_config(config_t* cfg) {
 
 // A file of an older version was converted: save it, but only once it is loaded whole, with its
 // version and file name set (_save_converted). The saver runs on its own task, on the other core
-// too, and writes Config as it is at that moment.
+// too, and writes Config as it is at that moment. Also the first file of a new card (config_init).
 static bool sSaveConverted;
 
 static void _save_converted(void) {

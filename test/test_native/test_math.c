@@ -452,6 +452,7 @@ void test_config_recovery_loads_the_backup_when_the_file_is_unusable(void);
 void test_config_recovery_without_a_backup_changes_nothing(void);
 void test_config_recovery_path(void);
 void test_config_recovery_size_check(void);
+void test_config_recovery_new_file_only_on_a_card_without_any(void);
 void test_reset_reason_name(void);
 void test_control_gap(void);
 void test_motor_watchdog_trips(void);
@@ -935,6 +936,7 @@ int main(void) {
     RUN_TEST(test_config_recovery_without_a_backup_changes_nothing);
     RUN_TEST(test_config_recovery_path);
     RUN_TEST(test_config_recovery_size_check);
+    RUN_TEST(test_config_recovery_new_file_only_on_a_card_without_any);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
     RUN_TEST(test_plugin_delay);

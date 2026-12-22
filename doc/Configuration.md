@@ -9,6 +9,11 @@ setting cannot hold at all is ignored instead: a text for a number, or anything 
 `pressure_smoothing`. In the file the setting then has its default; over `configSet` it stays as it
 was.
 
+A card without a settings file gets one at the start (*2.1.3*), with every setting at its default. None
+is written while a `config.json`, `config.json.bak` or `config.json.bad` is there, readable or not. So to
+go back to the defaults, delete `config.json` and `config.json.bak`: with the second one left, it is
+loaded instead.
+
 Ways to change a setting:
 
 - the on-device settings menu (the common ones; the help text there matches this page);
