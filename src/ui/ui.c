@@ -604,6 +604,29 @@ void ui_fade_to(uint8_t color) {
     }
 }
 
+enum { LOCKED_MESSAGE_MS = 5000 };
+
+/**
+ * While the controls are locked no button closes a message, and it would cover the main screen
+ * until the unlock: it closes by itself after 5 s. Not one that belongs to an operation going on
+ * (blocking), and not while the screen is off, where nobody has seen it.
+ */
+static void locked_message_tick(uint32_t millis) {
+    static uint32_t shown_id, since_ms;
+    uint32_t id = 0;
+    if (control_lock_is_locked() && UI.idle_state != UI_SCREENSAVER && ui_toast_is_dismissable()) {
+        id = ui_toast_get_id();
+    }
+    if (id != shown_id) {
+        shown_id = id;
+        since_ms = millis;
+    } else if (id != 0 && millis - since_ms >= LOCKED_MESSAGE_MS) {
+        shown_id = 0;
+        ui_toast_dismiss();
+        UI.force_rerender = RENDER;
+    }
+}
+
 void ui_tick(void) {
     int rendered = 0;
     u8g2_t* display = eom_hal_get_display_ptr();
@@ -617,6 +640,8 @@ void ui_tick(void) {
     // Runs unconditionally (locked or not) so the escape hatch can never
     // itself be locked out.
     control_lock_tick();
+
+    locked_message_tick(millis);
 
     // A waking press whose PRESS or HOLD never came must not swallow the next press.
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);

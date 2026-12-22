@@ -21,6 +21,7 @@
  */
 #include "config.h"
 #include "eom-hal.h"
+#include "ui/control_lock.h"
 #include "ui/input.h"
 #include "ui/menu.h"
 #include "ui/page.h"
@@ -526,6 +527,27 @@ static void check_sensor_fault(void) {
     reset_device();
 }
 
+/* While the controls are locked a message closes by itself after 5 s; a blocking one stays. */
+static void check_locked_message(void) {
+    reset_device(); open_main_screen();
+    ui_toast("%s", "Message"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("a message closes by itself although the controls are not locked");
+    control_lock_engage("test"); run_ms(4500);
+    if (!ui_toast_is_active()) PROBLEM("locked: the message closes too soon");
+    run_ms(1000);
+    if (ui_toast_is_active()) PROBLEM("locked: the message stays");
+    ui_toast_blocking("%s", "Busy"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("locked: a blocking message closes by itself");
+    ui_toast_clear();
+    Config.screen_timeout_seconds = 1; run_ms(3000);
+    ui_toast("%s", "Message"); run_ms(20000);
+    if (!ui_toast_is_active()) PROBLEM("locked, screen off: the message closes unseen");
+    Config.screen_timeout_seconds = 0; click(EOM_HAL_BUTTON_OK); run_ms(5500);
+    if (ui_toast_is_active()) PROBLEM("locked, screen on again: the message stays");
+    control_lock_release();
+    reset_device();
+}
+
 /* An input that applies each turn of the knob at once (Sensor Sensitivity, LED Brightness) puts the
  * saved value back in when it closes without SAVE, whichever way it closes, and keeps the new one
  * after SAVE. Also if a settings change from a client or a plugin has written the saved value to the
@@ -685,6 +707,7 @@ int main(int argc, char** argv) {
         check_idle_screen();
         check_sensor_fault();
         check_hold();
+        check_locked_message();
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_update_messages();

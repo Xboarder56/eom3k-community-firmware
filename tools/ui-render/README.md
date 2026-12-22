@@ -70,6 +70,7 @@ And that it shows no pressure during a pressure sensor fault, and says why AUTO 
 (`check_sensor_fault()`).
 And that holding a button does what pressing it does, except where that could start the motor
 (`check_hold()`).
+And that messages close by themselves while the controls are locked (`check_locked_message()`).
 And the two inputs that apply each turn of the knob at once, Sensor Sensitivity and LED Brightness
 (`check_input_preview()`): however they close, the saved value is in use (the new one after SAVE), also if a settings change
 from elsewhere wrote the hardware meanwhile.

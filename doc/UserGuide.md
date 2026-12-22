@@ -498,7 +498,8 @@ A button you catch together with STOP does nothing. Neither does one you let go 
 changed, for example when you press the left and right button together in a menu.
 
 **Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
-controls. While locked, **all buttons and the knob are ignored, including STOP**. The screen does
+controls. While locked, **all buttons and the knob are ignored, including STOP**. Messages close by
+themselves after 5 seconds (since 2.1.3). The screen does
 not show the lock, so if nothing responds, the controls may be locked. To unlock, **hold the left
 button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
 This always works, whatever locked the device. Switching the device off and on also clears the
