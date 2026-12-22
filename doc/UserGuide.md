@@ -17,8 +17,8 @@ On the main screen (the one with the arousal bar):
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
 - **Right button (AUTO / MANUAL)** switches between automatic edging and manual control, and from plugin
   control to manual. The motor keeps its speed when you switch to manual, now without a limit: use
-  STOP to stop it. If you go back to AUTO before the pause after a stop is over, the motor stays off
-  for the rest of it.
+  STOP to stop it. (A motor that a plugin switches on and off in pulses goes off, since 2.2.0.) If you
+  go back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
   mode.
 
@@ -687,7 +687,7 @@ Text settings, which the device cannot edit (such as a lock plugin's Timer Addre
   switch). A plugin cannot be turned on, or otherwise changed, until the controls are unlocked.
 - Changes are taken in automatic mode too, as Plugin Settings on the device are.
 - Turning off the plugin that has the motor (the one the control page names while it runs the
-  motor) stops the motor as STOP does, here and in Plugin Settings on the device. Turning off the
+  motor), or that pulses it, stops the motor as STOP does, here and in Plugin Settings on the device. Turning off the
   plugin that locked the controls (such as Post-Orgasm Torture) unlocks them, unless something else (an
   app, or another plugin) locked them after it. Turning off any other plugin changes nothing else.
 - Plugin settings are not secret: anyone on your network can read them, as everything else the

@@ -575,9 +575,14 @@ running session; WebSocket event `user_stop`) and `sensor_fault` (since 2.1.3: t
 sensor gave no reading at that step; `pressure` and `avg_pressure` repeat the last good reading,
 which the control step did not use).
 
+While a plugin pulses the motor output (`set_motor_pulse`, since 2.2.0), `motor_speed` is the speed of
+the time on, and `events` names the rhythm: `pulse=100/50` is 100 beats a minute with the output on
+for 50 % of each. It is written when the pulses begin or change, at most once a second, and
+`pulse=0` when they end.
+
 The first row of a recording also names the firmware that wrote it:
 `recording_start=<version>`, for instance `mode_auto|recording_start=2.1.1-dev.17`, after the
-other names of that row. It is the only name with a value (after `=`); the version keeps letters,
+other names of that row. Only it and `pulse` have a value (after `=`); the version keeps letters,
 digits and `. + - _`, any other character is written as `_`. Recordings from firmware before
 2.1.1-dev.17 do not have it. A tool that reads the column should skip names it does not know, and
 can compare the version with its own to warn about a recording from another firmware.

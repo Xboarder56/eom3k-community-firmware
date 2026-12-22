@@ -5,6 +5,27 @@ Upstream history is in the git log.
 A release's GitHub text is the short summary between `<!-- release-notes -->` and `<!-- /release-notes -->`
 at the top of its section (tools/release_notes.py); write it before tagging.
 
+## 2.2.0 (unreleased): pulses for a valve on the motor output
+
+Not yet tried on a device.
+
+### Added
+- **Plugins can pulse the motor output, up to 1000 beats a minute:** `set_motor_pulse(bpm, duty)`,
+  `end_motor_pulse()`, `get_motor_pulse()` ([doc/PluginHostAPI.md](doc/PluginHostAPI.md)). For a 12 V valve
+  in place of the motor; the plugin [SeriousKit Pulse](https://github.com/Xboarder56/eom3k-community-plugins/tree/main/drivers/seriouskit-pulse)
+  uses it. The device's own timer makes the beats, to about 1 ms, whatever the screen, the SD card or Wi-Fi do.
+  - Pulses only interrupt a motor that runs. The Arousal Limit, the pause after a stop, STOP and every other
+    stop act as always, and at once.
+  - They end with the output off, never on: with every stop, in manual mode, and when their plugin is turned
+    off, removed, fails, or loses the motor to another plugin. Only the plugin itself can go over to a steady
+    motor. **Switching to manual during pulses turns the motor off;** without pulses it keeps its speed, as before.
+  - Bluetooth toys and wired accessories get the average of the pulses, not the beats.
+  - `getState` has `motorPulse`, the readings `motorPulse` while pulses run, `info.features` `motorPulse`
+    ([doc/WebSocket.md](doc/WebSocket.md)). A recording names the rhythm in its `events` column: `pulse=100/50`.
+
+### Changed
+- One part of the firmware writes the motor, and every build checks that no other does. Nothing changes in use.
+
 ## 2.1.3 (unreleased): ESP-IDF 6.1.1 image, plugin settings on the web page
 
 <!-- release-notes -->

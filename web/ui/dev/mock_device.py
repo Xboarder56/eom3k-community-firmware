@@ -102,7 +102,7 @@ FEATURES = [
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
-    "configResult",
+    "configResult", "motorPulse",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")

@@ -35,7 +35,8 @@ motor stops (the motor watchdog, [UserGuide.md](UserGuide.md)).
 Every stop sends `speed_change` 0, also when 0 was the last speed sent, so that a toy that missed one
 can be stopped. A `ble_driver` plugin also gets the present speed (0 included) once after `connect`,
 when the writes of its `connect` handler are out. A driver should send the toy its command every
-time, not only when the value differs from the last.
+time, not only when the value differs from the last. While a plugin pulses the motor (since 2.2.0,
+below) it carries the average.
 
 ## `mode_set` and `user_stop` for toys (since 2.1.3)
 
@@ -67,7 +68,8 @@ until it is released, lost (below) or the user or another plugin takes it:
 - `set_motor_speed` works only for that plugin. For any other it is an error. A plugin that had the
   motor and lost it gets that error once, and its further calls do nothing, until it has the motor
   and has set a speed again. Check `get_output_mode()` if you need to know.
-- `release_motor_control` works only for that plugin: manual mode at the speed set last. For any other
+- `release_motor_control` works only for that plugin: manual mode at the speed set last (motor off if it
+  was pulsing, see `set_motor_pulse`). For any other
   it does nothing, with no error and no `mode_set` event. It never ends automatic mode.
 
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
@@ -94,6 +96,56 @@ percentage in use, 100 when there is none.
 
 Older firmware does not have these functions: calling one there is an error.
 
+## Pulses on the motor output (since 2.2.0)
+
+`set_motor_pulse(bpm, duty)` (`motor:write`) switches the motor output on and off at a steady rhythm:
+`bpm` beats a minute (20 to 1000), `duty` percent of each beat on (20 to 80). On is the speed the
+motor is set to, off is 0. It is meant for a valve on the motor output, and works with a motor too.
+
+| Function | Permission | Returns |
+| --- | --- | --- |
+| `set_motor_pulse(bpm, duty)` | `motor:write` | `1` set, `0` not: manual mode (so after every stop too), another plugin has the motor, or no memory |
+| `end_motor_pulse()` | `motor:write` | Nothing. Ends this plugin's pulses: the motor runs **steadily** again |
+| `get_motor_pulse()` | `motor:read` | Beats a minute in use, whichever plugin set them; `0` for none |
+
+- **It only interrupts a motor that runs.** The Arousal Limit, cooldown, stops, the motor watchdog
+  and everything else act as without it, and at once. After a cooldown a new beat begins when
+  automatic mode starts the motor again.
+- It works in automatic mode for any plugin, and in plugin mode for the one that has the motor. The
+  last plugin to set it counts. It stays when that plugin takes the motor or starts automatic mode
+  again.
+- **Values outside the limits are held at the nearer end.** 0 BPM is 20 BPM, not an end: a 0 from a
+  calculation gone wrong must not leave the output on.
+- **A change counts from the next beat,** so there is no double beat and no half break. Call it as
+  often as you like, also with the same values.
+- Set while the motor runs, it begins with the time off.
+- The device's own timer makes the edges, to about 1 ms, whatever the screen, the SD card or Wi-Fi
+  do. No time on or off is shorter than 10 ms. This is worked out and tested on a computer, not yet
+  measured on a device. While the device writes its flash memory (when a phone is paired, for
+  example) a beat can be longer.
+
+**How it ends.** Always with the motor off, except by `end_motor_pulse()`:
+
+| What happens | The motor |
+| --- | --- |
+| Manual mode, whoever sets it, and `release_motor_control` | Off. Without pulses, manual mode keeps the present speed |
+| Any stop | Off, as always |
+| Another plugin takes the motor | Off, until that plugin sets a speed |
+| The plugin is turned off, removed or replaced, its toy disconnects, or it keeps failing for 5 s | The WebSocket `stop`, as for a plugin that has the motor (see "Losing the motor") |
+| `end_motor_pulse()` | Runs steadily. **For a vacuum valve that is suction without end:** end the session instead (`request_motor_control`, `set_motor_speed(0)`, `release_motor_control`) |
+
+**What others see.** `get_motor_speed()`, the screen, the web page and recordings have the speed of
+the time on, not the beats. Bluetooth toys, wired accessories and `speed_change` get the average (the
+speed times `duty`): a toy cannot follow the beats, and at the full speed it would run harder than
+the motor does. `speed_change` comes when the average changes, not with the beats. A recording names
+the rhythm in its `events` column ([Configuration.md](Configuration.md)).
+
+If the machine moves the sensor with every beat, the device can take beats for squeezes. Nobody has
+measured this yet.
+
+Not yet tried on a device. Older firmware does not have these functions: calling one there is an
+error.
+
 ## Losing the motor (since 2.1.3)
 
 A plugin that took the motor (`request_motor_control`) loses it, and the motor stops, when:
@@ -108,7 +160,8 @@ A plugin that took the motor (`request_motor_control`) loses it, and the motor s
 
 The last one also counts in automatic mode for the plugin that called `set_motor_scale` last in the
 session, also with 100, unless it goes on calling it: a plugin that switches the motor on and off
-with the scale would otherwise leave it on.
+with the scale would otherwise leave it on. All three count for the plugin whose pulses run
+(`set_motor_pulse`, above).
 
 It is the WebSocket `stop` (manual mode, motor 0): no plugin can take the motor again until the user
 does something ([WebSocket.md](WebSocket.md), `stop`).
