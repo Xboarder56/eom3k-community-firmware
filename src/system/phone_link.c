@@ -127,7 +127,9 @@ static int _answer = -1;
 static phone_lease_t _lease;
 static bool _lock_release_pending;
 
-// Receiving (host task only).
+// Receiving (host task only). The buffer for one write is there while a phone is connected, so that
+// nobody else pays for it.
+static uint8_t* _rx_buf;
 static phone_frame_rx_t _rx = PHONE_FRAME_RX_INIT;
 
 // The job slot (7.1): one message waiting, one running.
@@ -1170,6 +1172,8 @@ static void _gate_check(void) {
 
 static void _connection_reset(void) {
     phone_frame_rx_reset(&_rx);
+    free(_rx_buf);
+    _rx_buf = NULL;
     _cur_drop();
     _queues_clear();
     _tx_counter = 0;
@@ -1206,6 +1210,13 @@ static void _connected(uint16_t conn) {
     bool had_bond = ble_store_read_peer_sec(&key.sec, &value.sec) == 0;
 
     _connection_reset();
+    _rx_buf = malloc(PHONE_FRAME_MAX_FRAME_IN);
+    if (_rx_buf == NULL) {
+        ESP_LOGE(TAG, "No memory for a phone");
+        bluetooth_manager_conn_refused(conn);
+        ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        return;
+    }
     uint32_t now = _now();
     portENTER_CRITICAL(&_mux);
     _conn = conn;
@@ -1346,8 +1357,6 @@ static int _gap_event(struct ble_gap_event* event, void* arg) {
 
 enum { CHR_INFO = 2, CHR_RX = 3, CHR_TX = 4, CHR_STOP = 5, CHR_LIVE = 6 };
 
-static uint8_t _rx_buf[PHONE_FRAME_MAX_FRAME_IN];
-
 static void _rx_frame(const uint8_t* data, size_t n) {
     phone_frame_result_t r;
     phone_frame_rx_write(&_rx, data, n, _now(), PHONE_FRAME_MAX_MESSAGE_IN, &r);
@@ -1402,9 +1411,9 @@ static int _access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt* ct
     }
 
     case CHR_RX: {
-        if (len > sizeof(_rx_buf)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        if (len > PHONE_FRAME_MAX_FRAME_IN) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
         uint16_t got = 0;
-        if (ble_hs_mbuf_to_flat(ctxt->om, _rx_buf, sizeof(_rx_buf), &got) != 0) {
+        if (ble_hs_mbuf_to_flat(ctxt->om, _rx_buf, PHONE_FRAME_MAX_FRAME_IN, &got) != 0) {
             return BLE_ATT_ERR_UNLIKELY;
         }
         _rx_frame(_rx_buf, got);
