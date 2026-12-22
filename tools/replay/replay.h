@@ -35,6 +35,8 @@ void replay_seed_running(void);
 /** Drop a pause that has not run out, in manual mode: automatic mode then starts at once. */
 void replay_end_cooldown(void);
 void replay_set_motor_speed(double speed);
+/** The motor's own speed (manual mode: the recording's), through the module that owns the motor. */
+void replay_set_motor(unsigned speed);
 unsigned long replay_cooldown_start_ms(void);
 void replay_set_cooldown_jitter(unsigned long ms);
 

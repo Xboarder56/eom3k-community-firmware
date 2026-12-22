@@ -325,7 +325,7 @@ static int marker_mode(uint32_t markers) {
 }
 
 static void enter_mode(int mode, const row_t* row) {
-    if (mode == OC_MANUAL_CONTROL) motor_out = (uint8_t)row->motor; // the user's speed
+    if (mode == OC_MANUAL_CONTROL) replay_set_motor(row->motor); // the user's speed
     orgasm_control_set_output_mode((orgasm_output_mode_t)mode);
 }
 
@@ -506,7 +506,7 @@ static int cmd_replay(int argc, char** argv) {
     if (mode != OC_MANUAL_CONTROL) {
         enter_mode(mode, first);
     } else {
-        motor_out = (uint8_t)first->motor;
+        replay_set_motor(first->motor);
         last_mode = OC_MANUAL_CONTROL;
     }
     if (seed_card) replay_set_arousal(seed_arousal >= 0 ? seed_arousal : first->arousal);
@@ -553,7 +553,7 @@ static int cmd_replay(int argc, char** argv) {
             mode = row_mode;
             enter_mode(mode, row);
         }
-        if (mode == OC_MANUAL_CONTROL) motor_out = (uint8_t)row->motor;
+        if (mode == OC_MANUAL_CONTROL) replay_set_motor(row->motor);
         if (mode == OC_PLUGIN_CONTROL) replay_set_motor_speed(row->motor); // the plugin's speed
         if (follow_limit) follow_recorded_limit(row->threshold);
         bool cooling = mode == OC_AUTOMAITC_CONTROL && replay_ctl_state() == REPLAY_CTL_COOLDOWN;

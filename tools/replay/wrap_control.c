@@ -66,6 +66,12 @@ void replay_set_motor_speed(double speed) {
     output_state.motor_speed = (float)speed;
 }
 
+void replay_set_motor(unsigned speed) {
+    motor_output_lock();
+    motor_output_set((uint8_t)speed);
+    motor_output_unlock();
+}
+
 unsigned long replay_cooldown_start_ms(void) {
     return output_state.cooldown_start_ms;
 }

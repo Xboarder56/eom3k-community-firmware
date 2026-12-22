@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 WRAPPED = ["src/orgasm_control.c", "src/orgasm_detection.c", "src/config.c",
            "src/vibration_modes/waveform_controller.c"]
 COMPILED = [
+    "src/system/motor_output.c",
     "src/util/running_average.c",
     "src/vibration_modes/depletion_controller.c",
     "src/vibration_modes/enhancement_controller.c",
