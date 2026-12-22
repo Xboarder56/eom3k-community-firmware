@@ -242,6 +242,12 @@ Bluetooth stack is short of buffers, and a real session.
   "Configuration not found. Default values will be used." came at every start. The first start now
   writes one with the defaults, as 0.x did. It never does if a settings file or a copy of one is on the card,
   also when it could not be read. Checked on the host; not yet tried on a device.
+- **An SD card taken out while the device runs was never noticed.** The card's icon stayed, and saving and
+  recording failed until a restart, also with the card back in. At the next write that fails (a setting,
+  a recording, a screenshot) the device now checks whether the card still answers. If not, the icon goes
+  out and the screen says "SD card is gone: put it in and restart." The device does not look for the card
+  in between, because that would hold up the screen. Checked on the host in part; not yet tried on a
+  device.
 - **At the limit the motor stops before plugins hear of it.** A plugin that took its time over a denial
   kept the motor on meanwhile (half a second in a test); the motor is now written first.
 - **The device's STOP button did nothing when held for more than half a second** (or tapped for less

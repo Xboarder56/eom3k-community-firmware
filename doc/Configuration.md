@@ -668,6 +668,12 @@ screen does not update meanwhile; the motor and stops go on. The SD writer keeps
 waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
 "Screenshot failed." A write that fails later is shown when it ends.
 
+**A card taken out while the device runs** (*2.1.3*) is noticed at the next write to it: a settings
+save, a recording (every 15 seconds at the latest), a screenshot. The card's icon goes out, the
+screen says "SD card is gone: put it in and restart.", and `getState` `sdCard` is false. The card is
+read in at power-on only, so one that was put back works again after a restart. The card is not
+checked at other times: each check would hold up the screen for a second or more once it is gone.
+
 **Saving again while a save runs.** A newer version of a file that is still waiting replaces it
 (the latest settings are written once). A file being written is never changed under the writer:
 the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
@@ -692,7 +698,7 @@ stored upside down.
 - installing an update from the card (the Update menu; the device does nothing else then);
 - a restart from the Update menu waits up to 3 s for saves still running;
 - every settings change from a menu asks the HAL whether a card is there
-  (`eom_hal_get_sd_size_bytes`); whether that touches the card was not checked.
+  (`eom_hal_get_sd_size_bytes`), which answers with what it read at power-on and does not touch it.
 
 How long these take was not measured on a device. A settings save on the control loop, before it
 moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make

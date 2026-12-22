@@ -3,6 +3,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "system/sd_card_watch.h"
 #include "system/sd_display_bus.h"
 #include "ui/toast.h"
 #include "util/bmp_mono.h"
@@ -92,6 +93,7 @@ static void writer_task(void* arg) {
             ok = result == FILE_REPLACE_OK;
         }
         sd_display_bus_unlock_card();
+        sd_card_watch_used(ok);
         if (job.kind == SD_JOB_SCREENSHOT) {
             ESP_LOGI(TAG, "Screenshot %s: %s", job.path, ok ? "saved" : "failed");
         } else if (!ok) {

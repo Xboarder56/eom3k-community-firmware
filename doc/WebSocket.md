@@ -436,8 +436,8 @@ Since 2.1.1. Returns the SD card's size. Supports `nonce`.
 |type|String|Type of card (always empty)|
 
 The card is mounted once, at power-on, and these are its values then: a card taken out later still
-shows its size, and a card put in later shows 0 until a restart. `getState` has the same as
-`sdCard`.
+shows its size, and a card put in later shows 0 until a restart. `getState` `sdCard` says whether a
+card is there; since 2.1.3 it turns false when a card that was taken out is noticed.
 
 **Example:**
 ```json
@@ -752,7 +752,7 @@ by one client also resets it for every other.
 |recording|Boolean|An SD-card recording (CSV) is running (since 2.1.1, feature `recordingState`)|
 |recordingDropped|Numeric|Since 2.1.1 (feature `recordingControl`): rows the running recording has lost, or else the last one since power-on, because the SD card fell more than about 1.3 s (at 100 Hz; 3.8 s at the usual 34 Hz) behind. Normally 0. A lost row's events and marks go into the next row, so the file shows a gap in `millis` but no lost event.|
 |recordingWriterStackMin|Numeric|Since 2.1.1 (feature `recordingControl`): the least free stack, in bytes, any recording's writer task has had since power-on, the card's error paths included; 0 before the first recording. A diagnostic: the stack is 6144 bytes, and a figure under about 512 is worth reporting.|
-|sdCard|Boolean|Since 2.1.1-dev.15: an SD card was mounted at power-on. The card is mounted only then, so a card taken out later is not noticed (and one put in later is not used) until a restart. `getSDStatus` has its size|
+|sdCard|Boolean|Since 2.1.1-dev.15: an SD card was mounted at power-on. The card is mounted only then, so one put in or put back later is not used until a restart. Since 2.1.3 false also once the card no longer answers, noticed at the next write to it (settings, a recording, a screenshot); true again after a write that works. Before, a card taken out was not noticed until a restart. `getSDStatus` has its size|
 |recordingName|String or null|Since 2.1.1-dev.15: the file name of the open recording (`"log-20261204-101500.csv"`, as `logList` names it), also while a stopped one is still being saved; `null` if none is open|
 |recordingElapsedMs|Numeric or null|Since 2.1.1-dev.15: ms since the running recording started; `null` when none is running|
 |timeValid|Boolean|Since 2.1.1-dev.15: the clock is set (reads 2025 or later), by a time server or `setTime`. Recordings are named by date only then|

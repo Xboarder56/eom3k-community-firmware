@@ -453,6 +453,8 @@ void test_config_recovery_without_a_backup_changes_nothing(void);
 void test_config_recovery_path(void);
 void test_config_recovery_size_check(void);
 void test_config_recovery_new_file_only_on_a_card_without_any(void);
+void test_card_watch_only_a_card_that_does_not_answer_is_gone(void);
+void test_card_watch_says_a_change_once(void);
 void test_reset_reason_name(void);
 void test_control_gap(void);
 void test_motor_watchdog_trips(void);
@@ -937,6 +939,8 @@ int main(void) {
     RUN_TEST(test_config_recovery_path);
     RUN_TEST(test_config_recovery_size_check);
     RUN_TEST(test_config_recovery_new_file_only_on_a_card_without_any);
+    RUN_TEST(test_card_watch_only_a_card_that_does_not_answer_is_gone);
+    RUN_TEST(test_card_watch_says_a_change_once);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
     RUN_TEST(test_plugin_delay);

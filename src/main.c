@@ -22,6 +22,7 @@
 #include "system/event_manager.h"
 #include "system/http_server.h"
 #include "system/motor_watchdog.h"
+#include "system/sd_card_watch.h"
 #include "system/sd_display_bus.h"
 #include "system/web_ui.h"
 #include "ui/knob_light.h"
@@ -223,6 +224,8 @@ static void loop_task(void* args) {
 
     // Tick and see if we need to save config:
     config_enqueue_save(-1);
+    // After it: if a save failed because the card is gone, this message is the one that stays.
+    sd_card_watch_poll();
 
     // Feature plugins (ble_driver plugins get "tick" from plugin_driver_tick() instead).
     event_manager_dispatch(EVT_TICK, NULL, millis());

@@ -10,6 +10,7 @@
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
 #include "system/event_manager.h"
+#include "system/sd_card_watch.h"
 #include "system/sd_display_bus.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -305,6 +306,8 @@ static void writer_task(void* arg) {
     last_open.ok = ok;
     strlcpy(last_open.name, ok ? recording_name : "", sizeof(last_open.name));
     portEXIT_CRITICAL(&marker_lock);
+    // After the result is known to whoever waits for it: this can take a while.
+    sd_card_watch_used(ok);
     note_stack();
 
     // The first row names the firmware that wrote the recording (events: recording_start=...).
@@ -334,8 +337,10 @@ static void writer_task(void* arg) {
 
             if (!ok) {
                 portENTER_CRITICAL(&marker_lock);
+                bool first_failure = !writer.failed;
                 writer.failed = true;
                 portEXIT_CRITICAL(&marker_lock);
+                if (first_failure) sd_card_watch_used(false);
             }
         }
         note_stack();
@@ -488,7 +493,9 @@ static void closing_tick(void) {
             TAG, "The recording file could not be opened; writer stack: %u bytes never used",
             (unsigned)stack_free
         );
-        if (!closing.failure_shown) ui_toast("%s", _("Error opening logfile!"));
+        if (!closing.failure_shown) {
+            ui_toast("%s", sd_card_watch_text(_("Error opening logfile!")));
+        }
     } else {
         // The margin on the card's error path (sdspi logs under the writer's own fprintf).
         ESP_LOGE(
@@ -497,7 +504,7 @@ static void closing_tick(void) {
             "power-on)",
             (unsigned)stack_free, (unsigned)stack_min
         );
-        if (!closing.failure_shown) ui_toast("%s", _("Recording save error!"));
+        if (!closing.failure_shown) ui_toast("%s", sd_card_watch_text(_("Recording save error!")));
     }
 }
 
@@ -522,7 +529,7 @@ static void opening_tick(void) {
         if (!opening.quiet) ui_toast(_("Recording started:\n%s"), name);
     } else {
         // Shown also after a quiet start, as when the file was opened here. The writer logged why.
-        ui_toast("%s", _("Error opening logfile!"));
+        ui_toast("%s", sd_card_watch_text(_("Error opening logfile!")));
         close_recording(true, true);
     }
 }
@@ -908,7 +915,7 @@ void data_logger_tick(unsigned long tick_ms) {
     portEXIT_CRITICAL(&marker_lock);
     if (failed) {
         ESP_LOGE(TAG, "Writing the recording failed");
-        ui_toast("%s", _("Recording save error!"));
+        ui_toast("%s", sd_card_watch_text(_("Recording save error!")));
         close_recording(false, true);
         return;
     }

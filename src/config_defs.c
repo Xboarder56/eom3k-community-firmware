@@ -10,6 +10,7 @@
 #include "polyfill.h"
 #include "system/sd_writer.h"
 #include "system/config_saver.h"
+#include "system/sd_card_watch.h"
 #include "system/event_manager.h"
 #include "system/sd_display_bus.h"
 #include "ui/knob_light.h"
@@ -957,6 +958,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     esp_err_t err = _write_settings_file(path, json);
     sd_display_bus_unlock_card();
     cJSON_free(json);
+    sd_card_watch_used(err == ESP_OK);
 
     // Update config path:
     if (err == ESP_OK && strcmp(path, cfg->_filename)) {
