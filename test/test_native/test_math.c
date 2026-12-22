@@ -108,6 +108,16 @@ void test_http_server_ssl_files_by_name(void);
 // test_plugin_title.c
 void test_plugin_title(void);
 
+// test_plugin_list.c
+void test_plugin_list_reads(void);
+void test_plugin_list_cut_short(void);
+void test_plugin_list_broken(void);
+void test_plugin_list_limits(void);
+void test_plugin_list_random_damage(void);
+void test_plugin_version_order(void);
+void test_plugin_firmware_fits(void);
+void test_plugin_permissions_new(void);
+
 // test_plugin_install.c
 void test_plugin_install_places(void);
 void test_plugin_install_failures_keep_the_old_file(void);
@@ -116,6 +126,15 @@ void test_plugin_install_power_cut_flat_file(void);
 void test_plugin_install_power_cut_new_plugin(void);
 void test_plugin_install_power_cut_beside_an_old_removal(void);
 void test_plugin_install_restore_leaves_the_rest(void);
+
+// test_plugin_update.c
+void test_plugin_update_offers(void);
+void test_plugin_update_list_failures(void);
+void test_plugin_update_runs_on_one_connection(void);
+void test_plugin_update_wrong_files_are_passed_over(void);
+void test_plugin_update_the_files_own_permissions_decide(void);
+void test_plugin_update_stops_when_the_connection_goes(void);
+void test_plugin_update_without_the_card(void);
 
 // test_plugin_about.c
 void test_plugin_about_found(void);
@@ -1301,6 +1320,13 @@ int main(void) {
     RUN_TEST(test_plugin_about_none);
     RUN_TEST(test_plugin_about_reads_no_further);
     RUN_TEST(test_plugin_about_warning_id);
+    RUN_TEST(test_plugin_update_offers);
+    RUN_TEST(test_plugin_update_list_failures);
+    RUN_TEST(test_plugin_update_runs_on_one_connection);
+    RUN_TEST(test_plugin_update_wrong_files_are_passed_over);
+    RUN_TEST(test_plugin_update_the_files_own_permissions_decide);
+    RUN_TEST(test_plugin_update_stops_when_the_connection_goes);
+    RUN_TEST(test_plugin_update_without_the_card);
     RUN_TEST(test_plugin_install_places);
     RUN_TEST(test_plugin_install_failures_keep_the_old_file);
     RUN_TEST(test_plugin_install_power_cut_in_a_folder);
@@ -1308,5 +1334,13 @@ int main(void) {
     RUN_TEST(test_plugin_install_power_cut_new_plugin);
     RUN_TEST(test_plugin_install_power_cut_beside_an_old_removal);
     RUN_TEST(test_plugin_install_restore_leaves_the_rest);
+    RUN_TEST(test_plugin_list_reads);
+    RUN_TEST(test_plugin_list_cut_short);
+    RUN_TEST(test_plugin_list_broken);
+    RUN_TEST(test_plugin_list_limits);
+    RUN_TEST(test_plugin_list_random_damage);
+    RUN_TEST(test_plugin_version_order);
+    RUN_TEST(test_plugin_firmware_fits);
+    RUN_TEST(test_plugin_permissions_new);
     return UNITY_END();
 }
