@@ -634,6 +634,9 @@ Since 2.1.3. Installs a firmware file that the client sends.
 all pieces are there). It also ends when that client's connection closes. To start again wait for
 `idle`.
 
+As for every command there is no password: whoever can reach the device's address can install firmware on it
+(it must be named as this one, which proves nothing about who built it).
+
 About 30 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 60 ms
 in the flash). An older version is taken too: it is the way back.
 

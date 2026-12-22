@@ -145,6 +145,7 @@ SemaphoreHandle_t xSemaphoreCreateMutex(void) { return &lock_held; }
 int xSemaphoreTake(SemaphoreHandle_t m, TickType_t t) { TEST_ASSERT_EQUAL_INT_MESSAGE(0, lock_held, "lock taken twice"); return lock_held = 1; }
 int xSemaphoreGive(SemaphoreHandle_t m) { TEST_ASSERT_EQUAL_INT(1, lock_held); lock_held = 0; return 1; }
 TickType_t xTaskGetTickCount(void) { return (TickType_t)(now_us / 10000); }
+static bool drain_starts_motor;
 static int draining; // passes until the background work under way has ended
 void vTaskDelay(TickType_t ticks);
 
@@ -160,7 +161,10 @@ static jmp_buf power, restart_to;
 
 void vTaskDelay(TickType_t ticks) {
     now_us += ticks * 10000LL;
-    if (draining > 0 && --draining == 0) update_mode_end_work();
+    if (draining > 0 && --draining == 0) {
+        if (drain_starts_motor) dev.motor = 90; // its last act; the gate let it in before the update
+        update_mode_end_work();
+    }
 }
 static void orgasm_control_set_motor_speed(int speed) { if (speed == 0 || !update_mode_active()) dev.motor = speed; }
 static void orgasm_control_set_output_mode(int mode) { if (mode == 0 || !update_mode_active()) dev.mode = mode; }
@@ -391,6 +395,7 @@ static void _power_on(void) {
     updating = false;
     active_workers = 0;
     draining = 0;
+    drain_starts_motor = false;
     owner = UPDATE_BY_NOBODY;
     bt_paused = false;
     lock_held = 0;
@@ -696,6 +701,14 @@ void test_firmware_update_things_that_happen_while_it_prepares(void) {
     _upload(4092, 1);
     _power_on();
     update_mode_try_work();
+    draining = 50;
+    drain_starts_motor = true;
+    _send(&page, "firmwareUpload", _about_file(false));
+    TEST_ASSERT_FALSE(_finish(10));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(90, dev.motor, "a session that was starting was ended");
+    _is_over("session_active");
+    _power_on();
+    update_mode_try_work();
     _send(&page, "firmwareUpload", _about_file(false));
     TEST_ASSERT_FALSE(_finish(10));
     TEST_ASSERT_EQUAL_STRING("idle", _state());
@@ -716,6 +729,8 @@ void test_firmware_update_things_that_happen_while_it_prepares(void) {
     TEST_ASSERT_EQUAL_STRING("", _piece(&page, 2 * 4092, 4092));
 }
 
+static int abort_at;
+static void _abort_in_download(int step);
 static esp_err_t update_manager_update_from_web(um_progress_callback_t* progress, um_stop_callback_t* stop, void* arg) {
     TEST_ASSERT_TRUE(update_mode_active());
     TEST_ASSERT_FALSE(dev.bt);
@@ -725,15 +740,16 @@ static esp_err_t update_manager_update_from_web(um_progress_callback_t* progress
         if (dev.in_download) dev.in_download(i);
         if (stop(arg)) return ESP_FAIL;
     }
+    // The last byte is in, and nobody asks stop() again before the next line.
+    if (dev.in_download && abort_at == 12) _abort_in_download(12);
     progress(UM_PROG_PAYLOAD_DONE, 0, 0, arg);
     if (stop(arg)) return ESP_FAIL;
     if (dev.in_download) dev.in_download(11);
     return ESP_OK;
 }
-static int abort_at;
 static bool abort_taken;
 static void _abort_in_download(int step) {
-    TEST_ASSERT_EQUAL_STRING(step > 10 ? "verifying" : "downloading", _state());
+    TEST_ASSERT_EQUAL_STRING(step == 11 ? "verifying" : "downloading", _state());
     TEST_ASSERT_EQUAL_INT(step > 10 ? 1000 : step * 100, cJSON_GetObjectItem(reply, "done")->valueint);
     api_firmware_client_gone(page.id); // goes on without the page
     if (step != abort_at) return;
@@ -757,7 +773,7 @@ void test_firmware_update_online(void) {
         TEST_ASSERT_FALSE(_finish(10));
         _is_over(want[i]);
     }
-    for (abort_at = 0; abort_at <= 11; abort_at++) {
+    for (abort_at = 0; abort_at <= 12; abort_at++) {
         _power_on();
         dev.feed_newer = true;
         dev.in_download = _abort_in_download;
@@ -766,7 +782,7 @@ void test_firmware_update_online(void) {
         bool restarted = _finish(10);
         // What the page was told is what happened.
         TEST_ASSERT_EQUAL_INT(!abort_taken, restarted);
-        TEST_ASSERT_EQUAL_INT(abort_at >= 1 && abort_at <= 10, abort_taken);
+        TEST_ASSERT_EQUAL_INT(abort_at != 0 && abort_at != 11, abort_taken);
         if (!restarted) _is_over("cancelled");
     }
     Config.remote_update_url = NULL;

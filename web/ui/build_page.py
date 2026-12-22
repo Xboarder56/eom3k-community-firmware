@@ -36,9 +36,9 @@ are dropped, style_ble.css is added, and a Content-Security-Policy allows no net
 (Web Bluetooth is not network access). The firmware's page is the other way round: the marker
 lines are comments, so it is byte for byte what it was without them, and the build fails if
 anything of the Bluetooth build reaches it (DEVICE_FORBIDDEN). The plugin list ("Browse plugins",
-DEVICE_JS) is the one thing in the firmware's page that asks the internet, and only that page has it:
-the build fails if it names any other address or asks in another place (DEVICE_ADDRESSES), or if any
-of it reaches the Bluetooth page (PAGES_FORBIDDEN). With --pages, --version X names the
+DEVICE_JS) and the check for a newer firmware are what in the firmware's page asks the internet, and only that
+page has them: the build fails if it names any other address or asks in another place (DEVICE_ADDRESSES,
+DEVICE_FETCHES), or if any of them reaches the Bluetooth page (PAGES_FORBIDDEN). With --pages, --version X names the
 firmware the page belongs to, on its start screen, and --test marks a test version (for /phone/test/).
 
 usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages [--version X] [--test]]
@@ -78,12 +78,13 @@ JS_FILES = [
     "page_recordings.js",
     "page_plugins.js",
     "plugin_store.js",
+    "page_update.js",
     "page_device.js",
     "app.js",
 ]
 
-# Not in the Bluetooth build, which reaches no network: the plugin list on GitHub.
-DEVICE_JS = ["plugin_store.js"]
+# Not in the Bluetooth build, which reaches no network: the plugin list on GitHub, firmware updates.
+DEVICE_JS = ["plugin_store.js", "page_update.js"]
 # Only in the Bluetooth build (--pages), in this order, before app.js.
 PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
 PAGES_CSS = "style_ble.css"
@@ -93,7 +94,7 @@ PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
 PAGES_CSP = DEMO_CSP
 
 # Budget for the gzipped page (doc/WebUI.md, "Limits").
-BUDGET_GZ = 60 * 1024
+BUDGET_GZ = 64 * 1024
 
 DEV_BEGIN = "// @dev-begin"
 DEV_END = "// @dev-end"
@@ -118,13 +119,14 @@ DEVICE_FORBIDDEN = [
 ]
 
 # The addresses the firmware's page may name: the plugin list and its source (plugin_store.js), and
-# the name of SVG. One fetch() is in it, and that takes the first of them.
+# the name of SVG. Two fetch() are in it: one takes the first of them, the other the device's own update
+# address (its setting remote_update_url), for the version there (page_update.js).
 DEVICE_ADDRESSES = {
     "https://xboarder56.github.io/eom3k-community-plugins/",
     "https://github.com/Xboarder56/eom3k-community-plugins/tree/main/",
     "http://www.w3.org/2000/svg",
 }
-DEVICE_FETCH = r"\bfetch\s*\(\s*STORE_URL\b"
+DEVICE_FETCHES = [r"\bfetch\s*\(\s*STORE_URL\b", r"\bfetch\s*\(\s*url\s*\+\s*'/version\.txt'"]
 # Every other way out of the page.
 ASKS_NETWORK = r"\bfetch\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|\bimportScripts\b|\bimport\s*\("
 
@@ -132,6 +134,7 @@ ASKS_NETWORK = r"\bfetch\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|\bi
 PAGES_FORBIDDEN = [
     ASKS_NETWORK,
     r"\bpluginStore\b",
+    r"\bfwUpdate\b",
     r"eom3k-community-plugins",
     r"new\s+Conn\s*\(",
     r"wsUrl\s*\(\s*\)\s*\)",
@@ -187,12 +190,14 @@ def check_production(html, pages=False):
 
 
 def check_network(html):
-    """The firmware's page asks the network for the plugin list only (DEVICE_ADDRESSES)."""
+    """The firmware's page asks the network for the plugin list and the newest firmware's version only
+    (DEVICE_ADDRESSES, DEVICE_FETCHES)."""
     other = set(re.findall(r"https?://[^\s'\"`<>)]+", html)) - DEVICE_ADDRESSES
     if other:
         raise BuildError("the page names an address it should not: " + ", ".join(sorted(other)))
-    if len(re.findall(ASKS_NETWORK, html)) != 1 or not re.search(DEVICE_FETCH, html):
-        raise BuildError("the page may ask the network for the plugin list only, in one place (plugin_store.js)")
+    if len(re.findall(ASKS_NETWORK, html)) != len(DEVICE_FETCHES) or \
+            any(len(re.findall(f, html)) != 1 for f in DEVICE_FETCHES):
+        raise BuildError("the page may ask the network in two places only (plugin_store.js, page_update.js)")
 
 
 # A "/" after one of these, or after one of these words, starts a regular expression; after anything

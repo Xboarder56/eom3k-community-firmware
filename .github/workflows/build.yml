@@ -250,6 +250,7 @@ jobs:
           node web/ui/tests/live_test.js
           node web/ui/tests/phone_test.js
           node web/ui/tests/store_test.js
+          node web/ui/tests/update_test.js
           node web/ui/tests/ble_page_test.js
           node web/start/test.js
 

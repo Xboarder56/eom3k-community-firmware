@@ -78,6 +78,22 @@ recording, and pauses Bluetooth. Bluetooth starts again when you leave the Updat
 If an install fails you see "Failed: ..." and can retry, or press BACK to carry on with the
 version you have.
 
+### From the control page
+
+Since 2.1.3. Open the control page (see [Getting a new device onto Wi-Fi](#getting-a-new-device-onto-wi-fi)) > Device > Firmware:
+
+- **Check for updates**, then **Update**: the device downloads and installs the new version itself.
+- **Install a file**: sends a firmware file (`eom3k-firmware-….bin`) from your computer or phone.
+  Keep the page open until the device restarts.
+
+It takes about a minute. Do not switch the device off. It does the same as the Update menu first: toys
+are disconnected (connect them again afterwards), and the motor stays off all the while. But it never ends
+a session or a recording for you: stop them first, and unlock the controls. The
+page then says whether the new version runs. If anything goes wrong on the way, the version you have goes on
+running. An older version can be installed too, with a warning.
+
+There is no password: anyone who can open your control page can do this.
+
 ### Automatic rollback
 
 After a new version starts for the first time, **leave the device on for 30 seconds**. Once it

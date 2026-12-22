@@ -54,6 +54,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   downloading a file first. Your browser gets them from GitHub, only when you ask; the device does not go
   online. It shows what a plugin may do and any warning before it installs, and does not offer one that
   needs newer firmware. Checked in a browser against a mock device; not yet tried on a device.
+- **Firmware updates from the web page** (Device > Firmware): check for a new version and have the device
+  install it, or send it a firmware file from your computer or phone. Nothing can start the motor meanwhile, only
+  whole firmware for this device is taken, and until all of it has arrived undamaged the version you have
+  stays the one that starts. Checked against a pretend device and pretend flash; not yet tried on a device.
 - **Safety:** if the pressure sensor gives no reading for about 0.3 seconds, the motor stops as
   with STOP, in every mode, with the message "Pressure sensor fault: motor stopped." Nothing
   restarts by itself.
@@ -107,6 +111,21 @@ Bluetooth stack is short of buffers, Phone Link with any phone, and a real sessi
 <!-- /release-notes -->
 
 ### Added
+- **Firmware updates from the web page.** Device > Firmware: **Check for updates** and **Update** (the device
+  downloads it, as Update via Internet), or **Install a file**. doc/WebUI.md, "Firmware updates".
+  - **Not during a session:** refused while the motor is on, automatic or plugin mode runs, the controls are
+    locked, or a recording or a plugin install is under way. Then it does what the Update menu does: disconnects
+    toys, pauses Bluetooth, and nothing can start the motor until the restart.
+  - **Only this firmware:** the device checks the first bytes and the size before it erases anything (another
+    project, another chip, a bootloader, a merged image, a cut-off download), and the SHA-256 of the whole image
+    before it starts from it. A lost connection, a closed page or a power cut leaves the old one running.
+  - **The page says how it ended,** after the restart too: the new version, or that the old one is back.
+  - An older version can be installed, with a warning. Not over Phone Link.
+  - WebSocket: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, feature `firmwareUpdate`
+    ([doc/WebSocket.md](doc/WebSocket.md)). No password, as for every command: anyone on your network
+    can use them.
+- **Update via Internet** (also in the Update menu) refuses an image of another project before it erases
+  anything, and gives up when the server sends nothing for 20 seconds.
 - **Web page: Browse plugins** (Plugins). Shows the plugins of eom3k-community-plugins and installs the one
   you pick, with the same `pluginInstall` as a file. doc/WebUI.md, "Browse plugins".
   - **Only when you ask:** nothing is requested before you tap Show. The browser asks GitHub, not the device, which

@@ -1,0 +1,335 @@
+// update_test.js: firmware updates from the Device page (js/page_update.js) against a mock device and a
+// fake of the update server. Nothing leaves this computer: every other address is refused, and counted.
+//
+//   node web/ui/tests/update_test.js [word]...   (only the tests whose name has one of the words;
+//                                                 lib.js: what it needs). SHOTS=<folder>: screenshots.
+'use strict';
+
+const path = require('path');
+const { sleep, check, mockDevice, launch, run } = require('./lib');
+
+const FEED = 'https://xboarder56.github.io/eom3k-community-firmware';
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+let browser = null;
+
+// A firmware file as the real ones are laid out (src/util/firmware_image.h); over: bytes to change.
+function firmware(version, o) {
+  o = o || {};
+  const lengths = o.lengths || [60004, 9000, 90012];
+  let end = 24;
+  for (const n of lengths) end += 8 + n;
+  const b = Buffer.alloc(((end + 16) & ~15) + 32, 7);
+  b.fill(0, 0, 288);
+  b[0] = 0xe9;
+  b[1] = lengths.length;
+  b[23] = 1;
+  for (let i = 0, at = 24; i < lengths.length; at += 8 + lengths[i++]) {
+    b.writeUInt32LE(0x3f400020, at);
+    b.writeUInt32LE(lengths[i], at + 4);
+  }
+  b.writeUInt32LE(0xabcd5432, 32);
+  b.write(version, 48);
+  b.write(o.project || 'edge-o-matic-3000', 80);
+  b[12] = o.chip || 0;
+  if (o.damaged) b[b.length - 1] = 33;
+  return b;
+}
+function crc32(buf) {
+  let c = ~0;
+  for (const v of buf) {
+    c ^= v;
+    for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return ~c >>> 0;
+}
+
+// The Device page of a mock device. feed: what version.txt at the update server gives: a text, a
+// status, or 'offline'.
+async function open(dev, feed, vp) {
+  const ctx = await browser.newContext({ viewport: vp || { width: 1100, height: 900 }, colorScheme: 'dark' });
+  const page = await ctx.newPage();
+  Object.assign(page, { errors: [], asked: [], other: [], feed });
+  page.on('pageerror', (e) => page.errors.push(String(e)));
+  await page.route((u) => u.origin !== dev.base, async (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(FEED)) {
+      page.other.push(url);
+      return route.abort();
+    }
+    page.asked.push(route.request().method() + ' ' + url.slice(FEED.length));
+    if (page.feed === 'offline') return route.abort('internetdisconnected');
+    return route.fulfill({ status: typeof page.feed === 'number' ? page.feed : 200, headers: { 'access-control-allow-origin': '*' }, body: String(page.feed) });
+  });
+  await page.goto(dev.base + '/#device');
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
+  await sleep(500);
+  return page;
+}
+const box = (page) => page.locator('#fw-update');
+const line = (page) => page.locator('#fw-update p').textContent();
+const button = (page, text) => box(page).locator('button', { hasText: new RegExp('^' + text + '$') });
+const modal = (page) => page.locator('.modal');
+const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
+async function until(fn, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() - t0 > (ms || 5000)) return v;
+    await sleep(60);
+  }
+}
+const says = async (page, re, ms) => {
+  await until(async () => re.test(await line(page)), ms);
+  return line(page);
+};
+const pick = (page, data) => page.locator('#fw-update input[type=file]').setInputFiles({ name: 'eom3k-firmware.bin', mimeType: 'application/octet-stream', buffer: data });
+async function install(page, data, label) {
+  await pick(page, data);
+  await modal(page).waitFor({ timeout: 5000 });
+  await modal(page).locator('button', { hasText: label || 'Install' }).click();
+}
+async function shot(page, name) {
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') });
+}
+const sent = async (dev, t) => (await dev.frames(t)).flatMap((f) => Object.keys(f).filter((k) => /^firmware(Upload|Online)/.test(k) && !f[k].check));
+
+test('check: asked for only on a tap, newer, same, unreadable', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, 'v2.1.4\n');
+  check('check: nothing is asked before the tap', !page.asked.length && !page.other.length, page.asked);
+  check('check: no Update button yet', !(await button(page, 'Update').isVisible()));
+  await button(page, 'Check for updates').click();
+  check('check: a newer version is named', /^Version 2\.1\.4 is available\.$/.test(await says(page, /available/)), await line(page));
+  check('check: one file asked for, at the device\'s own address', page.asked.join() === 'GET /version.txt', page.asked);
+  check('check: Update is there', await button(page, 'Update').isVisible());
+  await shot(page, 'available');
+  for (const v of ['2.1.3', '2.1.3-rc.1', '2.1.2']) {
+    page.feed = v;
+    await button(page, 'Check for updates').click();
+    check('check: ' + v + ' is not newer than 2.1.3+mock', (await says(page, new RegExp('newest version is ' + v.replace(/\./g, '\\.') + '\\.$'))).startsWith('Up to date.') && !(await button(page, 'Update').isVisible()), await line(page));
+  }
+  for (const bad of ['offline', 404, '<html>log in</html>', '']) {
+    page.feed = bad;
+    await button(page, 'Check for updates').click();
+    check('check: "' + bad + '": said, and the device can look itself', /could not read the update server.*tap Update/.test(await says(page, /could not/)) && await button(page, 'Update').isVisible(), await line(page));
+    page.feed = '2.1.3';
+    await button(page, 'Check for updates').click();
+    await says(page, /Up to date/);
+  }
+  // Another address, and none.
+  await dev.set('cfg_remote_update_url=' + encodeURIComponent(FEED + '/test'));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready');
+  await sleep(800);
+  page.asked = [];
+  page.feed = '2.1.4-rc.1';
+  await button(page, 'Check for updates').click();
+  check('check: the test channel is asked when the device is on it', /2\.1\.4-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /test/version.txt', page.asked);
+  check('check: nothing else was asked, nothing sent to the device', !page.other.length && !(await sent(dev)).length, page.other);
+  check('check: no page errors', !page.errors.length, page.errors);
+});
+
+test('online: from the tap to the new version', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwonline=2.1.4&fwtrial=7000');
+  const page = await open(dev, '2.1.4');
+  await button(page, 'Check for updates').click();
+  await button(page, 'Update').click();
+  const text = await modal(page).innerText();
+  check('online: asked first: how long, do not switch off, toys', /Update to 2\.1\.4\?/.test(text) && /about a minute\. Do not switch the device off/.test(text) && /Toys are disconnected/.test(text), text);
+  await shot(page, 'ask');
+  await modal(page).locator('button', { hasText: 'Cancel' }).click();
+  await sleep(300);
+  check('online: Cancel starts nothing', !(await sent(dev)).length);
+  await button(page, 'Update').click();
+  await modal(page).locator('button', { hasText: 'Update' }).click();
+  check('online: progress', /^The device downloads: \d+ %\. Do not switch it off\.$/.test(await says(page, /downloads: [1-9]/)), await line(page));
+  check('online: a bar that moves, Cancel, and no other button', await page.locator('#fw-update progress').evaluate((e) => !e.hidden && e.value > 0) && await button(page, 'Cancel').isVisible() && !(await button(page, 'Install a file').isVisible()));
+  await shot(page, 'progress');
+  check('online: the page says that the device restarts, before the connection goes', /Installed\. The device restarts/.test(await says(page, /Installed/, 8000)), await line(page));
+  check('online: it says so while there is no connection', /restarts\. This page connects again by itself/.test(await says(page, /by itself/, 5000)), await line(page));
+  check('online: the new version on trial', /Version 2\.1\.4 runs\. Leave the device on/.test(await says(page, /Leave the device on/, 15000)), await line(page));
+  await shot(page, 'trial');
+  check('online: and kept', /^Updated: version 2\.1\.4 runs\.$/.test(await says(page, /^Updated/, 12000)), await line(page));
+  check('online: Reload is offered for the new page', /another firmware now/.test(await page.locator('#banners').innerText()));
+  check('online: one command, once', (await dev.get('/_mock/log')).counts.firmwareOnline === 1);
+  await shot(page, 'done');
+  check('online: no page errors', !page.errors.length, page.errors);
+});
+
+test('online: the old version again, and what goes wrong', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwonline=2.1.4&fwbad=1');
+  const page = await open(dev, '2.1.4');
+  const go = async () => {
+    await button(page, 'Check for updates').click();
+    await button(page, 'Update').click();
+    await modal(page).locator('button', { hasText: 'Update' }).click();
+  };
+  await go();
+  check('old: the new one did not start', /^2\.1\.4 did not start properly or was cut off: the device runs the old version, 2\.1\.3\+mock\.$/.test(await says(page, /old version/, 20000)), await line(page));
+  await shot(page, 'old');
+  await dev.set('fwback=1');
+  await sleep(2500);
+  await go();
+  await says(page, /Leave the device on/, 20000);
+  check('old: back before it kept itself', /^2\.1\.4 did not start properly/.test(await says(page, /old version/, 15000)), await line(page));
+  await sleep(2500);
+  for (const [code, re] of [['toy_connected', /toy would not disconnect/], ['feed_failed', /could not reach the update server/], ['accessory_no_answer', /unplugged it, just try again/]]) {
+    await dev.set('fwend=' + code);
+    await go();
+    const t = await says(page, re);
+    check('fails: ' + code, re.test(t) && /^Not updated\..* Nothing was changed\.$/.test(t), t);
+    check('fails: the buttons are back', await button(page, 'Install a file').isVisible() && !(await button(page, 'Cancel').isVisible()));
+  }
+  await dev.set('fwonline=2.1.4');
+  await go();
+  await says(page, /downloads: [1-9]/);
+  await button(page, 'Cancel').click();
+  check('cancel: said', /^Not updated\. Cancelled\. Nothing was changed\.$/.test(await says(page, /Cancelled/)), await line(page));
+  // The connection drops in the middle: the device goes on, and so does the page.
+  await go();
+  await says(page, /downloads: [1-9]/);
+  await dev.get('/_mock/drop');
+  check('drop: the page finds it again', /downloads/.test(await says(page, /downloads/, 8000)), await line(page));
+  // Loaded again in the middle.
+  await page.reload();
+  check('reload: the page follows an update it did not start', /downloads|Checking|Installed/.test(await says(page, /downloads|Checking|Installed/, 6000)), await line(page));
+  check('reload: until it is done', /Version 2\.1\.4 runs/.test(await says(page, /Version 2\.1\.4/, 20000)), await line(page));
+  check('old: no page errors', !page.errors.length, page.errors);
+});
+
+test('file: sent whole, in order', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwtrial=1500&fwpiece=30');
+  const page = await open(dev, '');
+  const data = firmware('2.1.4', { lengths: [60004, 9000, 400012] });
+  await pick(page, data);
+  await modal(page).waitFor();
+  const text = await modal(page).innerText();
+  check('file: the version in the file is named', /Install 2\.1\.4\?/.test(text) && /Keep this page open/.test(text) && !/older/.test(text), text);
+  await shot(page, 'file');
+  await modal(page).locator('button', { hasText: 'Install' }).click();
+  await says(page, /device: [1-9]/);
+  const a = Number(/(\d+) %/.exec(await line(page))[1]);
+  // STOP goes through in the middle of it.
+  const t = await dev.now();
+  await page.locator('#stop').click();
+  check('file: STOP reaches the device during the upload', await until(async () => (await dev.frames(t)).some((f) => 'stop' in f), 1500));
+  const b = Number(/(\d+) %/.exec(await says(page, /device: ([5-9]\d|1\d\d)/))[1]);
+  check('file: real progress', b > a && a > 0, [a, b]);
+  await says(page, /^Updated/, 20000);
+  const s = await dev.state();
+  check('file: the device got the file, byte for byte', s.fwfile === crc32(data) && s.fwpieces === Math.ceil(data.length / 4092), [s.fwfile, crc32(data), s.fwpieces]);
+  check('file: and runs it', (await line(page)) === 'Updated: version 2.1.4 runs.' && s.fw === '2.1.4', await line(page));
+  check('file: nothing was asked of the internet', !page.asked.length && !page.other.length);
+  check('file: no page errors', !page.errors.length, page.errors);
+});
+
+test('refused: wrong files and the device\'s refusals', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, '');
+  const good = firmware('2.1.4');
+  const cases = [
+    ['an empty file', Buffer.alloc(0), /not a firmware file/],
+    ['a text', Buffer.from('hello'), /not a firmware file/],
+    ['a partition table', Buffer.concat([Buffer.from([0xaa, 0x50]), Buffer.alloc(3070, 0xff)]), /not a firmware file/],
+    ['a merged image', Buffer.concat([Buffer.alloc(4096, 0xff), good]), /not a firmware file/],
+    ['an ELF', Buffer.concat([Buffer.from('\x7fELF'), Buffer.alloc(5000)]), /not a firmware file/],
+    ['another project', firmware('1.0.0', { project: 'blink' }), /not firmware for the Edge-o-Matic 3000/],
+    ['another chip', firmware('2.1.4', { chip: 9 }), /for another chip/],
+    ['half a file', good.subarray(0, good.length >> 1), /not whole\. Download it again/],
+    ['one byte short', good.subarray(0, good.length - 1), /not whole/],
+    ['too large', firmware('2.1.4', { lengths: [60004, 2000000] }), /too large/],
+  ];
+  for (const [what, data, re] of cases) {
+    await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+    await pick(page, data);
+    await until(async () => (await toasts(page)) !== '');
+    check('refused: ' + what, re.test(await toasts(page)) && !(await modal(page).count()), await toasts(page));
+  }
+  for (const [what, on, off, re] of [
+    ['a session', 'mode=auto', 'mode=manual&motor=0', /A session is running/],
+    ['the motor', 'motor=80', 'motor=0', /A session is running/],
+    ['the lock', 'lock=1', 'lock=0', /controls are locked\. Unlock them first/],
+  ]) {
+    await dev.set(on);
+    await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+    await pick(page, good);
+    await until(async () => (await toasts(page)) !== '');
+    check('refused: during ' + what, re.test(await toasts(page)), await toasts(page));
+    await dev.set(off);
+  }
+  check('refused: nothing was started', !(await sent(dev)).length && (await dev.state()).fwpieces === 0, await sent(dev));
+  await dev.set('nofirmware=1');
+  await page.reload();
+  await sleep(1500);
+  check('refused: older firmware has no such buttons', !(await box(page).isVisible()));
+  check('refused: no page errors', !page.errors.length, page.errors);
+});
+
+test('file: older, cancelled, cut off, damaged, a second page', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwpiece=40');
+  const page = await open(dev, '');
+  await pick(page, firmware('2.1.2', { lengths: [60004, 9000, 1500012] }));
+  await modal(page).waitFor();
+  const text = await modal(page).innerText();
+  check('older: a clear warning', /older than the version that runs, 2\.1\.3\+mock/.test(text) && /way back/.test(text) && /install 2\.1\.2 first/.test(text), text);
+  check('older: the button says it', (await modal(page).locator('button').last().textContent()) === 'Install the older version');
+  await shot(page, 'older');
+  await modal(page).locator('button').last().click();
+  await says(page, /device: [1-9]/);
+  const second = await open(dev, '');
+  check('second page: sees it, cannot cancel it', /Sending/.test(await says(second, /Sending/)) && !(await button(second, 'Cancel').isVisible()), await line(second));
+  await second.context().close();
+  await button(page, 'Cancel').click();
+  check('cancel: said, nothing changed', /^Not updated\. Cancelled\. Nothing was changed\.$/.test(await says(page, /Cancelled/)), await line(page));
+  const n = (await dev.state()).fwpieces;
+  await sleep(500);
+  check('cancel: no more pieces', (await dev.state()).fwpieces === n);
+  await install(page, firmware('2.1.4'));
+  await says(page, /device: [1-9]/);
+  await dev.get('/_mock/drop');
+  check('cut off: said after the reconnect', /^Not updated\. The connection was lost\. Nothing was changed\.$/.test(await says(page, /connection was lost/, 10000)), await line(page));
+  await install(page, firmware('2.1.4', { damaged: true }));
+  check('damaged: said', /What arrived was damaged/.test(await says(page, /damaged/, 15000)), await line(page));
+  await install(page, firmware('2.1.4'));
+  await says(page, /device: [1-9]/);
+  await page.close();
+  check('page closed: the device ends it', await until(async () => (await dev.state()).fwresult === 'disconnected', 3000), await dev.state());
+  check('none of it changed the firmware', (await dev.state()).fw === '2.1.3+mock');
+  check('older: no page errors', !page.errors.length, page.errors);
+});
+
+test('phone: fits', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwonline=2.1.4');
+  const page = await open(dev, '2.1.4', { width: 360, height: 740 });
+  await button(page, 'Check for updates').click();
+  await says(page, /available/);
+  await box(page).scrollIntoViewIfNeeded();
+  await shot(page, 'phone-available');
+  const over = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  check('phone: no sideways scrolling', (await over()) <= 0, await over());
+  await button(page, 'Update').click();
+  await shot(page, 'phone-ask');
+  const m = await modal(page).boundingBox();
+  check('phone: the question fits', m.x >= 0 && m.x + m.width <= 360, m);
+  await modal(page).locator('button', { hasText: 'Update' }).click();
+  await says(page, /downloads: [1-9]/);
+  await shot(page, 'phone-progress');
+  check('phone: progress fits', (await over()) <= 0);
+});
+
+run(async () => {
+  browser = await launch();
+  const words = process.argv.slice(2);
+  for (const [name, fn] of tests) {
+    if (words.length && !words.some((w) => name.includes(w))) continue;
+    console.log('-- ' + name);
+    await fn();
+  }
+  await browser.close();
+});
