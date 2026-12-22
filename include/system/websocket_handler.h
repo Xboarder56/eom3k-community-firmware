@@ -5,6 +5,7 @@
 #include "console.h"
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "util/json_text.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -72,6 +73,9 @@ enum {
     // With WS_BROADCAST_EVENTS, for the knob_light event: only one waits for the server at a time
     // (websocket_knob_light_wanted), so that it cannot take the places of the other events.
     WS_BROADCAST_KNOB_LIGHT = (1 << 3),
+
+    // Never for the phone (Phone Link): too large for its queue (doc/BLE.md 11.2).
+    WS_BROADCAST_NOT_PHONE = (1 << 4),
 };
 
 // Free bytes in front of a message's text for the header of its WebSocket frame, so that both go
@@ -204,6 +208,14 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
  * the network, the web server's task sends it.
  */
 esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags);
+
+/**
+ * The same for a message that `write` puts down as text (json_text_build), without a cJSON tree.
+ * Nothing is written while nobody is connected.
+ */
+esp_err_t websocket_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+);
 
 esp_err_t websocket_connect_to_bridge(const char* address, int port);
 

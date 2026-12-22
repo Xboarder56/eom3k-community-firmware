@@ -7,7 +7,7 @@
 static const char* TAG = "config_saver";
 
 enum {
-    // config_to_json and cJSON_Print, then fopen/fputs/fclose down the FAT and SD-over-SPI path,
+    // The settings' text, then fopen/fputs/fclose down the FAT and SD-over-SPI path,
     // then the configList broadcast. No fprintf of our own, but a card error logs (a full
     // vfprintf: NEWLIB_NANO_FORMAT is off) from inside sdspi, under the write: the recording
     // writer's figures (data_logger.c: 4096 left 1472 bytes with its own fprintf on the stack)

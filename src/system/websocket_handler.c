@@ -16,6 +16,7 @@
 #include "util/console_policy.h"
 #include "util/json_print.h"
 #include "util/json_scan.h"
+#include "util/json_text.h"
 #include "util/list.h"
 #include "util/phone_policy.h"
 #include "util/redact.h"
@@ -428,10 +429,11 @@ static void _broadcast_work(void* arg) {
 
 /**
  * Whether a broadcast may be queued now. Readings are dropped while a previous readings broadcast
- * is still pending (they are superseded by the next one anyway).
+ * is still pending (they are superseded by the next one anyway). Nobody connected: nothing to do.
  */
 static bool _broadcast_fits(int broadcast_flags) {
     bool readings = (broadcast_flags & WS_BROADCAST_READINGS) != 0;
+    if (_sessions <= 0) return false;
     _lock();
     bool skip = _server == NULL || _pending_jobs >= WS_BROADCAST_MAX_PENDING ||
                 (readings && _readings_pending);
@@ -440,7 +442,7 @@ static bool _broadcast_fits(int broadcast_flags) {
     if (_server == NULL) return false;
     if (readings) {
         _readings_skipped++;
-    } else if (_sessions > 0) {
+    } else {
         // Clients see no gap for it (readings have seq), so the log says it.
         ESP_LOGW(TAG, "Web server busy: an event or status message was not sent");
     }
@@ -500,6 +502,18 @@ esp_err_t websocket_broadcast(cJSON* root, int broadcast_flags) {
     phone_link_broadcast(root, broadcast_flags);
     if (!_broadcast_fits(broadcast_flags)) return ESP_OK;
     return _broadcast_block(json_print_with_room(root, WS_TEXT_ROOM), broadcast_flags);
+}
+
+esp_err_t websocket_broadcast_text(
+    void (*write)(json_text_t* text, void* arg), void* arg, int broadcast_flags
+) {
+    if (!(broadcast_flags & WS_BROADCAST_NOT_PHONE)) {
+        phone_link_broadcast_text(write, arg, broadcast_flags);
+    }
+    if (!_broadcast_fits(broadcast_flags)) return ESP_OK;
+    return _broadcast_block(
+        json_text_build(WS_TEXT_ROOM, false, write, arg, NULL), broadcast_flags
+    );
 }
 
 int websocket_client_count(void) {
