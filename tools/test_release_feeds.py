@@ -70,41 +70,37 @@ class ReleaseFeedsTest(unittest.TestCase):
         files = self.site()
         self.assertEqual(files["version.txt"], b"2.1.2")
         self.assertEqual(files["test/version.txt"], b"2.1.2")
-        # Each feed names the copy beside it, and it is the image that was given.
-        for feed, path in (("index.html", "firmware/"), ("test/index.html", "test/")):
-            path += "eom3k-firmware-2.1.2.bin"
-            asset = json.loads(files[feed])["assets"][0]
-            self.assertEqual(asset["url"], "https://owner.github.io/repo/" + path)
-            self.assertEqual(asset["name"], "eom3k-firmware-2.1.2.bin")
-            self.assertEqual(files[path], b"image of v2.1.2")
+        # Stable: the release's asset, which GitHub counts. Test: the copy beside the feed.
+        name = "eom3k-firmware-2.1.2.bin"
+        for feed, url in (("index.html", "https://github.com/owner/repo/releases/download/v2.1.2/"),
+                          ("test/index.html", "https://owner.github.io/repo/test/")):
+            self.assertEqual(json.loads(files[feed])["assets"][0],
+                             {"role": "image", "name": name, "url": url + name})
+        self.assertEqual(files["test/" + name], b"image of v2.1.2")
 
     def test_the_image_offered_before_stays_and_older_ones_go(self):
         for tag in ("v2.1.2", "v2.1.3-rc.1", "v2.1.3-rc.2", "v2.1.3-rc.3"):
             self.assertEqual(self.release(tag).returncode, 0)
-        self.assertEqual(self.images(), ["firmware/eom3k-firmware-2.1.2.bin",
-                                         "test/eom3k-firmware-2.1.3-rc.2.bin", "test/eom3k-firmware-2.1.3-rc.3.bin"])
+        self.assertEqual(self.images(), ["test/eom3k-firmware-2.1.3-rc.2.bin",
+                                         "test/eom3k-firmware-2.1.3-rc.3.bin"])
         self.assertEqual(self.site()["test/eom3k-firmware-2.1.3-rc.2.bin"], b"image of v2.1.3-rc.2")
         for tag in ("v2.1.3", "v2.1.4"):
             self.assertEqual(self.release(tag).returncode, 0)
-        self.assertEqual(self.images(), [folder + "eom3k-firmware-%s.bin" % v for folder in ("firmware/", "test/")
-                                         for v in ("2.1.3", "2.1.4")])
+        self.assertEqual(self.images(), ["test/eom3k-firmware-2.1.3.bin", "test/eom3k-firmware-2.1.4.bin"])
 
     def test_other_folders_of_the_site_stay(self):
         self.assertEqual(self.release("v2.1.2").returncode, 0)
         out = os.path.join(self.dir, "edit")
         subprocess.run(["git", "clone", "-q", "--branch", "gh-pages", self.remote, out], check=True)
-        for path in ("phone/index.html", "firmware/README.txt"):
-            os.makedirs(os.path.dirname(os.path.join(out, path)), exist_ok=True)
-            with open(os.path.join(out, path), "w") as handle:
-                handle.write("mine")
+        os.makedirs(os.path.join(out, "phone"))
+        with open(os.path.join(out, "phone", "index.html"), "w") as handle:
+            handle.write("mine")
         git = ["git", "-C", out, "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(git + ["add", "-A"], check=True)
         subprocess.run(git + ["commit", "-q", "-m", "x"], check=True)
         subprocess.run(git + ["push", "-q"], check=True)
         self.assertEqual(self.release("v2.1.3").returncode, 0)
-        files = self.site()
-        self.assertEqual(files["phone/index.html"], b"mine")
-        self.assertEqual(files["firmware/README.txt"], b"mine")
+        self.assertEqual(self.site()["phone/index.html"], b"mine")
 
     def test_a_wrong_or_empty_image_publishes_nothing(self):
         self.assertEqual(self.release("v2.1.3", self.image("v2.1.2")).returncode, 2)

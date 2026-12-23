@@ -295,9 +295,9 @@ of it with the firmware's own code, and not yet tried on a device.
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
   goes out in packed pieces of 4 KB, about 30 % of its size. Not yet timed on a device. For apps: `logGet`
   with `"binary"` and `"deflate"` ([doc/WebSocket.md](doc/WebSocket.md#logget)).
-- **The image of an online update comes from the same server as the update list.** Until now it came from
-  GitHub's release files, by way of a second server: 7.5 and 8.6 seconds passed before the first byte
-  (measured). It should save 6 to 7 of them, for 2.1.2 too.
+- **Test versions download sooner:** on the test channel the image now lies beside the update list. From
+  GitHub's release files, by way of a second server, 7.5 and 8.6 seconds passed before the first byte
+  (measured). Final releases still come from there, so that GitHub's download count includes them.
 - **Updates erase the flash in blocks of 64 KB,** which the chip does several times as fast as the same room
   in pieces of 4 KB: about 4 seconds of erasing for this firmware instead of 18 (typical chip data, not
   measured). Update via Internet erases the room for the image before it downloads: the progress stands

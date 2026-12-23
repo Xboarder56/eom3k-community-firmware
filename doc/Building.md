@@ -21,8 +21,9 @@ release it was built on (`tools/dev_version.py`):
 
 A channel only moves forward: publishing a version that is not newer than the one already offered
 is refused, so devices are never offered an older build (a deliberate rollback needs
-`FEED_FORCE=1`). The images lie on the same site as the feeds (stable: `firmware/`, test: `test/`), the
-one offered now and the one before it. Test builds are not GitHub Releases. A device with a test build will not be offered an older
+`FEED_FORCE=1`). The stable feed names the release's own file, so GitHub's download count of a release
+has its online updates too. The test channel's images lie beside its feed (the one offered now and the
+one before it), which starts the download sooner and is not counted. Test builds are not GitHub Releases. A device with a test build will not be offered an older
 stable release when switched back to the stable channel; it moves on at the next release (or flash
 a release over USB).
 

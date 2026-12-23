@@ -2,15 +2,15 @@
 """Write a device update feed into a copy of the gh-pages site.
 
 Two channels share the site:
-  stable  <pages>/             version.txt + index.html, the image in firmware/; only releases
+  stable  <pages>/             version.txt + index.html; changed only by releases
   test    <pages>/test/        version.txt + index.html + the image; test builds and releases
 
 The feed is the JSON the device's remote_update_url points at:
   {"version", "date", "assets": [{"role": "image", "name", "url"}]}
 
-The image lies on the same site, so that a device gets it over the connection to one server: a
-release asset is behind a redirect to a second one, 6 to 7 seconds before the first byte. The image
-the channel offered before stays too, for a device that has read the old feed (GitHub lets it be
+The stable feed names the release's asset: GitHub counts those downloads. The test channel's image
+lies on the same site, so that a device gets it from the feed's own server: a release asset is behind
+a redirect to a second one, 6 to 7 seconds before the first byte. The image it offered before stays too, for a device that has read the old feed (GitHub lets it be
 cached for 10 minutes); older ones go, so the site does not grow.
 
 Only the files of the chosen channel are replaced; the other channel is left as it is.
@@ -22,7 +22,7 @@ tags published out of order can never offer devices an older build. Set FEED_FOR
 older version on purpose (a rollback).
 
 Usage:
-  make_feed.py <pages-dir> stable <version> <image-url> [<image-file-to-host>]
+  make_feed.py <pages-dir> stable <version> <image-url>
   make_feed.py <pages-dir> test   <version> <image-url> [<image-file-to-host>]
 """
 import datetime
@@ -95,8 +95,8 @@ def write_feed(directory, version, name, url):
         json.dump(feed, f, separators=(",", ":"))
 
 
-def offered_image(directory, images):
-    """The file name of the image the channel offers now, if it lies in `images`; else None."""
+def offered_image(directory):
+    """The file name of the image the channel offers now, if it lies beside its feed; else None."""
     try:
         with open(os.path.join(directory, "index.html")) as f:
             name = json.load(f)["assets"][0]["name"]
@@ -104,20 +104,7 @@ def offered_image(directory, images):
         return None
     if not isinstance(name, str) or not IMAGE.match(name):
         return None
-    return name if os.path.isfile(os.path.join(images, name)) else None
-
-
-def host_image(images, image, name, keep):
-    """Put `image` into `images` as `name`; of the others only `keep` stays."""
-    if os.path.isdir(images):
-        for old in os.listdir(images):
-            if IMAGE.match(old) and old not in (name, keep):
-                os.remove(os.path.join(images, old))
-    if image:
-        if not IMAGE.match(name):
-            sys.exit("not a firmware image's name: %r" % name)
-        os.makedirs(images, exist_ok=True)
-        shutil.copyfile(image, os.path.join(images, name))
+    return name if os.path.isfile(os.path.join(directory, name)) else None
 
 
 def main():
@@ -138,23 +125,24 @@ def main():
         )
         sys.exit(NOT_NEWER)
 
-    images = os.path.join(pages, "firmware") if channel == "stable" else channel_dir
-    keep = offered_image(channel_dir, images)
     if channel == "stable":
-        host_image(images, image, name, keep)
+        if image:
+            sys.exit("stable images are release assets; pass only their URL")
         write_feed(pages, version, name, url)
     else:
-        # Everything else of the channel goes (nothing but its feed and images belongs there).
+        # Everything else in the folder goes: only the channel's feed and its images belong there.
+        keep = offered_image(channel_dir)
         previous = None
         if keep:
-            with open(os.path.join(images, keep), "rb") as f:
+            with open(os.path.join(channel_dir, keep), "rb") as f:
                 previous = f.read()
         shutil.rmtree(channel_dir, ignore_errors=True)
         os.makedirs(channel_dir)
         if previous is not None:
-            with open(os.path.join(images, keep), "wb") as f:
+            with open(os.path.join(channel_dir, keep), "wb") as f:
                 f.write(previous)
-        host_image(images, image, name, keep)
+        if image:
+            shutil.copyfile(image, os.path.join(channel_dir, name))
         write_feed(channel_dir, version, name, url)
 
     open(os.path.join(pages, ".nojekyll"), "a").close()
