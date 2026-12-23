@@ -162,7 +162,9 @@ cmd_system_restart(cJSON* command, cJSON* response, websocket_client_t* client) 
 
     if (verdict == RESTART_POLICY_GO) {
         _restart_pending = true;
-        if (xTaskCreate(&_restart_task, "ws_restart", RESTART_TASK_STACK, NULL, 2, NULL) != pdPASS) {
+        // On core 0: above the main task's priority, so not on its core (main.c, CONTROL_CORE).
+        if (xTaskCreatePinnedToCore(&_restart_task, "ws_restart", RESTART_TASK_STACK, NULL, 2, NULL, 0) !=
+            pdPASS) {
             _restart_pending = false;
             websocket_add_error(response, "Out of memory", "no_memory");
             return CMD_FAIL;

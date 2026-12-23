@@ -98,6 +98,77 @@ into `managed_components/`, which git ignores).
   and certificate-bundle checks of cross-signed roots (`CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY`,
   about 1 KB more heap during a TLS handshake).
 
+## Tasks and cores
+
+The ESP32 has two cores. The control side has core 1, the radios and the network have core 0:
+
+| Core | Tasks (priority) | Where it is named |
+|---|---|---|
+| 1 | `MAIN` (1): the control loop, the buttons and the knob, the screen and the menus. `PLUGIN` (0, the idle priority): the handlers of a toy's plugin, and the toys' writes | `src/main.c`, `CONTROL_CORE` |
+| 0 | `httpd` (5): the web server, which runs the WebSocket commands. `PHONE` (5): Phone Link's commands while no web server runs. `ws_restart` (2) | `src/system/http_server.c`, `src/system/phone_link.c`, `src/api/system.c` |
+| 0 | ESP-IDF's own: Wi-Fi (23), the Bluetooth controller (23) and host (21), `esp_timer` (22: the motor's pulse edges, the motor watchdog, the Wi-Fi retry), the event loop (20), mDNS (1), the start-up task (1) | the build's settings; the event loop in ESP-IDF's code |
+| either | lwIP's task (18), as in every release: it runs for a fraction of a millisecond at a time. The helpers of the idle priority, which never interrupt the main task: the recording's writer, the settings saver, the SD writer, a plugin's HTTP request, `serialCmd` | |
+
+**Why this is written down.** A task that names no core is placed by the scheduler, and ESP-IDF 4.4 and 6.x
+do that differently. 4.4 started the main task on core 1, which was idle. 6.x starts a new task on the core
+of the task that makes it, so the first 6.1 builds (up to 2.1.3-rc.1) ran the control loop on core 0, behind
+Wi-Fi, Bluetooth and the web server. On both versions a task's first float instruction also binds it to the
+core it runs on at that moment, for good: that is how the plugin task got its core, by chance, once a toy
+connected. So every task above the idle priority names its core, and only `MAIN` and `PLUGIN` name core 1.
+
+What it is worth, by a model and not by a measurement (ESP-IDF's own scheduler code, run on a computer with
+the firmware's tasks as amounts of work): with the control loop on core 0, the time between two control
+steps, 0.03 s, grew to as much as 0.12 s while a page was loaded and 0.39 s while a network was joined. With
+the cores as in the table it stays 0.03 s.
+
+**The plugin task is on the main task's core** because the main task waits for it: a toy plugin's handler
+runs under that plugin's lock, on either task. On core 0 the plugin task would stand still behind a page
+that is loaded or a network that is joined (for up to 0.4 s in that model), and with it the toys' writes, a
+stop among them, and a main task that waits for the lock. On core 1 it runs whenever the main task sleeps,
+which is once in every pass of its loop: in that model it has a pass about every 30 ms, and never more than
+61 ms apart, whatever the network does. Left to the scheduler it was alone on core 1 in most runs of
+2.1.3-rc.1 (54 of 60), with a pass every 20 ms: a toy's write now leaves about 5 ms later on average. With
+ESP-IDF 4.4, and with a 6.1 that names a core for the main task only, it was on core 0 in most runs (11 of
+12, 55 of 60).
+
+**What the two sides share,** and why none of it needed one core:
+- The motor: one module writes it (`src/system/motor_output.c`), under a spinlock that the control step
+  (core 1), the pulse edges and the watchdog (`esp_timer`, core 0) and a stop from any task all take. The
+  stop's latch and the motor's owner are changed under it too.
+- A crash on either core stops the other one first and then switches the motor's pin off by its registers
+  (`src/system/panic_motor_stop.c`): no lock.
+- Buttons and knob: the main task reads them itself, once per pass; no queue hands them over. A stop from
+  elsewhere (a page, the phone, the watchdog) is a counter the main task compares.
+- A recording: a ring with one writer (the control step) and one reader (the writer task), with atomic
+  indices; its requests under a spinlock.
+- The screen and the card share one SPI bus: a mutex that the writers hold around card use and that the
+  screen only tries (`src/system/sd_display_bus.c`).
+- A toy's write: the main task queues it under the connection's mutex, the plugin task sends it, and the
+  Bluetooth host's callbacks (core 0) set their flags under a spinlock.
+- Nothing in `src/` turns interrupts off or suspends the scheduler to keep another task out, and nothing
+  waits for another task without sleeping.
+
+One thing does depend on core 0: a task that sleeps for a number of ticks wakes when core 0 has counted
+the tick. Core 1 looks at its own tick, a moment later; if core 0 is late then (interrupts off, another
+interrupt), the main task sleeps one tick (10 ms) longer. ESP-IDF 4.4 worked the same way.
+
+**Checks:**
+- `python3 tools/task_cores_check.py` (CI): a task above the idle priority that names no core, a task
+  other than `MAIN` and `PLUGIN` on core 1, or a web server without its core fails. With `--built <env>`
+  it also reads the build's `sdkconfig.h` for ESP-IDF's own tasks.
+- `getState` has `cores`: `{"main": 1, "plugin": 1, "httpd": 0}` on a device that is right; the web page
+  shows it under Device > Diagnostics, and `tools/ws-stress/ws_contract.py` checks it. The main task also
+  logs its core when it starts.
+
+**At every ESP-IDF upgrade,** before the image goes on a device:
+1. Run the check with `--built`. A setting that was renamed fails there: find its new name.
+2. Read how the new kernel places a task that names no core, and what binds a task later (`tasks.c`,
+   `prvAddNewTaskToReadyList`; the coprocessor exception in the port's `portasm.S`).
+3. Look for tasks that ESP-IDF or a component now makes itself, and on which core: nothing above priority 1
+   belongs on core 1, but for lwIP's task.
+4. On the device: `getState` `cores` as above, and `controlGapMaxMs` after a session with a page open
+   (about 30 to 60 ms is normal).
+
 ## A local HAL build
 
 To try a HAL package that is not tagged yet (for example one made with the HAL's `make_dist.py`),
@@ -165,6 +236,8 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 
 - `python3 tools/radio_lock.py --built eom3k-idf61` checks the 6.1 build's radio settings against
   `tools/radio-config.lock`, as for `eom3k`.
+- `python3 tools/task_cores_check.py --built eom3k-idf61` checks that every task names its core and that
+  ESP-IDF's own tasks are on core 0 in that build ([Tasks and cores](#tasks-and-cores)).
 - CI builds the env in its own job (`build-idf61` in `.github/workflows/build.yml`), and the
   release and test-build workflows build it as the published image. Each first runs
   `tools/hal_tag_check.sh`, which fails when `hal_tag` is missing from eom-hal-dist, names another

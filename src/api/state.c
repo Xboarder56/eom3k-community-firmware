@@ -244,6 +244,21 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
             }
         }
     }
+    // The core each task is bound to (doc/IDF61.md, "Tasks and cores"): main and plugin 1, httpd 0.
+    int8_t main_core, plugin_core, httpd_core;
+    diagnostics_cores(&main_core, &plugin_core, &httpd_core);
+    cJSON* cores = cJSON_AddObjectToObject(response, "cores");
+    if (cores != NULL) {
+        const int8_t values[] = { main_core, plugin_core, httpd_core };
+        static const char* const names[] = { "main", "plugin", "httpd" };
+        for (size_t i = 0; i < 3; i++) {
+            if (values[i] == DIAGNOSTICS_CORE_NONE) {
+                cJSON_AddNullToObject(cores, names[i]);
+            } else {
+                cJSON_AddNumberToObject(cores, names[i], values[i]);
+            }
+        }
+    }
     if (cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "resetControlGap"))) {
         diagnostics_control_gap_reset();
     }

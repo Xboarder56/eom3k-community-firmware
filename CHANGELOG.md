@@ -247,6 +247,13 @@ of it with the firmware's own code, and not yet tried on a device.
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
+- **The control loop keeps a processor core of its own,** as up to 2.1.2. Left alone, ESP-IDF 6.1 puts it on
+  the core of Wi-Fi, Bluetooth and the web server (so in 2.1.3-rc.1), where a page being loaded or a network
+  being joined held up control steps and the device's STOP button, for up to 0.1 and 0.4 seconds. New: the task
+  that sends the toys' writes is on that core too. Up to 2.1.2 it mostly ran beside the network and could wait
+  as long; now it has its turn within 0.06 s. The web server and Phone Link's commands are on the network's
+  core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
+  ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics.
 - **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
   card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
@@ -373,8 +380,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
 - A reply that the network took only in part is finished, or the connection is closed.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
-  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse` and `phoneLink` in
-  `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
+  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink` and `cores`
+  in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
   recording names the pulses in its `events` column (`pulse=100/50`).
 - `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
   newest.
@@ -402,6 +409,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   merges from upstream working; it cannot detect a sensor fault.
 - Only `src/system/motor_output.c` writes the motor. Every build checks it (`tools/motor_owner_check.py`).
 - A failed assertion prints an address instead of file and line. The release has the ELF that turns it back.
+- Every task names its core: the control loop and the plugin task have core 1, the network side has core 0.
+  CI checks it (`tools/task_cores_check.py`), `getState` says it (`cores`), and
+  [doc/IDF61.md](doc/IDF61.md#tasks-and-cores) has what to check at an ESP-IDF upgrade.
 - The web page's tests are in `web/ui/tests` and run in CI. A release also publishes the phone page that
   matches it ([doc/Building.md](doc/Building.md#the-projects-web-pages)). `tools/ble-phone/ble_check.py`
   checks Phone Link from a computer.

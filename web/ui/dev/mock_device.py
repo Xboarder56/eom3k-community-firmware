@@ -33,7 +33,9 @@ each answering JSON:
                                      pluginControlBy), nopluginconfig=1 (firmware before
                                      pluginConfig: no hasSettings, no feature), btfail=1 (with
                                      cfg_bt_on=1: Bluetooth set on but not running, getState
-                                     btRunning false), owner=<name> (with mode=plugin: the plugin
+                                     btRunning false), cores=<main>,<plugin>,<httpd> (getState
+                                     cores; n for null, "none" for firmware before it),
+                                     owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
                                      sensorfault=1|0 (the pressure sensor stops giving readings:
@@ -311,7 +313,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "pack": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
                       "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
@@ -826,6 +828,8 @@ class Device:
             "btRunning": bool(self.config.get("bt_on", False)) and not self.hooks["btfail"], "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
+            **({} if self.hooks["cores"] == "none" else {"cores": dict(zip(
+                ("main", "plugin", "httpd"), (None if x == "n" else int(x) for x in self.hooks["cores"].split(","))))}),
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
             "clients": len(self.clients), "readingsSubscribers": sum(1 for x in self.clients if x.readings_ms),
             "fwVersion": self.fw, "millis": self.millis(),
@@ -1687,7 +1691,7 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k in ("calreject", "toperror", "fwend", "fwonline"):
+            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:

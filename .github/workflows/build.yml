@@ -66,6 +66,10 @@ jobs:
       - name: One module writes the motor (also checked by every build)
         run: python3 tools/motor_owner_check.py --self-test && python3 tools/motor_owner_check.py
 
+      # The control loop has core 1 and the network side core 0 (doc/IDF61.md, "Tasks and cores").
+      - name: Every task names its core
+        run: python3 tools/task_cores_check.py --self-test && python3 tools/task_cores_check.py
+
       # Every on-device menu drawn on the host with the firmware's own UI code (tools/ui-render):
       # a blank screen, a menu that no longer opens or a UI file that stops compiling fails here.
       - name: Device menus render (tools/ui-render --check)
@@ -80,6 +84,9 @@ jobs:
 
       - name: Radio settings lock (effective build config)
         run: python3 tools/radio_lock.py --built eom3k
+
+      - name: ESP-IDF's own tasks are on core 0 (effective build config)
+        run: python3 tools/task_cores_check.py --built eom3k
 
       - name: Upload firmware artifact (ESP-IDF 4.4, not released)
         uses: actions/upload-artifact@v7
@@ -136,6 +143,9 @@ jobs:
 
       - name: Radio settings lock (effective ESP-IDF 6.1 build config)
         run: python3 tools/radio_lock.py --built eom3k-idf61
+
+      - name: Every task names its core, and ESP-IDF's own are on core 0 (effective ESP-IDF 6.1 build config)
+        run: python3 tools/task_cores_check.py --built eom3k-idf61
 
       # bootloader.bin here is the 6.1 build's own; releases publish the 4.4 one (release.yml).
       - name: Upload firmware artifact

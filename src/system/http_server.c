@@ -149,6 +149,11 @@ static httpd_handle_t start_webserver(void) {
     // Wi-Fi is on.
     config.stack_size = 6144;
 
+    // On core 0, with the network tasks it serves. The default is either core, and the task then starts
+    // on the core of whoever starts the server: the main task's (wifi_manager_tick), where it would
+    // interrupt the control loop for every page and command (main.c, CONTROL_CORE).
+    config.core_id = 0;
+
     // When every slot is taken, drop the least recently used session instead of refusing new
     // clients. Stale sessions (peer vanished) otherwise lock everyone out.
     config.lru_purge_enable = true;

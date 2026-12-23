@@ -1,5 +1,6 @@
 #include "system/diagnostics.h"
 
+#include "esp_idf_version.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -62,4 +63,22 @@ void diagnostics_stacks(int32_t* main_bytes, int32_t* plugin_bytes, int32_t* cur
     *main_bytes = _free_stack(main_task_handle);
     *plugin_bytes = _free_stack(plugin_task_handle);
     *current_bytes = (int32_t)uxTaskGetStackHighWaterMark(NULL);
+}
+
+// The core a task is bound to: the one it was made for, or, for a task made for either core, the one
+// its first float instruction ran on (the kernel then keeps it there and writes that core here).
+static int8_t _core_of(TaskHandle_t task) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+    BaseType_t core = xTaskGetCoreID(task);
+#else
+    BaseType_t core = xTaskGetAffinity(task);
+#endif
+    return core == 0 || core == 1 ? (int8_t)core : DIAGNOSTICS_CORE_ANY;
+}
+
+void diagnostics_cores(int8_t* main_core, int8_t* plugin_core, int8_t* current_core) {
+    TaskHandle_t main_task = main_task_handle, plugin_task = plugin_task_handle;
+    *main_core = main_task == NULL ? DIAGNOSTICS_CORE_NONE : _core_of(main_task);
+    *plugin_core = plugin_task == NULL ? DIAGNOSTICS_CORE_NONE : _core_of(plugin_task);
+    *current_core = _core_of(NULL);
 }

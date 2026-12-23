@@ -123,6 +123,9 @@ jobs:
       - name: Radio settings lock (effective ESP-IDF 6.1 build config)
         run: python3 tools/radio_lock.py --built eom3k-idf61
 
+      - name: Every task names its core, and ESP-IDF's own are on core 0 (effective ESP-IDF 6.1 build config)
+        run: python3 tools/task_cores_check.py --built eom3k-idf61
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v7
         with:

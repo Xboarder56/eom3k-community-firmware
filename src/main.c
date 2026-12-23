@@ -57,6 +57,16 @@ static const char* TAG = "main";
 // roughly 12 KB left over to keep running (web server sessions, plugin requests).
 #define BT_MIN_FREE_HEAP BLUETOOTH_MIN_FREE_HEAP
 
+// The control side has core 1: the main task (the control loop, the buttons and the knob, the screen)
+// and the plugin task, which sends the toys' writes. All that belongs to the radios and the network is
+// on core 0 (Wi-Fi, Bluetooth, the timers, the web server, mDNS), so a page that is loaded or a network
+// that is joined does not hold up a control step or a stop. Named here and not left to the scheduler:
+// ESP-IDF 4.4 started the main task on the idle core 1, 6.x starts a new task on its maker's core 0,
+// and its first float instruction keeps a task on its core for good. doc/IDF61.md, "Tasks and cores",
+// has the whole list and what to check at every ESP-IDF upgrade (tools/task_cores_check.py, getState
+// "cores").
+#define CONTROL_CORE 1
+
 static StackType_t main_task_stack[MAIN_TASK_STACK_SIZE / sizeof(StackType_t)];
 static StaticTask_t main_task_tcb;
 
@@ -310,6 +320,14 @@ static bool boot_pending_verification(void) {
 }
 
 static void main_task(void* args) {
+    // Loud if a kernel ever starts it elsewhere (see CONTROL_CORE).
+    int core = xPortGetCoreID();
+    if (core == CONTROL_CORE) {
+        ESP_LOGI(TAG, "Main task on core %d", core);
+    } else {
+        ESP_LOGE(TAG, "Main task on core %d: it belongs on core %d", core, CONTROL_CORE);
+    }
+
     ui_open_page(&PAGE_EDGING_STATS, NULL);
     ui_reset_idle_timer();
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
@@ -524,24 +542,30 @@ void app_main() {
 
     print_boot_banner();
 
-    TaskHandle_t plugin_handle = xTaskCreateStatic(
+    // With the main task on its core: it runs whenever the main task sleeps, never behind the network
+    // side, and the main task, which waits for a plugin's handler that runs here, never waits for that
+    // side either. Left to the scheduler it was bound by chance, where its first handler ran.
+    TaskHandle_t plugin_handle = xTaskCreateStaticPinnedToCore(
         plugin_task,
         "PLUGIN",
         PLUGIN_TASK_STACK_SIZE / sizeof(StackType_t),
         NULL,
         tskIDLE_PRIORITY,
         plugin_task_stack,
-        &plugin_task_tcb
+        &plugin_task_tcb,
+        CONTROL_CORE
     );
 
-    TaskHandle_t main_handle = xTaskCreateStatic(
+    // It starts at once, beside the last lines here.
+    TaskHandle_t main_handle = xTaskCreateStaticPinnedToCore(
         main_task,
         "MAIN",
         MAIN_TASK_STACK_SIZE / sizeof(StackType_t),
         NULL,
         tskIDLE_PRIORITY + 1,
         main_task_stack,
-        &main_task_tcb
+        &main_task_tcb,
+        CONTROL_CORE
     );
 
     diagnostics_set_tasks(main_handle, plugin_handle);
