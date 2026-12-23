@@ -11,6 +11,7 @@
 #include "orgasm_control.h"
 #include "system/motor_output.h"
 #include "system/phone_link.h"
+#include "system/sd_display_bus.h"
 #include "system/websocket_handler.h"
 #include "util/phone_frame.h"
 #include "update_mode.h"
@@ -88,11 +89,13 @@ static void _restart_task(void* arg) {
         // An update that starts meanwhile takes over (it stops the recording itself).
         int64_t until_us = esp_timer_get_time() + RESTART_RECORDING_WAIT_MS * 1000LL;
         data_logger_reply_t reply;
+        sd_display_bus_hurry(true); // the writer does not pause for the screen
         data_logger_result_t result = data_logger_request(false, RESTART_RECORDING_WAIT_MS, &reply);
         while (data_logger_file_open() && esp_timer_get_time() < until_us &&
                !update_mode_active()) {
             vTaskDelay(pdMS_TO_TICKS(50));
         }
+        sd_display_bus_hurry(false);
         ESP_LOGI(
             TAG,
             "Recording stopped for restart: result %d, %s",

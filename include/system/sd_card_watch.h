@@ -23,8 +23,8 @@ extern "C" {
  */
 
 /**
- * After using the card, on the task that used it: not the control loop, and without
- * sd_display_bus's lock. ok: it worked. Otherwise it reads from the card to see if it is there.
+ * After using the card, on the task that used it, not the control loop. ok: it worked. Otherwise it
+ * reads from the card to see if it is there.
  */
 void sd_card_watch_used(bool ok);
 

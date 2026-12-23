@@ -66,6 +66,7 @@ static bool _write_screenshot(const sd_job_t* job) {
 }
 
 static void writer_task(void* arg) {
+    sd_display_bus_background_writer();
     for (;;) {
         sd_job_t job;
         portENTER_CRITICAL(&lock);
@@ -82,17 +83,12 @@ static void writer_task(void* arg) {
         int64_t start_us = esp_timer_get_time();
         bool ok;
         file_replace_result_t result = FILE_REPLACE_OK;
-        // The card shares its SPI bus with the screen: while this holds it, the control loop
-        // skips screen updates instead of waiting for the card (system/sd_display_bus.h). No log
-        // line inside: logging is slow and the screen waits.
-        sd_display_bus_lock_for_card();
         if (job.kind == SD_JOB_SCREENSHOT) {
             ok = _write_screenshot(&job);
         } else {
             result = file_replace_text(job.path, job.data, job.len);
             ok = result == FILE_REPLACE_OK;
         }
-        sd_display_bus_unlock_card();
         sd_card_watch_used(ok);
         if (job.kind == SD_JOB_SCREENSHOT) {
             ESP_LOGI(TAG, "Screenshot %s: %s", job.path, ok ? "saved" : "failed");
@@ -201,9 +197,8 @@ void sd_writer_poll(void) {
     if (retry) _start();
 }
 
-bool sd_writer_flush(uint32_t timeout_ms) {
+static bool _wait_idle(uint32_t timeout_ms) {
     int64_t begin = esp_timer_get_time();
-    _start();
     for (;;) {
         portENTER_CRITICAL(&lock);
         bool idle = queue.count == 0 && !running;
@@ -213,4 +208,12 @@ bool sd_writer_flush(uint32_t timeout_ms) {
         TickType_t ticks = pdMS_TO_TICKS(10);
         vTaskDelay(ticks > 0 ? ticks : 1);
     }
+}
+
+bool sd_writer_flush(uint32_t timeout_ms) {
+    _start();
+    sd_display_bus_hurry(true); // as config_saver_flush
+    bool idle = _wait_idle(timeout_ms);
+    sd_display_bus_hurry(false);
+    return idle;
 }

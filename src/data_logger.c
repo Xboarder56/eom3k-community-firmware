@@ -82,9 +82,9 @@ static struct {
 /**
  * The writer task of the open recording: it chooses the file's name, opens it and writes the
  * header, then is the only one that writes to it, until it closes it. The control task only pushes
- * rows into the ring, from the start on: rows wait there while the file is being opened. The
- * writer holds sd_display_bus while it uses the card, so a slow, failing or missing card never
- * holds up the main loop.
+ * rows into the ring, from the start on: rows wait there while the file is being opened. A slow,
+ * failing or missing card never holds up the main loop, which only tries for the bus it shares with
+ * the screen; the writer pauses for a waiting frame (system/sd_display_bus.h), up to 40 ms at a time.
  *
  * `task` is non-NULL from the start until the writer has closed the file (or found it could not
  * open it) and freed the ring (under marker_lock). The control task sets `ring` and `when` before
@@ -234,8 +234,8 @@ static uint32_t note_stack(void) {
 }
 
 /**
- * On the writer, holding the bus: choose the name, open the file and write the header. NULL, with
- * the reason logged, if any of it fails.
+ * On the writer: choose the name, open the file and write the header. NULL, with the reason logged,
+ * if any of it fails.
  *
  * Named by the local time once the clock is set (SNTP or WebSocket setTime), before that by the
  * start's number and the seconds since it, never 1970. A name already on the card gets "-1" to
@@ -302,9 +302,8 @@ static FILE* writer_open(void) {
 }
 
 static void writer_task(void* arg) {
-    sd_display_bus_lock_for_card();
+    sd_display_bus_background_writer();
     FILE* file = writer_open();
-    sd_display_bus_unlock_card();
     bool ok = file != NULL;
 
     portENTER_CRITICAL(&marker_lock);
@@ -331,7 +330,6 @@ static void writer_task(void* arg) {
         // Not opened: nothing to write, but the ring stays until the control task has let go of
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
-            sd_display_bus_lock_for_card();
             sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             int64_t now_us = esp_timer_get_time();
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
@@ -339,7 +337,6 @@ static void writer_task(void* arg) {
                 if (ok) ok = fflush(file) == 0 && fsync(fileno(file)) == 0;
             }
             if (stopping && fclose(file) != 0) ok = false;
-            sd_display_bus_unlock_card();
 
             if (!ok) {
                 portENTER_CRITICAL(&marker_lock);
