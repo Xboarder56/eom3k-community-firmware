@@ -60,7 +60,6 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
         return;
     }
 
-    ESP_LOGI(TAG, "Read File: %s", full_path);
     if (fs_strcmp_ext(dir->d_name, ".json")) return;
 
     // Validate language:
@@ -68,6 +67,9 @@ static void _dir_result(const char* path, struct dirent* dir, void* argp) {
     // Most .json files on a card are plugins and settings: not worth parsing here, on the main task,
     // nor worth the memory to read them (a plugin file can be 48 KB, about all there is).
     if (!file_contains(full_path, "\"language\"")) return;
+    // Logged only for a file that is read: this is called for every file on the card, each
+    // recording too, and a line on the console holds up the main task for about 7 ms.
+    ESP_LOGI(TAG, "Read File: %s", full_path);
     char* buffer = NULL;
     fs_read_file(full_path, &buffer);
     if (buffer == NULL) return;

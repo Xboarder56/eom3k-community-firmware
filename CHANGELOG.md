@@ -330,6 +330,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A plugin's errors are shown at most every 10 seconds. Fifty a second made the menus unusable.
 - Long setting titles move through their bar, large numbers are shown whole, speeds also in percent.
 - UI Settings > Language: changing it twice crashed the device, and opening it could take nearly all memory.
+- Opening UI Settings > Language held up the control loop and the STOP button while it wrote a line to the
+  console for every file on the card: 0.3 seconds with 30 recordings, over 2 with 300. Now 0.1 to 0.2
+  (calculated with the firmware's own code on a computer).
 
 **SD card and settings**
 - "Saved!" was shown although the setting could not be written. The screen now says "Not saved: check the SD
