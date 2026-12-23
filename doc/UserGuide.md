@@ -675,8 +675,8 @@ the knob work as always: a speed set with the knob takes the motor over from the
 
 ## The stop button and the controls lock
 
-**The middle button (STOP) on the main screen always stops the motor**, as soon as it goes down and
-however long you hold it, even while a message is showing. Other buttons only close the message.
+**The middle button (STOP) on the main screen stops the motor**, as soon as it goes down and
+however long you hold it, even while a message is showing. The one exception is the controls lock, below. Other buttons only close the message.
 Each press also sends toys and wired accessories a stop, even if the motor is off already (since
 2.1.3): if a toy keeps running, press STOP again.
 A button you catch together with STOP does nothing. Neither does one you let go after the screen has

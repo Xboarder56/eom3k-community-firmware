@@ -5,6 +5,8 @@
   "wifi_on": true,
   "bt_display_name": "Edge-o-Matic 3000",
   "bt_on": false,
+  "phone_link_on": false,
+  "phone_link_lease_ms": 3000,
   "force_bt_coex": false,
   "store_command_history": true,
   "console_basic_mode": false,

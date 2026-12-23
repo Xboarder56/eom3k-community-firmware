@@ -36,4 +36,4 @@ python3 tools/replay/test_web.py                             # the web page's te
 
 The firmware files are compiled as they are, so the tool cannot drift from the firmware: change
 `src/orgasm_control.c` and the next run of `replay.py` rebuilds with it. Nothing here goes into
-the firmware image, and no recording, real or synthetic, is kept in the repository.
+the firmware image. No real recording is kept in the repository; `web/example/` has a made-up one.

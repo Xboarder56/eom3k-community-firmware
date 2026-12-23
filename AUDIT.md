@@ -41,7 +41,10 @@ These are known and intended: the owner's decisions, or the original firmware's 
 fork keeps. Do not report them as findings. If you have a new fact, ask.
 
 - **No password, token or confirmation for the local network.** Any program there can do everything
-  a user can. The Origin check for firmware updates keeps out other web pages, not programs.
+  a user can. The Origin check for firmware updates keeps out other web pages, not programs. This
+  covers the Wi-Fi password too: `configList` sends it in plain text to every client, in the reply
+  and in the message after each change. `configSchema` marks it as secret; plugins and the Remote
+  Console do not get it.
 - **Firmware images are not signed.** The check before an install proves the format, not the author.
 - **A Wi-Fi network without a password can be joined.** The docs warn what that means.
 - **STOP is the middle button of the main screen,** not of every screen. While the controls are
@@ -59,10 +62,6 @@ fork keeps. Do not report them as findings. If you have a new fact, ask.
 - **Releases publish the ESP-IDF 4.4 bootloader.** The 6.1 one has not run on a device.
 - **A plugin with a permission may use it fully.** One with `motor:write` can run the motor at full
   speed. Browse plugins shows permissions and warnings before an install.
-
-Known and not decided: `configList` sends the Wi-Fi password in plain text to every client on the
-network, in the reply and in the message after each change. `configSchema` only marks it as
-secret. Plugins and the Remote Console do not get it.
 
 ## Before you start
 

@@ -1029,8 +1029,8 @@ readings. Supports `nonce`. The reply is `{"clients": [...]}`, one object per co
 |readingsDropped|Numeric|As in `getState`, for that connection|
 |lastCommandAgoMs|Numeric|How long ago it last sent a command, ms. Absent if it has sent none|
 
-The device has no access control on its network (no password, token or Origin check: the owner's
-decision), so any client on the network can see these addresses, as it can already do everything
+The device has no access control on its network (no password or token, and an Origin check only for
+firmware updates: the owner's decision), so any client on the network can see these addresses, as it can already do everything
 else.
 
 ```json

@@ -10,7 +10,7 @@ doc/BLE.md, then the script, then run
 
 ```
 python3 test/ble_vectors/gen_vectors.py          # rewrite vectors.json
-python3 test/ble_vectors/gen_vectors.py --check  # CI: exit 1 if vectors.json is out of date
+python3 test/ble_vectors/gen_vectors.py --check  # exit 1 if vectors.json is out of date (by hand: CI does not run it)
 ```
 
 ## Conventions

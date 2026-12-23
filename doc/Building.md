@@ -90,7 +90,7 @@ releases with a SemVer suffix, e.g. `v2.1.0-rc.1.xb.1`.
 
 Plugins go on the SD card as `/plugins/<name>/plugin.json`, by hand or over the network with
 `python3 tools/plugin_install.py <device-ip> plugin.json`; see
-[eom-plugins](https://github.com/MausTec/eom-plugins) and [mt-sdk](https://github.com/MausTec/mt-sdk),
+[eom3k-community-plugins](https://github.com/Xboarder56/eom3k-community-plugins) and [mt-sdk](https://github.com/MausTec/mt-sdk),
 and [doc/PluginHostAPI.md](PluginHostAPI.md) for the functions this fork adds.
 
 
