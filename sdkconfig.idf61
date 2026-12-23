@@ -146,3 +146,8 @@ CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
 # Room for 32 pieces of long Bluetooth writes instead of 64, 12 bytes each. The longest a phone can send
 # is 512 bytes (doc/BLE.md, section 4): 29 pieces of 18 bytes on the shortest link (MTU 23).
 CONFIG_BT_NIMBLE_ATT_MAX_PREP_ENTRIES=32
+
+# Only warnings and errors from the Bluetooth stack: it wrote a line to the console for every packet, and
+# the task that takes the phone's commands and the toys' answers waited for it (0.087 ms a byte).
+# CONFIG_BT_NIMBLE_LOG_LEVEL_INFO is not set
+CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y

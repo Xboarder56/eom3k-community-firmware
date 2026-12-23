@@ -21,7 +21,22 @@ extern "C" {
 void knob_light_set(uint8_t r, uint8_t g, uint8_t b);
 void knob_light_set_brightness(uint8_t brightness);
 
-/** The colour as 0xRRGGBB, as last set; 0 (off) before the first, or at brightness 0. */
+/**
+ * The start's light show: red, green, blue, KNOB_LIGHT_SHOW_STEP_MS each. Nothing waits for it: the
+ * device starts meanwhile, and the show goes on over the main screen (up to 2.1.2 the start waited for
+ * every colour). A colour set during it is kept and shown when it ends.
+ *
+ * knob_light_show_start: the start (main.c), with red.
+ * knob_light_show_tick: now and then during the start, then on every pass of the main loop.
+ * knob_light_show_yield: the main screen is there. From now on the next colour set ends the show at once:
+ *   the light then has something to say (AUTO, a mark, a plugin's colour).
+ */
+#define KNOB_LIGHT_SHOW_STEP_MS 1000
+void knob_light_show_start(uint32_t now_ms);
+void knob_light_show_tick(uint32_t now_ms);
+void knob_light_show_yield(void);
+
+/** The colour the light has, as 0xRRGGBB; 0 (off) before the first is set, or at brightness 0. */
 uint32_t knob_light_get(void);
 
 /** "#rrggbb" into out (8 bytes). */

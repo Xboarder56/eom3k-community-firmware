@@ -260,10 +260,11 @@ of it with the firmware's own code, and not yet tried on a device.
   core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
   ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics, and
   beside the longest control gap the longest wait of that task, which is what a device has to confirm.
-- **The start no longer waits for its own lights.** The knob still turns red, then green while the network is
-  prepared and blue for Bluetooth, each for as long as that step takes. It used to hold each colour to a full
-  second and then fade the screen for 0.4 s. With Wi-Fi off the main screen is there about 2 seconds sooner
-  (calculated with the firmware's own code on a computer: 1.2 s after the boot loader instead of 3.4).
+- **The start no longer waits for its own lights.** The knob still turns red, green and blue for a second
+  each, now while the device starts and over the main screen. Pressing AUTO, or anything else that sets the
+  light, ends it. The start used to wait for every colour and then fade the screen for 0.4 s. With Wi-Fi off
+  the main screen is there about 2 seconds sooner (calculated with the firmware's own code on a computer:
+  1.2 s after the boot loader instead of 3.4).
 - **The start does not wait for Wi-Fi.** The main screen, the knob, the buttons and AUTO are there about 1.3
   seconds after the boot loader, also with the router off. The start used to stand still until the network was
   joined: 3 to 8 seconds on devices, up to 30 and more without the router. The network is now joined

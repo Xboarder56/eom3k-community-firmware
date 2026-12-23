@@ -255,6 +255,7 @@ static void loop_task(void* args) {
         last_sample_ms = sample_ms;
         if (websocket_readings_wanted()) api_broadcast_readings();
     }
+    knob_light_show_tick((uint32_t)millis());
     api_broadcast_knob_light();
 
     // Periodically print memory diagnostics
@@ -343,6 +344,8 @@ static void main_task(void* args) {
     ui_open_page(&PAGE_EDGING_STATS, NULL);
     ui_reset_idle_timer();
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    // The start's colours go on over the main screen, until something else sets the light.
+    knob_light_show_yield();
 
     bool pending = boot_pending_verification();
     TickType_t previous_loop = xTaskGetTickCount();
@@ -477,10 +480,10 @@ void app_main() {
     event_manager_register_handler(EVT_SENSOR_FAULT, on_sensor_fault, NULL);
 
     // Configure hardware from saved settings
-    // Red = preboot
     eom_hal_set_sensor_sensitivity(Config.sensor_sensitivity);
     knob_light_set_brightness(Config.led_brightness);
-    knob_light_set(255, 0, 0);
+    // Red, green, blue, a second each. The start does not wait for them (ui/knob_light.h).
+    knob_light_show_start((uint32_t)millis());
 
     // Show splash screen
     ui_open_page(&SPLASH_PAGE, NULL);
@@ -494,11 +497,7 @@ void app_main() {
         ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
     }
 
-    // The knob's light says how far the start is: red up to here, green while the network is prepared,
-    // blue for Bluetooth, and then the main screen's own. Each colour lasts as long as its step takes:
-    // the start does not wait for the light (it used to hold each colour to a full second).
-    // Green = prepare Networking
-    knob_light_set(0, 255, 0);
+    knob_light_show_tick((uint32_t)millis());
 
     ESP_LOGI(TAG, "Heap before Wi-Fi: free %u", esp_get_free_heap_size());
     wifi_manager_init();
@@ -508,8 +507,7 @@ void app_main() {
     // The network is joined last, below, and the start does not wait for it.
     bool wifi_join = Config.wifi_on && Config.wifi_ssid[0] != '\0';
 
-    // Blue = Bluetooth
-    knob_light_set(0, 0, 255);
+    knob_light_show_tick((uint32_t)millis());
 
     // The phone list, before Bluetooth starts (Phone Link, doc/BLE.md).
     phone_link_init();

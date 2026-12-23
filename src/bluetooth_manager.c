@@ -746,7 +746,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
     struct ble_hs_adv_fields fields;
     int rc;
 
-    ESP_LOGI(TAG, "blecent_gap_event(%d)", event->type);
+    ESP_LOGD(TAG, "blecent_gap_event(%d)", event->type);
 
     switch (event->type) {
     case BLE_GAP_EVENT_DISC:
@@ -757,7 +757,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
         }
 
         if (fields.name_len > 1) {
-            ESP_LOGI(TAG, "BLE_GAP_EVENT_DISC: \"%.*s\"", fields.name_len, (char*)fields.name);
+            ESP_LOGD(TAG, "BLE_GAP_EVENT_DISC: \"%.*s\"", fields.name_len, (char*)fields.name);
             if (_scan_callback != NULL) {
 
                 peer_t peer = { 0 };
@@ -772,7 +772,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
                 _scan_callback(&peer, _scan_arg);
             }
         } else {
-            ESP_LOGI(
+            ESP_LOGD(
                 TAG,
                 "BLE_GAP_EVENT_DISC: Incomplete Name! \"%.*s\"",
                 fields.name_len,
@@ -900,7 +900,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
 
     case BLE_GAP_EVENT_NOTIFY_RX:
         /* Peer sent us a notification or indication. */
-        ESP_LOGI(
+        ESP_LOGD(
             TAG,
             "received %s; conn_handle=%d attr_handle=%d "
             "attr_len=%d",

@@ -63,6 +63,52 @@ void test_knob_light_report_rate(void) {
     TEST_ASSERT_TRUE(knob_light_report_due(&w, 2, 0x000000B8u));  // 200 ms later
 }
 
+static uint32_t hal_colour(void) {
+    return ((uint32_t)hal_rgb[0] << 16) | ((uint32_t)hal_rgb[1] << 8) | hal_rgb[2];
+}
+
+// The start's colours, a second each; a colour set meanwhile is there afterwards.
+void test_knob_light_show_runs_through(void) {
+    knob_light_set_brightness(128);
+    const uint32_t t = 0xFFFFFE00u; // across the clock's wrap
+    knob_light_show_start(t);
+    TEST_ASSERT_EQUAL_HEX32(0xFF0000, hal_colour());
+    knob_light_set(1, 2, 3); // the start sets the mode's colour
+    TEST_ASSERT_EQUAL_HEX32(0xFF0000, hal_colour());
+    knob_light_show_yield();
+    knob_light_show_tick(t + 999);
+    TEST_ASSERT_EQUAL_HEX32(0xFF0000, hal_colour());
+    knob_light_show_tick(t + 1000);
+    TEST_ASSERT_EQUAL_HEX32(0x00FF00, hal_colour());
+    TEST_ASSERT_EQUAL_HEX32(0x00FF00, knob_light_get());
+    knob_light_show_tick(t + 2000);
+    TEST_ASSERT_EQUAL_HEX32(0x0000FF, hal_colour());
+    hal_rgb_calls = 0;
+    knob_light_show_tick(t + 2999);
+    TEST_ASSERT_EQUAL(0, hal_rgb_calls); // written on a change only
+    knob_light_show_tick(t + 3000);
+    TEST_ASSERT_EQUAL_HEX32(0x010203, hal_colour());
+    TEST_ASSERT_EQUAL_HEX32(0x010203, knob_light_get());
+    hal_rgb_calls = 0;
+    knob_light_show_tick(t + 60000);
+    TEST_ASSERT_EQUAL(0, hal_rgb_calls);
+}
+
+// With the main screen there, a colour that is set (AUTO, a mark, a plugin) ends the show for good.
+void test_knob_light_show_yields(void) {
+    knob_light_set_brightness(128);
+    knob_light_show_start(0);
+    knob_light_set(0, 0, 255);
+    knob_light_show_yield();
+    knob_light_show_tick(1200);
+    TEST_ASSERT_EQUAL_HEX32(0x00FF00, hal_colour());
+    knob_light_set(200, 55, 0);
+    TEST_ASSERT_EQUAL_HEX32(0xC83700, hal_colour());
+    TEST_ASSERT_EQUAL_HEX32(0xC83700, knob_light_get());
+    knob_light_show_tick(2100);
+    TEST_ASSERT_EQUAL_HEX32(0xC83700, hal_colour());
+}
+
 // ---- nothing in src/ sets the light around the wrapper ----
 
 static char root[512];

@@ -805,6 +805,8 @@ void test_plugin_parts_not_walked(void);
 void test_plugin_parts_duplicate_sections(void);
 void test_knob_light_set_stores_and_forwards(void);
 void test_knob_light_report_rate(void);
+void test_knob_light_show_runs_through(void);
+void test_knob_light_show_yields(void);
 void test_knob_light_no_direct_hal_calls(void);
 // test_name_cut.c
 void test_name_cut_short_names_are_copied_whole(void);
@@ -1399,6 +1401,8 @@ int main(void) {
     RUN_TEST(test_plugin_parts_duplicate_sections);
     RUN_TEST(test_knob_light_set_stores_and_forwards);
     RUN_TEST(test_knob_light_report_rate);
+    RUN_TEST(test_knob_light_show_runs_through);
+    RUN_TEST(test_knob_light_show_yields);
     RUN_TEST(test_knob_light_no_direct_hal_calls);
     RUN_TEST(test_name_cut_short_names_are_copied_whole);
     RUN_TEST(test_name_cut_long_names_end_at_the_limit);
