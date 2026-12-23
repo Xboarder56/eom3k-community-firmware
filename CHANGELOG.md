@@ -322,6 +322,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   away until a restart. A device that started while the router was off now gets its control page too.
 - With several access points it joins the strongest one, not the first it finds. It still does not change over
   while the link holds.
+- The clock was set by the time server half a minute after the start at the earliest, and up to two and a
+  half minutes after a network that came later. The time server is now asked when the network is there: within
+  5 seconds. A recording or a screenshot made before that has no date in its name.
 - The web page stayed on "connecting" on iPhones when the device's address had 20 characters or more.
 - Names of 32 characters and keys of 64 hex digits lost their last character.
 - Networking > Connect to ... says why it failed, for example "Wrong password?" or "Network not found.", and

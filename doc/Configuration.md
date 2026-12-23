@@ -526,7 +526,8 @@ A recording holds up to 15 seconds of readings in memory between writes to the c
 ### Recording names
 
 A recording is named by the local time it starts: `log-YYYYMMDD-HHMMSS.csv`. The device's clock
-is set from the internet (SNTP) once Wi-Fi is connected, or by an app with the WebSocket `setTime`
+is set from the internet (SNTP) once Wi-Fi is connected (*2.1.3* within about 5 seconds of that; before,
+half a minute after the start or later), or by an app with the WebSocket `setTime`
 command if the network has no internet. Until then the clock reads 1970, and a recording is named
 `log-boot<N>-<SSSSSS>.csv` instead: `N` counts the device's starts, `SSSSSS` is the seconds since
 this start (`log-boot12-000345.csv`). If a name is already on the card, `-1` to `-9` is added
