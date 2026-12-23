@@ -352,6 +352,10 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   (calculated with the firmware's own code on a computer).
 
 **SD card and settings**
+- The screen stood still while a file was written: 0.5 to 1 second for the settings, 0.3 to 0.9 for a
+  screenshot, 0.2 every 15 seconds of a recording, longer with many recordings on the card. Now it is 0.1 at
+  most; writing takes up to a half longer for it. Calculated with the firmware's own code on a computer; not
+  yet tried on a device.
 - "Saved!" was shown although the setting could not be written. The screen now says "Not saved: check the SD
   card."
 - A card taken out while the device runs is noticed at the next write.
