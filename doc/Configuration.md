@@ -717,8 +717,10 @@ One of these tasks at a time has a file under way. The card shares its SPI bus w
 while a command to the card runs, the screen skips its updates (and catches up afterwards) instead of
 the loop waiting. Up to 2.1.2 the screen stood still until the whole file was written. Since 2.1.3 the
 task pauses between two commands when a picture waits, so the screen stands still for about 0.1 s at a
-time. It does not pause while somebody waits for it: a client's command, a restart, or a recording
-whose rows have waited for a second. (Calculated on a computer, not yet tried on a device.)
+time. It does not pause while somebody waits for it: a client's command, a restart, or a recording,
+whose rows wait in memory until another file is written. So while a recording is open, a changed setting
+still keeps the screen still for 0.5 to 1 s; the recording's own writes do not. (Calculated on a
+computer, not yet tried on a device.)
 
 **A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
 to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is

@@ -13,8 +13,6 @@ enum {
     WORK_TICKS = 5,
     // How long the screen waits for a card command while no background writer has a file under way.
     WAIT_TICKS = 2,
-    // How long one background writer waits for another before that one no longer pauses for the screen.
-    PATIENCE_MS = 1000,
 };
 
 static StaticSemaphore_t lock_buffer;
@@ -42,10 +40,15 @@ void sd_display_bus_init(void) {
 
 bool sd_display_bus_try_lock_for_display(void) {
     if (lock == NULL) return true;
-    // While a background writer has a file under way, only a try: it pauses for the screen, and commands to
-    // the card can be long then. At other times nobody pauses, and a client that reads a recording could
-    // keep the screen out for seconds: then it waits, for one card read as a rule.
-    bool taken = xSemaphoreTake(lock, writer != NULL ? 0 : WAIT_TICKS) == pdTRUE;
+    bool taken = false;
+    if (writer == NULL) {
+        // Nobody pauses for the screen now, and a client that reads a recording could keep it out for
+        // seconds: so it waits, for one card read as a rule.
+        taken = xSemaphoreTake(lock, WAIT_TICKS) == pdTRUE;
+    } else if (__atomic_load_n(&hurried, __ATOMIC_ACQUIRE) == 0) {
+        // A background writer has a file under way and pauses for the screen. Its commands can be long.
+        taken = xSemaphoreTake(lock, 0) == pdTRUE;
+    } // else somebody waits for that file: it takes no longer than if there were no screen
     screen_waits = !taken;
     return taken;
 }
@@ -63,13 +66,9 @@ void sd_display_bus_writing(bool begins) {
         xSemaphoreGive(writing);
         return;
     }
-    // A whole file at a time: a card is slow at every change from one to the other. A recording's rows wait
-    // in memory for a settings save meanwhile, for a few seconds at most (data_logger.c, WRITER_RING_ROWS).
-    if (xSemaphoreTake(writing, pdMS_TO_TICKS(PATIENCE_MS)) != pdTRUE) {
-        sd_display_bus_hurry(true);
-        xSemaphoreTake(writing, portMAX_DELAY);
-        sd_display_bus_hurry(false);
-    }
+    // A whole file at a time: a card is slow at every change from one to the other, and a recording that
+    // took turns with a settings save lost rows.
+    xSemaphoreTake(writing, portMAX_DELAY);
     writer = xTaskGetCurrentTaskHandle();
 }
 
@@ -77,7 +76,7 @@ void sd_display_bus_hurry(bool begins) {
     __atomic_add_fetch(&hurried, begins ? 1 : -1, __ATOMIC_ACQ_REL);
 }
 
-// Nobody waits for what this task does: no client, no restart and no other writer, and no task of a higher
+// Nobody waits for what this task does: no client, no restart and no recording, and no task of a higher
 // priority for a lock it holds, such as the file system's (that task lends it its priority until then).
 static bool _nobody_waits(void) {
     return __atomic_load_n(&hurried, __ATOMIC_ACQUIRE) == 0 &&
