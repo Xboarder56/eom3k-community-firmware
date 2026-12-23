@@ -12,6 +12,11 @@ extern "C" {
 esp_err_t http_server_init(void);
 esp_err_t http_server_connect(void);
 void http_server_disconnect(void);
+/**
+ * The server is being stopped, and the task that stops it waits for the server's own task. A page
+ * load under way then ends as it would with somebody else waiting (web_ui.c). Any task.
+ */
+bool http_server_stopping(void);
 /** The scheme and the port the running server was started with (the settings may have changed since). */
 void http_server_get_address(bool* https, uint16_t* port);
 /**

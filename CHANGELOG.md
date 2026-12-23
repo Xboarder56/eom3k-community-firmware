@@ -346,6 +346,12 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A lock text or setting cut inside a special character took every browser offline.
 
 **Web page**
+- Over weak Wi-Fi the page did not arrive: a load was cut off after 2 seconds, and one lost packet alone
+  takes 1.5. A load now has up to 8 seconds while it keeps nobody waiting: no other page or app connected, no
+  phone. When somebody connects meanwhile, the load ends as before (2 seconds after its start, or at once
+  when they are over), so a STOP from a page or an app never waits longer for a page load than it did.
+  Calculated with the firmware's own code on a computer: the page then arrives with round trips of up to
+  0.5 s, or 0.4 s and a lost packet (0.1 s, or 0.02 s and a lost packet, before). Not yet tried on a device.
 - Tall clenches were cut off in the charts, by up to 28 %. Gaps without readings were drawn as a straight
   line.
 - Denials and rounds have the same numbers everywhere, and the session time says when the page missed a part.

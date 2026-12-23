@@ -859,7 +859,9 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
 - `configSave`: up to 4 s, waiting for the settings saver to write the card (a card that takes
   longer is answered `save_failed` while the save goes on);
 - a browser loading the web page (`GET /`, [WebUI.md](WebUI.md)): about 2 s at most once its
-  request has arrived, as the page is cut off then; several loads queued one after another add up;
+  request has arrived, as the page is cut off then; several loads queued one after another add up
+  (since 2.1.3 a load may take up to 8 s, but only while nobody else is connected: it ends when a
+  client connects, so no client's `stop` waits for it longer than these 2 s);
 - any connection whose request or frame arrives only in part: the server waits up to 5 s for each
   further piece (its receive timeout) before it gives up on it.
 - `logList`: it looks at every recording on its page of the list, which takes longer the more there are

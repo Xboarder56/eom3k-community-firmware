@@ -203,10 +203,20 @@ static httpd_handle_t start_webserver(void) {
     return server;
 }
 
+// Set by the task that stops the server, for as long as it waits for the server's task.
+static volatile bool _stopping = false;
+
+bool http_server_stopping(void) {
+    return _stopping;
+}
+
 static void stop_webserver(httpd_handle_t server) {
     if (server == NULL) return;
+    // httpd_stop() waits until the server's task has finished what it is doing.
+    _stopping = true;
     websocket_server_stopping();
     httpd_stop(server);
+    _stopping = false;
 }
 
 /**

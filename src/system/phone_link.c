@@ -435,6 +435,10 @@ bool phone_link_connected(void) {
     return c;
 }
 
+bool phone_link_linked(void) {
+    return phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE;
+}
+
 bool phone_link_running(void) {
     if (!bluetooth_manager_is_running()) return false;
     return phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE ||

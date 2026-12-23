@@ -577,11 +577,22 @@ Time: while the server sends the page it runs no WebSocket command from any clie
 included, so a page load is cut off 2 seconds after its request has arrived (`WEB_UI_DEADLINE_MS`),
 whatever the browser does: one that reads slowly, stops reading, or vanishes. (Reading the request
 itself is the server's: it waits up to 5 seconds for each piece of a request that arrives in part,
-as for any connection.) The response (head included, with
+as for any connection.)
+
+Since 2.1.3 a load that keeps nobody waiting may take up to 8 seconds (`WEB_UI_ALONE_DEADLINE_MS`):
+over a weak link the page does not arrive in 2, as one lost packet alone costs 1.5 s. Nobody waits
+while the server has no other connection (no other page, no app), no phone has a link to Phone Link,
+and the server is not being stopped. The server looks at that before every write and at least every
+20 ms, and it is woken at once when somebody connects. From then on the load has its 2 seconds as
+before: if they are not over, it goes on until they are; if they are, it ends at once, and that
+browser has to load the page again. So nobody who is connected, or who connects, waits longer for
+a page load than before. The development page from the SD card (above) never gets the longer time.
+
+The response (head included, with
 `Content-Length`; no chunked encoding) is written by `web_ui.c` itself, 2 KB at a time, each write
 only once `select()` reports room for all of it, waiting at most until the deadline; lwIP reports
 room only while more than its low-water mark (about 2.9 KB) of the send buffer is free, so the write
-then never blocks. A normal load takes 0.1-0.3 s. The one case beyond 2 s is lwIP failing to
+then never blocks. A normal load takes 0.1-0.3 s. The one case beyond its time is lwIP failing to
 allocate a segment (the heap exhausted): a write then waits inside lwIP until the connection's send
 timeout (0.5 s, checked on an ACK or lwIP's 1 s poll), so up to about 1.5 s more, and the same for
 the FIN. `httpd_resp_send_chunk` is not used: it loops until every byte is out, each `send()`
