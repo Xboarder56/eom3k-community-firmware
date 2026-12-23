@@ -42,8 +42,6 @@ void ui_reset_idle_timer(void);
 bool ui_stop_button(eom_hal_button_event_t event);
 /** The main loop has just read the knob and the buttons (eom_hal_tick). */
 void ui_inputs_polled(void);
-/** Fade the screen out over 400 ms, waiting meanwhile. Not for the control loop: boot only. */
-void ui_fade_to(uint8_t color);
 
 #ifdef __cplusplus
 }

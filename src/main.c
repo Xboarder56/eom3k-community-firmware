@@ -421,7 +421,6 @@ static void main_task(void* args) {
 }
 
 void app_main() {
-    TickType_t boot_tick = xTaskGetTickCount();
     uint32_t heap_at_start = esp_get_free_heap_size();
 
     // Parse version string first so all subsystems can use EOM_PARSED_VERSION.
@@ -488,9 +487,10 @@ void app_main() {
         ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
     }
 
-    // Boot sequence with status indication via LED colors
+    // The knob's light says how far the start is: red up to here, green while the network is prepared,
+    // blue for Bluetooth, and then the main screen's own. Each colour lasts as long as its step takes:
+    // the start does not wait for the light (it used to hold each colour to a full second).
     // Green = prepare Networking
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
     knob_light_set(0, 255, 0);
 
     ESP_LOGI(TAG, "Heap before Wi-Fi: free %u", esp_get_free_heap_size());
@@ -507,8 +507,7 @@ void app_main() {
         }
     }
 
-    // Blue = loading plugins and drivers
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
+    // Blue = Bluetooth
     knob_light_set(0, 0, 255);
 
     // The phone list, before Bluetooth starts (Phone Link, doc/BLE.md).
@@ -549,10 +548,6 @@ void app_main() {
 #ifdef EOM_BOND_PURGE_TEST
     ui_toast("Bond purge test:\n%s", ble_bond_purge_test_result());
 #endif
-
-    // Boot complete - fade LED to off
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
-    ui_fade_to(0x00);
 
     print_boot_banner();
 

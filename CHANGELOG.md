@@ -254,6 +254,10 @@ of it with the firmware's own code, and not yet tried on a device.
   as long; now it has its turn within 0.06 s. The web server and Phone Link's commands are on the network's
   core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
   ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics.
+- **The start no longer waits for its own lights.** The knob still turns red, then green while the network is
+  prepared and blue for Bluetooth, each for as long as that step takes. It used to hold each colour to a full
+  second and then fade the screen for 0.4 s. With Wi-Fi off the main screen is there about 2 seconds sooner
+  (calculated with the firmware's own code on a computer: 1.2 s after the boot loader instead of 3.4).
 - **The SD card's answer line is held high** (the pull-up of GPIO 19; nothing on the board does it). ESP-IDF 6.1
   waits for that before every card command, for up to 40 ms with the screen's bus taken: at every first use
   of the card after a pause (three times at the start), and with the card pulled out, when one read of the
