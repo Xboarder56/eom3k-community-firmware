@@ -693,6 +693,19 @@ static void check_update_messages(void) {
     host_online_update = UM_UPDATE_NOT_AVAILABLE;
     reset_device();
 }
+/* The Arousal Chart: however high the arousal, its line stays within the chart, at the top. */
+static void check_chart_top(void) {
+    static const int times[] = { 2, 5, 9, 10, 12, 20, 60 };
+    for (int i = 0; i < 7; i++) {
+        reset_device(); Config.sensitivity_threshold = 200; host_arousal_still = true; host_arousal = 200 * times[i];
+        open_main_screen(); ui_open_page(&EDGING_CHART_PAGE, NULL); run_ms(1000);
+        int y = 0; while (y < 64 && !pixel(125, y + UI_BUTTON_HEIGHT + 2)) y++;
+        if (y != 0) PROBLEM("Arousal Chart: at %d times the limit the line is %d pixels below the top", times[i], y);
+        if (i == 6) shot("arousal-chart", "Arousal Chart", "Arousal Chart  far above the limit");
+    }
+    host_arousal = 0; host_arousal_still = false;
+    reset_device();
+}
 /* Beta Updates: shows and changes which of the project's two addresses is set, and leaves any other alone. */
 static void check_beta_updates(void) {
     static const struct { const char* suffix; bool on; } two[] = { { "", false }, { "/test", true }, { "/", false }, { "/test/", true } };
@@ -1198,6 +1211,7 @@ int main(int argc, char** argv) {
         check_port_scan();
         check_update_messages();
         check_beta_updates();
+        check_chart_top();
         check_update_plugins();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");

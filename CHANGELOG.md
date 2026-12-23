@@ -354,6 +354,7 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   held is not reported. The detector works as before.
 
 **Screen and buttons**
+- The Arousal Chart drew its line too low when the arousal was more than about nine times the limit.
 - The main screen follows the pressure while the motor is off, and shows messages at once.
 - While the controls are locked, the button labels read LOCKED and messages close by themselves after 5
   seconds.

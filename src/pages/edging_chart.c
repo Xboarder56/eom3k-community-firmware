@@ -75,12 +75,13 @@ static void on_render(u8g2_t* d, void* arg) {
         if (i % 5 == 0) u8g2_DrawVLine(d, sx + i, sy + CHART_HEIGHT, AXIS_WIDTH);
 
         // The limit in force (scaled with Limit Scaling on), as the arousal drawn against it.
-        uint16_t arousal_max = orgasm_control_get_arousal_threshold_in_force();
+        int arousal_max = orgasm_control_get_arousal_threshold_in_force();
         arousal_max = arousal_max + (arousal_max / 2); // down with floats, * 1.5
         if (arousal_max == 0) arousal_max = 1;
 
-        uint8_t arousal_y = (datum->arousal * CHART_HEIGHT) / arousal_max;
-        if (arousal_y > CHART_HEIGHT) arousal_y = CHART_HEIGHT;
+        // Limited before it is cut to 8 bits: far above the limit the line stays at the top.
+        int height = (datum->arousal * CHART_HEIGHT) / arousal_max;
+        uint8_t arousal_y = height > CHART_HEIGHT ? CHART_HEIGHT : height;
 
         if (last_y < arousal_y) {
             u8g2_DrawVLine(d, sx + i, sy + (CHART_HEIGHT - arousal_y), arousal_y - last_y);
