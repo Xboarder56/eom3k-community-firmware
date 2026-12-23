@@ -685,6 +685,38 @@ test('texts: a mark, sizes, choices, new firmware', async () => {
   check('texts: reloaded: no banner', (await text(page, '#banners')) === '', await text(page, '#banners'));
 });
 
+test('settings: the descriptions are read once per firmware, in every tab', async () => {
+  const dev = await mockDevice();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  // Opens the page in a new tab; how often it asked for the descriptions with their help texts.
+  const tab = async (init) => {
+    const page = await ctx.newPage();
+    let asked = 0;
+    page.on('websocket', (ws) => ws.on('framesent', (f) => {
+      if (/"configSchema"/.test(f.payload) && /"help":true/.test(f.payload)) asked++;
+    }));
+    if (init) await page.addInitScript(init);
+    await page.goto(dev.base + '/#settings');
+    await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
+    await sleep(1500);
+    const n = asked;
+    const helps = await page.evaluate(() => Object.values(store.schema || {}).filter((x) => x.help).length);
+    await page.close();
+    return { n, helps };
+  };
+  const first = await tab();
+  check('schema: the first tab reads the descriptions', first.n > 1 && first.helps > 20, first);
+  const second = await tab();
+  check('schema: a new tab has them already, help texts too', second.n === 0 && second.helps === first.helps, second);
+  const torn = await tab(() => localStorage.setItem('eom.schema', '{"fw":'));
+  check('schema: a damaged copy is read again', torn.n === first.n && torn.helps === first.helps, torn);
+  await dev.set('fw=2.1.4');
+  const other = await tab();
+  check('schema: another firmware: read again', other.n === first.n, other);
+  check('schema: and then kept', (await tab()).n === 0);
+  await ctx.close();
+});
+
 test('device: how busy the processor is', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#device' });

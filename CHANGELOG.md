@@ -295,6 +295,9 @@ of it with the firmware's own code, and not yet tried on a device.
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
   goes out in packed pieces of 4 KB, about 30 % of its size. Not yet timed on a device. For apps: `logGet`
   with `"binary"` and `"deflate"` ([doc/WebSocket.md](doc/WebSocket.md#logget)).
+- **The image of an online update comes from the same server as the update list.** Until now it came from
+  GitHub's release files, by way of a second server: 7.5 and 8.6 seconds passed before the first byte
+  (measured). It should save 6 to 7 of them, for 2.1.2 too.
 - **Updates erase the flash in blocks of 64 KB,** which the chip does several times as fast as the same room
   in pieces of 4 KB: about 4 seconds of erasing for this firmware instead of 18 (typical chip data, not
   measured). Update via Internet erases the room for the image before it downloads: the progress stands
@@ -375,6 +378,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A lock text or setting cut inside a special character took every browser offline.
 
 **Web page**
+- Every new tab read the descriptions of all settings again, over a second on Phone Link. The browser now
+  keeps them until the firmware changes.
 - Over weak Wi-Fi the page did not arrive: a load was cut off after 2 seconds, and one lost packet alone
   takes 1.5. A load now has up to 8 seconds while it keeps nobody waiting: no other page or app connected, no
   phone. When somebody connects meanwhile, the load ends as before (2 seconds after its start, or at once
