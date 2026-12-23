@@ -19,8 +19,8 @@ extern "C" {
  * server's task, which runs every client's stop, waits here for one frame at most.
  *
  * Three tasks write in the background: the recording's writer (data_logger.c), the settings saver
- * (config_saver.c, config_save_to_sd) and the SD writer (sd_writer.c). From sd_display_bus_writing(true)
- * to (false):
+ * (config_saver.c, config_save_to_sd) and the SD writer (sd_writer.c). One of them at a time has a
+ * file under way, from sd_display_bus_writing(true) to (false); the others wait for it. Meanwhile:
  * - The screen only tries the lock. If it is taken, the update or the contrast change is kept and
  *   tried again in the next pass of the main loop, which does not wait.
  * - A save is hundreds of commands one right after the other, and the screen would hardly ever find
@@ -28,8 +28,9 @@ extern "C" {
  *   is out: a few ticks, and not again for a while (sd_display_bus.c).
  * - It does not pause while anybody waits for it: a task that needs a lock it holds (the file
  *   system's), a client's command (configSave, recordingStop, or any other: a stop may be queued
- *   behind it), a restart that waits for the last save. The screen then stands still until the file
- *   is written, as it did for every save before.
+ *   behind it), a restart that waits for the last save, another writer for more than a second (a
+ *   recording's rows wait in memory). The screen then stands still until the file is written, as it
+ *   did for every save before.
  *
  * At other times the card is used by a task that others wait for: the main task itself (menus), the
  * web server's (logList, logGet, pluginInstall), the plugin task, a client's console command. Those do
@@ -40,7 +41,10 @@ extern "C" {
 /** Once, at start-up, before anything can write to the card (main.c, before storage_init()). */
 void sd_display_bus_init(void);
 
-/** true: the calling task begins to write a file in the background, false: it is done. Not nested. */
+/**
+ * true: the calling task begins to write a file in the background, once no other does; false: it is
+ * done. Not nested. Never on the main loop or on the web server's task: it waits for a whole file.
+ */
 void sd_display_bus_writing(bool begins);
 
 /**

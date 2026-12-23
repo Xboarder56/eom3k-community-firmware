@@ -51,6 +51,9 @@ bool sample_ring_pop(sample_ring_t* ring, recording_sample_t* row);
  */
 uint32_t sample_ring_pushed(const sample_ring_t* ring);
 
+/** Consumer: rows that wait in the ring. */
+uint32_t sample_ring_waiting(const sample_ring_t* ring);
+
 /** Rows dropped so far. Safe from any task. */
 uint32_t sample_ring_dropped(const sample_ring_t* ring);
 
