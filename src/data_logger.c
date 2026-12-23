@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "orgasm_control.h"
 #include "orgasm_detection.h"
+#include "system/action_manager.h"
 #include "system/event_manager.h"
 #include "system/motor_output.h"
 #include "system/sd_card_watch.h"
@@ -21,6 +22,7 @@
 #include "util/i18n.h"
 #include "util/record_request.h"
 #include "util/recording_csv.h"
+#include "util/recording_settings.h"
 #include "util/sample_ring.h"
 #include "util/transfer.h"
 #include "util/wall_clock.h"
@@ -92,6 +94,8 @@ static struct {
 static struct {
     TaskHandle_t task;
     sample_ring_t ring;
+    // The settings of the recording, on their way as the rows are. Its memory is the ring's.
+    recording_settings_t settings;
     // What names the file: the start's local time if the clock was set, else the start's number
     // and the seconds since it. Taken when the recording starts, not when the writer gets to it.
     struct {
@@ -328,7 +332,7 @@ static void writer_task(void* arg) {
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
             sd_display_bus_lock_for_card();
-            sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event);
+            sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             int64_t now_us = esp_timer_get_time();
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
                 last_sync_us = now_us;
@@ -392,16 +396,36 @@ static bool writer_closed(uint32_t seq, bool* saved, uint32_t* stack_free) {
     return writer_closed_opened(seq, saved, &opened, stack_free);
 }
 
+// On the writer: a loaded plugin, for the recording (recording_plugin_at_t). Plugins are only added or
+// replaced in their place while the device runs, so the numbers hold.
+static bool
+plugin_at(size_t index, char* name, size_t name_size, char* version, size_t version_size) {
+    action_manager_read_begin();
+    mta_plugin_t* plugin = action_manager_get_plugin(index);
+    if (plugin != NULL) {
+        const char* its_name = mta_plugin_get_name(plugin);
+        strlcpy(name, its_name != NULL ? its_name : "", name_size);
+        strlcpy(version, action_manager_get_plugin_about(plugin)->version, version_size);
+    }
+    action_manager_read_end();
+    return plugin != NULL;
+}
+
 // Start a writer task for a new recording (writer.when set). It opens the file itself. False if it
 // cannot start.
 static bool writer_start(void) {
-    // 4 KB in the instruction RAM that no code fills (25 KB), out of the way of everything else: the
-    // ring uses whole words only, which is all that memory takes. Full: ordinary memory.
+    // 4.8 KB in the instruction RAM that no code fills (25 KB), out of the way of everything else: the
+    // ring and the settings behind it use whole words only, which is all that memory takes. Full:
+    // ordinary memory.
+    const size_t ring_bytes = WRITER_RING_ROWS * sizeof(recording_sample_t);
     void* rows = heap_caps_malloc(
-        WRITER_RING_ROWS * sizeof(recording_sample_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL
+        ring_bytes + sizeof(recording_settings_store_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL
     );
     if (!rows) return false;
     sample_ring_init(&writer.ring, rows, WRITER_RING_ROWS);
+    recording_settings_start(
+        &writer.settings, (recording_settings_store_t*)((char*)rows + ring_bytes), &Config, plugin_at
+    );
     writer.stop = false;
     portENTER_CRITICAL(&marker_lock);
     writer.failed = false;
@@ -894,6 +918,11 @@ data_logger_request(bool start, uint32_t timeout_ms, data_logger_reply_t* reply)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     return saved ? DATA_LOGGER_OK : DATA_LOGGER_SAVE_FAILED;
+}
+
+void data_logger_step_begins(void) {
+    if (!logger_state.active) return;
+    recording_settings_step(&writer.settings, &Config, sample_ring_pushed(&writer.ring));
 }
 
 void data_logger_tick(unsigned long tick_ms) {

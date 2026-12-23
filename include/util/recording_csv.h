@@ -82,8 +82,8 @@ int recording_csv_write_readings(FILE* file, const recording_sample_t* sample);
 int recording_csv_write_row(FILE* file, const recording_sample_t* sample);
 
 /**
- * The same row with one more name in the events column, `extra`, after the marker names (none if
- * NULL or ""). Used for the recording_start event of a recording's first row.
+ * The same row with more in the events column, `extra`, after the marker names (nothing if NULL or
+ * ""): one name, or several joined with "|" (recording_start, pulse, the settings).
  */
 int recording_csv_write_row_with(FILE* file, const recording_sample_t* sample, const char* extra);
 
@@ -108,13 +108,15 @@ typedef struct {
  */
 bool recording_csv_pulse_event(recording_pulse_t* state, const recording_sample_t* row, char* out);
 
+/** Characters that could break the events column (all but letters, digits and . + - _) become "_". */
+void recording_csv_clean(char* text);
+
 // Room for recording_csv_start_event's text, its terminator included.
 #define REC_START_EVENT_SIZE 64
 
 /**
- * The event of a recording's first row: "recording_start=" and the firmware version. Characters
- * that could break the column (anything but letters, digits and . + - _) become "_"; a version
- * longer than the room left is cut. `size` is at least 1; REC_START_EVENT_SIZE always has room.
+ * The event of a recording's first row: "recording_start=" and the firmware version, cleaned
+ * (recording_csv_clean); a version longer than the room left is cut. `size` is at least 1; REC_START_EVENT_SIZE always has room.
  */
 void recording_csv_start_event(char* out, size_t size, const char* version);
 

@@ -60,6 +60,7 @@ bool control_lock_is_locked(void) {
 }
 void config_enqueue_save(long save_at_ms) {}
 void data_logger_tick(unsigned long tick_ms) {}
+void data_logger_step_begins(void) {}
 void data_logger_start_recording(void) {}
 void data_logger_stop_recording(void) {}
 bool data_logger_is_recording(void) {

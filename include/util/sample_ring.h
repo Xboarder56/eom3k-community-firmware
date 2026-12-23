@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "util/recording_csv.h"
+#include "util/recording_settings.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,6 +45,12 @@ bool sample_ring_push(sample_ring_t* ring, const recording_sample_t* row);
 /** Consumer. False if the ring is empty. */
 bool sample_ring_pop(sample_ring_t* ring, recording_sample_t* row);
 
+/**
+ * Producer: rows pushed so far, which is the number of the next row that will be. A dropped row does
+ * not count.
+ */
+uint32_t sample_ring_pushed(const sample_ring_t* ring);
+
 /** Rows dropped so far. Safe from any task. */
 uint32_t sample_ring_dropped(const sample_ring_t* ring);
 
@@ -60,9 +67,14 @@ uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok);
  * The same, and the first row it writes gets one more event name, *first_event (see
  * recording_csv_write_row_with); *first_event is then set to NULL. Nothing is added if it is NULL
  * or no row is taken. After a write error the name is dropped with the row.
+ *
+ * `settings` (may be NULL): the recording's settings, whose names go on the rows they belong to
+ * (recording_settings_names).
  */
-uint32_t
-sample_ring_write_csv_first(sample_ring_t* ring, FILE* file, bool* ok, const char** first_event);
+uint32_t sample_ring_write_csv_first(
+    sample_ring_t* ring, FILE* file, bool* ok, const char** first_event,
+    recording_settings_t* settings
+);
 
 #ifdef __cplusplus
 }

@@ -27,6 +27,12 @@ uint32_t data_logger_get_boot_number(void);
 void data_logger_tick(unsigned long millis_offset);
 
 /**
+ * @brief The control task, at the start of each control step, before it reads a setting: notes which
+ *        settings have changed, for the recording (util/recording_settings.h). Nothing without one.
+ */
+void data_logger_step_begins(void);
+
+/**
  * @brief The control task, while data_logger_tick does not run (update mode): once the writer of
  *        a stopped recording has ended, show and log how it went ("Recording stopped.").
  */
