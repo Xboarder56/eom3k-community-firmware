@@ -290,9 +290,9 @@ of it with the firmware's own code, and not yet tried on a device.
 - **The screen goes on while a file is written.** The SD card and the screen share their wires, and the screen
   stood still until the whole file was written: about 0.15 s every 15 s of a recording, and 0.5 to 1 s for
   every changed setting. Now they take turns, and it stands still for about 0.1 s. A save takes about a fifth
-  longer for that. Where somebody waits for it (`configSave`, the end of a recording, a restart) it does not,
-  and the screen waits as before: a client's `stop` behind it comes 0.01 s later at most. Calculated with the
-  firmware's own code on a computer; not yet tried on a device
+  longer for that. On a slow card, and where somebody waits for it (`configSave`, the end of a recording, a
+  restart), it does not, and the screen waits as before: a client's `stop` behind it comes 0.01 s later at most.
+  Calculated with the firmware's own code on a computer; not yet tried on a device
   ([doc/Configuration.md](doc/Configuration.md#writing-to-the-sd-card)).
 - **Recordings hold the settings they were made with** (names in the `events` column,
   [doc/Configuration.md](doc/Configuration.md)), every change while they run, and the plugins that were

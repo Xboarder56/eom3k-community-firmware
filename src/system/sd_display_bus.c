@@ -15,6 +15,10 @@ enum {
     WAIT_TICKS = 2,
     // How long one background writer waits for another before that one no longer pauses for the screen.
     PATIENCE_MS = 1000,
+    // After a command of 0.1 s (36 ms on a normal card) there are no pauses for 20 s: a recording's rows wait in
+    // memory, and a slow card leaves no time. Not only right after it: a short status command follows each write.
+    SLOW_TICKS = 10,
+    SLOW_FOR_TICKS = 2000,
 };
 
 static StaticSemaphore_t lock_buffer;
@@ -32,6 +36,12 @@ static volatile bool pausing = false;
 static StaticSemaphore_t screen_done_buffer;
 static SemaphoreHandle_t screen_done = NULL;
 static volatile TickType_t works_since = 0;
+// The last command that took SLOW_TICKS (none at the start).
+static volatile TickType_t slow_at = (TickType_t)-SLOW_FOR_TICKS;
+
+static bool _slow_card(void) {
+    return xTaskGetTickCount() - slow_at < SLOW_FOR_TICKS;
+}
 
 void sd_display_bus_init(void) {
     if (lock != NULL) return;
@@ -43,9 +53,14 @@ void sd_display_bus_init(void) {
 bool sd_display_bus_try_lock_for_display(void) {
     if (lock == NULL) return true;
     // While a background writer has a file under way, only a try: it pauses for the screen, and commands to
-    // the card can be long then. At other times nobody pauses, and a client that reads a recording could
-    // keep the screen out for seconds: then it waits, for one card read as a rule.
-    bool taken = xSemaphoreTake(lock, writer != NULL ? 0 : WAIT_TICKS) == pdTRUE;
+    // the card can be long then (on a slow card not even that). At other times nobody pauses, and a client
+    // that reads a recording could keep the screen out for seconds: then it waits, for one card read as a rule.
+    bool taken = false;
+    if (writer == NULL) {
+        taken = xSemaphoreTake(lock, WAIT_TICKS) == pdTRUE;
+    } else if (!_slow_card()) {
+        taken = xSemaphoreTake(lock, 0) == pdTRUE;
+    }
     screen_waits = !taken;
     return taken;
 }
@@ -88,6 +103,7 @@ static bool _nobody_waits(void) {
 // wait for the writer meanwhile waits one tick for this at most.
 static void _make_room(void) {
     if (!screen_waits || xTaskGetTickCount() - works_since < WORK_TICKS || !_nobody_waits()) return;
+    if (_slow_card()) return;
     xSemaphoreTake(screen_done, 0); // one that came after the last pause had ended
     pausing = true;
     for (int i = 0; i < ROOM_TICKS && screen_waits && _nobody_waits(); i++) {
@@ -107,7 +123,10 @@ esp_err_t __wrap_sdspi_host_do_transaction(sdspi_dev_handle_t handle, sdmmc_comm
     if (lock == NULL) return __real_sdspi_host_do_transaction(handle, command);
 
     xSemaphoreTake(lock, portMAX_DELAY);
+    TickType_t began = xTaskGetTickCount();
     esp_err_t err = __real_sdspi_host_do_transaction(handle, command);
+    TickType_t now = xTaskGetTickCount();
+    if (now - began >= SLOW_TICKS) slow_at = now;
     xSemaphoreGive(lock);
 
     if (writer == xTaskGetCurrentTaskHandle()) _make_room();
