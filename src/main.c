@@ -275,6 +275,8 @@ static void loop_task(void* args) {
 
 static void plugin_task(void* args) {
     while (true) {
+        // How long this task waits for its turn, for getState (pluginGapMaxMs).
+        diagnostics_plugin_pass();
         if (update_mode_try_work()) {
             plugin_driver_tick();
             update_mode_end_work();

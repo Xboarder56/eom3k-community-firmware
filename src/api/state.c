@@ -229,6 +229,10 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     diagnostics_control_gap(&gap_ms, &gap_at_ms);
     cJSON_AddNumberToObject(response, "controlGapMaxMs", gap_ms);
     cJSON_AddNumberToObject(response, "controlGapMaxAt", gap_at_ms);
+    // The same of the plugin task's passes: how long a toy's write can have waited to be sent (2.1.3).
+    diagnostics_plugin_gap(&gap_ms, &gap_at_ms);
+    cJSON_AddNumberToObject(response, "pluginGapMaxMs", gap_ms);
+    cJSON_AddNumberToObject(response, "pluginGapMaxAt", gap_at_ms);
     // The least free stack since power-on, bytes, per task; null for one not started.
     int32_t main_free, plugin_free, httpd_free;
     diagnostics_stacks(&main_free, &plugin_free, &httpd_free);

@@ -4,6 +4,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "polyfill.h"
 #include "util/control_gap.h"
 #include "util/reset_reason.h"
 
@@ -40,9 +41,29 @@ void diagnostics_control_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms) {
     portEXIT_CRITICAL(&control_gap_lock);
 }
 
+// Written by the plugin task, read and reset by the WebSocket task. Under control_gap_lock too.
+static control_gap_t plugin_gap = CONTROL_GAP_INIT;
+
 void diagnostics_control_gap_reset(void) {
     portENTER_CRITICAL(&control_gap_lock);
     control_gap_reset(&control_gap);
+    control_gap_reset(&plugin_gap);
+    portEXIT_CRITICAL(&control_gap_lock);
+}
+
+void diagnostics_plugin_pass(void) {
+    uint32_t now = (uint32_t)millis();
+    portENTER_CRITICAL(&control_gap_lock);
+    // Not before the control loop's first step, so that the start-up does not count here either.
+    // (A time of 0 would read as "no pass yet": the first step is never in the first millisecond.)
+    if (control_gap.started) control_gap_step(&plugin_gap, now);
+    portEXIT_CRITICAL(&control_gap_lock);
+}
+
+void diagnostics_plugin_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms) {
+    portENTER_CRITICAL(&control_gap_lock);
+    *max_gap_ms = plugin_gap.max_gap_ms;
+    *max_at_ms = plugin_gap.max_at_ms;
     portEXIT_CRITICAL(&control_gap_lock);
 }
 

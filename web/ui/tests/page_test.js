@@ -710,6 +710,33 @@ test('device: the processor cores', async () => {
   check('cores: firmware without the value: no row', r === null, r);
 });
 
+test('device: the plugin task\'s longest wait', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#device' });
+  await page.click('#p-device summary:has-text("Diagnostics")');
+  const row = () => page.evaluate(() => {
+    const dt = Array.from(document.querySelectorAll('#p-device dl.kv dt')).find((e) => e.textContent === 'Longest wait of the plugin task');
+    return dt ? [dt.nextElementSibling.textContent, dt.nextElementSibling.className] : null;
+  });
+  const after = async (q) => {
+    await dev.set(q);
+    await page.evaluate(() => (location.hash = '#live'));
+    await page.evaluate(() => (location.hash = '#device'));
+    await sleep(900);
+    return row();
+  };
+  await sleep(600);
+  check('plugin wait: shown with its time, no warning', JSON.stringify(await row()) === '["30 ms (at 0:04)",""]', await row());
+  let r = await after('plugingap=260');
+  check('plugin wait: over 200 ms is a warning', r && r[0].startsWith('260 ms') && r[1] === 'warn-text', r);
+  await page.locator('#p-device button', { hasText: 'Reset control gap' }).click();
+  await sleep(900);
+  r = await row();
+  check('plugin wait: "Reset control gap" starts it afresh too', JSON.stringify(r) === '["0 ms",""]', r);
+  r = await after('plugingap=none');
+  check('plugin wait: firmware without the value: no row', r === null, r);
+});
+
 test('dialog: the keyboard', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#device' });

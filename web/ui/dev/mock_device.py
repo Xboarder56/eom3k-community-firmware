@@ -35,6 +35,7 @@ each answering JSON:
                                      cfg_bt_on=1: Bluetooth set on but not running, getState
                                      btRunning false), cores=<main>,<plugin>,<httpd> (getState
                                      cores; n for null, "none" for firmware before it),
+                                     plugingap=<ms> (getState pluginGapMaxMs; "none" likewise),
                                      owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
                                      button=1 (a press of a device button: ends a stop's hold)
@@ -313,7 +314,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "pack": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "plugingap": "30", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
                       "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
@@ -828,6 +829,8 @@ class Device:
             "btRunning": bool(self.config.get("bt_on", False)) and not self.hooks["btfail"], "freeHeap": 61234, "minFreeHeap": 38211, "largestFreeBlock": 30708,
             "wifiRssi": -58, "resetReason": "sw" if self.boots > 1 else "poweron", "controlGapMaxMs": self.gap_max,
             "controlGapMaxAt": self.gap_at, "stacks": {"main": 1840, "plugin": None, "httpd": 1210},
+            **({} if self.hooks["plugingap"] == "none" else {
+                "pluginGapMaxMs": int(self.hooks["plugingap"]), "pluginGapMaxAt": 4200 if int(self.hooks["plugingap"]) else 0}),
             **({} if self.hooks["cores"] == "none" else {"cores": dict(zip(
                 ("main", "plugin", "httpd"), (None if x == "n" else int(x) for x in self.hooks["cores"].split(","))))}),
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
@@ -845,6 +848,8 @@ class Device:
         if isinstance(arg, dict) and arg.get("resetControlGap") is True:
             self.gap_max = 0
             self.gap_at = 0
+            if self.hooks["plugingap"] != "none":
+                self.hooks["plugingap"] = "0"
         return s
 
     def cmd_configList(self, arg, c):
@@ -1691,7 +1696,7 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores"):
+            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores", "plugingap"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:

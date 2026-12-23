@@ -125,11 +125,19 @@ the cores as in the table it stays 0.03 s.
 runs under that plugin's lock, on either task. On core 0 the plugin task would stand still behind a page
 that is loaded or a network that is joined (for up to 0.4 s in that model), and with it the toys' writes, a
 stop among them, and a main task that waits for the lock. On core 1 it runs whenever the main task sleeps,
-which is once in every pass of its loop: in that model it has a pass about every 30 ms, and never more than
-61 ms apart, whatever the network does. Left to the scheduler it was alone on core 1 in most runs of
-2.1.3-rc.1 (54 of 60), with a pass every 20 ms: a toy's write now leaves about 5 ms later on average. With
-ESP-IDF 4.4, and with a 6.1 that names a core for the main task only, it was on core 0 in most runs (11 of
-12, 55 of 60).
+which is once in every pass of its loop, and it takes turns with the idle task there: in that model it has
+a pass about every 30 ms, and never more than 61 ms apart, whatever the network does. Left to the scheduler
+it was alone on core 1 in most runs of 2.1.3-rc.1 (54 of 60), with a pass every 20 ms: a toy's write now
+leaves about 5 ms later on average. With ESP-IDF 4.4, and with a 6.1 that names a core for the main task
+only, it was on core 0 in most runs (11 of 12, 55 of 60).
+
+The price is that the plugin task now depends on the main task's free time. The model's main task is busy
+for 55 % of its core; devices showed 25 to 32 %. With half the model's work a pass came every 19 ms (at most
+40 ms apart), with 1.4 times the work every 30 ms (at most 60), and with 1.75 times, where the loop no longer
+keeps its pace, every 52 ms (at most 157). `getState` has `pluginGapMaxMs` for it, the longest time between
+two passes: if a device shows much more than 60 ms there after a session with toys, a page and plugins, the
+main task's loop is too full for this arrangement, and the plugin task belongs back on either core
+(`tskNO_AFFINITY` in `src/main.c`, and `ON_CORE_1` in the check below).
 
 **What the two sides share,** and why none of it needed one core:
 - The motor: one module writes it (`src/system/motor_output.c`), under a spinlock that the control step
@@ -159,6 +167,8 @@ interrupt), the main task sleeps one tick (10 ms) longer. ESP-IDF 4.4 worked the
 - `getState` has `cores`: `{"main": 1, "plugin": 1, "httpd": 0}` on a device that is right; the web page
   shows it under Device > Diagnostics, and `tools/ws-stress/ws_contract.py` checks it. The main task also
   logs its core when it starts.
+- `getState` has `controlGapMaxMs` and `pluginGapMaxMs`: the longest time between two control steps, and
+  between two passes of the plugin task. The page shows both.
 
 **At every ESP-IDF upgrade,** before the image goes on a device:
 1. Run the check with `--built`. A setting that was renamed fails there: find its new name.
@@ -166,8 +176,8 @@ interrupt), the main task sleeps one tick (10 ms) longer. ESP-IDF 4.4 worked the
    `prvAddNewTaskToReadyList`; the coprocessor exception in the port's `portasm.S`).
 3. Look for tasks that ESP-IDF or a component now makes itself, and on which core: nothing above priority 1
    belongs on core 1, but for lwIP's task.
-4. On the device: `getState` `cores` as above, and `controlGapMaxMs` after a session with a page open
-   (about 30 to 60 ms is normal).
+4. On the device: `getState` `cores` as above, and `controlGapMaxMs` and `pluginGapMaxMs` after a session
+   with a page open and a toy connected (about 30 to 60 ms is normal for both).
 
 ## A local HAL build
 

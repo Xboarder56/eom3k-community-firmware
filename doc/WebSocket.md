@@ -954,8 +954,8 @@ Since 2.1.0-rc.5. Returns a snapshot of the device state, so a client can resync
 connecting without waiting for `readings`. Supports `nonce`.
 
 Since 2.1.1-dev.15, `{"getState": {"resetControlGap": true}}` replies the same and then starts
-`controlGapMaxMs` afresh, to measure one session on its own: the reply still has the values from
-before the reset. Any other value changes nothing. There is one figure for the device: a reset
+`controlGapMaxMs` afresh (since 2.1.3 `pluginGapMaxMs` too), to measure one session on its own: the
+reply still has the values from before the reset. Any other value changes nothing. There is one figure for the device: a reset
 by one client also resets it for every other.
 
 |Field|Type|Description|
@@ -998,6 +998,8 @@ by one client also resets it for every other.
 |resetReason|String|Since 2.1.1-dev.15: why the device last started: `poweron`, `sw` (a restart: menu, `restart`, an update), `panic` (a crash), `task_wdt`, `int_wdt`, `wdt` (watchdogs), `brownout` (supply voltage too low), `deepsleep`, `ext`, `sdio` or `unknown`|
 |controlGapMaxMs|Numeric|Since 2.1.1-dev.15: the longest time between two steps of the control loop (arousal, motor and detection; normally 1000 / `update_frequency_hz` + 1 ms, about 30 ms), ms, since its first step after power-on or since the last `resetControlGap`. 0 until there have been two steps. A long one means the loop stalled (the card, the display, a plugin). It also counts the time spent in the device's Update menu and in menu actions that keep the loop waiting (a blocking message such as "Saving...", disconnecting accessories), during which no control step runs. Since 2.1.3 the motor is stopped when a gap reaches 5 s with the motor on (see `stop`, "The device's own stops")|
 |controlGapMaxAt|Numeric|Since 2.1.1-dev.15: `millis` of the step that ended that longest gap; 0 if none yet|
+|pluginGapMaxMs|Numeric|Since 2.1.3: the longest time from one pass of the plugin task to the next, ms, since power-on or the last `resetControlGap`. That task sends the toys' writes, so this is how long one can have waited to be sent; it runs when the control loop sleeps ([IDF61.md](IDF61.md#tasks-and-cores)). About 20 to 60 ms is normal; a slow handler of a toy's plugin counts too. Measured from the first control step on. 0 until then|
+|pluginGapMaxAt|Numeric|Since 2.1.3: `millis` of the pass that ended that longest time; 0 if none yet|
 |stacks|Object|Since 2.1.1-dev.15: the least free stack there has been since power-on, in bytes, of each task: `main` (the control loop, which also runs the display and the hardware ticks), `plugin` (plugin drivers) and `httpd` (the web server task that runs WebSocket commands). `null` for a task not started yet. Close to 0 means that task nearly overflowed its stack|
 |cores|Object|Since 2.1.3: the processor core each of these tasks is bound to: `main`, `plugin` and `httpd` (the task that runs this command). On a device that is right `main` and `plugin` are 1 and `httpd` is 0 ([IDF61.md](IDF61.md#tasks-and-cores)). -1 for a task that may still run on either core, `null` for one not started yet|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|

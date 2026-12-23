@@ -131,6 +131,7 @@ const pageDevice = {
       ['Last start', s.resetReason ? RESET_REASONS[s.resetReason] || s.resetReason : null, s.resetReason === 'panic' || /wdt|brownout/.test(s.resetReason || '') ? 'warn-text' : null],
       ['Running for', fmtDur(s.millis)],
       ['Longest control gap', s.controlGapMaxMs != null ? s.controlGapMaxMs + ' ms' + (s.controlGapMaxAt ? ' (at ' + fmtDur(s.controlGapMaxAt) + ')' : '') : null, s.controlGapMaxMs > 200 ? 'warn-text' : null],
+      s.pluginGapMaxMs != null ? ['Longest wait of the plugin task', s.pluginGapMaxMs + ' ms' + (s.pluginGapMaxAt ? ' (at ' + fmtDur(s.pluginGapMaxAt) + ')' : ''), s.pluginGapMaxMs > 200 ? 'warn-text' : null] : null,
       s.cores ? ['Processor cores', coresText(s.cores), coresRight(s.cores) ? null : 'warn-text'] : null,
       ['Free stack, control', stackText(st.main), st.main != null && st.main < 512 ? 'warn-text' : null],
       ['Free stack, plugins', stackText(st.plugin), st.plugin != null && st.plugin < 512 ? 'warn-text' : null],

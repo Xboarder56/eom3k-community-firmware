@@ -1414,6 +1414,11 @@ def check_diag_state(check, st, label=""):
     check(f"{label}controlGapMaxMs and controlGapMaxAt", isinstance(gap, int) and
           isinstance(at, int) and gap >= 0 and 0 <= at <= now and (gap == 0) == (at == 0),
           {"controlGapMaxMs": gap, "controlGapMaxAt": at, "millis": now})
+    # Since 2.1.3: the same of the plugin task's passes (it sends the toys' writes).
+    gap, at = st.get("pluginGapMaxMs"), st.get("pluginGapMaxAt")
+    check(f"{label}pluginGapMaxMs and pluginGapMaxAt", isinstance(gap, int) and
+          isinstance(at, int) and gap >= 0 and 0 <= at <= now and (gap == 0) == (at == 0),
+          {"pluginGapMaxMs": gap, "pluginGapMaxAt": at, "millis": now})
 
 
 async def diag(url, reset_gap):
@@ -1424,6 +1429,7 @@ async def diag(url, reset_gap):
         check_diag_state(check, st)
         print(f"  getState reply: {len(json.dumps({'getState': st}, separators=(',', ':')))} bytes")
         print(f"  longest control gap: {st.get('controlGapMaxMs')} ms at {st.get('controlGapMaxAt')}")
+        print(f"  longest wait of the plugin task: {st.get('pluginGapMaxMs')} ms at {st.get('pluginGapMaxAt')}")
         if reset_gap:
             before = await ask(ws, "getState", {"resetControlGap": True})
             await asyncio.sleep(1)

@@ -253,7 +253,8 @@ of it with the firmware's own code, and not yet tried on a device.
   that sends the toys' writes is on that core too. Up to 2.1.2 it mostly ran beside the network and could wait
   as long; now it has its turn within 0.06 s. The web server and Phone Link's commands are on the network's
   core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
-  ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics.
+  ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics, and
+  beside the longest control gap the longest wait of that task, which is what a device has to confirm.
 - **The start no longer waits for its own lights.** The knob still turns red, then green while the network is
   prepared and blue for Bluetooth, each for as long as that step takes. It used to hold each colour to a full
   second and then fade the screen for 0.4 s. With Wi-Fi off the main screen is there about 2 seconds sooner
@@ -389,8 +390,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
 - A reply that the network took only in part is finished, or the connection is closed.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
-  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink` and `cores`
-  in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
+  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink`, `cores`,
+  `pluginGapMaxMs` and `pluginGapMaxAt` in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
   recording names the pulses in its `events` column (`pulse=100/50`).
 - `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
   newest.
@@ -419,8 +420,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - Only `src/system/motor_output.c` writes the motor. Every build checks it (`tools/motor_owner_check.py`).
 - A failed assertion prints an address instead of file and line. The release has the ELF that turns it back.
 - Every task names its core: the control loop and the plugin task have core 1, the network side has core 0.
-  CI checks it (`tools/task_cores_check.py`), `getState` says it (`cores`), and
-  [doc/IDF61.md](doc/IDF61.md#tasks-and-cores) has what to check at an ESP-IDF upgrade.
+  CI checks it (`tools/task_cores_check.py`), `getState` says it (`cores`, and `pluginGapMaxMs` for how long
+  the plugin task waits there), and [doc/IDF61.md](doc/IDF61.md#tasks-and-cores) has what to check at an
+  ESP-IDF upgrade.
 - The web page's tests are in `web/ui/tests` and run in CI. A release also publishes the phone page that
   matches it ([doc/Building.md](doc/Building.md#the-projects-web-pages)). `tools/ble-phone/ble_check.py`
   checks Phone Link from a computer.
