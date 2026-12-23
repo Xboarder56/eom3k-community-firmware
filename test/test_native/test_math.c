@@ -313,6 +313,7 @@ void test_firmware_check_codes(void);
 
 // test_firmware_update.c
 void test_firmware_update_upload(void);
+void test_firmware_update_erase_steps_of_the_real_flash(void);
 void test_firmware_update_connection_lost_at_every_piece(void);
 void test_firmware_update_power_cut_at_every_step(void);
 void test_firmware_update_flash_errors(void);
@@ -866,6 +867,7 @@ int main(void) {
     // end of test_firmware_image.c
     // test_firmware_update.c
     RUN_TEST(test_firmware_update_upload);
+    RUN_TEST(test_firmware_update_erase_steps_of_the_real_flash);
     RUN_TEST(test_firmware_update_connection_lost_at_every_piece);
     RUN_TEST(test_firmware_update_power_cut_at_every_step);
     RUN_TEST(test_firmware_update_flash_errors);

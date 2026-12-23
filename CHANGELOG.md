@@ -76,6 +76,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
 - **Starts in about 2 seconds** and no longer waits for Wi-Fi: 5 to 8 seconds before, 30 with the router off
   (calculated). The Wi-Fi symbol is a cross until the network is joined.
+- **Updates take about 14 seconds less,** from the internet and from the web page (calculated). You see it
+  at the update after this one: the version that runs does the updating.
 - **Built on ESP-IDF 6.1.1;** 4.4 is no longer maintained. Joining Wi-Fi on channel 12 or 13 can take
   longer, and your own update server must give an `https://` address for the image.
 
@@ -280,12 +282,23 @@ of it with the firmware's own code, and not yet tried on a device.
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
   goes out in packed pieces of 4 KB, about 30 % of its size. Not yet timed on a device. For apps: `logGet`
   with `"binary"` and `"deflate"` ([doc/WebSocket.md](doc/WebSocket.md#logget)).
+- **Updates erase the flash in blocks of 64 KB,** which the chip does several times as fast as the same room
+  in pieces of 4 KB: about 4 seconds of erasing for this firmware instead of 18 (typical chip data, not
+  measured). Update via Internet erases the room for the image before it downloads: the progress stands
+  still for those seconds and then runs through. An update from the web page erases a block ahead of the
+  pieces, and takes about 15 seconds for the file instead of 30. While a block is erased the whole device
+  stands still for about 0.15 s, where it was 0.05 s at every piece; the motor is off then and nothing can
+  start it. As before, only the partition that does not run is written, and the device starts from it only
+  once the whole image is checked. It shows at the update after this one, because the version that runs
+  does the updating. Not yet tried on a device
+  ([doc/WebSocket.md](doc/WebSocket.md#firmwareinfo), "What stands still").
 - **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
   is behind a "?". On a phone, dialogs and the recordings and plugins lists fit the screen, and STOP stays
   whole when the phone is held sideways. No control does anything else than before.
 - **The page says when a setting is in use but not saved,** and which values the device did not take.
-- **Update via Internet** refuses firmware of another project before it erases anything, gives up when the
-  server is silent for 20 seconds, and checks that the server's certificate is for its own name.
+- **Update via Internet** refuses firmware of another project, or more than fits, before it erases anything,
+  gives up when the server is silent for 20 seconds, and checks that the server's certificate is for its own
+  name.
 - **A toy that pairs when the list is full** replaces the oldest one that is not connected, not simply the
   oldest.
 

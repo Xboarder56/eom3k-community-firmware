@@ -5,6 +5,8 @@
  * recording, other clients. What must hold at every step:
  *   - the partition the device starts from holds a whole, undamaged image;
  *   - the running firmware's partition is not touched;
+ *   - nothing is written into flash that was not erased, no sector is erased twice or after it was
+ *     written, and none past the one the image ends in;
  *   - from the moment update mode is on nothing turns the motor on;
  *   - whatever ends the update, update mode is off soon after, and Bluetooth is back.
  */
@@ -35,6 +37,13 @@
 #include "config.h"
 #include "esp_err.h"
 #include "util/accessory_halt.h"
+#include "util/firmware_job.h"
+// The pretend flash has blocks of three sectors where the real one has sixteen: its image of ten sectors
+// is then erased in four steps, the last a short one, as the real 1.6 MB are in 26. The real step's sums:
+// test_firmware_update_erase_steps_of_the_real_flash.
+enum { REAL_ERASE_STEP = FIRMWARE_ERASE_STEP };
+#undef FIRMWARE_ERASE_STEP
+#define FIRMWARE_ERASE_STEP (3 * 4096u)
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -181,9 +190,13 @@ static void orgasm_control_set_output_mode(int mode) { if (mode == 0 || !update_
 static uint8_t slot[2][SLOT], slot0_before[SLOT];
 static const esp_partition_t part[2] = { { 0x10000, SLOT, "app0" }, { 0x1F0000, SLOT, "app1" } };
 static struct { uint32_t seq; bool valid; } otadata[2]; // the record of each slot; the highest valid one is started
-static struct { bool open; uint32_t wrote; int handle; } ota;
+// erased: slot 1 is erased from its beginning up to here, since the update was begun.
+static struct { bool open; uint32_t wrote, erased; int handle; } ota;
 static int steps, cut_at, fail_erase_at, fail_write_at; // -1: never
+static int erases, writes, erase_calls; // sectors, pages and erase requests since power-on
 static bool fail_begin, fail_boot;
+static uint8_t file[SLOT]; // what the page sends
+static uint32_t file_size;
 
 static bool _whole_image(const uint8_t* s);
 static int _boot_slot(void) {
@@ -230,33 +243,49 @@ esp_err_t esp_ota_get_state_partition(const esp_partition_t* p, esp_ota_img_stat
     *state = dev.on_trial ? ESP_OTA_IMG_PENDING_VERIFY : ESP_OTA_IMG_VALID;
     return ESP_OK;
 }
+/** Erases sectors of the free partition, each a step of the flash: the next ones, of the image, once. */
+static esp_err_t _erase(uint32_t offset, uint32_t size) {
+    erase_calls++;
+    TEST_ASSERT_TRUE(update_mode_active());
+    TEST_ASSERT_TRUE_MESSAGE(size > 0 && offset % SECTOR == 0 && size % SECTOR == 0, "whole sectors");
+    TEST_ASSERT_TRUE_MESSAGE(size <= FIRMWARE_ERASE_STEP, "more than a step: every task waits for that long");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(ota.erased, offset, "not where the last erase ended: a sector twice, or one left out");
+    TEST_ASSERT_TRUE_MESSAGE(offset + size <= (file_size + SECTOR - 1) / SECTOR * SECTOR, "past the image's last sector");
+    for (uint32_t at = offset; at < offset + size; at += SECTOR) {
+        if (erases++ == fail_erase_at) return ESP_FAIL;
+        memset(slot[1] + at, 0xFF, SECTOR);
+        ota.erased = at + SECTOR;
+        _step();
+    }
+    return ESP_OK;
+}
+/** With a size, as the upload begins it: that much is erased now, and esp_ota_write erases nothing. */
 esp_err_t esp_ota_begin(const esp_partition_t* p, size_t size, esp_ota_handle_t* handle) {
     TEST_ASSERT_EQUAL_PTR(&part[1], p);
-    TEST_ASSERT_EQUAL_UINT32(OTA_WITH_SEQUENTIAL_WRITES, size);
     TEST_ASSERT_FALSE_MESSAGE(ota.open, "the last update was not closed");
     TEST_ASSERT_TRUE(update_mode_active());
     if (fail_begin) return ESP_FAIL;
+    // As ESP-IDF 6.1: the handle is there before the erase, and stays when the erase fails.
     ota.open = true;
-    ota.wrote = 0;
+    ota.wrote = ota.erased = 0;
     *handle = ++ota.handle;
+    if (_erase(0, (uint32_t)size) != ESP_OK) return ESP_FAIL;
     otadata[1].valid = false; // as ESP-IDF: what is overwritten is not started any more
     _step();
     return ESP_OK;
 }
+/** As ESP-IDF: nothing past the partition's end. */
+esp_err_t esp_partition_erase_range(const esp_partition_t* p, size_t offset, size_t size) {
+    TEST_ASSERT_EQUAL_PTR_MESSAGE(&part[1], p, "another partition than the free one is erased");
+    TEST_ASSERT_TRUE(ota.open);
+    TEST_ASSERT_TRUE_MESSAGE(offset <= SLOT && size <= SLOT - offset, "erased past the partition's end");
+    return _erase((uint32_t)offset, (uint32_t)size);
+}
 esp_err_t esp_ota_write(esp_ota_handle_t handle, const void* data, size_t size) {
-    static int erases, writes;
-    if (steps <= 1) erases = writes = 0;
     TEST_ASSERT_TRUE(ota.open && handle == (esp_ota_handle_t)ota.handle);
     TEST_ASSERT_TRUE(update_mode_active());
+    TEST_ASSERT_TRUE_MESSAGE(ota.wrote + size <= ota.erased, "written into flash that was not erased");
     const uint8_t* bytes = data;
-    int erased = 0;
-    for (uint32_t s = (ota.wrote + SECTOR - 1) / SECTOR; s * SECTOR < ota.wrote + size; s++) {
-        if (erases++ == fail_erase_at) return ESP_FAIL;
-        memset(slot[1] + s * SECTOR, 0xFF, SECTOR);
-        erased++;
-        _step();
-    }
-    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(1, erased, "a piece erases one sector at most");
     for (size_t i = 0; i < size;) {
         size_t n = PAGE - (ota.wrote + i) % PAGE;
         if (n > size - i) n = size - i;
@@ -274,7 +303,12 @@ esp_err_t esp_ota_end(esp_ota_handle_t handle) {
     ota.open = false;
     return _whole_image(slot[1]) ? ESP_OK : ESP_ERR_OTA_VALIDATE_FAILED;
 }
-esp_err_t esp_ota_abort(esp_ota_handle_t handle) { TEST_ASSERT_TRUE(ota.open); ota.open = false; return ESP_OK; }
+esp_err_t esp_ota_abort(esp_ota_handle_t handle) {
+    if (handle == 0) return ESP_FAIL; // as ESP-IDF: there is no such update
+    TEST_ASSERT_TRUE(ota.open && handle == (esp_ota_handle_t)ota.handle);
+    ota.open = false;
+    return ESP_OK;
+}
 esp_err_t esp_ota_set_boot_partition(const esp_partition_t* p) {
     TEST_ASSERT_TRUE_MESSAGE(_whole_image(slot[1]), "boot partition set to a damaged image");
     if (fail_boot) return ESP_FAIL;
@@ -287,8 +321,6 @@ esp_err_t esp_ota_set_boot_partition(const esp_partition_t* p) {
 }
 
 // ---- the file, and what a page does ----
-static uint8_t file[SLOT];
-static uint32_t file_size;
 static void _make_image(uint8_t* out, uint32_t* size, uint8_t fill) {
     static const uint32_t lengths[3] = { 20004, 9000, 11012 };
     memcpy(out, real_app61.head, 288);
@@ -392,7 +424,8 @@ static void _power_on(void) {
     otadata[1].seq = 4;
     otadata[1].valid = false;
     ota.open = false;
-    steps = 0;
+    ota.handle = 0;
+    steps = erases = writes = erase_calls = 0;
     cut_at = fail_erase_at = fail_write_at = -1;
     fail_begin = fail_boot = false;
     free(job.image);
@@ -462,7 +495,71 @@ void test_firmware_update_upload(void) {
         TEST_ASSERT_TRUE(update_mode_active()); // until the restart
         _abort_from(&page);
         TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(reply, "aborted")));
+        // Erased in steps, whatever the pieces' size: ten sectors in three whole steps and a short one,
+        // and what lies behind the image's last sector is as the version before left it.
+        TEST_ASSERT_EQUAL_INT(10, erases);
+        TEST_ASSERT_EQUAL_INT(4, erase_calls);
+        for (uint32_t at = 10 * SECTOR; at < SLOT; at++) TEST_ASSERT_EQUAL_HEX8(0x5A, slot[1][at]);
     }
+}
+
+/**
+ * The same sums with the real flash's block, 64 KB, and partition: where the job erases, piece by piece.
+ * Each erase is whole sectors, one block at most, begins at a block's beginning where the last one
+ * ended, and none reaches past the sector the image ends in; a piece is never written before its flash
+ * is erased, and nothing is erased more than a block ahead of it.
+ */
+void test_firmware_update_erase_steps_of_the_real_flash(void) {
+    const uint32_t block = REAL_ERASE_STEP, partition = 0x1E0000;
+    TEST_ASSERT_EQUAL_UINT32(64 * 1024, block);
+    const uint32_t sizes[] = { 1, 4095, 4096, 4097, 65535, 65536, 65537, 131072, 1643408, 1900000,
+                               partition - 4096, partition - 1, partition };
+    const uint32_t pieces[] = { 4092, 1021, 77 };
+    for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++) {
+        for (size_t p = 0; p < 3; p++) {
+            const uint32_t size = sizes[s], limit = (size + 4095) / 4096 * 4096;
+            // As firmware_job_prepared() and firmware_job_piece() ask.
+            uint32_t erased = firmware_job_erase_len(0, size, block);
+            TEST_ASSERT_EQUAL_UINT32(limit < block ? limit : block, erased);
+            uint32_t count = 1;
+            for (uint32_t done = 0; done < size;) {
+                uint32_t n = size - done < pieces[p] ? size - done : pieces[p];
+                while (erased < done + n) {
+                    uint32_t len = firmware_job_erase_len(erased, size, block);
+                    TEST_ASSERT_TRUE(len > 0 && len <= block && len % 4096 == 0);
+                    TEST_ASSERT_EQUAL_UINT32(0, erased % block);
+                    TEST_ASSERT_TRUE(len == block || erased + len == limit);
+                    TEST_ASSERT_TRUE(erased + len <= limit && limit <= partition);
+                    erased += len;
+                    count++;
+                }
+                done += n;
+                TEST_ASSERT_TRUE(erased - done < block);
+            }
+            TEST_ASSERT_EQUAL_UINT32(limit, erased);
+            TEST_ASSERT_EQUAL_UINT32((limit + block - 1) / block, count);
+            TEST_ASSERT_EQUAL_UINT32(0, firmware_job_erase_len(erased, size, block));
+        }
+    }
+    // A firmware of today's size, 1.6 MB: 26 requests (25 blocks, then its last two sectors) where 402
+    // sectors were erased one by one.
+    uint32_t count = 0;
+    for (uint32_t erased = 0, len; (len = firmware_job_erase_len(erased, 1643408, block)) > 0; erased += len) count++;
+    TEST_ASSERT_EQUAL_UINT32(26, count);
+    // No size wraps the sums.
+    TEST_ASSERT_EQUAL_UINT32(block, firmware_job_erase_len(0, 0xFFFFFFFFu, block));
+    TEST_ASSERT_EQUAL_UINT32(0, firmware_job_erase_len(0, 0, block));
+    // And a job of no bytes, which no image is, does not open the flash: esp_ota_begin() takes a size
+    // of 0 for "erase all of the partition".
+    firmware_image_t nothing = { 0 };
+    firmware_job_t none = { 0 };
+    TEST_ASSERT_TRUE(firmware_job_start(&none, &nothing, 1, 0));
+    TEST_ASSERT_TRUE(firmware_job_take(&none));
+    int handles = ota.handle; // one more with every begin
+    firmware_job_prepared(&none, &flash, NULL, 0);
+    TEST_ASSERT_EQUAL(FIRMWARE_JOB_ENDING, none.state);
+    TEST_ASSERT_EQUAL_STRING("flash_failed", none.result);
+    TEST_ASSERT_EQUAL(handles, ota.handle);
 }
 
 void test_firmware_update_connection_lost_at_every_piece(void) {
@@ -515,7 +612,10 @@ void test_firmware_update_flash_errors(void) {
                 code = _piece(&page, at, file_size - at < 4092 ? file_size - at : 4092);
             }
             if (!kind && k >= 10) break;
-            TEST_ASSERT_EQUAL_STRING("flash_failed", code);
+            // The first step is erased when the update begins: it never gets to take a piece then.
+            // (_is_over: and the partition is not left as "being written", as ESP-IDF 6.1 would.)
+            bool in_begin = !kind && k < (int)(FIRMWARE_ERASE_STEP / SECTOR);
+            TEST_ASSERT_EQUAL_STRING(in_begin ? "no_upload" : "flash_failed", code);
             TEST_ASSERT_EQUAL_STRING("no_upload", _piece(&page, job.done, 100));
             TEST_ASSERT_FALSE(_finish(10));
             _is_over("flash_failed");

@@ -210,6 +210,32 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 | The SD card driver waits before every command until the card's answer line (GPIO 19) is high, for up to 40 ms; nothing on the board holds it high while the card is not selected | `src/main.c` turns on the pin's pull-up before the HAL sets up the bus |
 | A new task that names no core starts on its maker's core | [Tasks and cores](#tasks-and-cores) |
 
+## Updates and the flash
+
+A flash chip erases a block of 64 KB in one go, several times as fast as the block's 16 sectors one after
+the other, and ESP-IDF uses that for whatever begins at a block's beginning and is a whole block long
+(`esp_flash_erase_region`). Each of the three updates erases so:
+
+- from the SD card: `esp_ota_begin()` with the file's size erases its room in one go;
+- online: `esp_https_ota` with `bulk_flash_erase` does the same in its first `esp_https_ota_perform()`
+  (6.1 erases as much as the image is long, 4.4 the whole partition);
+- from the web page: the room is erased a block ahead of the pieces, so that the web server's task is
+  held up for one block at a time (`src/util/firmware_job.c`). ESP-IDF has no call for that. The upload
+  begins with `esp_ota_begin()` and the size of the first block, and erases the others itself with
+  `esp_partition_erase_range()`, which refuses anything past the partition's end
+  (`src/api/firmware.c`).
+
+The last relies on two things that ESP-IDF does not promise in so many words: a begin with a size erases
+that much and no more, and `esp_ota_write()` erases nothing after such a begin (`need_erase` in
+`components/app_update/esp_ota_ops.c`; so in 4.4.6 and 6.1.1). If a later version erased more, uploads
+would only be slower; if it refused to write past the size of the begin, they would fail at 64 KB, with
+the running firmware untouched. And one thing that 6.1 does: when the erase in `esp_ota_begin()` fails,
+it keeps the partition as "being written" and refuses every later begin, so the upload ends such a
+begin with `esp_ota_abort()`.
+
+**At every ESP-IDF upgrade:** read these two functions again, and send a firmware file from the web page
+to a device (Device > Firmware > Install a file): it must end with that version running.
+
 ## Switching between 4.4 and 6.1 on a device
 
 - **Keep a 4.4 image on the SD card** before you install a 6.1 image (2.1.3 or later): the

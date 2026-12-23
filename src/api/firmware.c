@@ -17,6 +17,7 @@
 #include "data_logger.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_partition.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -68,13 +69,32 @@ static struct {
     esp_ota_handle_t handle;
 } target;
 
-static bool _flash_begin(void* ctx) {
+static bool _flash_begin(void* ctx, uint32_t erase) {
     target.partition = esp_ota_get_next_update_partition(NULL);
-    // Sequential: each write erases the sectors it reaches, instead of all of them first.
+    target.handle = 0;
+    // Begun with a size, esp_ota_begin() erases that much from the partition's beginning and
+    // esp_ota_write() then erases nothing: the rest is erased a block ahead of the pieces
+    // (_flash_erase). Before (OTA_WITH_SEQUENTIAL_WRITES) every write erased the 4 KB sector it
+    // reached: 16 erases where the flash chip needs one for the block. Both hold in ESP-IDF 4.4.6
+    // and 6.1.1 (esp_ota_ops.c, need_erase); doc/IDF61.md, "Updates and the flash", has what to
+    // check at the next upgrade.
     esp_err_t err = target.partition == NULL
                         ? ESP_ERR_NOT_FOUND
-                        : esp_ota_begin(target.partition, OTA_WITH_SEQUENTIAL_WRITES, &target.handle);
-    if (err != ESP_OK) ESP_LOGE(TAG, "esp_ota_begin: %s", esp_err_to_name(err));
+                        : esp_ota_begin(target.partition, erase, &target.handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_ota_begin: %s", esp_err_to_name(err));
+        // ESP-IDF 6.1 keeps the partition as "being written" when the erase in its begin fails, and
+        // would refuse every update until a restart. Finds nothing if the begin got no handle.
+        esp_ota_abort(target.handle);
+    }
+    return err == ESP_OK;
+}
+
+static bool _flash_erase(void* ctx, uint32_t offset, uint32_t len) {
+    // Within the partition, or it fails: esp_partition_erase_range() refuses what reaches past its
+    // end (and what is not whole sectors).
+    esp_err_t err = esp_partition_erase_range(target.partition, offset, len);
+    if (err != ESP_OK) ESP_LOGE(TAG, "esp_partition_erase_range: %s", esp_err_to_name(err));
     return err == ESP_OK;
 }
 
@@ -102,6 +122,7 @@ static void _flash_abort(void* ctx) {
 
 static const firmware_flash_t flash = {
     .begin = _flash_begin,
+    .erase = _flash_erase,
     .write = _flash_write,
     .finish = _flash_finish,
     .set_boot = _flash_set_boot,

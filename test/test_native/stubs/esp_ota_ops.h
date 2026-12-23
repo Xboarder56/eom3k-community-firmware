@@ -4,13 +4,10 @@
 // Native-test stand-in: see README.md in this directory. What src/api/firmware.c names; the pretend
 // flash behind it is in test_firmware_update.c.
 #include "esp_err.h"
+#include "esp_partition.h"
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
-    uint32_t address, size;
-    const char* label;
-} esp_partition_t;
 typedef uint32_t esp_ota_handle_t;
 typedef enum { ESP_OTA_IMG_PENDING_VERIFY = 1, ESP_OTA_IMG_VALID = 2 } esp_ota_img_states_t;
 #define OTA_WITH_SEQUENTIAL_WRITES 0xFFFFFFFE

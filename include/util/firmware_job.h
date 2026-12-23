@@ -10,7 +10,7 @@ extern "C" {
 /**
  * One firmware update asked for by a web client, from the request to the restart (2.1.3). Plain data
  * and rules, no device dependencies: the native tests run it against a pretend flash, with a lost
- * connection at every piece and a power cut at every write (test_firmware_job.c). api/firmware.c
+ * connection at every piece and a power cut at every write (test_firmware_update.c). api/firmware.c
  * puts the device around it, and the lock: every function here is called with it held, except that
  * the main task runs flash->finish and flash->set_boot (firmware_job_install) without it.
  *
@@ -26,6 +26,12 @@ extern "C" {
 #define FIRMWARE_PIECE_MAX 4092 // and its offset, 4 bytes: a frame of 4096
 // An upload whose client sends nothing for this long is over.
 #define FIRMWARE_IDLE_MS 20000u
+// The partition is erased ahead of the pieces, a step at a time: one block of the flash chip, which
+// it erases in one go and several times as fast as the block's 16 sectors one after the other
+// (typical chips: 0.15 s for the block, 0.045 s for each sector). An app partition begins at a
+// block's beginning (the partition table tool sees to it), so a step counted from there is a block.
+#define FIRMWARE_ERASE_STEP (64u * 1024u)
+#define FIRMWARE_SECTOR 4096u // the least a flash chip erases
 
 typedef enum {
     FIRMWARE_JOB_IDLE = 0,
@@ -39,8 +45,10 @@ typedef enum {
 
 /** The free app partition. Each returns whether it worked. */
 typedef struct {
-    bool (*begin)(void* ctx);
-    bool (*write)(void* ctx, const uint8_t* data, size_t len); // the next bytes; erases as it goes
+    bool (*begin)(void* ctx, uint32_t erase); // opens it, its first `erase` bytes erased; not 0
+    // Erases `len` bytes from `offset`: whole sectors, behind everything that is written.
+    bool (*erase)(void* ctx, uint32_t offset, uint32_t len);
+    bool (*write)(void* ctx, const uint8_t* data, size_t len); // the next bytes, into erased flash
     bool (*finish)(void* ctx);   // is what was written a whole, undamaged image? Ends the writing.
     bool (*set_boot)(void* ctx); // start from it from now on
     void (*abort)(void* ctx);    // ends the writing; the partition is not used
@@ -56,6 +64,7 @@ typedef struct {
     uint32_t client;
     uint32_t last_ms;
     uint32_t done, size;
+    uint32_t erased; // of an upload: the partition is erased from its beginning up to here
     // Why the last one ended without a new firmware: a code of the API. NULL: none did.
     const char* result;
     firmware_image_t* image; // the caller's memory, for as long as the job is not idle
@@ -73,8 +82,18 @@ void firmware_job_prepared(
 );
 
 /**
+ * How many bytes to erase next, when the partition is erased up to `erased` and the image has
+ * `size` bytes: to the end of the block of `step` bytes that begins or goes on at `erased`, but not
+ * past the end of the sector the image ends in (so never past the partition, which the image fits
+ * in). 0 once all of the image's sectors are erased. From 0 on every result is a whole block but
+ * the last.
+ */
+uint32_t firmware_job_erase_len(uint32_t erased, uint32_t size, uint32_t step);
+
+/**
  * A piece from `client`. NULL if it was written; otherwise the error code. "bad_offset" and
- * "invalid_argument" change nothing (go on at job->done); after any other the job is over.
+ * "invalid_argument" change nothing (go on at job->done); after any other the job is over. Before a
+ * piece is written that reaches past what is erased, the next FIRMWARE_ERASE_STEP is erased.
  */
 const char* firmware_job_piece(
     firmware_job_t* job, const firmware_flash_t* flash, uint32_t client, uint32_t offset,
