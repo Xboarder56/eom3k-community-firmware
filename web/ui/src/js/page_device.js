@@ -194,9 +194,9 @@ const pageDevice = {
     const mine = browserTz();
     const here = !!mine && (t.timeZone === mine.tz || (mine.tz === '<+00>0' && t.timeZone === 'UTC0'));
     const rows = [
-      ['Device time', t.timeValid ? t.local : 'not set'],
+      ['Device time', t.timeValid ? t.local.slice(0, 19).replace('T', ' ') : 'not set'],
       t.timeValid ? ['Set by', t.synced ? 'time server' : 'an app (setTime)'] : null,
-      ['Time zone', here ? mine.zone : t.timeZone],
+      ['Time zone', here ? mine.zone : tzWords(t.timeZone)],
       t.timeValid && Math.abs(skew) >= 2 ? ['Off from this browser', skew + ' s'] : null,
     ];
     const kids = [kv(rows)];

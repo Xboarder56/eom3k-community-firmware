@@ -968,6 +968,7 @@ test('clock: the time zone comes from the browser', async () => {
   page = await open(dev, { hash: '#device', zone: 'Asia/Kolkata', vp: { width: 360, height: 740 } });
   await card(page).locator('button', { hasText: /^Use my time zone: Asia\/(Kolkata|Calcutta)$/ }).waitFor({ timeout: 8000 });
   if (process.env.SHOTS) { await card(page).scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.SHOTS, 'clock-zone.png') }); }
+  check('clock: another zone in words, not as the device writes it', /UTC\u22125, summer UTC\u22124/.test(await card(page).innerText()) && !/[<>]|T\d\d:/.test(await card(page).innerText()), await card(page).innerText());
   check('clock: phone: no sideways scrolling', (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
   const t = await dev.now();
   await card(page).locator('button').click();

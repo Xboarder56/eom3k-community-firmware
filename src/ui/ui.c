@@ -616,6 +616,10 @@ static bool fade_tick(uint32_t millis) {
 }
 
 enum { LOCKED_MESSAGE_MS = 5000 };
+// The least time between two redraws that a page asks for itself: 25 a second. In a session the main
+// screen asks at every control step, some 35 times a second, more than anybody sees. A little under
+// 40 ms, as the main loop comes round every 10.
+enum { PAGE_REDRAW_MS = 36 };
 
 /**
  * While the controls are locked no button closes a message, and it would cover the main screen
@@ -753,7 +757,15 @@ void ui_tick(void) {
         // the next button press. Redraw when the phase differs from the one last drawn (twice a
         // second while recording; send_frame drops frames that did not change).
         int8_t record_phase = ui_icon_is_set(UI_ICON_RECORD) ? (ui_record_blink_on() ? 1 : 0) : -1;
-        if (record_phase != page_record_phase) rf = RENDER;
+        bool blink = record_phase != page_record_phase;
+        if (blink) rf = RENDER;
+
+        // What the page asks for too early waits for its turn, and is then drawn as it is by then. At
+        // once, as before: whatever calls ui_redraw_all() (keys, messages, symbols) and the record dot.
+        static bool page_waits = false;
+        static uint32_t page_drawn_ms = 0;
+        if (rf == RENDER) page_waits = true;
+        if (page_waits) rf = force || blink || millis - page_drawn_ms >= PAGE_REDRAW_MS ? RENDER : NORENDER;
 
         if (!rendered) {
             if (rf == RENDER && p->on_render != NULL) {
@@ -761,6 +773,8 @@ void ui_tick(void) {
                 p->on_render(display, arg);
                 ui_send_buffer();
                 page_record_phase = record_phase;
+                page_waits = false;
+                page_drawn_ms = millis;
             }
 
             rendered = 1;

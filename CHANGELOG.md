@@ -298,6 +298,10 @@ of it with the firmware's own code, and not yet tried on a device.
 - **A message or a setting on the screen takes less of the processor's time.** The dotted background behind it
   was drawn as 4,096 single pixels, ten times a second; now it is done in one go and looks the same. A picture
   takes about 0.7 instead of 1.25 million instructions, counted on a computer.
+- **The screen is redrawn 25 times a second at most.** The main screen was drawn at every reading of the sensor, some 35
+  times a second in a session, though most of these pictures were the same as the one before. Keys, messages and
+  symbols show at once as before. The control core is busy for 36 instead of 46 % of the time in a heavy session,
+  calculated on a computer.
 - **A recording's waiting rows go to the card before another file gets it,** so that fewer are lost on a very
   slow card. A normal card lost none before either.
 - **The screen goes on while a file is written.** The SD card and the screen share their wires, and the screen

@@ -99,6 +99,20 @@ function posixTz(zone, now) {
   return start && end ? { tz: tzName(std) + tzName(dst) + ',' + start + ',' + end, exact: true } : fixed;
 }
 
+// A POSIX TZ string in words: "UTC\u22125, summer UTC\u22124". One it cannot read is given back as it is.
+function tzWords(tz) {
+  const m = /^(?:<[^>]+>|[A-Za-z]+)([-+]?[\d:]+)(?:(<[^>]+>|[A-Za-z]+)([-+]?[\d:]+)?)?(?:,|$)/.exec(tz);
+  if (!m) return tz;
+  // Hours west in the string, minutes east here.
+  const east = (s) => {
+    const p = s.replace(/^[-+]/, '').split(':').map(Number);
+    return (p[0] * 60 + (p[1] || 0)) * (s[0] === '-' ? 1 : -1);
+  };
+  const utc = (e) => 'UTC' + (e ? (e < 0 ? '\u2212' : '+') + Math.floor(Math.abs(e) / 60) + (e % 60 ? ':' + pad2(Math.abs(e) % 60) : '') : '');
+  const std = east(m[1]);
+  return utc(std) + (m[2] ? ', summer ' + utc(m[3] ? east(m[3]) : std + 60) : '');
+}
+
 // This browser's zone: { zone: 'Europe/Berlin', tz, exact }, or null if it does not say.
 let tzMine;
 function browserTz() {

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const js = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'js', f), 'utf8');
 const pad = /^const pad2 = .*$/m.exec(js('util.js'))[0];
-const { posixTz, tzOffset, tzChanges } = new Function(pad + js('timezone.js') + ';return { posixTz, tzOffset, tzChanges };')();
+const { posixTz, tzOffset, tzChanges, tzWords } = new Function(pad + js('timezone.js') + ';return { posixTz, tzOffset, tzChanges, tzWords };')();
 
 let bad = 0;
 let count = 0;
@@ -93,5 +93,7 @@ check('nearly all have a fixed rule', notExact.length < zones.length / 20, notEx
 check('none is longer than the device takes (63)', longest <= 63, longest);
 for (const [zone, tz] of [['Europe/Berlin', '<+01>-1<+02>-2,M3.5.0,M10.5.0/3'], ['America/New_York', '<-05>5<-04>4,M3.2.0,M11.1.0'], ['Australia/Sydney', '<+10>-10<+11>-11,M10.1.0,M4.1.0/3'],
   ['Asia/Kolkata', '<+0530>-5:30'], ['UTC', '<+00>0']]) check(zone, posixTz(zone, NOW).tz === tz, posixTz(zone, NOW).tz);
+for (const [tz, words] of [['UTC0', 'UTC'], ['<+00>0', 'UTC'], ['<-05>5<-04>4,M3.2.0,M11.1.0', 'UTC\u22125, summer UTC\u22124'], ['CET-1CEST,M3.5.0,M10.5.0/3', 'UTC+1, summer UTC+2'],
+  ['<+0530>-5:30', 'UTC+5:30'], ['NST3:30NDT,M3.2.0,M11.1.0', 'UTC\u22123:30, summer UTC\u22122:30'], ['<+1030>-10:30<+11>-11,M10.1.0,M4.1.0', 'UTC+10:30, summer UTC+11'], ['?', '?']]) check('in words: ' + tz, tzWords(tz) === words, tzWords(tz));
 console.log(count - bad + '/' + count + ' passed');
 process.exit(bad ? 1 : 0);
