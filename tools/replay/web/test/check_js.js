@@ -1,4 +1,4 @@
-// node check_js.js replay.wasm KEYS.json RECORDING.csv CONFIG.json|defaults [options]
+// node check_js.js replay.wasm KEYS.json RECORDING.csv [options]
 // What the page's code (src/lib.js, src/core.js) makes of a recording, as JSON, for test_web.py
 // to set against what replay.py makes of it.
 //   --assume auto|manual     the mode, for a file that does not say
@@ -15,7 +15,7 @@ const ReplayCore = require(path.join(__dirname, "..", "src", "core.js"));
 const L = require(path.join(__dirname, "..", "src", "lib.js"));
 
 const argv = process.argv.slice(2);
-const [wasm, keysFile, recordingFile, configFile] = argv.splice(0, 4);
+const [wasm, keysFile, recordingFile] = argv.splice(0, 3);
 const opts = { set: [], changes: "", assume: null, follow: false, allAuto: false, tolerant: false, firmware: null };
 while (argv.length) {
     const flag = argv.shift();
@@ -36,7 +36,7 @@ ReplayCore.load(fs.readFileSync(wasm)).then(function (core) {
         const info = L.parseInfo(new TextDecoder().decode(said.out), JSON.parse(fs.readFileSync(keysFile, "utf8")));
         const rec = L.loadRecording(new Uint8Array(fs.readFileSync(recordingFile)), recordingFile, info, opts.assume,
             { strict: !opts.tolerant });
-        const base = L.loadSettings(configFile === "defaults" ? null : fs.readFileSync(configFile, "utf8"), configFile, info);
+        const base = L.recordingSettings(rec, info);
         const run = function (settings, options) {
             return L.replayRecording(rec, settings, options, function (args, input) {
                 const done = core.run(args, input);
@@ -59,6 +59,8 @@ ReplayCore.load(fs.readFileSync(wasm)).then(function (core) {
         out.recordedVersion = rec.recordedVersion;
         out.versionNote = L.versionNote(rec, opts.firmware);
         out.values = base.values;
+        out.changed = rec.settings.changes;
+        out.whole = rec.settings.whole();
         const changes = L.changeOptions(opts.changes, base);
         out.changeOptions = changes;
         const checked = L.checkRecording(rec, base, changes, run);

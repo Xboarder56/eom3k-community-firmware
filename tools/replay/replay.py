@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Replay an Edge-o-Matic 3000 SD-card recording through the firmware's own control code.
 
-    python3 tools/replay/replay.py check  LOG.csv config.json
-    python3 tools/replay/replay.py run    LOG.csv config.json --limit 250 --gate 30 --boost on
-    python3 tools/replay/replay.py sweep  LOG.csv config.json --vary sensitivity_threshold=200:400:50
-    python3 tools/replay/replay.py report LOG.csv config.json -o report.html
+    python3 tools/replay/replay.py check  LOG.csv
+    python3 tools/replay/replay.py run    LOG.csv --limit 250 --gate 30 --boost on
+    python3 tools/replay/replay.py sweep  LOG.csv --vary sensitivity_threshold=200:400:50
+    python3 tools/replay/replay.py report LOG.csv -o report.html
+
+A recording made before 2.1.3 does not hold its settings: give the config.json of that day after it.
 
 The first run compiles the control code of this source tree with the C compiler (cc). Needs
 Python 3.8 or later and nothing else. doc/Replay.md explains the output and what a replay cannot
@@ -41,6 +43,7 @@ COMPILED = [
     "src/util/inflation.c",
     "src/util/name_cut.c",
     "src/util/recording_csv.c",
+    "src/util/recording_settings.c",
     "src/util/waveform_modes.c",
 ]
 # The files whose Config.<name> are the settings the control code reads: all of the above but
@@ -266,6 +269,7 @@ class Recording:
         # file ends one). A file read strictly is one part.
         self.segments = []
         self.recorded_version = None  # recording_start=<version> of the first row, if it has one
+        self.settings = None  # RecordedSettings: the settings the file names
         self.repairs = {}  # what a tolerant reading repaired or skipped: key -> [count, [lines]]
         self.read_lines = 0
 
@@ -351,6 +355,7 @@ def load_recording(path, info, assume_mode=None, strict=True):
     found = [name.strip() for name in header.split(",")]
     rec = Recording()
     rec.path = path
+    rec.settings = RecordedSettings(info)
     if found == columns:
         rec.kind = "full"
     elif found == columns[:12]:
@@ -432,6 +437,7 @@ def load_recording(path, info, assume_mode=None, strict=True):
                 "0-255, detect_state 0-3)" % (path, number)
             )
         names = ()
+        rec.settings.read(len(rec), fields[12] if width == 13 else "")
         if width == 13 and fields[12].strip():
             names, version = event_names(fields[12].strip(), known, unknown_events)
             if version is not None:
@@ -480,21 +486,14 @@ def load_recording(path, info, assume_mode=None, strict=True):
             "for instance saving to the card). The control code counts such a step as 100 ms; "
             "the replay does the same." % (len(gaps), max(gaps))
         )
-    out = [info.header]
-    for i in range(len(rec)):
-        out.append(
-            "%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s" % (
-                rec.ms[i], rec.pressure[i], rec.avg[i], rec.arousal[i], rec.motor[i],
-                rec.threshold[i], rec.state[i], rec.mode_used[i], rec.baseline[i],
-                rec.sustained[i], rec.peaks[i], rec.interval[i], "|".join(rec.events[i]),
-            )
-        )
-    rec.text = ("\n".join(out) + "\n").encode()
+    rec.text = rows_text(rec, info, 0, len(rec), 0)
     rec.segments = [Segment(0, len(rec))]
     return rec
 
 
-from tolerant import Segment, load_tolerant, repair_summary, SKIP_KEYS, MAX_FILE_BYTES, START_PREFIX, event_names  # noqa: E402,F401
+from tolerant import (  # noqa: E402,F401
+    MAX_FILE_BYTES, SKIP_KEYS, START_PREFIX, RecordedSettings, Segment, event_names, load_tolerant,
+    repair_summary, rows_text)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -507,6 +506,9 @@ class Settings:
         self.values = {}  # key -> text, as given to the host program; missing = firmware default
         self.notes = []
         self.source = "the firmware's defaults"
+        # Keys set for this run (--set, --vary): they stay as given, whatever the recording changed
+        # them to while it ran.
+        self.varied = set()
 
     def get(self, key):
         """The value in force, as an int (booleans 0 or 1)."""
@@ -520,7 +522,19 @@ class Settings:
         other.values = dict(self.values)
         other.notes = list(self.notes)
         other.source = self.source
+        other.varied = set(self.varied)
         return other
+
+    def over_time(self, key, rec):
+        """[(first row, value)]: the value in force, with the recording's own changes."""
+        out = [(0, self.get(key))]
+        if key not in self.varied:
+            probe = Settings(self.info)
+            for row, name, text in rec.settings.changes:
+                if name == key:
+                    probe.values[key] = text
+                    out.append((row, probe.get(key)))
+        return out
 
     def set(self, key, value):
         """Set from text, as on a command line. Returns the text stored."""
@@ -563,17 +577,73 @@ class Settings:
                 )
             text = str(number)
         self.values[key] = text
+        self.varied.add(key)
         return key
 
 
-def load_settings(path, info):
+def value_at(stretches, row):
+    """The value at `row` of a list as Settings.over_time() gives it."""
+    return [value for first, value in stretches if first <= row][-1]
+
+
+def load_settings(path, info, rec=None):
+    """The settings a recording was made with: its own (rec), and what it lacks from the config.json at
+    `path` (None or "defaults": none given) or else the firmware's defaults."""
     settings = Settings(info)
-    if path == "defaults":
-        settings.notes.append(
-            "No config.json: the firmware's default settings are used. A check only passes if "
-            "the recording was made with them."
-        )
+    recorded = rec.settings if rec is not None else None
+    if path not in (None, "defaults"):
+        _read_config(path, info, settings, recorded.start if recorded else {})
+        settings.varied.clear()
+    if recorded is None:
         return settings
+    if recorded.start:
+        differ = [key for key, text in recorded.start.items() if settings.values.get(key, text) != text]
+        if differ:
+            settings.notes.append(
+                "config.json differs from the recording in %d setting(s): %s. The recording's own are "
+                "used." % (len(differ), ", ".join(differ))
+            )
+        settings.values.update(recorded.start)
+        settings.source = "in the recording" + (
+            "" if recorded.whole() or path in (None, "defaults") else ", the rest from " + path)
+    if path in (None, "defaults") or recorded.whole():
+        settings.notes += recorded_notes(recorded, info)
+    return settings
+
+
+def recorded_notes(recorded, info):
+    """What a recording's own settings leave open, one line each."""
+    notes = []
+    if not recorded.start:
+        notes.append(
+            "The recording was made before 2.1.3: it does not hold its settings. This firmware's defaults "
+            "are used; give the config.json of that day after the recording, or --set what differed."
+        )
+        return notes
+    if not recorded.whole():
+        notes.append(
+            "The recording holds only %d%s of its settings (it is very short, or damaged). This firmware's "
+            "defaults are used for the rest." % (
+                recorded.listed, " of the %d" % recorded.expected if recorded.expected else "")
+        )
+    else:
+        missing = [key for key in info.control_keys if key not in recorded.start]
+        if missing:
+            notes.append(
+                "The recording has no value for %d setting(s) this firmware's control code reads; the "
+                "defaults are used: %s." % (
+                    len(missing), ", ".join("%s=%d" % (key, info.default(key)) for key in missing))
+            )
+    if recorded.unknown:
+        notes.append(
+            "The recording has %d setting(s) this firmware version does not know: %s. They were left out."
+            % (len(recorded.unknown), ", ".join(sorted(recorded.unknown)))
+        )
+    return notes
+
+
+def _read_config(path, info, settings, recorded):
+    """The settings of a config.json, into `settings`. `recorded`: those the recording has itself."""
     try:
         with open(path, "rb") as handle:
             data = json.loads(handle.read().decode("utf-8-sig"))
@@ -618,7 +688,7 @@ def load_settings(path, info):
             settings.set(key, text)
         except ReplayError as error:
             raise ReplayError("%s: %s" % (path, error))
-    missing = [key for key in info.control_keys if key not in data]
+    missing = [key for key in info.control_keys if key not in data and key not in recorded]
     if missing:
         settings.notes.append(
             "config.json has no value for %d setting(s) the control code reads; the firmware's "
@@ -634,7 +704,6 @@ def load_settings(path, info):
                 len(unknown), ", ".join(sorted(unknown))
             )
         )
-    return settings
 
 
 # ---------------------------------------------------------------------------------------------
@@ -679,7 +748,11 @@ def run_host(info, rec, settings, options=()):
             match = re.match(r"^--at=(-?\d+):(.*)$", option)
             # --at is in the times shown (those of the whole file); the host reads the segment's own.
             shifted.append("--at=%d:%s" % (int(match.group(1)) - seg.offset, match.group(2)) if match else option)
-        part = _run_text(info, seg.text, seg.end - seg.first, settings, shifted)
+        # What the recording had changed by then is still in force.
+        now = settings.copy()
+        now.values.update((key, text) for key, text in rec.settings.before(seg.first).items()
+                          if key not in settings.varied)
+        part = _run_text(info, seg.text, seg.end - seg.first, now, shifted)
         for name in ("arousal", "avg", "motor", "threshold", "state", "mode_used", "baseline",
                      "sustained", "peaks", "interval", "events", "ctl", "trough"):
             getattr(res, name).extend(getattr(part, name))
@@ -693,6 +766,7 @@ def run_host(info, rec, settings, options=()):
 
 def _run_text(info, text, count, settings, options):
     command = [info.binary, "replay", "--card=-"] + list(options)
+    command += ["--keep=" + key for key in sorted(settings.varied)]
     command += ["%s=%s" % item for item in settings.values.items()]
     done = subprocess.run(command, input=text, capture_output=True)
     if done.returncode != 0:
@@ -928,27 +1002,40 @@ def compare(rec, res, settings):
         differing = sum(1 for i in auto if rec.motor[i] != res.motor[i])
         check.add(worst <= MOTOR_TOLERANCE, "motor in automatic mode: largest difference %d (%d of "
                   "%d rows differ)" % (worst, differing, len(auto)))
-        over = [i for i in auto if rec.motor[i] > settings.get("motor_max_speed")]
+        top = settings.over_time("motor_max_speed", rec)
+        over = [i for i in auto if rec.motor[i] > (top[0][1] if len(top) == 1 else value_at(top, i))]
         if over and worst > MOTOR_TOLERANCE:
             check.hints.append(
-                "The motor reached %d in the recording, above motor_max_speed %d in config.json: "
+                "The motor reached %d in the recording, above motor_max_speed %d in the settings: "
                 "the setting was changed during or after the recording. If it was changed during "
                 "it, add --at %.1f:motor_max_speed=%d (the time of the change, at the latest); "
                 "if after, --set motor_max_speed=<the old value>." % (
-                    max(rec.motor[i] for i in over), settings.get("motor_max_speed"),
+                    max(rec.motor[i] for i in over), value_at(top, over[0]),
                     rec.ms[over[0]] / 1000.0, max(rec.motor[i] for i in over)))
 
     # The random part of each cooldown, worked out from where the motor restarted.
     if res.jitter:
-        spread = settings.get("cooldown_random_ms")
-        bad = [(row, low, high) for row, low, high in res.jitter if high < 0 or low >= max(spread, 1)]
+        spreads = settings.over_time("cooldown_random_ms", rec)
+        delays = settings.over_time("cooldown_delay_ms", rec)
+
+        def most(row):
+            # The random part was drawn at the stop: the setting as it was then, or later.
+            stop = row
+            while stop > 0 and "denial" not in rec.events[stop]:
+                stop -= 1
+            return max(value_at(spreads, stop), value_at(spreads, row))
+
+        if len(spreads) == 1:
+            bad = [item for item in res.jitter if item[2] < 0 or item[1] >= max(spreads[0][1], 1)]
+        else:
+            bad = [item for item in res.jitter if item[2] < 0 or item[1] >= max(most(item[0]), 1)]
         text = "cooldowns: %d restart(s) taken from the recording" % len(res.jitter)
         if bad:
             row, low, high = bad[0]
             text += "; %d of them not possible with cooldown_delay_ms %d and cooldown_random_ms %d " \
                     "(the one ending at %s lasted %d ms)" % (
-                        len(bad), settings.get("cooldown_delay_ms"), spread, clock(rec.ms[row]),
-                        high + settings.get("cooldown_delay_ms"))
+                        len(bad), value_at(delays, row), value_at(spreads, row), clock(rec.ms[row]),
+                        high + value_at(delays, row))
         else:
             text += ", all within the cooldown settings"
         check.add(not bad, text)
@@ -987,6 +1074,13 @@ def describe(rec, settings, info, short=False):
         counts[name] = counts.get(name, 0) + 1
     lines.append("  recorded events: " + (", ".join("%d %s" % (n, name) for name, n in sorted(counts.items())) or "none"))
     lines.append("Settings: %s" % shown(settings.source))
+    changes = rec.settings.changes
+    if changes:
+        lines.append("  changed during the recording: " + ", ".join(
+            "%s=%s from %s" % (key, {"true": "1", "false": "0"}.get(text, text), clock(rec.ms[row]))
+            for row, key, text in changes[:8]) + (" ..." if len(changes) > 8 else ""))
+    if rec.settings.plugins:
+        lines.append("Plugins loaded: %s (a replay does not run them)" % ", ".join(rec.settings.plugins))
     version = source_version()
     lines.append("Control code: this source tree%s, id %s" % (
         " (%s)" % version if version else "", control_id()))
@@ -1032,7 +1126,7 @@ def cmd_check(args, info):
             raise
         raise ReplayError(str(error) + "\n(`check` reads a file strictly. `run`, `sweep` and `report` "
                           "read a damaged file with repairs and say what they repaired.)")
-    settings = load_settings(args.config, info)
+    settings = load_settings(args.config, info, rec)
     changed = apply_overrides(args, settings)
     options = host_options(args, rec)
     print("\n".join(describe(rec, settings, info)))
@@ -1050,8 +1144,7 @@ def cmd_check(args, info):
         stretches = limit_stretches(rec)
         print("\nThe limit in the recording is not the one the settings give (%d)." % res.threshold[0])
         if len(stretches) == 1:
-            print("It is %d throughout: the Arousal Limit was changed after the recording, or the "
-                  "config.json is from another day." % stretches[0][1])
+            print("It is %d throughout: the settings are not those of the recording." % stretches[0][1])
             if not settings.get("cal_enabled"):
                 print("Use --set sensitivity_threshold=%d." % stretches[0][1])
         else:
@@ -1074,8 +1167,9 @@ def cmd_check(args, info):
         return 0
     print("FAIL: the replay does not reproduce this recording, so what-if results for it are not "
           "to be trusted. Usual causes:")
-    print("  - config.json is not the one the recording was made with (a setting was changed "
-          "since, or during the recording: see --set and --at);")
+    if not rec.settings.whole():
+        print("  - the settings are not those the recording was made with (one was changed since, or "
+              "during the recording: see --set and --at);")
     print("  - the recording was made by a firmware version whose control code differs from this "
           "source tree: check out that version and run its tool;")
     print("  - rows are missing from the file.")
@@ -1192,7 +1286,7 @@ OPEN_LOOP = (
 
 def cmd_run(args, info):
     rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
-    settings = load_settings(args.config, info)
+    settings = load_settings(args.config, info, rec)
     changed = apply_overrides(args, settings)
     print("\n".join(describe(rec, settings, info)))
     if changed:
@@ -1293,7 +1387,7 @@ def parse_vary(item, settings):
 
 def cmd_sweep(args, info):
     rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
-    settings = load_settings(args.config, info)
+    settings = load_settings(args.config, info, rec)
     changed = apply_overrides(args, settings)
     varied = [parse_vary(item, settings) for item in args.vary]
     combos = list(itertools.product(*[values for _, values in varied]))
@@ -1374,7 +1468,7 @@ def cmd_report(args, info):
     import report_html
 
     rec = load_recording(args.recording, info, args.assume_mode, strict=args.strict)
-    settings = load_settings(args.config, info)
+    settings = load_settings(args.config, info, rec)
     base = settings.copy()
     changed = apply_overrides(args, settings)
     options = host_options(args, rec)
@@ -1432,9 +1526,11 @@ def main(argv=None):
 
     def common(p, what_if=True):
         p.add_argument("recording", help="the CSV the device wrote to the SD card (log-....csv)")
-        p.add_argument("config", help="the config.json from the SD card, or the word: defaults")
+        p.add_argument("config", nargs="?",
+                       help="the config.json from the SD card, for a recording made before 2.1.3: it fills "
+                            "what the recording does not say of its settings")
         p.add_argument("--set", action="append", metavar="SETTING=VALUE",
-                       help="replay with this setting instead of the one in config.json (repeatable)")
+                       help="replay with this setting instead of the recording's (repeatable)")
         p.add_argument("--at", action="append", metavar="SECONDS:SETTING=VALUE",
                        help="a setting that was changed during the recording, and when (repeatable)")
         p.add_argument("--follow-limit", action="store_true",

@@ -1,6 +1,6 @@
 /*
- * lib.js: what replay.py does around the control code, for the page: reading a recording and a
- * config.json, the options of a run, reading the replayed rows, and the check that compares a
+ * lib.js: what replay.py does around the control code, for the page: reading a recording and its
+ * settings, the options of a run, reading the replayed rows, and the check that compares a
  * replay with its recording. Kept in step with tools/replay/replay.py by tools/replay/test_web.py,
  * which runs both on the same files and compares what they say.
  *
@@ -20,6 +20,11 @@ var ReplayLib = (function () {
     // A plugin's pulses of the motor output (2.1.3), "pulse=100/50": the motor column has the speed of
     // their time on, so there is nothing to replay.
     var PULSE_PREFIX = "pulse=";
+    // The settings and plugins in a recording (2.1.3): RecordedSettings.
+    var COUNT_PREFIX = "settings=";
+    var SETTING_PREFIX = "set:";
+    var PLUGIN_PREFIX = "plugin:";
+    var QUIET_PREFIXES = [PULSE_PREFIX, COUNT_PREFIX, SETTING_PREFIX, PLUGIN_PREFIX];
 
     /** The known events of an events column, and the version a recording_start token names. */
     function eventNames(text, markers, unknown) {
@@ -27,11 +32,92 @@ var ReplayLib = (function () {
         text.split("|").forEach(function (event) {
             if (event.indexOf(START_PREFIX) === 0) version = event.slice(START_PREFIX.length);
             else if (markers.indexOf(event) >= 0) names.push(event);
-            else if (QUIET_EVENTS.indexOf(event) < 0 && event.indexOf(PULSE_PREFIX) !== 0)
-                unknown[event] = (unknown[event] || 0) + 1;
+            else if (QUIET_EVENTS.indexOf(event) < 0 && !QUIET_PREFIXES.some(function (prefix) {
+                return event.indexOf(prefix) === 0;
+            })) unknown[event] = (unknown[event] || 0) + 1;
         });
         return { names: names, version: version };
     }
+
+    /**
+     * The settings a recording names in its events column, read row by row, as tolerant.py's
+     * RecordedSettings: "settings=<n>" and n "set:<key>=<value>" on its first rows are the values at
+     * its start, every later one is a change on the row it counts from. The list ends at n names or
+     * at the first row without one.
+     */
+    function RecordedSettings(info) {
+        this.info = info;
+        this.start = {}; // key -> text, as the host program takes it
+        this.changes = []; // [row, key, text], in the file's order
+        this.listed = 0; // settings of the first list that were read, unknown ones included
+        this.expected = null; // how many it should have; null: the file does not say
+        this.unknown = {}; // keys this firmware does not have
+        this.list = null; // the list being read: {keys, size, row, count, first}
+    }
+
+    /** The events column of row number `row`, for every row in order. */
+    RecordedSettings.prototype.read = function (row, text) {
+        if (!this.list && text.indexOf(SETTING_PREFIX) < 0 && text.indexOf(COUNT_PREFIX) < 0) return;
+        var self = this, began = false, found = false;
+        text.split("|").forEach(function (name) {
+            if (name.indexOf(COUNT_PREFIX) === 0) {
+                var count = /^settings=([0-9]{1,4})$/.exec(name);
+                self.begin(row, count ? Number(count[1]) : null);
+                began = true;
+            } else if (name.indexOf(SETTING_PREFIX) === 0) {
+                if (row === 0 && !self.listed && !self.list) self.begin(row, null); // settings=<n> is lost
+                found = true;
+                self.setting(row, name);
+            }
+        });
+        if (!found && !began) this.list = null;
+    };
+
+    RecordedSettings.prototype.begin = function (row, count) {
+        // A second list is that of another recording appended to the file: changes, for the replay.
+        var first = row === 0 && !Object.keys(this.start).length && !this.changes.length;
+        this.list = { keys: {}, size: 0, row: row, count: count, first: first };
+        if (first) this.expected = count;
+    };
+
+    RecordedSettings.prototype.setting = function (row, name) {
+        var match = /^set:([A-Za-z0-9_]+)=(-?[0-9]{1,10})$/.exec(name);
+        if (!match) return;
+        var key = match[1], number = Number(match[2]);
+        var has = Object.prototype.hasOwnProperty;
+        var spec = has.call(this.info.settings, key) ? this.info.settings[key] : null;
+        var text = String(number);
+        if (!spec) this.unknown[key] = true;
+        else if (spec.kind === "string") return;
+        else if (spec.kind === "bool") {
+            if (number !== 0 && number !== 1) return;
+            text = number ? "true" : "false";
+        } else if (!(number >= spec.low && number <= spec.high)) return;
+        var list = this.list;
+        var inList = list !== null && !has.call(list.keys, key) && (list.count === null || list.size < list.count);
+        if (inList) {
+            list.keys[key] = true;
+            list.size++;
+            if (list.first) this.listed++;
+        }
+        if (!spec) return;
+        if (inList && list.first) this.start[key] = text;
+        else this.changes.push([inList ? list.row : row, key, text]);
+    };
+
+    /** Whether the file has all settings of its start. */
+    RecordedSettings.prototype.whole = function () {
+        return this.expected !== null && this.listed >= this.expected;
+    };
+
+    /** {row: ["set:<key>=<value>", ...]} of the changes, for the host program. */
+    RecordedSettings.prototype.names = function () {
+        var out = {};
+        this.changes.forEach(function (change) {
+            (out[change[0]] = out[change[0]] || []).push(SETTING_PREFIX + change[1] + "=" + change[2]);
+        });
+        return out;
+    };
 
     /** One line when the recording names another firmware than the replay's; null otherwise. */
     function versionNote(rec, own) {
@@ -132,6 +218,7 @@ var ReplayLib = (function () {
         this.name = "";
         this.kind = "full"; // full, or "no events column", "readings only"
         this.recordedVersion = null; // recording_start=<version> of the first row, if it has one
+        this.settings = null; // RecordedSettings: the settings the file names
         this.count = 0;
         this.ms = null;
         this.pressure = null;
@@ -252,6 +339,7 @@ var ReplayLib = (function () {
         };
         var rec = new Recording();
         rec.name = name;
+        rec.settings = new RecordedSettings(info);
         if (same(13)) rec.kind = "full";
         else if (same(12)) rec.kind = "no events column";
         else if (same(6)) rec.kind = "readings only";
@@ -346,6 +434,7 @@ var ReplayLib = (function () {
                 );
             }
             var names = NONE;
+            rec.settings.read(count, width === 13 ? fields[12].trim() : "");
             if (width === 13 && fields[12].trim()) {
                 var found = eventNames(fields[12].trim(), info.markers, unknown);
                 names = found.names.length ? found.names : NONE;
@@ -428,16 +517,7 @@ var ReplayLib = (function () {
                 "the replay does the same."
             );
         }
-        var out = [info.header];
-        for (i = 0; i < count; i++) {
-            out.push(
-                rec.ms[i] + "," + rec.pressure[i] + "," + rec.avg[i] + "," + rec.arousal[i] + "," +
-                rec.motor[i] + "," + rec.threshold[i] + "," + rec.state[i] + "," +
-                String.fromCharCode(rec.modeUsed[i]) + "," + rec.baseline[i] + "," + rec.sustained[i] + "," +
-                rec.peaks[i] + "," + rec.interval[i] + "," + events[i].join("|")
-            );
-        }
-        rec.text = new TextEncoder().encode(out.join("\n") + "\n");
+        rec.text = rowsText(rec, info, 0, count, 0);
         rec.segments = [new Segment(0, count)];
         rec.segments[0].text = rec.text;
         return rec;
@@ -874,6 +954,7 @@ var ReplayLib = (function () {
         rec.name = name;
         rec.kind = kind;
         rec.readLines = lines.length;
+        rec.settings = new RecordedSettings(info);
         rec.count = total;
         rec.ms = new Float64Array(total);
         rec.pressure = new Uint16Array(total);
@@ -899,6 +980,7 @@ var ReplayLib = (function () {
             var start = n;
             partRows.forEach(function (row) {
                 var names = NONE;
+                rec.settings.read(n, row.events);
                 if (row.events) {
                     var found = eventNames(row.events, info.markers, unknown);
                     names = found.names.length ? found.names : NONE;
@@ -1005,12 +1087,13 @@ var ReplayLib = (function () {
     /** The rows first..end-1 as the host program reads them, with `offset` taken off the times. */
     function rowsText(rec, info, first, end, offset) {
         var out = [info.header];
+        var changed = rec.settings.names();
         for (var i = first; i < end; i++) {
             out.push(
                 (rec.ms[i] - offset) + "," + rec.pressure[i] + "," + rec.avg[i] + "," + rec.arousal[i] + "," +
                 rec.motor[i] + "," + rec.threshold[i] + "," + rec.state[i] + "," +
                 String.fromCharCode(rec.modeUsed[i]) + "," + rec.baseline[i] + "," + rec.sustained[i] + "," +
-                rec.peaks[i] + "," + rec.interval[i] + "," + rec.events[i].join("|")
+                rec.peaks[i] + "," + rec.interval[i] + "," + (changed[i] ? rec.events[i].concat(changed[i]) : rec.events[i]).join("|")
             );
         }
         return new TextEncoder().encode(out.join("\n") + "\n");
@@ -1092,6 +1175,8 @@ var ReplayLib = (function () {
         this.values = {}; // key -> text, as given to the host program; missing = firmware default
         this.notes = [];
         this.source = "the firmware's defaults";
+        // Keys set on the page: they stay as set, whatever the recording changed them to while it ran.
+        this.varied = {};
     }
 
     /** The value in force, as a number (on/off settings 0 or 1). */
@@ -1108,8 +1193,29 @@ var ReplayLib = (function () {
         Object.assign(other.values, this.values);
         other.notes = this.notes.slice();
         other.source = this.source;
+        Object.assign(other.varied, this.varied);
         return other;
     };
+
+    /** [[first row, value]]: the value in force, with the recording's own changes. */
+    Settings.prototype.overTime = function (key, rec) {
+        var out = [[0, this.get(key)]];
+        if (this.varied[key]) return out;
+        var probe = new Settings(this.info);
+        rec.settings.changes.forEach(function (change) {
+            if (change[1] !== key) return;
+            probe.values[key] = change[2];
+            out.push([change[0], probe.get(key)]);
+        });
+        return out;
+    };
+
+    /** The value at `row` of a list as overTime() gives it. */
+    function valueAt(stretches, row) {
+        var k = stretches.length - 1;
+        while (k > 0 && stretches[k][0] > row) k--;
+        return stretches[k][1];
+    }
 
     /** Set from text, as typed. Gives the setting's name as the firmware spells it. */
     Settings.prototype.set = function (key, value) {
@@ -1161,92 +1267,46 @@ var ReplayLib = (function () {
             text = String(number);
         }
         this.values[key] = text;
+        this.varied[key] = true;
         return key;
     };
 
-    /** text: the contents of config.json, or null for the firmware's defaults. */
-    function loadSettings(text, name, info) {
+    /** The settings a recording was made with: its own, and this firmware's defaults for what it lacks. */
+    function recordingSettings(rec, info) {
+        var recorded = rec.settings;
         var settings = new Settings(info);
-        if (text === null || text === undefined) {
+        if (!Object.keys(recorded.start).length) {
             settings.notes.push(
-                "No config.json: the firmware's default settings are used. A check only passes if " +
-                "the recording was made with them."
+                "This recording was made before 2.1.3: it does not hold its settings. This firmware's defaults " +
+                "are used; set the ones your device had under \"Try other settings\"."
             );
             return settings;
         }
-        var data;
-        try {
-            data = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-        } catch (problem) {
-            throw new ReplayError(
-                name + " is not a JSON file (" + problem.message + "). Give the config.json from the SD card."
+        Object.assign(settings.values, recorded.start);
+        settings.source = "in the recording";
+        if (!recorded.whole()) {
+            settings.notes.push(
+                "This recording holds only " + recorded.listed + (recorded.expected ? " of the " + recorded.expected : "") +
+                " of its settings (it is very short, or damaged). This firmware's defaults are used for the rest."
             );
-        }
-        var isObject = function (value) {
-            return value !== null && typeof value === "object" && !Array.isArray(value);
-        };
-        var has = function (object, key) {
-            return Object.prototype.hasOwnProperty.call(object, key);
-        };
-        if (isObject(data) && !has(data, "sensitivity_threshold")) {
-            // A saved WebSocket reply: {"configList": {...}}.
-            var inner = Object.keys(data).map(function (key) {
-                return data[key];
-            }).filter(function (value) {
-                return isObject(value) && has(value, "sensitivity_threshold");
+        } else {
+            var missing = info.controlKeys.filter(function (key) {
+                return !(key in recorded.start);
             });
-            if (inner.length === 1) data = inner[0];
-        }
-        if (!isObject(data) || !Object.keys(data).some(function (key) {
-            return has(info.settings, key);
-        })) {
-            throw new ReplayError(
-                name + " does not look like the device's config.json (no setting of this firmware in it)."
-            );
-        }
-        settings.source = name;
-        var unknown = [];
-        Object.keys(data).forEach(function (key) {
-            if (key[0] === "$" || key[0] === "_") return;
-            if (!has(info.settings, key)) {
-                unknown.push(key);
-                return;
-            }
-            var kind = info.settings[key].kind;
-            if (kind === "string") return;
-            var value = data[key];
-            var asText;
-            if (typeof value === "boolean") asText = value ? "true" : "false";
-            else if (typeof value === "number" && Number.isInteger(value)) asText = String(value);
-            else {
-                throw new ReplayError(
-                    name + ": setting " + key + " is " + JSON.stringify(value) + ", expected " +
-                    (kind === "bool" ? "true or false" : "a whole number")
+            if (missing.length) {
+                settings.notes.push(
+                    "The recording has no value for " + missing.length + " setting(s) this firmware's control code " +
+                    "reads; the defaults are used: " + missing.map(function (key) {
+                        return key + "=" + info.settings[key].def;
+                    }).join(", ") + "."
                 );
             }
-            try {
-                settings.set(key, asText);
-            } catch (problem) {
-                if (problem instanceof ReplayError) throw new ReplayError(name + ": " + problem.message);
-                throw problem;
-            }
-        });
-        var missing = info.controlKeys.filter(function (key) {
-            return !has(data, key);
-        });
-        if (missing.length) {
-            settings.notes.push(
-                "config.json has no value for " + missing.length + " setting(s) the control code reads; the firmware's " +
-                "defaults are used, as the device does: " + missing.map(function (key) {
-                    return key + "=" + info.settings[key].def;
-                }).join(", ") + ". If the file is from an older firmware this is expected (new settings default to off)."
-            );
         }
+        var unknown = Object.keys(recorded.unknown).sort();
         if (unknown.length) {
             settings.notes.push(
-                "config.json has " + unknown.length + " setting(s) this firmware version does not know: " +
-                unknown.sort().join(", ") + ". If they are control settings of a newer firmware, use the page " +
-                "built from that version."
+                "The recording has " + unknown.length + " setting(s) this firmware version does not know: " +
+                unknown.join(", ") + ". They were left out."
             );
         }
         return settings;
@@ -1283,6 +1343,9 @@ var ReplayLib = (function () {
     /** The host program's command line for a replay of the recording on standard input. */
     function hostArgs(settings, options) {
         var args = ["replay", "--card=-"].concat(options || []);
+        Object.keys(settings.varied).sort().forEach(function (key) {
+            args.push("--keep=" + key);
+        });
         Object.keys(settings.values).forEach(function (key) {
             args.push(key + "=" + settings.values[key]);
         });
@@ -1392,7 +1455,12 @@ var ReplayLib = (function () {
                 // --at is in the times shown (those of the whole file); the host reads the segment's own.
                 return match ? "--at=" + (parseInt(match[1], 10) - seg.offset) + ":" + match[2] : option;
             });
-            var part = parseResult(runOne(hostArgs(settings, shifted), seg.text), seg.end - seg.first);
+            // What the recording had changed by then is still in force.
+            var now = settings.copy();
+            rec.settings.changes.forEach(function (change) {
+                if (change[0] < seg.first && !settings.varied[change[1]]) now.values[change[1]] = change[2];
+            });
+            var part = parseResult(runOne(hostArgs(now, shifted), seg.text), seg.end - seg.first);
             ["avg", "arousal", "motor", "threshold", "state", "modeUsed", "baseline", "sustained", "peaks",
                 "interval", "ctl", "trough"].forEach(function (name) {
                 res[name].set(part[name], seg.first);
@@ -1609,7 +1677,7 @@ var ReplayLib = (function () {
         add(worst <= AROUSAL_TOLERANCE, "arousal: largest difference " + worst + " (" + differing + " of " +
             checkedRows + " rows differ; 1 or 2 is rounding)");
         var auto = 0, over = -1, overMost = 0;
-        var top = settings.get("motor_max_speed");
+        var top = settings.overTime("motor_max_speed", rec);
         worst = 0;
         differing = 0;
         for (i = 0; i < count; i++) {
@@ -1618,7 +1686,7 @@ var ReplayLib = (function () {
             d = Math.abs(rec.motor[i] - res.motor[i]);
             if (d) differing++;
             if (d > worst) worst = d;
-            if (rec.motor[i] > top) {
+            if (rec.motor[i] > valueAt(top, i)) {
                 if (over < 0) over = i;
                 if (rec.motor[i] > overMost) overMost = rec.motor[i];
             }
@@ -1629,21 +1697,28 @@ var ReplayLib = (function () {
             if (over >= 0 && worst > MOTOR_TOLERANCE) {
                 check.hints.push({
                     kind: "motor_max_speed", seconds: fixed1(ms[over] / 1000), value: overMost,
-                    text: "The motor reached " + overMost + " in the recording, above motor_max_speed " + top +
-                        " in config.json: the setting was changed during or after the recording.",
+                    text: "The motor reached " + overMost + " in the recording, above motor_max_speed " +
+                        valueAt(top, over) + " in the settings: the setting was changed during or after the recording.",
                 });
             }
         }
 
         // The random part of each cooldown, worked out from where the motor restarted.
         if (res.jitter.length) {
-            var spread = settings.get("cooldown_random_ms");
-            var delay = settings.get("cooldown_delay_ms");
+            var spreads = settings.overTime("cooldown_random_ms", rec);
+            var delays = settings.overTime("cooldown_delay_ms", rec);
+            var most = function (row) {
+                // The random part was drawn at the stop: the setting as it was then, or later.
+                var stop = row;
+                while (stop > 0 && rec.events[stop].indexOf("denial") < 0) stop--;
+                return Math.max(valueAt(spreads, stop), valueAt(spreads, row));
+            };
             var impossible = res.jitter.filter(function (item) {
-                return item[2] < 0 || item[1] >= Math.max(spread, 1);
+                return item[2] < 0 || item[1] >= Math.max(spreads.length === 1 ? spreads[0][1] : most(item[0]), 1);
             });
             var cool = "cooldowns: " + res.jitter.length + " restart(s) taken from the recording";
             if (impossible.length) {
+                var spread = valueAt(spreads, impossible[0][0]), delay = valueAt(delays, impossible[0][0]);
                 cool += "; " + impossible.length + " of them not possible with cooldown_delay_ms " + delay +
                     " and cooldown_random_ms " + spread + " (the one ending at " + clock(ms[impossible[0][0]]) +
                     " lasted " + (impossible[0][2] + delay) + " ms)";
@@ -1779,7 +1854,7 @@ var ReplayLib = (function () {
         fixed1: fixed1, round: round, clock: clock,
         parseInfo: parseInfo, loadRecording: loadRecording, repairSummary: repairSummary, nearBreaks: nearBreaks, versionNote: versionNote,
         replayRecording: replayRecording, MAX_FILE_BYTES: MAX_FILE_BYTES,
-        Settings: Settings, loadSettings: loadSettings, deviceValue: deviceValue,
+        Settings: Settings, recordingSettings: recordingSettings, deviceValue: deviceValue,
         changeOptions: changeOptions, hostArgs: hostArgs, parseResult: parseResult,
         compare: compare, limitStretches: limitStretches, checkRecording: checkRecording,
         Outcome: Outcome, nearest: nearest, relative: relative,

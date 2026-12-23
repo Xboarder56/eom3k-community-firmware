@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Make a synthetic recording to try the replay tool on, and for its tests.
 
-    python3 tools/replay/make_fixture.py demo.csv demo-config.json
+    python3 tools/replay/make_fixture.py demo.csv
 
 The pressure is made up here: a resting level with a little noise and drift, single squeezes,
 two long holds, a train of quick squeezes, and a series of contractions that get slower and
 weaker. No number in it comes from a person. The recording is then written by the firmware's own
 control code and recording writer (`replay-host record`), running as the device does: steps
 about 28.8 ms apart, a stall every 15 seconds as a save to the card gives, and a random part in
-every cooldown. So the file has what a real one has, and lacks what a real one lacks.
+every cooldown. So the file has what a real one has (its settings too), and lacks what a real one
+lacks. Only recording_start is left out: the same file comes out of every version that records the
+same. A second name writes the pretend device's config.json as well, for a recording whose settings
+were taken out (without_settings), as one made before 2.1.3.
 
 Variants (--variant):
   session       automatic mode with the recording started one step after it, as Auto CSV Record
@@ -138,8 +141,14 @@ def finish(trace, rng):
     return out
 
 
-def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides=None, do=()):
-    """Write the recording and its config.json. `overrides`: settings on top of SETTINGS.
+def without_settings(text):
+    """The same recording as firmware before 2.1.3 wrote it: no settings=, set: or plugin: names."""
+    text = re.sub(r"(?<=[,|])(?:settings=|set:|plugin:)[^|\r\n]*\|?", "", text)
+    return re.sub(r"\|(?=\r?\n)", "", text)
+
+
+def make(csv_path, config_path=None, variant="session", seed=1, quiet=True, overrides=None, do=()):
+    """Write the recording and, unless None, its config.json. `overrides`: settings on top of SETTINGS.
     `do`: more things the pretend user does, [(ms, action)] (host.c, --do)."""
     if variant not in VARIANTS:
         raise replay.ReplayError("unknown variant %s (one of: %s)" % (variant, ", ".join(VARIANTS)))
@@ -186,6 +195,8 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
     if done.returncode != 0:
         raise replay.ReplayError("making the recording failed: " + done.stderr.strip())
 
+    if config_path is None:
+        return
     # The config.json of the pretend device: every setting, as the device saves it.
     config = {"$version": config_file_version()}
     for key, (kind, default, _, _) in info.settings.items():
@@ -203,7 +214,7 @@ def make(csv_path, config_path, variant="session", seed=1, quiet=True, overrides
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", help="the recording to write")
-    parser.add_argument("config", help="the config.json to write")
+    parser.add_argument("config", nargs="?", help="also write the pretend device's config.json here")
     parser.add_argument("--variant", default="session", choices=VARIANTS)
     parser.add_argument("--seed", type=int, default=1, help="another number gives other noise and cooldowns")
     args = parser.parse_args()
@@ -212,7 +223,7 @@ def main():
     except replay.ReplayError as error:
         print("make_fixture: " + str(error), file=sys.stderr)
         return 2
-    print("Wrote %s and %s (synthetic: no person's data)" % (args.csv, args.config))
+    print("Wrote %s (synthetic: no person's data)" % " and ".join(filter(None, (args.csv, args.config))))
     return 0
 
 

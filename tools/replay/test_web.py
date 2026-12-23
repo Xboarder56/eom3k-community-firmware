@@ -98,10 +98,20 @@ class WebTest(unittest.TestCase):
             json.dump(web_build.control_keys(), handle)
         cls.files = {}
         for variant in make_fixture.VARIANTS:
-            csv = os.path.join(cls.dir, variant + ".csv")
-            config = os.path.join(cls.dir, variant + ".json")
-            make_fixture.make(csv, config, variant)
-            cls.files[variant] = (csv, config)
+            cls.files[variant] = os.path.join(cls.dir, variant + ".csv")
+            make_fixture.make(cls.files[variant], None, variant)
+        # A change the recording does not name: the limit moved by a plugin's offset, and a file with a
+        # hole. And a recording of firmware before 2.1.3, without its settings.
+        for variant, name in (("limit-change", "offset"), ("speed-change", "untold"), ("session", "old")):
+            with open(cls.files[variant]) as handle:
+                text = handle.read()
+            if name == "old":
+                text = make_fixture.without_settings(text)
+            else:
+                text = text.replace(",set:sensitivity_threshold=380\n", ",\n").replace(",set:motor_max_speed=250\n", ",\n")
+            cls.files[name] = os.path.join(cls.dir, name + ".csv")
+            with open(cls.files[name], "w") as handle:
+                handle.write(text)
 
     @classmethod
     def tearDownClass(cls):
@@ -114,7 +124,7 @@ class WebTest(unittest.TestCase):
         return path
 
     def lines(self, variant="session"):
-        with open(self.files[variant][0]) as handle:
+        with open(self.files[variant]) as handle:
             return handle.read().splitlines()
 
     def wasm_host(self, args, stdin=None, repeat=1):
@@ -124,9 +134,9 @@ class WebTest(unittest.TestCase):
     def native_host(self, args, stdin=None):
         return subprocess.run([self.info.binary] + args, input=stdin, capture_output=True)
 
-    def page_code(self, csv, config, *options):
-        """What the page's code makes of these files (web/test/check_js.js)."""
-        command = [NODE, os.path.join(TEST, "check_js.js"), self.wasm, self.keys, csv, config] + list(options)
+    def page_code(self, csv, *options):
+        """What the page's code makes of this file (web/test/check_js.js)."""
+        command = [NODE, os.path.join(TEST, "check_js.js"), self.wasm, self.keys, csv] + list(options)
         done = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
@@ -153,9 +163,9 @@ class WebTest(unittest.TestCase):
                    {"arousal_decay_mode": "1", "arousal_early_stop": "true", "arousal_drift_follow_s": "20"},
                    {"use_average_values": "true", "od_episode_tracking": "true", "od_relax_gate": "true"}]
         compared = 0
-        for variant, (csv, config) in self.files.items():
+        for variant, csv in self.files.items():
             rec = replay.load_recording(csv, self.info)
-            settings = replay.load_settings(config, self.info)
+            settings = replay.load_settings(None, self.info, rec)
             for k, option in enumerate(options):
                 # Every option with the unchanged settings, every change with one of the options.
                 for change in (changes if k == 0 or variant == "session" else changes[:1]):
@@ -173,9 +183,9 @@ class WebTest(unittest.TestCase):
         self.assertGreaterEqual(compared, 80)
 
     def test_a_second_run_on_the_same_module_starts_afresh(self):
-        csv, config = self.files["session"]
+        csv = self.files["session"]
         rec = replay.load_recording(csv, self.info)
-        settings = replay.load_settings(config, self.info)
+        settings = replay.load_settings(None, self.info, rec)
         args = ["replay", "--card=-"] + ["%s=%s" % item for item in settings.values.items()]
         once = self.wasm_host(args, rec.text)
         again = self.wasm_host(args, rec.text, repeat=4)
@@ -183,7 +193,7 @@ class WebTest(unittest.TestCase):
         self.assertEqual(once.stdout, self.native_host(args, rec.text).stdout)
 
     def test_it_refuses_what_the_command_line_tool_refuses(self):
-        rec = replay.load_recording(self.files["session"][0], self.info)
+        rec = replay.load_recording(self.files["session"], self.info)
         for args in (["replay", "--card=-", "no_such_setting=1"], ["replay", "--card=-", "motor_max_speed=many"],
                      ["replay", "--card=-", "--at=5:nothing"], ["nonsense"]):
             ours, theirs = self.wasm_host(args, rec.text), self.native_host(args, rec.text)
@@ -193,9 +203,9 @@ class WebTest(unittest.TestCase):
 
     # ---- the page's own code against replay.py ----
 
-    def python_side(self, csv, config, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
+    def python_side(self, csv, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
         rec = replay.load_recording(csv, self.info, assume, strict=not tolerant)
-        base = replay.load_settings(config, self.info)
+        base = replay.load_settings(None, self.info, rec)
         options = ["--at=%d:%s" % (round(seconds * 1000), rest) for seconds, rest in at]
         res = replay.run_host(self.info, rec, base, options)
         check = replay.compare(rec, res, base)
@@ -216,6 +226,7 @@ class WebTest(unittest.TestCase):
                          for seg in rec.segments],
             "rows": len(rec), "kind": rec.kind, "textSha": hashlib.sha256(rec.text).hexdigest(),
             "notes": rec.notes + base.notes, "values": base.values, "verdict": verdict,
+            "changed": [list(change) for change in rec.settings.changes], "whole": rec.settings.whole(),
             "lines": check.lines, "followedLines": followed.lines if followed else None,
             "hints": len(check.hints),
             "run": {
@@ -227,7 +238,7 @@ class WebTest(unittest.TestCase):
             },
         }
 
-    def assert_same(self, csv, config, what, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
+    def assert_same(self, csv, what, assume=None, sets=(), at=(), follow=False, all_auto=False, tolerant=False):
         options = ["--tolerant"] if tolerant else []
         if assume:
             options += ["--assume", assume]
@@ -236,11 +247,11 @@ class WebTest(unittest.TestCase):
         if at:
             options += ["--changes", "\n".join("%s:%s" % item for item in at)]
         options += (["--follow"] if follow else []) + (["--all-auto"] if all_auto else [])
-        theirs = self.python_side(csv, config, assume, sets, at, follow, all_auto, tolerant)
-        ours = self.page_code(csv, config, *options)
+        theirs = self.python_side(csv, assume, sets, at, follow, all_auto, tolerant)
+        ours = self.page_code(csv, *options)
         self.assertNotIn("error", ours, what)
         ours["hints"] = len(ours["hints"])
-        keys = ["rows", "kind", "textSha", "values", "verdict", "lines", "followedLines", "hints"]
+        keys = ["rows", "kind", "textSha", "values", "changed", "whole", "verdict", "lines", "followedLines", "hints"]
         if tolerant:
             keys += ["repairs", "summary", "nearBreaks", "segments"]
             self.assertEqual(ours["run"].pop("syncs"), theirs["syncs"], "%s: syncs" % what)
@@ -255,51 +266,84 @@ class WebTest(unittest.TestCase):
 
     def test_the_page_reads_and_checks_as_replay_py_does(self):
         seen = set()
-        for variant, (csv, config) in self.files.items():
-            seen.add(self.assert_same(csv, config, variant)["verdict"])
-        csv, config = self.files["session"]
-        self.assert_same(csv, "defaults", "defaults")
-        self.assertEqual(self.assert_same(*self.files["speed-change"], "speed-change, told",
+        for variant, csv in self.files.items():
+            seen.add(self.assert_same(csv, variant)["verdict"])
+        csv = self.files["session"]
+        self.assertEqual(self.assert_same(self.files["untold"], "speed-change, told",
                                           at=[(70, "motor_max_speed=250")])["verdict"], "pass")
         self.assertEqual(seen, {"pass", "pass-limit", "fail"})
 
+    def test_the_page_takes_the_settings_from_the_recording_as_replay_py_does(self):
+        self.assertTrue(self.assert_same(self.files["session"], "whole")["whole"])
+        for variant, change in (("limit-change", ["sensitivity_threshold", "380"]), ("speed-change", ["motor_max_speed", "250"])):
+            said = self.assert_same(self.files[variant], variant)
+            self.assertEqual([item[1:] for item in said["changed"]], [change])
+            self.assertEqual(said["verdict"], "pass")
+            # Varied: as set for the whole recording. Another one varied: the change stays.
+            self.assert_same(self.files[variant], variant + ", varied", sets=[change[0] + "=200"])
+            self.assert_same(self.files[variant], variant + ", another", sets=["arousal_peak_min_amplitude=40"])
+        old = self.assert_same(self.files["old"], "old")
+        self.assertFalse(old["whole"])
+        self.assertEqual(old["values"], {})
+        self.assertEqual(sum("made before 2.1.3" in note for note in old["notes"]), 1)
+        lines = self.lines()
+        short = self.assert_same(self.write("few-rows.csv", "\n".join(lines[:4]) + "\n"), "few rows")
+        self.assertIn("of its settings", " ".join(short["notes"]))
+        odd = list(lines)
+        odd[1] = odd[1].replace("|set:motor_max_speed=200", "|set:motor_max_speed=999")
+        odd[2] += "|set:future_setting=7|set:wifi_ssid=3"
+        odd[900] += "|".join(["set:cal_enabled=2", "set:=5", "set:od_mode=1.5", "set:od_mode=1", "set:__proto__=1",
+                              "plugin:smart-lock=0.2.0", "settings=x"])
+        path = self.write("odd-settings.csv", "\n".join(odd) + "\n")
+        for tolerant in (False, True):
+            said = self.assert_same(path, "odd names", tolerant=tolerant)
+            self.assertEqual([item[1:] for item in said["changed"]][-1], ["od_mode", "1"])
+        # A file with parts: each begins with the settings in force there.
+        with open(self.files["speed-change"]) as handle:
+            for name, (data, expected) in make_damaged.cases(handle.read()).items():
+                if name not in ("gap", "restart", "appended", "combined"):
+                    continue
+                path = os.path.join(self.dir, "parts-" + name + ".csv")
+                with open(path, "wb") as out:
+                    out.write(data)
+                self.assertEqual(self.assert_same(path, name, tolerant=True)["verdict"], "pass", name)
+
     def test_the_page_lists_stops_as_replay_py_does(self):
-        csv, config = self.files["session"]
+        csv = self.files["session"]
         for sets in (["od_clench_arousal_boost=off", "od_mode=rhythmic"], ["vibration_mode=depletion"],
                      ["cooldown_random_ms=0", "cooldown_delay_ms=0x7D0"]):
-            self.assert_same(csv, config, str(sets), sets=sets)
-        self.assert_same(csv, config, "all auto", all_auto=True)
-        self.assert_same(*self.files["limit-change"], "follow", follow=True, sets=["arousal_peak_min_amplitude=40"])
-        low = self.assert_same(csv, config, "low", sets=["sensitivity_threshold=300"])
-        high = self.assert_same(csv, config, "high", sets=["sensitivity_threshold=900"])
+            self.assert_same(csv, str(sets), sets=sets)
+        self.assert_same(csv, "all auto", all_auto=True)
+        self.assert_same(self.files["limit-change"], "follow", follow=True, sets=["arousal_peak_min_amplitude=40"])
+        low = self.assert_same(csv, "low", sets=["sensitivity_threshold=300"])
+        high = self.assert_same(csv, "high", sets=["sensitivity_threshold=900"])
         self.assertGreater(len(low["run"]["stops"]), len(high["run"]["stops"]))
         self.assertEqual(len(low["run"]["stopTable"]), len(low["run"]["stops"]))
 
     def test_the_page_reads_damaged_and_older_files_as_replay_py_does(self):
-        config = self.files["session"][1]
         lines = self.lines()
         cut = self.write("cut.csv", "\r\n".join(lines) + "\r\n" + "280123,12")
-        self.assertIn("cut short", " ".join(self.assert_same(cut, config, "cut")["notes"]))
+        self.assertIn("cut short", " ".join(self.assert_same(cut, "cut")["notes"]))
         first = lines[1].split(",")
         first[0] = str(2 ** 32 - 30)
         wrap = self.write("wrap.csv", "\n".join([lines[0], ",".join(first)] + lines[2:]) + "\n")
-        self.assertIn("2^32", " ".join(self.assert_same(wrap, config, "wrap")["notes"]))
+        self.assertIn("2^32", " ".join(self.assert_same(wrap, "wrap")["notes"]))
         newer = list(lines)
         newer[20] += "something_new"
-        self.assert_same(self.write("newer.csv", "﻿" + "\n".join(newer) + "\n\n"), config, "newer")
+        self.assert_same(self.write("newer.csv", "﻿" + "\n".join(newer) + "\n\n"), "newer")
         end = next(k for k, line in enumerate(lines) if "mode_manual" in line)
         for columns in (12, 6):
             old = self.write("old%d.csv" % columns, "\n".join(",".join(line.split(",")[:columns]) for line in lines[:end]) + "\n")
-            self.assertIn("older format", self.page_code(old, config)["error"])
-            self.assert_same(old, config, "old %d" % columns, assume="auto")
+            self.assertIn("older format", self.page_code(old)["error"])
+            self.assert_same(old, "old %d" % columns, assume="auto")
         nomode = list(lines)
         nomode[1] = nomode[1].replace("mode_auto", "")
         path = self.write("nomode.csv", "\n".join(nomode) + "\n")
-        self.assertIn("does not name the mode", self.page_code(path, config)["error"])
-        self.assert_same(path, config, "no mode", assume="auto")
+        self.assertIn("does not name the mode", self.page_code(path)["error"])
+        self.assert_same(path, "no mode", assume="auto")
 
     def test_the_page_reads_with_repairs_as_replay_py_does(self):
-        csv, config = self.files["session"]
+        csv = self.files["session"]
         with open(csv) as handle:
             cases = make_damaged.cases(handle.read())
         for name, (data, expected) in sorted(cases.items()):
@@ -308,25 +352,25 @@ class WebTest(unittest.TestCase):
                 with open(path, "wb") as handle:
                     handle.write(data)
                 if "error" in expected:
-                    ours = self.page_code(path, config, "--tolerant", *(["--assume", expected["assume"]]
+                    ours = self.page_code(path, "--tolerant", *(["--assume", expected["assume"]]
                                                                          if expected.get("assume") else []))
                     self.assertIn(expected["error"], ours.get("error", ""))
                     continue
-                ours = self.assert_same(path, config, name, assume=expected.get("assume"), tolerant=True)
+                ours = self.assert_same(path, name, assume=expected.get("assume"), tolerant=True)
                 self.assertEqual(ours["rows"], expected["rows"])
                 self.assertEqual([seg[2] for seg in ours["segments"]], expected["segments"])
         # A clean file: the same with and without repairs.
-        clean = self.page_code(csv, config, "--tolerant")
-        strict = self.page_code(csv, config)
+        clean = self.page_code(csv, "--tolerant")
+        strict = self.page_code(csv)
         for key in ("rows", "textSha", "lines", "notes"):
             self.assertEqual(clean[key], strict[key], key)
         self.assertEqual(clean["summary"], [])
         # And a what-if change on a file with breaks.
-        self.assert_same(os.path.join(self.dir, "damaged-combined.csv"), config, "combined, limit 400",
+        self.assert_same(os.path.join(self.dir, "damaged-combined.csv"), "combined, limit 400",
                          sets=["sensitivity_threshold=400"], at=[(100, "motor_max_speed=180")], tolerant=True)
 
     def test_the_page_reads_the_firmware_named_in_the_first_row_as_replay_py_does(self):
-        csv, config = self.files["session"]
+        csv = self.files["session"]
         lines = self.lines()
         own = replay.firmware_version()
         for version in ("2.1.1-dev.17+core", own):
@@ -334,21 +378,20 @@ class WebTest(unittest.TestCase):
             marked[1] += "|recording_start=" + version
             path = self.write("versioned.csv", "\n".join(marked) + "\n")
             for options in ((), ("--tolerant",)):
-                ours = self.page_code(path, config, "--firmware", own, *options)
+                ours = self.page_code(path, "--firmware", own, *options)
                 rec = replay.load_recording(path, self.info, strict=not options)
                 self.assertEqual(ours["recordedVersion"], version)
                 self.assertEqual(ours["versionNote"], replay.version_note(rec, own))
-                self.assertEqual(ours["textSha"], self.page_code(csv, config, *options)["textSha"])
-                self.assertEqual(len(ours["notes"]), len(self.page_code(csv, config, *options)["notes"]))
-        self.assertIsNone(self.page_code(csv, config, "--firmware", own)["versionNote"])
+                self.assertEqual(ours["textSha"], self.page_code(csv, *options)["textSha"])
+                self.assertEqual(len(ours["notes"]), len(self.page_code(csv, *options)["notes"]))
+        self.assertIsNone(self.page_code(csv, "--firmware", own)["versionNote"])
 
     def test_the_page_refuses_what_replay_py_refuses(self):
-        config = self.files["session"][1]
         lines = self.lines()
         cases = {
             "is empty": self.write("empty.csv", ""),
             "no header line": self.write("bare.csv", "0,1200,1200,0,0,500\n"),
-            "JSON file, not a recording": config,
+            "JSON file, not a recording": self.write("config.json", '{\n  "sensitivity_threshold": 500\n}\n'),
             "expected first line: millis,pressure": self.write("other.csv", "time,pressure,arousal\n1,2,3\n"),
             "line 51: 2 columns, expected 13": self.write("short.csv", "\n".join(lines[:50] + ["12,13"] + lines[50:]) + "\n"),
             "line 51: ": self.write("text.csv", "\n".join(lines[:50] + [lines[50].replace(",", ",x", 1)] + lines[51:]) + "\n"),
@@ -360,27 +403,10 @@ class WebTest(unittest.TestCase):
             with self.assertRaises(replay.ReplayError) as theirs:
                 replay.load_recording(path, self.info)
             self.assertIn(expected, str(theirs.exception))
-            self.assertIn(expected, self.page_code(path, config)["error"], expected)
-        csv = self.files["session"][0]
-        cases = {
-            "is not a JSON file": self.write("bad.json", "{not json"),
-            "does not look like the device's config.json": self.write("other.json", '{"a": 1}'),
-            "setting motor_max_speed: 300 does not fit (0 to 255)": self.write("fit.json", '{"motor_max_speed": 300}'),
-            "setting motor_max_speed is \"fast\", expected a whole number": self.write("word.json", '{"motor_max_speed": "fast"}'),
-            "setting motor_max_speed is 1.5, expected a whole number": self.write("half.json", '{"motor_max_speed": 1.5}'),
-        }
-        for expected, path in cases.items():
-            with self.assertRaises(replay.ReplayError) as theirs:
-                replay.load_settings(path, self.info)
-            self.assertIn(expected, str(theirs.exception))
-            self.assertIn(expected, self.page_code(csv, path)["error"], expected)
-        with open(config) as handle:
-            wrapped = self.write("wrapped.json", json.dumps({"configList": json.load(handle)}))
-        self.assert_same(csv, wrapped, "a saved configList reply")
-        partial = self.write("partial.json", json.dumps({"sensitivity_threshold": 500, "motor_max_speed": 200.0, "future": 1}))
-        self.assertIn("this firmware version does not know: future", " ".join(self.assert_same(csv, partial, "partial")["notes"]))
+            self.assertIn(expected, self.page_code(path)["error"], expected)
+        csv = self.files["session"]
         for text in ("x", "5:nothing=1", "5:motor_max_speed=many", "5:wifi_ssid=a"):
-            self.assertIn("line 1", self.page_code(csv, config, "--changes", text)["error"], text)
+            self.assertIn("line 1", self.page_code(csv, "--changes", text)["error"], text)
 
     # ---- the page ----
 
@@ -410,14 +436,12 @@ class WebTest(unittest.TestCase):
         # web/example/ is a build input kept in the repository; it must stay reproducible from
         # make_fixture.py (variant "example", fixed seed), and be synthetic.
         csv = os.path.join(self.dir, "fresh.csv")
-        config = os.path.join(self.dir, "fresh.json")
-        web_build.make_example(csv, config)
-        for fresh, kept in ((csv, web_build.EXAMPLE_CSV), (config, web_build.EXAMPLE_CONFIG)):
-            with open(fresh, "rb") as a, open(kept, "rb") as b:
-                self.assertEqual(a.read(), b.read(), "%s is not what a fresh making gives: run `python3 tools/replay/web/build.py "
-                                 "--make-example`" % os.path.relpath(kept, HERE))
+        web_build.make_example(csv)
+        with open(csv, "rb") as a, open(web_build.EXAMPLE_CSV, "rb") as b:
+            self.assertEqual(a.read(), b.read(), "%s is not what a fresh making gives: run `python3 tools/replay/web/build.py "
+                             "--make-example`" % os.path.relpath(web_build.EXAMPLE_CSV, HERE))
         second = os.path.join(self.dir, "fresh2.csv")
-        web_build.make_example(second, os.path.join(self.dir, "fresh2.json"))
+        web_build.make_example(second)
         with open(csv, "rb") as a, open(second, "rb") as b:
             self.assertEqual(a.read(), b.read(), "making the example twice gives two files")
 
@@ -429,21 +453,21 @@ class WebTest(unittest.TestCase):
         start = text.index('<script id="replay-example" type="application/json">') + len('<script id="replay-example" type="application/json">')
         data = json.loads(text[start:text.index("</script>", start)])
         with open(web_build.EXAMPLE_CSV, "rb") as handle:
-            self.assertEqual(gzip.decompress(base64.b64decode(data["recording"])), handle.read())
-        with open(web_build.EXAMPLE_CONFIG, encoding="utf-8") as handle:
-            self.assertEqual(data["config"], handle.read())
-        self.assertLess(len(data["recording"]) + len(data["config"]), 250 * 1024)
+            self.assertEqual(gzip.decompress(base64.b64decode(data)), handle.read())
+        self.assertLess(len(data), 250 * 1024)
 
     def test_the_page_works_in_a_browser(self):
-        csv, config = self.files["session"]
+        csv = self.files["session"]
         rec = replay.load_recording(csv, self.info)
-        settings = replay.load_settings(config, self.info)
+        settings = replay.load_settings(None, self.info, rec)
         stops = len(replay.run_host(self.info, rec, settings).event_rows(("denial",)))
         settings.set("sensitivity_threshold", "300")
         lower = len(replay.run_host(self.info, rec, settings).event_rows(("denial",)))
         self.assertNotEqual(stops, lower)
+        bare = replay.load_recording(self.files["old"], self.info)
+        without = len(replay.run_host(self.info, bare, replay.load_settings(None, self.info, bare)).event_rows(("denial",)))
         # What replay.py says of the orgasm reports in series mode.
-        said = subprocess.run([sys.executable, os.path.join(HERE, "replay.py"), "run", csv, config, "--od-mode", "series"],
+        said = subprocess.run([sys.executable, os.path.join(HERE, "replay.py"), "run", csv, "--od-mode", "series"],
                               capture_output=True, text=True)
         series = next(line for line in said.stdout.splitlines() if line.startswith("Orgasm reports"))
         self.assertIn("(series)", series)
@@ -456,7 +480,7 @@ class WebTest(unittest.TestCase):
                 out.write(make_damaged.cases(handle.read())["combined"][0])
         example_rows = os.path.join(self.dir, "example-rows.csv")
         done = subprocess.run([sys.executable, os.path.join(HERE, "replay.py"), "run", web_build.EXAMPLE_CSV,
-                               web_build.EXAMPLE_CONFIG, "--follow-limit", "--rows", example_rows],
+                               "--rows", example_rows],
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         with open(example_rows) as handle:
@@ -465,7 +489,8 @@ class WebTest(unittest.TestCase):
         expect = self.write("expect.json", json.dumps({
             "example": {"rows": example_rows, "stops": example_stops},
             "seriesReports": series, "stops": stops, "limit": 300, "stopsAtLimit": lower, "limitChange": self.files["limit-change"],
-            "speedChange": self.files["speed-change"], "speedAt": "70:motor_max_speed=250", "old": old,
+            "offset": self.files["offset"], "speedChange": self.files["speed-change"],
+            "noSettings": self.files["old"], "noSettingsStops": without, "speedAt": "70:motor_max_speed=250", "old": old,
             "damaged": damaged, "damagedSays": "Read with repairs: 56 damaged lines skipped, 2 rows repaired, 2 restarts, 1 gap.",
             "versioned": self.write("browser-versioned.csv", "\n".join(
                 [lines[0], lines[1] + "|recording_start=0.0.1-elsewhere"] + lines[2:]) + "\n"),
@@ -480,7 +505,7 @@ class WebTest(unittest.TestCase):
             env = dict(os.environ)
             if folder:
                 env["NODE_PATH"] = folder
-            done = subprocess.run([NODE, os.path.join(TEST, "smoke.js"), self.page(), csv, config, expect],
+            done = subprocess.run([NODE, os.path.join(TEST, "smoke.js"), self.page(), csv, expect],
                                   capture_output=True, text=True, env=env, timeout=300)
             try:
                 said = json.loads(done.stdout.strip().splitlines()[-1])

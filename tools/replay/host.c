@@ -25,6 +25,7 @@
 #include "util/arousal_limit.h"
 #include "util/pressure_fault.h"
 #include "util/recording_csv.h"
+#include "util/recording_settings.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -115,7 +116,13 @@ static uint16_t row_reading(uint32_t markers, int pressure) {
     return (markers & REC_MARK_SENSOR_FAULT) ? EOM_HAL_PRESSURE_FAULT : (uint16_t)pressure;
 }
 
+static void (*on_step_begins)(void);
 static void (*on_step)(unsigned long tick_ms);
+
+// Called by the control code at the start of every control step, before it reads a setting.
+void data_logger_step_begins(void) {
+    if (on_step_begins) on_step_begins();
+}
 
 // Called by the control code at the end of every control step.
 void data_logger_tick(unsigned long tick_ms) {
@@ -163,6 +170,8 @@ static void die(const char* format, ...) {
     exit(2);
 }
 
+static size_t row_count; // of the recording read
+
 // ---- event names, taken from the firmware's own writer ----
 
 #define MARKER_BITS 32
@@ -191,9 +200,44 @@ static long unknown_events;
 static long unknown_first_row;
 static char unknown_first[24];
 
+// The settings changed during the recording: "set:<key>=<value>" on the row a change counts from.
+// (replay.py takes the values at the start out of the rows and gives them as key=value.)
+typedef struct {
+    size_t row;
+    char* key;
+    char* value;
+} recorded_change_t;
+
+static recorded_change_t* recorded_changes;
+static size_t recorded_change_count;
+
+static bool split_pair(char* text, char** key, char** value);
+
+static void add_recorded_change(const char* pair, size_t row) {
+    static size_t capacity;
+    if (recorded_change_count == capacity) {
+        capacity = capacity ? capacity * 2 : 64;
+        recorded_changes = realloc(recorded_changes, capacity * sizeof(recorded_change_t));
+    }
+    size_t size = strlen(pair) + 1;
+    char* copy = malloc(size);
+    if (!recorded_changes || !copy) die("out of memory");
+    memcpy(copy, pair, size);
+    recorded_change_t* change = &recorded_changes[recorded_change_count];
+    change->row = row;
+    if (!split_pair(copy, &change->key, &change->value)) die("bad setting \"%s\"", pair);
+    recorded_change_count++;
+}
+
+#define SETTING_PREFIX "set:"
+
 static uint32_t parse_markers(char* text, long line) {
     uint32_t markers = 0;
     for (char* token = strtok(text, "|"); token; token = strtok(NULL, "|")) {
+        if (!strncmp(token, SETTING_PREFIX, strlen(SETTING_PREFIX))) {
+            add_recorded_change(token + strlen(SETTING_PREFIX), row_count - 1);
+            continue;
+        }
         int bit = 0;
         while (bit < MARKER_BITS && strcmp(marker_names[bit], token)) bit++;
         if (bit == MARKER_BITS) {
@@ -258,6 +302,7 @@ static int cmd_info(void) {
     printf("state %d sustained\n", OD_STATE_SUSTAINED);
     printf("state %d rhythmic\n", OD_STATE_RHYTHMIC);
     printf("state %d detected\n", OD_STATE_DETECTED);
+    for (size_t i = 0; recording_settings_key(i); i++) printf("recorded %s\n", recording_settings_key(i));
     replay_config_defaults();
     replay_config_list(stdout);
     return 0;
@@ -274,12 +319,11 @@ typedef struct {
 } row_t;
 
 static row_t* rows;
-static size_t row_count;
 
 static void read_rows(FILE* in) {
     size_t capacity = 1 << 15;
     rows = malloc(capacity * sizeof(row_t));
-    char line[512];
+    char line[2048];
     long number = 0;
     while (fgets(line, sizeof(line), in)) {
         number++;
@@ -424,6 +468,9 @@ static int cmd_replay(int argc, char** argv) {
     long seed_sustained_ms = -1, seed_near_ago_ms = 0;
     timed_change_t changes[64];
     int change_count = 0, change_next = 0;
+    size_t recorded_next = 0;
+    const char* keep[128]; // settings that stay as given, whatever the recording changed them to
+    int keep_count = 0;
 
     replay_config_defaults();
     for (int i = 0; i < argc; i++) {
@@ -460,6 +507,9 @@ static int cmd_replay(int argc, char** argv) {
             seed_sustained_ms = atol(value);
         } else if (!strcmp(key, "--seed-near-ago-ms")) {
             seed_near_ago_ms = atol(value);
+        } else if (!strcmp(key, "--keep")) {
+            if (keep_count == 128) die("too many --keep");
+            keep[keep_count++] = value;
         } else if (!strcmp(key, "--at")) {
             // --at=<ms>:<key>=<value>: a setting that was changed during the recording.
             if (change_count == 64) die("too many --at changes");
@@ -543,6 +593,13 @@ static int cmd_replay(int argc, char** argv) {
         now_us = (int64_t)((dev0_ms + (double)row->ms) * 1000.0);
         unsigned long now_ms = (unsigned long)(now_us / 1000);
 
+        for (; recorded_next < recorded_change_count && recorded_changes[recorded_next].row <= i;
+             recorded_next++) {
+            const recorded_change_t* change = &recorded_changes[recorded_next];
+            int k = 0;
+            while (k < keep_count && strcmp(keep[k], change->key)) k++;
+            if (k == keep_count) set_config(change->key, change->value);
+        }
         while (change_next < change_count && row->ms >= changes[change_next].ms) {
             set_config(changes[change_next].key, changes[change_next].value);
             change_next++;
@@ -659,14 +716,23 @@ static int cmd_replay(int argc, char** argv) {
 // control steps about 28.8 ms apart at microsecond times, now and then a stall as an SD-card save
 // gives, the random part of each cooldown drawn here, and rows written by the firmware's own
 // recording_csv_write_row(). What a replay of the file does not know, it must work out, as with a
-// real recording. The pressure does not react to the motor.
+// real recording. The pressure does not react to the motor. The settings are in it as the device
+// writes them (util/recording_settings.h), but no recording_start: the file is the same for every
+// version of the firmware that records the same.
 
 static struct {
     FILE* file;
     bool open;
     unsigned long start_ms;
     uint32_t pending;
+    uint32_t rows;
+    recording_settings_t settings;
+    recording_settings_store_t settings_store;
 } recording;
+
+static void record_step_begins(void) {
+    if (recording.open) recording_settings_step(&recording.settings, &Config, recording.rows);
+}
 
 static void record_step(unsigned long tick_ms) {
     if (!recording.open) return;
@@ -688,7 +754,9 @@ static void record_step(unsigned long tick_ms) {
     // As src/data_logger.c marks it: the step's reading was the HAL's fault value.
     if (orgasm_control_sample_faulted()) sample.markers |= REC_MARK_SENSOR_FAULT;
     recording.pending = 0;
-    recording_csv_write_row(recording.file, &sample);
+    char names[REC_NAMES_MAX + 1] = "";
+    recording_settings_names(&recording.settings, recording.rows++, names, 0, sizeof(names));
+    recording_csv_write_row_with(recording.file, &sample, names);
 }
 
 typedef struct {
@@ -754,6 +822,7 @@ static int cmd_record(int argc, char** argv) {
 
     const int64_t boot_us = 5000000; // the trace begins five seconds after power-on
     now_us = boot_us;
+    on_step_begins = record_step_begins;
     on_step = record_step;
     orgasm_control_init();
     last_mode = OC_MANUAL_CONTROL;
@@ -788,6 +857,10 @@ static int cmd_record(int argc, char** argv) {
                 recording.open = true;
                 recording.start_ms = (unsigned long)(now_us / 1000);
                 recording.pending = mode_marker(orgasm_control_get_output_mode());
+                recording.rows = 0;
+                recording_settings_start(
+                    &recording.settings, &recording.settings_store, &Config, NULL
+                );
                 step_markers = 0;
             } else if (!strcmp(what, "stop")) {
                 recording.open = false;
