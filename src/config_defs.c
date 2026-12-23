@@ -74,29 +74,56 @@ bool cfg_set_string(const char* in, const char* name, char* dst, size_t size) {
     return true;
 }
 
-// Puts `text` in place of a string setting. Other tasks read these without a lock (configList, the
-// settings saver, an online update), and both the menu and the web server change them: the pointer
-// changes in one step, and a replaced text is freed only when the next one is replaced, long after a
-// reader that had just picked it up is done.
-static void _replace_string_ptr(char** dst, char* text, const char* default_ptr) {
-    static char* replaced = NULL;
-    char* old = __atomic_exchange_n(dst, text, __ATOMIC_ACQ_REL);
-    // Pointer comparison: the default is a literal (or NULL) and is never freed.
-    if (old == default_ptr) return;
-    free(__atomic_exchange_n(&replaced, old, __ATOMIC_ACQ_REL));
+// Texts of the settings kept by pointer (CFG_STRING_PTR: the update address, the paths of the
+// certificate and its key). Other tasks read them without a lock (configList, the settings saver, an
+// online update, the web server's start), and the menu and the web server change them. So a text is
+// never freed: each different one is kept once, until the restart, and used again when it comes back.
+#define KEPT_TEXTS_MAX_BYTES 4096 // all together, so that a client cannot fill the memory with them
+
+typedef struct kept_text {
+    struct kept_text* next;
+    char text[];
+} kept_text_t;
+
+static kept_text_t* _kept_texts = NULL; // only ever added to, at the front
+static size_t _kept_bytes = 0;
+
+static const char* _keep_text(const char* in) {
+    kept_text_t* first = __atomic_load_n(&_kept_texts, __ATOMIC_ACQUIRE);
+    for (const kept_text_t* k = first; k != NULL; k = k->next) {
+        if (strcmp(k->text, in) == 0) return k->text;
+    }
+    size_t bytes = sizeof(kept_text_t) + strlen(in) + 1;
+    kept_text_t* k = NULL;
+    if (__atomic_add_fetch(&_kept_bytes, bytes, __ATOMIC_RELAXED) <= KEPT_TEXTS_MAX_BYTES) {
+        k = malloc(bytes);
+    }
+    if (k == NULL) {
+        __atomic_sub_fetch(&_kept_bytes, bytes, __ATOMIC_RELAXED);
+        return NULL;
+    }
+    strcpy(k->text, in);
+    k->next = first;
+    // Another task may have added one meanwhile: k->next is then set to it, and tried again.
+    while (!__atomic_compare_exchange_n(
+        &_kept_texts, &k->next, k, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED
+    )) {
+    }
+    return k->text;
 }
 
 void cfg_reset_string_ptr(char** dst, const char* default_ptr) {
-    _replace_string_ptr(dst, (char*)default_ptr, default_ptr);
+    __atomic_store_n(dst, (char*)default_ptr, __ATOMIC_RELEASE);
 }
 
 bool cfg_set_string_ptr(const char* in, const char* name, char** dst, const char* default_ptr) {
-    char* copy = strdup(in);
-    if (copy == NULL) {
-        ESP_LOGW(TAG, "Ignoring %s: out of memory", name);
+    const char* text =
+        default_ptr != NULL && strcmp(in, default_ptr) == 0 ? default_ptr : _keep_text(in);
+    if (text == NULL) {
+        ESP_LOGW(TAG, "Ignoring %s: out of memory, or too many different texts since the start", name);
         return false;
     }
-    _replace_string_ptr(dst, copy, default_ptr);
+    __atomic_store_n(dst, (char*)text, __ATOMIC_RELEASE);
     return true;
 }
 

@@ -333,12 +333,12 @@ of it with the firmware's own code, and not yet tried on a device.
   oldest.
 
 ### Fixed
-- **Changing the update address while another part of the firmware read it** could make that part read freed
-  memory. Never seen on a device.
 
 What is told in the past tense went wrong up to 2.1.2 and is fixed.
 
 **Limit, pauses and detection**
+- **Changing the update address or a certificate path while another part of the firmware read it** could make that part read freed
+  memory. Never seen on a device.
 - Clench Boost with Detection Mode Series or Rhythmic Only could keep the motor off for good after a lasting
   rise of the resting pressure (air added). The boost now ends when a clench has lasted Sustained Fallback.
 - A plugin that raised the limit also raised Arousal Gate, so no orgasm was reported. Series Gate now also
