@@ -700,7 +700,7 @@ test('settings: the descriptions are read once per firmware, in every tab', asyn
     await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
     await sleep(1500);
     const n = asked;
-    const helps = await page.evaluate(() => Object.values(store.schema || {}).filter((x) => x.help).length);
+    const helps = await page.evaluate(() => Array.from(document.querySelectorAll('#p-settings [data-key] [hidden]')).filter((e) => e.textContent.trim().length > 10).length);
     await page.close();
     return { n, helps };
   };
@@ -725,8 +725,9 @@ test('device: how busy the processor is', async () => {
     .map((e) => [e.textContent, e.nextElementSibling.textContent, e.nextElementSibling.className]));
   const after = async (hook) => {
     await dev.set(hook);
-    await page.evaluate(() => refreshState());
-    await sleep(300);
+    await page.evaluate(() => (location.hash = '#live'));
+    await page.evaluate(() => (location.hash = '#device'));
+    await sleep(900);
     return rows();
   };
   check('cpu: both cores, now and most', JSON.stringify(await rows()) === JSON.stringify([
