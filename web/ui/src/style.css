@@ -341,22 +341,22 @@ main, #banners { padding-left: max(var(--pad), env(safe-area-inset-left)); paddi
 .card { padding: 20px 0; border-top: 1px solid var(--border); scroll-margin-top: calc(var(--top-real, var(--top-h)) + 8px); }
 /* The first section of a page starts under the top bar's own line. */
 fieldset > .card:first-child, fieldset > .lockhint + .card { border-top: 0; padding-top: 16px; }
-.page > fieldset > .lockhint { margin: 12px 0 0; }
+.page > fieldset > .lockhint, .page > .lockhint { margin: 12px 0 0; }
 /* A few facts in a row: the name in grey, then the value. */
 dl.facts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; }
 dl.facts > div { display: flex; gap: 6px; align-items: baseline; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
-ul.files { list-style: none; margin: 0; padding: 0; }
+ul.files, .pl { list-style: none; margin: 0; padding: 0; }
 ul.files li { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
-ul.files li + li { border-top: 1px solid var(--border); }
+ul.files li + li, .pl li + li { border-top: 1px solid var(--border); }
 ul.files li > .grow { flex: 1; min-width: 0; }
 .fname { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row > .grow { flex: 1; }
 .row > h2 { margin: 0; }
 /* The small action beside a section's name (Refresh, Close, Forget): words, underlined. */
-.row > h2 ~ button.small { min-width: var(--tap); padding: 4px 0 4px 12px; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.row > h2 ~ button.small, .pl .word { min-width: var(--tap); padding: 4px 0 4px 12px; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
 /* banners: a tinted strip, its button at the right */
 #banners { max-width: 980px; margin: 0 auto; padding-top: 0; padding-bottom: 0; }
@@ -505,7 +505,7 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
   .lc-cap { flex: none; min-width: 8.5em; }
   .lc-row { flex: 1; min-width: 0; }
   .card { padding: 24px 0; }
-  fieldset > .card:first-child, fieldset > .lockhint + .card { padding-top: 24px; }
+  fieldset > .card:first-child, fieldset > .lockhint + .card, .page > .card, .page > .card + fieldset > .card:first-child { padding-top: 24px; }
 }
 @media (min-width: 1100px) {
   /* The figures' row is as high as it needs, the controls take the rest, from its top: neither
@@ -669,13 +669,41 @@ select { -webkit-appearance: none; appearance: none; padding-right: 30px; backgr
 
 .skips { margin: 0; padding-left: 1.2em; }
 
-/* tables */
 .table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
-tr:last-child > td { border-bottom: 0; }
-th { color: var(--muted); font-weight: 400; font-size: var(--fs-small); }
-td.actions { text-align: right; white-space: nowrap; padding-right: 0; }
+
+/* Plugins. What is installed is the page's first section and stands before its fieldset (the
+   lock leaves it usable): a fold each, the version after the name. Browse plugins: a row each,
+   the name with its version and memory, the description under them (two lines, the rest is in
+   the dialog), one action at the right; the words Reinstall and Replace are no boxes. */
+.page > .card { border-top: 0; padding-top: 16px; }
+.page > .card + fieldset > .card:first-child { border-top: 1px solid var(--border); padding-top: 20px; }
+.pv, .pm { color: var(--muted); font-size: var(--fs-small); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pcfg .body > p { margin: 0 0 12px; }
+.pcfg-actions { margin-top: 12px; }
+.pcfg-actions .danger { margin-left: auto; }
+.pl li, .ph { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.pl li { grid-template-areas: "t a" "d a"; padding: 8px 0; }
+.ph { min-height: 28px; margin-top: 12px; }
+.ph h3 { margin: 0; }
+.ph .pv, .ph .pm { display: none; }
+.ph button, .pl button, .pa { grid-column: -2; justify-self: end; }
+.pl button, .pa { grid-area: a; }
+.pa { max-width: 8em; font-size: var(--fs-small); text-align: right; }
+.pt { grid-area: t; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pt .pm::before { content: "\b7"; margin: 0 4px; }
+.pd { grid-area: d; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); font-size: var(--fs-small); }
+/* A wide screen: the version and the memory in columns, named once over the first group. */
+@media (min-width: 640px) {
+  .pl li, .ph { grid-template-columns: minmax(0, 1fr) 9em 5em 7em; }
+  .pl li { grid-template-areas: "t v m a" "d v m a"; }
+  .pt, .px { display: contents; }
+  .pn { grid-area: t; min-width: 0; overflow-wrap: anywhere; }
+  .pt .pv { grid-area: v; white-space: normal; }
+  .pt .pm { grid-area: m; }
+  .pt .pm::before { content: none; }
+  .ph .pv, .ph .pm { display: block; }
+  .pm { text-align: right; }
+}
 /* The labels' column: as wide as the longest label, but 55% of the list at most (a long label
    wraps before the values lose their room). */
 dl.kv { display: grid; grid-template-columns: fit-content(55%) 1fr; gap: 4px 16px; margin: 0; align-items: baseline; }
@@ -738,7 +766,7 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
 .noscript { padding: 20px; }
 
 /* Phones (after the rules they change). A banner's text stays beside its button down to 360 px;
-   a long banner (ui.js): its text across, its button under it at the right. A recording: its name on a line of its own, then its size and its buttons. The plugins: a block each, not table columns. */
+   a long banner (ui.js): its text across, its button under it at the right. A recording: its name on a line of its own, then its size and its buttons. */
 @media (max-width: 480px) {
   .banner .grow { min-width: 9em; }
   .banner.long .grow { flex-basis: 100%; }
@@ -755,14 +783,6 @@ progress { width: 100%; height: 8px; accent-color: var(--text); }
   /* A text setting's name keeps its width: its box goes under it when both do not fit (the name
      no longer runs under the box). */
   .field.wide .name { flex: 0 0 auto; max-width: calc(100% - 40px); }
-  .plist thead { display: none; }
-  .plist tr { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
-  .plist tr:last-child { border-bottom: 0; }
-  .plist td { padding: 0; border: 0; }
-  .plist .ptype { grid-row: 2; color: var(--muted); font-size: var(--fs-small); }
-  /* "Type: " in escapes: the minifier takes the space after a colon, in a string too. */
-  .plist .ptype::before { content: "Type\3a\20"; }
-  .plist .actions { grid-row: 1 / 3; grid-column: 2; }
   /* A dialog: a sheet above the dock, its buttons across it, in reach of the thumb. */
   .modal-back { align-items: flex-end; padding: 8px; padding-bottom: calc(var(--dock-real, 130px) + 8px); }
   .modal { max-width: none; }

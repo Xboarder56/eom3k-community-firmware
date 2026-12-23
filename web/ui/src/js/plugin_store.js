@@ -18,7 +18,7 @@ const VERSION = /^\d+\.\d+\.\d+(-[\w.-]+)?$/;
 // kind Free heap counts, and its code, in memory of its own. null without a figure that can be one.
 function storeMemory(p) {
   const { data, code } = p.memory || {};
-  return data > 0 && data < 1e6 && code >= 0 && code < 1e6 ? { data: 'about ' + fmtBytes(data), code: code ? fmtBytes(code) : '' } : null;
+  return data > 0 && data < 1e6 && code >= 0 && code < 1e6 ? { data: fmtBytes(data), code: code ? fmtBytes(code) : '' } : null;
 }
 
 // By permission, or by its group. In a colour: what reaches further than the device's own job.
@@ -104,13 +104,14 @@ const pluginStore = {
   items: null,
   build() {
     this.list = h('div');
-    this.all = h('button', { type: 'button', text: 'Update all', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.updateAll(), 'Update all') });
+    this.all = h('button.small', { type: 'button', text: 'Update all', onclick: (e) => busy(e.currentTarget, () => this.updateAll(), 'Update all') });
     this.btn = h('button.small', { type: 'button', text: 'Show', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Browse plugins') });
+    // Said until the list is there: what the first tap does.
+    this.intro = h('p.small.muted', { text: 'Your browser gets the list from GitHub, only when you ask for it here. The device does not go online.' });
     store.on('plugins', () => this.render());
     return h('div.card', { id: 'store' },
       h('div.row', null, h('h2.grow', { text: 'Browse plugins' }), this.btn),
-      h('p.small.muted', { text: 'The plugins of this project. Your browser gets the list from GitHub, only when you ask for it here. The device does not go online.' }),
-      this.all, this.list);
+      this.intro, this.list);
   },
   async load() {
     const l = parseJson(await storeGet('index.json', 65536));
@@ -124,36 +125,45 @@ const pluginStore = {
     this.btn.textContent = 'Refresh';
     this.render();
   },
-  // Against what is loaded and the firmware that runs: again at every read of the plugins.
+  // Against what is loaded and the firmware that runs: again at every read of the plugins. A row each:
+  // the name, the version (from the installed one, if it is another) and the memory, the description
+  // (cut after two lines; the dialog has it whole), and what can be done. Those with an update come
+  // first, in a group of their own; the others under their group's name, in the list's order.
   render() {
     if (!this.items) return;
     const fw = (store.info && store.info.fwVersion) || '';
-    let group;
-    let table;
+    const groups = new Map([['Updates', []]]);
+    const sized = this.items.some(storeMemory);
     this.updates = [];
-    clear(this.list);
     for (const p of this.items) {
-      if (p.group !== group) {
-        group = p.group;
-        table = h('table.plist');
-        add(this.list, h('h3', { text: group }), table);
-      }
       const have = pagePlugins.loaded(p.name);
       const step = have && have.version ? verCmp(p.version, have.version) : -1;
       const word = !have ? 'Install' : step > 0 ? 'Update' : step ? 'Replace' : 'Reinstall';
       // A test version of the firmware a plugin needs may have it: allowed, and said (open).
       const early = verCmp(p.firmware, fw) > 0;
       const old = early && p.firmware !== fw.replace(/^v|[-+].*/g, '');
-      if (step > 0 && !old) this.updates.push([p, have, early]);
-      add(table, h('tr', { 'data-name': p.name },
-        h('td', null, h('div', { text: p.title }),
-          h('div.small.muted', { text: p.version + ' · ' + (storeMemory(p) ? storeMemory(p).data + ' of memory · ' : '') + p.description }),
-          have ? h('div.small', { text: 'Installed' + (have.version && step ? ': ' + have.version : '') }) : null,
-          old ? h('div.small.warn-text', { text: 'Needs firmware ' + p.firmware + ' or newer. This device has ' + (fw || 'an unknown one') + '.' }) : null),
-        h('td.actions', null, old ? null : h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + p.title,
-          onclick: (e) => busy(e.currentTarget, () => this.open(p, have, word, step, early), p.title) }))));
+      const up = step > 0 && !old;
+      if (up) this.updates.push([p, have, early]);
+      const mem = storeMemory(p);
+      const g = up ? 'Updates' : p.group;
+      groups.set(g, (groups.get(g) || []).concat(h('li', { 'data-name': p.name },
+        h('div.pt', null, h('span.pn', { text: p.title }), h('span.px', null,
+          h('span.pv', { text: !have ? p.version : step ? (have.version || 'installed') + ' \u2192 ' + p.version : p.version + ' installed' }),
+          mem ? h('span.pm', { text: mem.data, title: 'Memory it takes while installed' }) : null)),
+        h('div.pd', { text: p.description, title: p.description }),
+        old ? h('div.pa.warn-text', { text: 'Needs\u00a0firmware ' + p.firmware, title: 'This device has ' + (fw || 'an unknown one') })
+          : h('button.small' + (up ? '.primary' : have ? '.word' : ''), { type: 'button', text: word, 'aria-label': word + ' ' + p.title,
+            onclick: (e) => busy(e.currentTarget, () => this.open(p, have, word, step, early), p.title) }))));
     }
-    this.all.hidden = this.updates.length < 2;
+    clear(this.list);
+    this.intro.hidden = true;
+    for (const [g, rows] of groups) {
+      if (!rows.length) continue;
+      // The columns' names once, over the first group (a wide screen has columns).
+      add(this.list, h('div.ph', null, h('h3', { text: g }),
+        this.list.firstChild ? null : [h('span.pv', { text: 'Version' }), sized ? h('span.pm', { text: 'Memory' }) : null],
+        g === 'Updates' && this.updates.length > 1 ? this.all : null), h('ul.pl', null, rows));
+    }
   },
   // A plugin's file, checked against its entry: [its bytes, what is in it].
   async file(p) {
@@ -177,7 +187,7 @@ const pluginStore = {
       h('p', { text: p.description }),
       have ? h('p', { text: 'Replaces the installed ' + p.name + (have.version ? ' ' + have.version : '') + ', wherever it came from' + (step < 0 && have.version ? ', with an older version' : '') + '. Its settings stay.' }) : null,
       h('p', { text: can.length ? 'What it may do:' : 'It asks for no permissions.' }), h('ul.small.skips', null, can),
-      mem ? h('p.small', { text: 'While installed it takes ' + mem.data + ' of memory' + (mem.code ? ', and ' + mem.code + ' of the space kept for plugin code' : '') + '. ' + (free && !have ? 'Free now: ' + fmtBytes(free) + '. ' : '') + 'Loading it takes more for a moment.' }) : null,
+      mem ? h('p.small', { text: 'While installed it takes about ' + mem.data + ' of memory' + (mem.code ? ', and ' + mem.code + ' of the space kept for plugin code' : '') + '. ' + (free && !have ? 'Free now: ' + fmtBytes(free) + '. ' : '') + 'Loading it takes more for a moment.' }) : null,
       h('p.small', { text: 'By ' + (p.author || 'an unknown author') + ', ' + fmtBytes(p.size) + '. Try it with nothing attached first. ' }, h('a', { href: STORE_SOURCE + p.path, target: '_blank', rel: 'noopener noreferrer', text: 'Its page on GitHub' }))),
     [{ label: 'Cancel', value: false }, { label: word, value: true, kind: 'primary' }])) await pagePlugins.put(p.name, bytes);
   },

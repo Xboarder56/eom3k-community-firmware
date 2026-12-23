@@ -456,6 +456,9 @@ run(async () => {
   await page.evaluate(() => { location.hash = 'plugins'; });
   await sleep(300);
   check('locked: Plugins is off, with one hint', (await page.evaluate(() => document.querySelector('#p-plugins > fieldset').disabled)) && (await hints()).length === 1, await hints());
+  // What is installed stands before the fieldset (a plugin can be turned off under the lock): its Refresh and Remove are off by themselves.
+  const off = await page.evaluate(() => Array.from(document.querySelectorAll('#p-plugins > .card button')).filter((b) => /^(Refresh|Remove)$/.test(b.textContent)).map((b) => b.disabled));
+  check('locked: Plugins: Refresh and every Remove are off', off.length === 3 && off.every(Boolean), off);
   await page.evaluate(() => { location.hash = 'recordings'; });
   await sleep(300);
   check('locked: Recordings stays usable, no hint', !(await page.evaluate(() => document.querySelector('#p-recordings > fieldset').disabled)) && (await hints()).length === 0);

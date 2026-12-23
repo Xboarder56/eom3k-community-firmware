@@ -157,7 +157,7 @@ async function main() {
     await waitFor(() => page.locator('#p-plugins details.pcfg').count(), 5000);
     const t = await text(page, '#p-plugins');
     check('plugins: no Install, a note instead', (await page.locator('#p-plugins input[type=file]').count()) === 0 && /Installing and removing plugins work over Wi-Fi only/.test(t), t.slice(0, 300));
-    check('plugins: no Remove buttons', (await page.locator('#p-plugins td.actions button').count()) === 0);
+    check('plugins: no Remove buttons', (await page.locator('#p-plugins button.danger').count()) === 0 && (await page.locator('#p-plugins details.pcfg button').count()) > 0);
     // The plugin settings form works.
     await page.click('#p-plugins details.pcfg[data-plugin="sensitivity-per-denial"] summary');
     const inp = page.locator('#p-plugins details.pcfg[data-plugin="sensitivity-per-denial"] [data-key="step_pct"] input');

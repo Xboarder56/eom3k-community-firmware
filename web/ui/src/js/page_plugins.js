@@ -1,7 +1,7 @@
-// page_plugins.js: the plugins loaded, those the start-up guard skipped, installing a plugin file
-// (pluginInstall, in pieces; firmware 2.1.1-dev.17 and later load it at once when they can) and
-// removing one (pluginRemove, which takes effect at the next restart), and each plugin's settings
-// (pluginConfig, pluginConfigSet; firmware 2.1.3 and later).
+// page_plugins.js: the plugins installed, a fold each with its settings (pluginConfig, pluginConfigSet;
+// firmware 2.1.3 and later) and Remove (pluginRemove, which takes effect at the next restart), those
+// the start-up guard skipped, and installing a plugin file (pluginInstall, in pieces; firmware
+// 2.1.1-dev.17 and later load it at once when they can).
 
 const PLUGIN_NAME = /^[A-Za-z0-9_-]{1,32}$/;
 const PLUGIN_MAX = 49152;
@@ -16,13 +16,16 @@ const pagePlugins = {
     this.skipped = h('div');
     this.file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Plugin file' });
     this.upCard = h('div.card', { hidden: true });
-    // Outside the page's fieldset, which the lock turns off as a whole: under the lock a plugin
-    // can still be turned off here (pluginCfg.sync).
-    this.cfgCard = h('div.card', { hidden: true });
+    this.refresh = h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins').then(() => pluginCfg.sync()) });
+    this.note = h('details.fhelp', { hidden: true }, h('summary', { text: 'Saved to the SD card, as on the device.' }),
+      h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
+      h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }));
+    // First on the page, and before its fieldset, which the lock turns off as a whole: under the
+    // lock a plugin can still be turned off here (pluginCfg.sync). The lock's hint goes above it.
+    fs.before(fs.firstChild, h('div.card', null,
+      h('div.row', null, h('h2.grow', { text: 'Installed' }), this.refresh),
+      this.list, this.note, this.skipped));
     add(fs,
-      h('div.card', null,
-        h('div.row', null, h('h2.grow', { text: 'Loaded' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins') })),
-        this.list, this.skipped),
       // Not in the Bluetooth build (plugin_store.js).
       // @ws-begin
       pluginStore.build(),
@@ -32,8 +35,9 @@ const pagePlugins = {
         h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') })),
         h('details.fhelp', null, h('summary', { text: 'A plugin .json file, 48 KB at most.' }),
           h('p', { text: 'Needs manual mode with the motor off. It is put on the SD card and loaded at once if the device can, otherwise at the next restart. The device checks only that it can read the file, not what the plugin does.' }))));
-    add(free, this.cfgCard, this.upCard);
+    add(free, this.upCard);
     store.on('state', () => pluginCfg.sync());
+    conn.on('state', () => pluginCfg.sync());
   },
   show() {
     if (conn.open) this.load().catch((e) => toastError(e, 'Plugins'));
@@ -41,15 +45,8 @@ const pagePlugins = {
   async load() {
     const r = await conn.request('pluginList', { details: overWifi() });
     this.plugins = r.plugins || [];
-    clear(this.list, this.plugins.length
-      ? h('div.table-wrap', null, h('table.plist', null,
-        h('thead', null, h('tr', null, h('th', { text: 'Plugin' }), h('th', { text: 'Type' }), h('th'))),
-        h('tbody', null, this.plugins.map((p) => h('tr', null,
-          h('td', null, h('div', { text: p.displayName || p.name }), h('div.small.muted', { text: p.name + (p.version ? ' ' + p.version : '') + (p.description ? ': ' + p.description : '') })),
-          h('td.ptype', { text: p.type === 'ble_driver' ? 'Bluetooth driver' : p.type || '' }),
-          h('td.actions', null, h('button.small.danger', { type: 'button', text: 'Remove', onclick: (e) => busy(e.currentTarget, () => this.remove(p.name), 'Remove') })))))))
-      : h('p.muted', { text: 'No plugins loaded.' }));
-    pluginCfg.render(this.cfgCard, this.plugins);
+    pluginCfg.render(this.list, this.plugins);
+    this.note.hidden = !pluginCfg.forms.some((fm) => fm.has);
     store.emit('plugins');
     const sk = r.skipped || [];
     clear(this.skipped, sk.length ? [
@@ -133,10 +130,11 @@ const pagePlugins = {
 };
 
 /*
- * Plugin settings: one form per plugin that has settings, built from pluginConfig when it is
- * opened, saved with pluginConfigSet (only what changed; the device takes all or nothing). While
- * the controls are locked, the only change the device takes is turning a plugin off (its
- * "enabled" switch), so that switch alone stays usable, and only while it is on.
+ * The plugins installed: a fold each, its name and version on its row; in it what the plugin says of
+ * itself, its settings if it has any (built from pluginConfig when the fold is opened, saved with
+ * pluginConfigSet: only what changed; the device takes all or nothing) and Remove. While the
+ * controls are locked, the only change the device takes is turning a plugin off (its "enabled"
+ * switch), so that switch alone stays usable, and only while it is on.
  */
 const pluginCfg = {
   forms: [],
@@ -144,39 +142,44 @@ const pluginCfg = {
     const f = store.info && store.info.features;
     return !!f && f.indexOf('pluginConfig') >= 0;
   },
-  // Called at every read of the list (the page shown, Refresh, a reconnect): the forms stay as they
+  // Called at every read of the list (the page shown, Refresh, a reconnect): the folds stay as they
   // are, open and with what is typed in them; an open one reads its values again.
-  render(card, plugins) {
-    const list = (plugins || []).filter((p) => p.hasSettings);
-    card.hidden = !this.supported() || !list.length;
-    if (card.hidden) {
-      this.forms = [];
-      return renew(card, '', () => null);
-    }
-    renew(card, JSON.stringify(list.map((p) => [p.name, p.displayName])), () => {
-      this.forms = list.map((p) => this.forms.find((fm) => fm.name === p.name) || this.form(p));
-      list.forEach((p, i) => setText(this.forms[i].el.firstChild, p.displayName || p.name));
-      return [h('h2', { text: 'Settings' }),
-        this.forms.map((fm) => fm.el),
-        h('details.fhelp', null, h('summary', { text: 'Saved to the SD card, as on the device.' }),
-          h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
-          h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }))];
+  render(root, plugins) {
+    renew(root, JSON.stringify(plugins.map((p) => p.name)), () => {
+      this.forms = plugins.map((p) => this.forms.find((fm) => fm.name === p.name) || this.form(p));
+      return plugins.length ? this.forms.map((fm) => fm.el) : h('p.muted', { text: 'No plugins installed.' });
     });
-    for (const fm of this.forms) {
-      if (fm.el.open) this.load(fm).catch((e) => toastError(e, fm.name));
+    plugins.forEach((p, i) => {
+      const fm = this.forms[i];
+      fm.title = p.displayName || p.name;
+      fm.has = this.supported() && !!p.hasSettings;
+      setText(fm.head, fm.title);
+      setText(fm.ver, [p.version, p.removed && 'removed, runs until the restart'].filter(Boolean).join(' \u00b7 '));
+      setText(fm.desc, p.description);
+      fm.desc.hidden = !p.description;
+      fm.save.hidden = fm.reload.hidden = !fm.has;
+      if (!fm.has) {
+        fm.fields = [];
+        renew(fm.set, '', () => null);
+      } else if (fm.el.open) this.load(fm).catch((e) => toastError(e, fm.title));
       else fm.loaded = false;
-    }
+    });
     this.sync();
   },
   form(p) {
     const fm = { name: p.name, fields: [], loaded: false };
-    const what = p.displayName || p.name;
-    fm.body = h('div.body', null, h('p.muted', { text: 'Loading...' }));
-    fm.save = h('button.primary', { type: 'button', text: 'Save', disabled: true, onclick: (e) => busy(e.currentTarget, () => this.save(fm), what).then(() => this.sync()) });
-    fm.reload = h('button', { type: 'button', text: 'Reload', title: 'Reads the values again; unsaved changes are dropped', onclick: (e) => busy(e.currentTarget, () => this.load(fm, true), what).then(() => this.sync()) });
-    fm.el = h('details.group.pcfg', { 'data-plugin': p.name }, h('summary', { text: what }), fm.body);
+    fm.set = h('div');
+    fm.save = h('button.primary', { type: 'button', text: 'Save', disabled: true, onclick: (e) => busy(e.currentTarget, () => this.save(fm), fm.title).then(() => this.sync()) });
+    fm.reload = h('button', { type: 'button', text: 'Reload', title: 'Reads the values again; unsaved changes are dropped', onclick: (e) => busy(e.currentTarget, () => this.load(fm, true), fm.title).then(() => this.sync()) });
+    // Removing works over Wi-Fi only.
+    fm.rm = overWifi() ? h('button.danger', { type: 'button', text: 'Remove', onclick: (e) => busy(e.currentTarget, () => pagePlugins.remove(p.name), 'Remove').then(() => this.sync()) }) : null;
+    fm.head = h('span');
+    fm.ver = h('span.pv');
+    fm.desc = h('p.small.muted');
+    fm.el = h('details.group.pcfg', { 'data-plugin': p.name }, h('summary', null, fm.head, ' ', fm.ver),
+      h('div.body', null, fm.desc, fm.set, h('div.row.pcfg-actions', null, fm.save, fm.reload, fm.rm)));
     fm.el.addEventListener('toggle', () => {
-      if (fm.el.open && !fm.loaded && conn.open) this.load(fm).catch((e) => toastError(e, what));
+      if (fm.el.open && fm.has && !fm.loaded && conn.open) this.load(fm).catch((e) => toastError(e, fm.title));
     });
     return fm;
   },
@@ -185,10 +188,9 @@ const pluginCfg = {
     const list = (await conn.request('pluginConfig', { name: fm.name })).settings || [];
     fm.loaded = true;
     // The same settings as before (the plugin is not another version): the same boxes.
-    renew(fm.body, JSON.stringify(list.map((s) => Object.assign({}, s, { value: 0 }))), () => {
+    renew(fm.set, JSON.stringify(list.map((s) => Object.assign({}, s, { value: 0 }))), () => {
       fm.fields = list.map((s) => this.field(s));
-      return [fm.fields.length ? fm.fields.map((f) => f.el) : h('p.muted', { text: 'This plugin has no settings the page can show.' }),
-        h('div.row.pcfg-actions', null, fm.save, fm.reload)];
+      return fm.fields.length ? fm.fields.map((f) => f.el) : h('p.muted', { text: 'This plugin has no settings the page can show.' });
     });
     list.forEach((s, i) => fm.fields[i].fill(s.value, drop));
     this.sync();
@@ -225,7 +227,9 @@ const pluginCfg = {
   // that is on (saved on), and Save once it is turned off.
   sync() {
     const locked = isLocked();
+    pagePlugins.refresh.disabled = !conn.open || locked;
     for (const fm of this.forms) {
+      if (fm.rm) fm.rm.disabled = !conn.open || locked;
       for (const f of fm.fields) {
         const offOnly = f.key === 'enabled' && f.item.type === 'bool' && f.base === true;
         f.input.disabled = !conn.open || (locked && !offOnly);
@@ -246,7 +250,7 @@ const pluginCfg = {
     if (bad) throw new Error((bad.item.label || bad.key) + ': a whole number from ' + bad.item.min + ' to ' + bad.item.max + '.');
     try {
       const r = await conn.request('pluginConfigSet', { name: fm.name, values });
-      toast(fm.el.querySelector('summary').textContent + ': ' + (r.changed ? 'saved.' : 'nothing changed.'), 'ok');
+      toast(fm.title + ': ' + (r.changed ? 'saved.' : 'nothing changed.'), 'ok');
     } catch (e) {
       // The setting the device refused, if it says which.
       const key = e.reply && e.reply.key;

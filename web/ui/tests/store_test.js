@@ -66,7 +66,7 @@ async function open(dev, site, o) {
   });
   await page.goto(dev.base + '/#plugins');
   await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
-  await page.locator('.plist tbody tr').first().waitFor({ timeout: 8000 });
+  await page.locator('details.pcfg').first().waitFor({ timeout: 8000 });
   await sleep(300);
   return page;
 }
@@ -74,11 +74,17 @@ async function open(dev, site, o) {
 const STORE = '#store';
 const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
 const clearToasts = (page) => page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
-const row = (page, name) => page.locator(STORE + ' tr[data-name="' + name + '"]');
+const row = (page, name) => page.locator(STORE + ' li[data-name="' + name + '"]');
+// An installed plugin: its fold, and Remove in it.
+const have = (page, name) => page.locator('#p-plugins details.pcfg[data-plugin="' + name + '"]');
+const remove = async (page, name) => {
+  if ((await have(page, name).getAttribute('open')) === null) await have(page, name).locator('summary').click();
+  await have(page, name).locator('button:has-text("Remove")').click();
+};
 const button = (page, name) => row(page, name).locator('button');
 const show = async (page) => {
   await page.locator(STORE + ' .row button').click();
-  await page.locator(STORE + ' tr').first().waitFor({ timeout: 5000 });
+  await page.locator(STORE + ' li').first().waitFor({ timeout: 5000 });
 };
 async function until(fn, ms) {
   const t0 = Date.now();
@@ -113,12 +119,13 @@ test('list: asked for only on a tap, and compared with what is installed', async
   check('list: one file asked for, the list', JSON.stringify(page.asked.map((a) => a.method + ' ' + a.file)) === '["GET index.json"]', page.asked);
   const hd = page.asked[0].headers;
   check('list: GitHub is not told the device\'s address, no cookies', !('referer' in hd) && !('cookie' in hd), hd);
-  check('list: groups as headings, in the list\'s order', JSON.stringify(await page.locator(STORE + ' h3').allTextContents()) === '["Bluetooth toys","Features"]');
+  check('list: what has an update first, then the groups as headings, in the list\'s order', JSON.stringify(await page.locator(STORE + ' h3').allTextContents()) === '["Updates","Bluetooth toys","Features"]' && (await page.locator(STORE + ' ul').first().locator('li').evaluateAll((l) => l.map((x) => x.dataset.name).join())) === 'smart-lock');
+  check('list: the line about GitHub goes once the list is there', !(await page.locator(STORE + ' > p').isVisible()));
   check('list: not installed: Install', (await button(page, 'fresh').textContent()) === 'Install');
-  check('list: 0.10.0 over 0.2.0: Update, and the installed version', (await button(page, 'smart-lock').textContent()) === 'Update' && /Installed: 0\.2\.0/.test(await row(page, 'smart-lock').innerText()), await row(page, 'smart-lock').innerText());
-  check('list: the same version: Reinstall', (await button(page, 'sensitivity-per-denial').textContent()) === 'Reinstall');
-  check('list: too new for this firmware: said, no button', (await button(page, 'tomorrow').count()) === 0 && /Needs firmware 2\.1\.4 or newer\. This device has 2\.1\.3\+mock/.test(await row(page, 'tomorrow').innerText()), await row(page, 'tomorrow').innerText());
-  check('list: the loaded plugins name their version', /smart-lock 0\.2\.0: Locks/.test(await page.locator('.plist tbody').first().innerText()));
+  check('list: 0.10.0 over 0.2.0: Update, and the installed version', (await button(page, 'smart-lock').textContent()) === 'Update' && (await row(page, 'smart-lock').locator('.pv').textContent()) === '0.2.0 \u2192 0.10.0', await row(page, 'smart-lock').innerText());
+  check('list: the same version: Reinstall, and said to be installed', (await button(page, 'sensitivity-per-denial').textContent()) === 'Reinstall' && (await row(page, 'sensitivity-per-denial').locator('.pv').textContent()) === '0.1.0 installed', await row(page, 'sensitivity-per-denial').innerText());
+  check('list: too new for this firmware: said, no button', (await button(page, 'tomorrow').count()) === 0 && /Needs\sfirmware 2\.1\.4$/.test(await row(page, 'tomorrow').innerText()) && (await row(page, 'tomorrow').locator('.pa').getAttribute('title')) === 'This device has 2.1.3+mock', await row(page, 'tomorrow').innerText());
+  check('list: the installed plugins name their version', (await have(page, 'smart-lock').locator('summary').textContent()) === 'Smart Lock 0.2.0', await have(page, 'smart-lock').locator('summary').textContent());
   check('list: the device was sent nothing for it', !(await dev.frames(t)).some((f) => Object.keys(f).some((k) => /plugin/.test(k))), await dev.frames(t));
   check('list: no page errors', page.errors.length === 0, page.errors);
 });
@@ -132,10 +139,12 @@ test('list: memory, where the list says it', async () => {
   const D = plugin('smart-lock', { version: '0.10.0' }, { memory: { data: 8460, code: 9276 } });
   const page = await open(dev, { 'index.json': listOf(A, B, C, D, ...bad.map((memory, i) => plugin('bad-' + i, {}, { memory }))), 'sized.json': A.data, 'no-code.json': B.data, 'unsized.json': C.data, 'smart-lock.json': D.data });
   await show(page);
-  const text = (name) => row(page, name).innerText();
-  check('memory: in the list, ordinary memory only', /1\.0\.0 · about 8\.3 KB of memory · What sized does/.test(await text('sized')), await text('sized'));
-  check('memory: a list without it is as good', /1\.0\.0 · What unsized does/.test(await text('unsized')), await text('unsized'));
-  for (let i = 0; i < bad.length; i++) check('memory: not a figure (' + JSON.stringify(bad[i]) + '): not shown', /1\.0\.0 · What bad/.test(await text('bad-' + i)), await text('bad-' + i));
+  // The parts of a row: its name, version, memory (if any) and description, and what is in its last place.
+  const text = (name) => row(page, name).locator('.pn, .pv, .pm, .pd').allTextContents().then((t) => t.join(' | '));
+  check('memory: in the list, ordinary memory only', (await text('sized')) === 'sized title | 1.0.0 | 8.3 KB | What sized does', await text('sized'));
+  check('memory: a list without it is as good', (await text('unsized')) === 'unsized title | 1.0.0 | What unsized does', await text('unsized'));
+  for (let i = 0; i < bad.length; i++) check('memory: not a figure (' + JSON.stringify(bad[i]) + '): not shown', (await text('bad-' + i)) === 'bad-' + i + ' title | 1.0.0 | What bad-' + i + ' does', await text('bad-' + i));
+  check('memory: the column is named, once', JSON.stringify(await page.locator(STORE + ' .ph span').allTextContents()) === '["Version","Memory"]');
   const ask = async (name) => {
     await button(page, name).click();
     await modal(page).waitFor();
@@ -240,15 +249,15 @@ test('install: over one that is there, from anywhere', async () => {
   await page.click('.modal button:has-text("Update")');
   await until(async () => /Installed sensitivity/.test(await up(page).innerText()));
   check('over: one question, not two; replaced', /replaced the old one/.test(await up(page).innerText()) && (await modal(page).count()) === 0, await up(page).innerText());
-  check('over: the loaded list has the new version', /sensitivity-per-denial 0\.2\.0/.test(await page.locator('.plist tbody').first().innerText()));
+  check('over: the installed list has the new version', /0\.2\.0$/.test(await have(page, 'sensitivity-per-denial').locator('summary').textContent()), await have(page, 'sensitivity-per-denial').locator('summary').textContent());
 
   // Removed: it runs until the restart, and the list offers it again.
   const t = await dev.now();
-  await page.locator('.plist tbody tr', { hasText: 'smart-lock' }).locator('button:has-text("Remove")').click();
+  await remove(page, 'smart-lock');
   await page.click('.modal button.danger');
   await said(page, /Removed smart-lock/);
   await until(async () => (await button(page, 'smart-lock').textContent()) === 'Install');
-  check('over: one removed before is offered as not installed, although it still runs', (await button(page, 'smart-lock').textContent()) === 'Install' && !/Installed/.test(await row(page, 'smart-lock').innerText()), await row(page, 'smart-lock').innerText());
+  check('over: one removed before is offered as not installed, although it still runs', (await button(page, 'smart-lock').textContent()) === 'Install' && !/installed/i.test(await row(page, 'smart-lock').innerText()) && /removed, runs until the restart/.test(await have(page, 'smart-lock').locator('summary').textContent()), await row(page, 'smart-lock').innerText());
   await button(page, 'smart-lock').click();
   await page.click('.modal button.primary');
   await until(async () => /Installed smart-lock/.test(await up(page).innerText()));
@@ -274,7 +283,7 @@ async function withPlugins(dev, installed, site) {
   await sleep(400);
   return page;
 }
-const all = (page) => page.locator(STORE + ' > button');
+const all = (page) => page.locator(STORE + ' .ph button');
 
 test('update all: what asks nothing new, one after the other', async () => {
   const dev = await mockDevice();
@@ -334,7 +343,7 @@ test('update all: what asks nothing new, one after the other', async () => {
   page.site['index.json'] = listOf(...next.map((p) => (p.entry.name === 'aa' ? plugin('aa', { version: '3.0.0' }) : p)));
   await page.locator(STORE + ' .row button').click();
   await until(() => all(page).isVisible());
-  await page.locator('.plist tbody tr', { hasText: 'aa title' }).locator('button:has-text("Remove")').click();
+  await remove(page, 'aa');
   await page.click('.modal button.danger');
   await until(async () => (await button(page, 'aa').textContent()) === 'Install');
   check('update all: a removed plugin is no update', (await button(page, 'aa').textContent()) === 'Install' && !(await all(page).isVisible()));
@@ -430,7 +439,7 @@ test('failures: the list', async () => {
     await clearToasts(page);
     await page.locator(STORE + ' .row button').click();
     const t = await said(page, re);
-    check('list, ' + what + ': ' + t, re.test(t) && (await page.locator(STORE + ' tr').count()) === 0 && (await page.locator(STORE + ' .row button').isEnabled()), t);
+    check('list, ' + what + ': ' + t, re.test(t) && (await page.locator(STORE + ' li').count()) === 0 && (await page.locator(STORE + ' .row button').isEnabled()), t);
   }
   page.site = { 'index.json': listOf(good) };
   await show(page);
@@ -438,7 +447,7 @@ test('failures: the list', async () => {
   await clearToasts(page);
   await page.locator(STORE + ' .row button').click();
   await said(page, /503/);
-  check('list: a failed Refresh keeps the list that is shown', (await page.locator(STORE + ' tr').count()) === 1 && (await page.locator(STORE + ' .row button').textContent()) === 'Refresh');
+  check('list: a failed Refresh keeps the list that is shown', (await page.locator(STORE + ' li').count()) === 1 && (await page.locator(STORE + ' .row button').textContent()) === 'Refresh');
   check('list: nothing asked of any other address', page.other.length === 0, page.other);
   check('list: no page errors', page.errors.length === 0, page.errors);
 });
@@ -688,7 +697,7 @@ test('device: two pages, a page that is closed, two installs at once', async () 
   await dev.set('slowlog=0');
   await one.click('#p-plugins .card button:has-text("Refresh")');
   await sleep(600);
-  check('closed: a page closed in the middle leaves nothing installed', !/aaa/.test(await one.locator('.plist tbody').first().innerText()) && /bbb/.test(await one.locator('.plist tbody').first().innerText()));
+  check('closed: a page closed in the middle leaves nothing installed', (await have(one, 'aaa').count()) === 0 && (await have(one, 'bbb').count()) === 1);
   await go(one, 'aaa');
   await until(async () => /Installed aaa/.test(await up(one).innerText()));
   check('closed: and the next install starts over', /Installed aaa/.test(await up(one).innerText()));
@@ -727,7 +736,7 @@ test('demo: its own list, no network', async () => {
   const asked = [];
   page.on('request', (r) => /^http/.test(r.url()) && asked.push(r.url()));
   await page.goto('file://' + out + '#plugins');
-  await page.locator('.plist tbody tr').first().waitFor({ timeout: 8000 });
+  await page.locator('details.pcfg').first().waitFor({ timeout: 8000 });
   await show(page);
   await button(page, 'demo-toy').click();
   await page.click('.modal button.primary');

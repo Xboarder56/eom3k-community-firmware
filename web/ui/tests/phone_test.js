@@ -153,12 +153,15 @@ run(async () => {
 
     // ---- Plugins ----
     await page.go('plugins');
+    await page.click('#p-plugins details.pcfg:last-of-type summary');
     const pl = await page.evaluate(() => {
-      const tr = document.querySelector('.plist tbody tr');
+      const d = document.querySelector('#p-plugins details.pcfg:last-of-type');
       const r = (e) => e.getBoundingClientRect();
-      return { head: document.querySelector('.plist thead').offsetHeight, name: r(tr.children[0]).width, type: r(tr.children[1]).top >= r(tr.children[0]).bottom - 1, typeText: getComputedStyle(tr.children[1], '::before').content, btn: [r(tr.querySelector('button')).width, r(tr.querySelector('button')).height] };
+      const [name, ver] = d.querySelector('summary').children;
+      return { tables: document.querySelectorAll('#p-plugins table').length, row: r(d.querySelector('summary')).height, oneLine: Math.abs(r(name).bottom - r(ver).bottom) < 6 && r(ver).left > r(name).right, btn: [r(d.querySelector('button.danger')).width, r(d.querySelector('button.danger')).height] };
     });
-    check(T + 'plugins as blocks: no header row, the type under the description, Remove 44 px', pl.head === 0 && pl.type && pl.btn[1] >= 44 && pl.name > w * 0.55 && /Type: /.test(pl.typeText), pl);
+    check(T + 'plugins as folds: no table, the version after the name, the row and Remove 44 px', pl.tables === 0 && pl.oneLine && pl.row >= 44 && pl.btn[1] >= 44, pl);
+    await page.click('#p-plugins details.pcfg:last-of-type summary');
     // Two folds now (Install's, and the settings' at their end): each one short line.
     const intro = await page.locator('#p-plugins details.fhelp').evaluateAll((d) => d.map((x) => x.getBoundingClientRect().height));
     check(T + 'the notes on Plugins are short folds, not paragraphs', intro.length === 2 && intro.every((x) => x > 0 && x <= 60), intro);
@@ -233,8 +236,8 @@ run(async () => {
   for (const w of [768, 1200]) {
     const page = await open(w, w === 768 ? 1024 : 820, 'plugins');
     const T = '(' + w + ') ';
-    const pl = await page.evaluate(() => ({ head: document.querySelector('.plist thead').offsetHeight, display: getComputedStyle(document.querySelector('.plist tbody tr')).display }));
-    check(T + 'plugins are still a table with its header', pl.head > 0 && pl.display === 'table-row', pl);
+    const pl = await page.evaluate(() => ({ folds: document.querySelectorAll('#p-plugins details.pcfg').length, first: document.querySelector('#p-plugins').firstElementChild.nextElementSibling.querySelector('h2').textContent, line: getComputedStyle(document.querySelector('#store')).borderTopWidth }));
+    check(T + 'plugins: a fold each, first on the page, a line between them and Browse plugins', pl.folds === 2 && pl.first === 'Installed' && pl.line === '1px', pl);
     await page.go('live');
     await page.click('.hs-btn');
     await sleep(300);

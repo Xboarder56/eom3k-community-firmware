@@ -7,7 +7,7 @@
 //   ERR_TEXT                    the Bluetooth error codes
 //   calib.poll                  waits while the link is busy
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
-//   pagePlugins.build, .load    no Install card and Remove buttons, a note instead
+//   pagePlugins.build           no Install card, a note instead (and no Remove: pluginCfg.form)
 //   pageDevice.build            the Phone Link card
 // And in the top bar the page's name with a link to the site's start page (bleTop).
 
@@ -220,11 +220,6 @@ pagePlugins.build = function (fs, free) {
   blePluginsBuild.call(this, fs, free);
   const card = this.file.closest('.card');
   clear(card, h('h2', { text: 'Install or remove a plugin' }), h('p.small.muted', { text: 'Installing and removing plugins work ' + BLE_TEXT.wifiOnly + ' Plugin settings work here.' }));
-};
-const blePluginsLoad = pagePlugins.load;
-pagePlugins.load = async function () {
-  await blePluginsLoad.call(this);
-  for (const b of this.list.querySelectorAll('td.actions button')) b.remove();
 };
 
 // ---- the Device page: Phone Link ----

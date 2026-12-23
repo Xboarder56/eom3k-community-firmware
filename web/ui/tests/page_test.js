@@ -555,7 +555,7 @@ test('install: the connection lost while the device loads the plugin', async () 
   check('install: a lost connection at the last piece is "not confirmed", not "not installed"', /Not confirmed/.test(t) && /may be installed/.test(t) && !/Not installed/.test(t), t);
   await until(async () => /Installed late/.test(await card.innerText()), 12000);
   t = await card.innerText();
-  check('install: after the reconnect the list says that it is loaded', /Installed late: it is loaded now/.test(t) && /late/.test(await text(page, '.plist')), t);
+  check('install: after the reconnect the list says that it is loaded', /Installed late: it is loaded now/.test(t) && /late/.test(await text(page, 'details.pcfg[data-plugin="late"] summary')), t);
   await install('1.1');
   await page.click('.modal button:has-text("Replace")');
   await sleep(1000);
