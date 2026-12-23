@@ -74,6 +74,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   page also connects on iPhones when the device's name is long.
 - **Web page:** a calmer look with fewer words, and a better layout on phones.
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
+- **Starts in about 2 seconds** and no longer waits for Wi-Fi: 5 to 8 seconds before, 30 with the router off
+  (calculated). The Wi-Fi symbol is a cross until the network is joined.
 - **Built on ESP-IDF 6.1.1;** 4.4 is no longer maintained. Joining Wi-Fi on channel 12 or 13 can take
   longer, and your own update server must give an `https://` address for the image.
 
@@ -259,6 +261,15 @@ of it with the firmware's own code, and not yet tried on a device.
   prepared and blue for Bluetooth, each for as long as that step takes. It used to hold each colour to a full
   second and then fade the screen for 0.4 s. With Wi-Fi off the main screen is there about 2 seconds sooner
   (calculated with the firmware's own code on a computer: 1.2 s after the boot loader instead of 3.4).
+- **The start does not wait for Wi-Fi.** The main screen, the knob, the buttons and AUTO are there about 1.3
+  seconds after the boot loader, also with the router off. The start used to stand still until the network was
+  joined: 3 to 8 seconds on devices, up to 30 and more without the router. The network is now joined
+  meanwhile. The Wi-Fi symbol is a cross until then; the control page, Check for Updates, Update Plugins and a
+  plugin's network requests work from then on (a lock plugin's game started in the very first seconds says
+  "offline"). With Bluetooth on as well (`force_bt_coex`), Bluetooth starts first and the network is joined
+  after it; Bluetooth is then skipped unless 66 KB are free instead of 50, which is the same memory as before
+  with the network counted in. Calculated with the firmware's own start code on a computer; the radios
+  themselves could not be run there, and none of it is tried on a device yet.
 - **The SD card's answer line is held high** (the pull-up of GPIO 19; nothing on the board does it). ESP-IDF 6.1
   waits for that before every card command, for up to 40 ms with the screen's bus taken: at every first use
   of the card after a pause (three times at the start), and with the card pulled out, when one read of the

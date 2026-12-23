@@ -278,6 +278,9 @@ Details:
   which needs far more memory than was checked for); the plugin gets the 3xx status. Error bodies
   (4xx/5xx) are delivered, so a JSON error code can be read.
 * **One request at a time on the whole device.**
+* **There may be no network yet.** Since 2.1.3 the device does not wait for Wi-Fi when it starts: in the
+  first seconds after power-on (for as long as it takes when the router is away) a request ends with
+  `-1`, as at any time without a network. Try again later; do not take the first failure as final.
 
 ### Memory
 
@@ -292,7 +295,8 @@ The device has roughly 20-57 KB free, depending on the loaded plugins (each cost
 times its `plugin.json` size while loaded; the Lovense driver alone leaves ~57 KB). On 2.1.0-rc.5
 with three plugins (Lovense, Coyote, a ~30 KB feature plugin), Wi-Fi and Bluetooth on, about 20 KB
 stays free: plain HTTP fits, HTTPS does not. If plugins leave less than 50 KB when Bluetooth
-starts, the device skips Bluetooth and shows "Bluetooth off: low memory". A request is
+starts (since 2.1.3 at the start, with Wi-Fi on: 66 KB, because the network is joined after it and takes
+about 16 KB), the device skips Bluetooth and shows "Bluetooth off: low memory". A request is
 refused with `-3` unless at least 12 KB (HTTP) or 52 KB plus a 20 KB contiguous block (HTTPS) is
 free. In practice, **HTTPS works only with one small plugin loaded; use plain HTTP for devices on
 your own network.** HTTPS requests also wait while a Bluetooth device is being connected.
