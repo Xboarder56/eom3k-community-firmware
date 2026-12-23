@@ -252,6 +252,10 @@ of it with the firmware's own code, and not yet tried on a device.
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
+- **Plugins take less of the processor's time:** the names in a plugin are looked up once, when it is loaded,
+  and no longer at every use. What a plugin does 100 times a second takes 42 to 78 % fewer instructions, and
+  a speed change for a toy 31 to 75 %. Plugins do the same as before and need no more memory. Counted with
+  the firmware's own code on a computer; not yet tried on a device.
 - **The control loop keeps a processor core of its own,** as up to 2.1.2. Left alone, ESP-IDF 6.1 puts it on
   the core of Wi-Fi, Bluetooth and the web server (so in 2.1.3-rc.1), where a page being loaded or a network
   being joined held up control steps and the device's STOP button, for up to 0.1 and 0.4 seconds. New: the task
