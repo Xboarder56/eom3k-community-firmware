@@ -3,6 +3,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "system/sd_display_bus.h"
 
 static const char* TAG = "config_saver";
 
@@ -71,6 +72,7 @@ static void _start(void) {
 }
 
 static void saver_task(void* arg) {
+    sd_display_bus_background_writer();
     portENTER_CRITICAL(&lock);
     task = xTaskGetCurrentTaskHandle();
     portEXIT_CRITICAL(&lock);
@@ -168,14 +170,7 @@ esp_err_t config_saver_save_and_wait(uint32_t timeout_ms) {
     }
 }
 
-bool config_saver_flush(uint32_t timeout_ms) {
-    int64_t begin = esp_timer_get_time();
-    portENTER_CRITICAL(&lock);
-    bool waiting = pending;
-    if (waiting && due_us > begin) due_us = begin;
-    portEXIT_CRITICAL(&lock);
-    if (waiting) _start();
-
+static bool _wait_idle(int64_t begin, uint32_t timeout_ms) {
     for (;;) {
         portENTER_CRITICAL(&lock);
         bool idle = !pending && !running;
@@ -184,6 +179,21 @@ bool config_saver_flush(uint32_t timeout_ms) {
         if (esp_timer_get_time() - begin >= (int64_t)timeout_ms * 1000) return false;
         _sleep_10ms();
     }
+}
+
+bool config_saver_flush(uint32_t timeout_ms) {
+    int64_t begin = esp_timer_get_time();
+    portENTER_CRITICAL(&lock);
+    bool waiting = pending;
+    if (waiting && due_us > begin) due_us = begin;
+    portEXIT_CRITICAL(&lock);
+    if (waiting) _start();
+
+    // The restart that follows does not wait longer than timeout_ms: the save does not pause for the screen.
+    sd_display_bus_hurry(true);
+    bool idle = _wait_idle(begin, timeout_ms);
+    sd_display_bus_hurry(false);
+    return idle;
 }
 
 bool config_saver_busy(void) {

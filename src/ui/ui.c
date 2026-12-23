@@ -50,9 +50,9 @@ static uint8_t _initialized = 0;
 
 /**
  * A brightness change (lit or dimmed, util/oled_level.h) goes over the bus the SD card shares,
- * like a frame: while the recording's writer has the bus it is kept and sent by ui_tick as soon as
- * the bus is free, so the main loop never waits for the card (system/sd_display_bus.h). The last
- * one asked for wins. -1: none waiting.
+ * like a frame: during a command to the card it is kept and sent by ui_tick as soon as the bus is
+ * free, so the main loop never waits for the card (system/sd_display_bus.h). The last one asked for
+ * wins. -1: none waiting.
  */
 static int8_t level_pending = -1;
 
@@ -488,9 +488,9 @@ static size_t frame_hash(u8g2_t* display) {
 }
 
 /**
- * Send the buffer to the screen if it differs from what is shown. While the recording's writer
- * uses the SD card, which shares the bus, the frame is not sent but kept: ui_tick sends it as soon
- * as the bus is free, so the main loop never waits for the card (system/sd_display_bus.h).
+ * Send the buffer to the screen if it differs from what is shown. During a command to the SD card,
+ * which shares the bus, the frame is not sent but kept: ui_tick sends it as soon as the bus is free,
+ * so the main loop never waits for the card (system/sd_display_bus.h).
  */
 static void send_frame(u8g2_t* display) {
     size_t hash = frame_hash(display);

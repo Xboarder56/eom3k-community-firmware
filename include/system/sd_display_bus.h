@@ -9,31 +9,42 @@ extern "C" {
 
 /**
  * The OLED is on the SD card's SPI bus (eom-hal display.c: both on HSPI). The SD driver holds the
- * bus for the whole of each card command, the card's busy time included, which can be hundreds of
- * milliseconds; a screen update in that time waits for it, and with it the main loop and the
- * control step. So the recording's writer task holds this lock while it uses the card, and the
- * screen skips an update or a contrast change (and sends it at the next tick) instead of waiting
- * while the writer has it.
+ * bus for the whole of each card command, the card's busy time included: about 1 ms for a read,
+ * some 36 ms for many writes, hundreds of milliseconds on a slow card. A screen update in that time
+ * would wait for it, and with it the main loop and the control step.
  *
- * Settings saves take it too: every save runs on the settings saver's task (CFGSAVE,
- * system/config_saver.h; config_save_to_sd), never on the main loop. So does the SD writer
- * (SDWRITE, system/sd_writer.h: plugin settings from their menu, MENU+BACK screenshots).
+ * So every command to the card is sent under a lock, whoever sends it: a wrapper around the driver's
+ * sdspi_host_do_transaction takes it, nobody else does it for the card. The screen only tries the
+ * lock; if it is taken, the update or the contrast change is kept and tried again in the next pass
+ * of the main loop. Nobody holds the lock for longer than one card command or one frame (2 ms), so
+ * the web server's task, which runs every client's stop, waits here for one frame at most (FatFs
+ * lets one task at a time use the card).
  *
- * Other users of the card do not take it, because they are not periodic: menus run on the main
- * loop itself, and on the HTTP server task the WebSocket file commands (logList, logGet,
- * pluginInstall, pluginRemove) and the web page's development override (system/web_ui.c: only if
- * /sdcard/www/index.html.gz was there at boot; otherwise page loads never touch the card). While
- * one of those uses the card, a screen update on the main loop can still wait for the bus inside
- * the HAL. The HTTP server task must not take this lock: it would then wait on the recording
- * writer, and every client's commands, a stop included, with it.
+ * A save is hundreds of commands, one right after the other, and the screen would hardly ever find
+ * the lock free in between. So the tasks that write in the background (RECWRITER in data_logger.c,
+ * CFGSAVE in config_saver.c, SDWRITE in sd_writer.c) pause between two commands when the screen
+ * waits, until the frame is out: a few ticks, and not again for a while (sd_display_bus.c).
+ *
+ * They do not pause while anybody waits for them: a task that needs a lock they hold (the file
+ * system's), a client's command (configSave, recordingStop, or a logGet that needs the card: a stop
+ * may be queued behind it), a restart that waits for the last save. The screen then stands still
+ * for as long as they write.
+ *
+ * Every other task that uses the card does not pause either, since others wait for it: the main
+ * task, the web server's, the plugin task, a console command from a client.
  */
 
 /** Once, at start-up, before anything can write to the card (main.c, before storage_init()). */
 void sd_display_bus_init(void);
 
-/** The writer task, around its card I/O. Waits for a screen update in progress (about 1 ms). */
-void sd_display_bus_lock_for_card(void);
-void sd_display_bus_unlock_card(void);
+/** The calling task writes files in the background: from here on it pauses for the screen. */
+void sd_display_bus_background_writer(void);
+
+/**
+ * true: somebody begins to wait for the card or for a writer, false: no longer. Calls can overlap;
+ * the writers do not pause for the screen from the first to the last.
+ */
+void sd_display_bus_hurry(bool begins);
 
 /** The screen: true if it may use the bus now; then call sd_display_bus_unlock_display(). */
 bool sd_display_bus_try_lock_for_display(void);

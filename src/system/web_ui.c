@@ -13,8 +13,9 @@
  *   an idle connection open for minutes. The page then needs one, for its WebSocket.
  * - Development aid: /sdcard/www/index.html.gz, if present at boot (web_ui_init), is served
  *   instead, but only while the card is free (no session, no recording, no update), as for logGet.
- *   It is read on the httpd task without the display-bus lock (system/sd_display_bus.h). A file
- *   added later needs a restart; without the file a page load never touches the card.
+ *   It is read on the httpd task, and the screen updates between two of its reads at most
+ *   (system/sd_display_bus.h). A file added later needs a restart; without the file a page load
+ *   never touches the card.
  * - Bounded: while the server sends the page it runs no WebSocket command from any client, a
  *   `stop` included. Every write first waits, for at most the time left before the deadline
  *   (WEB_UI_DEADLINE_MS), until lwIP has room for all of it (_tx_wait); a client that reads

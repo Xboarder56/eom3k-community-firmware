@@ -12,7 +12,6 @@
 #include "system/config_saver.h"
 #include "system/sd_card_watch.h"
 #include "system/event_manager.h"
-#include "system/sd_display_bus.h"
 #include "ui/knob_light.h"
 #include "ui/toast.h"
 #include "util/arousal_limit.h"
@@ -1017,12 +1016,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
         return ESP_ERR_TIMEOUT;
     }
 
-    // The card shares its SPI bus with the screen. While this holds it, the control loop skips
-    // screen updates instead of waiting for the card (system/sd_display_bus.h). After sFileMutex,
-    // always: the recording's writer takes the bus alone, and the screen never waits for it.
-    sd_display_bus_lock_for_card();
     esp_err_t err = _write_settings_file(path, json);
-    sd_display_bus_unlock_card();
     free(json);
     sd_card_watch_used(err == ESP_OK);
 

@@ -13,6 +13,7 @@
 #include "orgasm_control.h"
 #include "system/http_server.h"
 #include "system/phone_link.h"
+#include "system/sd_display_bus.h"
 #include "system/web_ui.h"
 #include "update_mode.h"
 #include "util/console_policy.h"
@@ -747,9 +748,17 @@ void websocket_run_commands(cJSON* commands, cJSON* response, websocket_client_t
             }
 
             bool locked = _api_lock != NULL && strcmp(key, "stop") != 0;
-            if (locked) xSemaphoreTake(_api_lock, portMAX_DELAY);
+            if (locked) {
+                // A client's stop may be queued behind this command: whatever it waits for on the
+                // card, the writers there do not pause for the screen meanwhile.
+                sd_display_bus_hurry(true);
+                xSemaphoreTake(_api_lock, portMAX_DELAY);
+            }
             websocket_run_command(key, el, cmd_rsp, client);
-            if (locked) xSemaphoreGive(_api_lock);
+            if (locked) {
+                xSemaphoreGive(_api_lock);
+                sd_display_bus_hurry(false);
+            }
 
             if (cJSON_GetArraySize(cmd_rsp) == 0) {
                 cJSON_Delete(cmd_rsp);

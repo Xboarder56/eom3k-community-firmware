@@ -21,6 +21,7 @@ idf_component_register(SRCS ${app_sources}
 if(NOT CMAKE_SCRIPT_MODE_FILE)
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler"
                           "-Wl,--wrap=spi_bus_add_device"
+                          "-Wl,--wrap=sdspi_host_do_transaction"
                           "-Wl,--wrap=cJSON_AddItemToObject"
                           "-Wl,--wrap=cJSON_CreateString"
                           "-Wl,--wrap=cJSON_AddNullToObject"
