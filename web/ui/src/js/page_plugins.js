@@ -17,7 +17,7 @@ const pagePlugins = {
     this.file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Plugin file' });
     this.upCard = h('div.card', { hidden: true });
     this.refresh = h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins').then(() => pluginCfg.sync()) });
-    this.note = h('details.fhelp', { hidden: true }, h('summary', { text: 'Saved to the SD card, as on the device.' }),
+    this.note = h('details.fhelp', { hidden: true }, h('summary', { text: 'Plugin settings are saved to the SD card.' }),
       h('p', { text: 'A change takes effect when the plugin next uses the setting.' }),
       h('p', { text: 'Turning off the plugin that has the motor stops the motor, as STOP does; turning off the plugin that locked the controls unlocks them (unless an app or another plugin locked them after it); turning off any other plugin changes nothing else. While the controls are locked a plugin can only be turned off.' }));
     // First on the page, and before its fieldset, which the lock turns off as a whole: under the
