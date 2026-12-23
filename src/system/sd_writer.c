@@ -66,7 +66,6 @@ static bool _write_screenshot(const sd_job_t* job) {
 }
 
 static void writer_task(void* arg) {
-    sd_display_bus_background_writer();
     for (;;) {
         sd_job_t job;
         portENTER_CRITICAL(&lock);
@@ -83,12 +82,14 @@ static void writer_task(void* arg) {
         int64_t start_us = esp_timer_get_time();
         bool ok;
         file_replace_result_t result = FILE_REPLACE_OK;
+        sd_display_bus_writing(true); // the screen gets its turn between two card commands
         if (job.kind == SD_JOB_SCREENSHOT) {
             ok = _write_screenshot(&job);
         } else {
             result = file_replace_text(job.path, job.data, job.len);
             ok = result == FILE_REPLACE_OK;
         }
+        sd_display_bus_writing(false);
         sd_card_watch_used(ok);
         if (job.kind == SD_JOB_SCREENSHOT) {
             ESP_LOGI(TAG, "Screenshot %s: %s", job.path, ok ? "saved" : "failed");

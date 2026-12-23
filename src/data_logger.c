@@ -302,8 +302,9 @@ static FILE* writer_open(void) {
 }
 
 static void writer_task(void* arg) {
-    sd_display_bus_background_writer();
+    sd_display_bus_writing(true);
     FILE* file = writer_open();
+    sd_display_bus_writing(false);
     bool ok = file != NULL;
 
     portENTER_CRITICAL(&marker_lock);
@@ -330,6 +331,7 @@ static void writer_task(void* arg) {
         // Not opened: nothing to write, but the ring stays until the control task has let go of
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
+            sd_display_bus_writing(true);
             sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             int64_t now_us = esp_timer_get_time();
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
@@ -337,6 +339,7 @@ static void writer_task(void* arg) {
                 if (ok) ok = fflush(file) == 0 && fsync(fileno(file)) == 0;
             }
             if (stopping && fclose(file) != 0) ok = false;
+            sd_display_bus_writing(false);
 
             if (!ok) {
                 portENTER_CRITICAL(&marker_lock);
