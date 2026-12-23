@@ -109,6 +109,7 @@ void test_https_setup_refuses_ssl_without_its_files(void);
 void test_http_server_ssl_without_usable_files_starts_nothing(void);
 void test_http_server_ssl_start_failing_starts_nothing(void);
 void test_http_server_ports(void);
+void test_http_server_task_is_on_core_0(void);
 void test_http_server_ssl_files_by_name(void);
 // end of test_http_server.c
 
@@ -1450,6 +1451,7 @@ int main(void) {
     RUN_TEST(test_http_server_ssl_without_usable_files_starts_nothing);
     RUN_TEST(test_http_server_ssl_start_failing_starts_nothing);
     RUN_TEST(test_http_server_ports);
+    RUN_TEST(test_http_server_task_is_on_core_0);
     RUN_TEST(test_http_server_ssl_files_by_name);
 
     // test_plugin_title.c

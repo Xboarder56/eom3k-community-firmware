@@ -11,8 +11,12 @@ typedef void* httpd_handle_t;
 typedef struct httpd_req httpd_req_t;
 #define HTTP_GET 1
 
+// ESP-IDF's tskNO_AFFINITY: HTTPD_DEFAULT_CONFIG() and HTTPD_SSL_CONFIG_DEFAULT() leave the task to either core.
+#define HTTPD_STUB_EITHER_CORE 0x7FFFFFFF
+
 typedef struct {
     size_t stack_size;
+    int core_id;
     uint16_t server_port;
     uint16_t max_open_sockets;
     bool lru_purge_enable;
@@ -20,7 +24,7 @@ typedef struct {
     esp_err_t (*open_fn)(httpd_handle_t, int);
     void (*close_fn)(httpd_handle_t, int);
 } httpd_config_t;
-#define HTTPD_DEFAULT_CONFIG() { .stack_size = 4096, .server_port = 80 }
+#define HTTPD_DEFAULT_CONFIG() { .stack_size = 4096, .core_id = HTTPD_STUB_EITHER_CORE, .server_port = 80 }
 
 typedef struct {
     const char* uri;
