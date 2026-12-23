@@ -191,15 +191,15 @@ of it with the firmware's own code, and not yet tried on a device.
   - Before the install it shows the plugin's warning, what it may do, and what it replaces. A plugin that
     needs newer firmware is not offered.
   - It shows how much memory each plugin takes, measured with the device's own loader.
-  - **Update all** updates several. One that asks for more permissions or has a new warning waits for its own
+  - Plugins with an update come first. **Update all** updates several. One that asks for more permissions or has a new warning waits for its own
     Update button.
 - **Update > Update Plugins** on the device: finds newer versions of the installed plugins, asks once and
   updates them ([doc/UserGuide.md](doc/UserGuide.md#updating-the-plugins)). Only with the motor off and no
   session, recording or lock. A power cut leaves the old plugin or the new one. A plugin that comes with a
   warning has to be updated on the web page the first time.
-- **Plugin settings on the web page:** a form for each plugin, also for texts the device's menu cannot edit,
-  such as a lock plugin's Timer Address. While the controls are locked, a plugin can only be turned off.
-  Turning off the plugin that has the motor stops the motor, and turning off the one that locked the controls
+- **Plugin settings on the web page:** open a plugin under **Installed** (Plugins). Its settings and **Remove**
+  are there, also texts the device's menu cannot edit, such as a lock plugin's Timer Address. While the
+  controls are locked, a plugin can only be turned off. Turning off the plugin that has the motor stops the motor, and turning off the one that locked the controls
   unlocks them, also in Plugin Settings on the device.
 - **Phone Link, experimental:** a paired phone controls the device over Bluetooth, without Wi-Fi
   ([doc/UserGuide.md](doc/UserGuide.md#phone-link-experimental)).
