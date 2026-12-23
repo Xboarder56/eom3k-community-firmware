@@ -11,10 +11,14 @@ enum {
     // After a pause, whether the frame came or not, a writer works on for this long before the next: a save
     // takes about a third longer, and at most 1.8 times as long plus one pause, however slow the main loop.
     WORK_TICKS = 5,
+    // How long the screen waits, at most, for a command of anybody else: one card read, as a rule.
+    WAIT_TICKS = 2,
 };
 
 static StaticSemaphore_t lock_buffer;
 static SemaphoreHandle_t lock = NULL;
+// Whether the last command to the card was a background writer's.
+static volatile bool writer_has_it = false;
 // The screen found the bus taken and has something to send.
 static volatile bool screen_waits = false;
 // How many wait for the card or for a writer just now (sd_display_bus_hurry).
@@ -29,8 +33,10 @@ void sd_display_bus_init(void) {
 }
 
 bool sd_display_bus_try_lock_for_display(void) {
-    // Without a wait: the main loop does not stand still for the card, and lends no writer its priority.
-    bool taken = lock == NULL || xSemaphoreTake(lock, 0) == pdTRUE;
+    if (lock == NULL) return true;
+    // Never for a background writer: it pauses for the screen, and its commands can be long. Nobody else
+    // pauses, and a client that reads a recording could keep the screen out for seconds.
+    bool taken = xSemaphoreTake(lock, writer_has_it ? 0 : WAIT_TICKS) == pdTRUE;
     screen_waits = !taken;
     return taken;
 }
@@ -73,6 +79,7 @@ esp_err_t __wrap_sdspi_host_do_transaction(sdspi_dev_handle_t handle, sdmmc_comm
     if (lock == NULL) return __real_sdspi_host_do_transaction(handle, command);
 
     xSemaphoreTake(lock, portMAX_DELAY);
+    writer_has_it = background;
     esp_err_t err = __real_sdspi_host_do_transaction(handle, command);
     xSemaphoreGive(lock);
 
