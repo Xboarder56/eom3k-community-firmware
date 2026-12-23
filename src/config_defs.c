@@ -74,10 +74,20 @@ bool cfg_set_string(const char* in, const char* name, char* dst, size_t size) {
     return true;
 }
 
-void cfg_reset_string_ptr(char** dst, const char* default_ptr) {
+// Puts `text` in place of a string setting. Other tasks read these without a lock (configList, the
+// settings saver, an online update), and both the menu and the web server change them: the pointer
+// changes in one step, and a replaced text is freed only when the next one is replaced, long after a
+// reader that had just picked it up is done.
+static void _replace_string_ptr(char** dst, char* text, const char* default_ptr) {
+    static char* replaced = NULL;
+    char* old = __atomic_exchange_n(dst, text, __ATOMIC_ACQ_REL);
     // Pointer comparison: the default is a literal (or NULL) and is never freed.
-    if (*dst != default_ptr) free(*dst);
-    *dst = (char*)default_ptr;
+    if (old == default_ptr) return;
+    free(__atomic_exchange_n(&replaced, old, __ATOMIC_ACQ_REL));
+}
+
+void cfg_reset_string_ptr(char** dst, const char* default_ptr) {
+    _replace_string_ptr(dst, (char*)default_ptr, default_ptr);
 }
 
 bool cfg_set_string_ptr(const char* in, const char* name, char** dst, const char* default_ptr) {
@@ -86,8 +96,7 @@ bool cfg_set_string_ptr(const char* in, const char* name, char** dst, const char
         ESP_LOGW(TAG, "Ignoring %s: out of memory", name);
         return false;
     }
-    if (*dst != default_ptr) free(*dst);
-    *dst = copy;
+    _replace_string_ptr(dst, copy, default_ptr);
     return true;
 }
 

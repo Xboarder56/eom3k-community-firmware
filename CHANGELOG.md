@@ -333,6 +333,8 @@ of it with the firmware's own code, and not yet tried on a device.
   oldest.
 
 ### Fixed
+- **Changing the update address while another part of the firmware read it** could make that part read freed
+  memory. Never seen on a device.
 
 What is told in the past tense went wrong up to 2.1.2 and is fixed.
 
