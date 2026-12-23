@@ -14,9 +14,9 @@ extern "C" {
  * would wait for it, and with it the main loop and the control step.
  *
  * So every command to the card is sent under a lock, whoever sends it: a wrapper around the driver's
- * sdspi_host_do_transaction takes it, nobody else does it for the card. The screen only tries the
- * lock; if it is taken, the update or the contrast change is kept and tried again in the next pass
- * of the main loop. Nobody holds the lock for longer than one card command or one frame (2 ms), so
+ * sdspi_host_do_transaction takes it, nobody else does it for the card. The screen waits
+ * for it two ticks at most, and not at all for a background writer (below); if it does not get it, the
+ * update or the contrast change is kept and tried again in the next pass of the main loop. Nobody holds the lock for longer than one card command or one frame (2 ms), so
  * the web server's task, which runs every client's stop, waits here for one frame at most (FatFs
  * lets one task at a time use the card).
  *
