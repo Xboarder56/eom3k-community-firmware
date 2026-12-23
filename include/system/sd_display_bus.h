@@ -14,35 +14,42 @@ extern "C" {
  * would wait for it, and with it the main loop and the control step.
  *
  * So every command to the card is sent under a lock, whoever sends it: a wrapper around the driver's
- * sdspi_host_do_transaction takes it, nobody else does it for the card. The screen waits for it two
- * ticks at most, and not at all for a background writer (below); if it does not get it, the update or
- * the contrast change is kept and tried again in the next pass of the main loop. Nobody holds the lock
- * for longer than one card command or one frame (2 ms), so the web server's task, which runs every
- * client's stop, waits here for one frame at most (FatFs lets one task at a time use the card).
+ * sdspi_host_do_transaction takes it, and nothing else does for the card. It is held for one card
+ * command or one frame (2 ms) at a time. FatFs lets one task at a time use the card, so the web
+ * server's task, which runs every client's stop, waits here for one frame at most.
  *
- * A save is hundreds of commands, one right after the other, and the screen would hardly ever find
- * the lock free in between. So the tasks that write in the background (RECWRITER in data_logger.c,
- * CFGSAVE in config_saver.c, SDWRITE in sd_writer.c) pause between two commands when the screen
- * waits, until the frame is out: a few ticks, and not again for a while (sd_display_bus.c).
+ * Three tasks write in the background: the recording's writer (data_logger.c), the settings saver
+ * (config_saver.c, config_save_to_sd) and the SD writer (sd_writer.c). One of them at a time has a
+ * file under way, from sd_display_bus_writing(true) to (false); the others wait for it. Meanwhile:
+ * - The screen only tries the lock. If it is taken, the update or the contrast change is kept and
+ *   tried again in the next pass of the main loop, which does not wait.
+ * - A save is hundreds of commands one right after the other, and the screen would hardly ever find
+ *   the lock free. So the writer pauses between two commands when the screen waits, until the frame
+ *   is out: a few ticks, and not again for a while (sd_display_bus.c).
+ * - It does not pause while anybody waits for it: a task that needs a lock it holds (the file
+ *   system's), a client's command (configSave, recordingStop, or any other: a stop may be queued
+ *   behind it), a restart that waits for the last save, another writer for more than a second (a
+ *   recording's rows wait in memory). The screen then stands still until the file is written, as it
+ *   did for every save before.
  *
- * They do not pause while anybody waits for them: a task that needs a lock they hold (the file
- * system's), a client's command (configSave, recordingStop, or a logGet that needs the card: a stop
- * may be queued behind it), a restart that waits for the last save. The screen then stands still
- * for as long as they write.
- *
- * Every other task that uses the card does not pause either, since others wait for it: the main
- * task, the web server's, the plugin task, a console command from a client.
+ * At other times the card is used by a task that others wait for: the main task itself (menus), the
+ * web server's (logList, logGet, pluginInstall), the plugin task, a client's console command. Those do
+ * not pause; the screen waits for their command, two ticks at most, and else tries again in the
+ * next pass.
  */
 
 /** Once, at start-up, before anything can write to the card (main.c, before storage_init()). */
 void sd_display_bus_init(void);
 
-/** The calling task writes files in the background: from here on it pauses for the screen. */
-void sd_display_bus_background_writer(void);
+/**
+ * true: the calling task begins to write a file in the background, once no other does; false: it is
+ * done. Not nested. Never on the main loop or on the web server's task: it waits for a whole file.
+ */
+void sd_display_bus_writing(bool begins);
 
 /**
- * true: somebody begins to wait for the card or for a writer, false: no longer. Calls can overlap;
- * the writers do not pause for the screen from the first to the last.
+ * true: somebody begins to wait for the card or for a background writer, false: no longer. Calls of
+ * several tasks can overlap; the writers do not pause for the screen from the first to the last.
  */
 void sd_display_bus_hurry(bool begins);
 

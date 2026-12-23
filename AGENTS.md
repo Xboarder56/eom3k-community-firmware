@@ -89,9 +89,11 @@ else that takes a device's address or a serial port.
 - **Nothing blocks the main loop.** `MAIN` runs the control step, the screen and the buttons in one
   loop. While it waits, nothing watches arousal and the STOP button is dead. A menu action that
   must wait calls `menu_stop_before_wait()` first (`include/menus/common.h`).
-- **Card writes stay off the main loop.** The screen shares its SPI bus with the SD card
-  (`include/system/sd_display_bus.h`). Use `system/config_saver.h` or `system/sd_writer.h`. The
-  server task must never take the bus lock: every client's `stop` would wait behind a recording.
+- **Card writes stay off the main loop.** Use `system/config_saver.h` or `system/sd_writer.h`. The
+  screen shares its SPI bus with the SD card, and a lock is taken around every single card command
+  (`include/system/sd_display_bus.h`). Never hold it for longer: every client's `stop` would wait
+  behind it. A task that writes in the background marks each file (`sd_display_bus_writing`); what
+  waits for one with a time limit says so (`sd_display_bus_hurry`), or its pauses use the time up.
 
 ## Memory and platform
 

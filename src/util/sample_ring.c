@@ -53,6 +53,10 @@ uint32_t sample_ring_pushed(const sample_ring_t* ring) {
     return ring->head;
 }
 
+uint32_t sample_ring_waiting(const sample_ring_t* ring) {
+    return __atomic_load_n(&ring->head, __ATOMIC_ACQUIRE) - ring->tail;
+}
+
 uint32_t sample_ring_dropped(const sample_ring_t* ring) {
     return __atomic_load_n(&ring->dropped, __ATOMIC_RELAXED);
 }

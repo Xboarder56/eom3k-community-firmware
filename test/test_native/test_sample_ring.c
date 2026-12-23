@@ -40,9 +40,11 @@ void test_ring_keeps_order_and_drops_only_when_full(void) {
     TEST_ASSERT_FALSE(sample_ring_push(&ring, &extra));
     TEST_ASSERT_EQUAL_UINT32(1, sample_ring_dropped(&ring));
     for (unsigned long i = 0; i < CAP; i++) {
+        TEST_ASSERT_EQUAL_UINT32(CAP - i, sample_ring_waiting(&ring)); // a dropped row does not wait
         TEST_ASSERT_TRUE(sample_ring_pop(&ring, &out));
         TEST_ASSERT_EQUAL_UINT32(i, out.elapsed_ms);
     }
+    TEST_ASSERT_EQUAL_UINT32(0, sample_ring_waiting(&ring));
     TEST_ASSERT_FALSE(sample_ring_pop(&ring, &out));
     // Room again after the consumer has taken rows.
     TEST_ASSERT_TRUE(sample_ring_push(&ring, &extra));
@@ -65,6 +67,7 @@ void test_ring_indices_wrap(void) {
     }
     recording_sample_t r = row(0, 0);
     TEST_ASSERT_FALSE(sample_ring_push(&ring, &r)); // full across the wrap
+    TEST_ASSERT_EQUAL_UINT32(CAP, sample_ring_waiting(&ring));
     TEST_ASSERT_EQUAL_UINT32(1, sample_ring_dropped(&ring));
 }
 

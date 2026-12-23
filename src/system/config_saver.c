@@ -72,7 +72,6 @@ static void _start(void) {
 }
 
 static void saver_task(void* arg) {
-    sd_display_bus_background_writer();
     portENTER_CRITICAL(&lock);
     task = xTaskGetCurrentTaskHandle();
     portEXIT_CRITICAL(&lock);

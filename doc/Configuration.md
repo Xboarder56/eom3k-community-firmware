@@ -713,13 +713,17 @@ loop sleeps and then mostly waits for the card:
 | Recordings | RECWRITER |
 | A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot (since 2.1.1-dev.17) | SDWRITE |
 
-The card shares its SPI bus with the screen. While one of these tasks uses the card it holds the
-bus, and the screen skips its updates (and catches up afterwards) instead of the loop waiting.
+One of these tasks at a time has a file under way. The card shares its SPI bus with the screen, and
+while a command to the card runs, the screen skips its updates (and catches up afterwards) instead of
+the loop waiting. Up to 2.1.2 the screen stood still until the whole file was written. Since 2.1.3 the
+task pauses between two commands when a picture waits, so the screen stands still for about 0.1 s at a
+time. It does not pause while somebody waits for it: a client's command, a restart, or a recording
+whose rows have waited for a second. (Calculated on a computer, not yet tried on a device.)
 
 **A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
 to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is
 several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
-screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
+screen does not update during each of its commands; the motor and stops go on. The SD writer keeps up to 4 files
 waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
 "Screenshot failed." A write that fails later is shown when it ends. For `config.json` that is "Not
 saved: check the SD card." (since 2.1.3): after every change in a menu, but only once for changes from

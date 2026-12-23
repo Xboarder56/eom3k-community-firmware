@@ -3,6 +3,7 @@
 #include "config.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "system/sd_display_bus.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/card_watch.h"
@@ -37,7 +38,9 @@ static bool _answers(void) {
 void sd_card_watch_used(bool ok) {
     bool gone = false;
     if (!ok) {
+        sd_display_bus_writing(true); // as the write before it: the screen does not wait for the card
         gone = !_answers();
+        sd_display_bus_writing(false);
         if (gone) ESP_LOGE(TAG, "The SD card does not answer: taken out?");
     }
     portENTER_CRITICAL(&lock);
