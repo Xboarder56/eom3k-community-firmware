@@ -73,6 +73,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Wi-Fi comes back by itself** after a router restart, and joins the strongest access point. The web
   page also connects on iPhones when the device's name is long.
 - **Web page:** a calmer look with fewer words, and a better layout on phones.
+- **Recordings hold their settings:** the replay page needs only the recording, no config.json.
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
 - **Built on ESP-IDF 6.1.1;** 4.4 is no longer maintained. Joining Wi-Fi on channel 12 or 13 can take
   longer, and your own update server must give an `https://` address for the image.
@@ -247,6 +248,13 @@ of it with the firmware's own code, and not yet tried on a device.
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
+- **Recordings hold the settings they were made with** (names in the `events` column,
+  [doc/Configuration.md](doc/Configuration.md)), every change while they run, and the plugins that were
+  loaded. Numbers and on/off only: no Wi-Fi name, password or other text. The columns are the same, and
+  older tools skip the new names.
+- **The replay needs only the recording.** The replay page no longer takes a config.json. A recording made
+  before 2.1.3 still opens there, with the default settings and a note; `replay.py` takes its config.json as
+  before. A setting changed during the recording is replayed from its row on.
 - **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
   card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
