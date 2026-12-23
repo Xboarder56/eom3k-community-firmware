@@ -383,7 +383,7 @@ void plugin_config_change(
         ESP_LOGI(TAG, "'%s' turned off while it had the motor: stopped", name);
         orgasm_control_stop();
     }
-    if (was_on && !now_on) orgasm_control_drop_motor_scale(name);
+    if (was_on && !now_on) orgasm_control_plugin_off(name);
     // Turned off while its lock_controls holds the controls: unlocked (only if it was the last to
     // lock them; a setLock lock stays). Outside the plugin's lock, as the stop.
     if (was_on && !now_on && control_lock_release_if_owner(mta_plugin_get_name(plugin))) {

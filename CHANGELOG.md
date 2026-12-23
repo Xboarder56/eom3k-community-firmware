@@ -148,6 +148,8 @@ of it with the firmware's own code, and not yet tried on a device.
   says so.
 - **WebSocket `stop`** also works when memory has run out. It can still wait for a command that is running
   (doc/WebSocket.md, "stop"); the STOP button on the device never does.
+- **A plugin that raised the Arousal Limit** for a session and was then turned off or kept failing left it
+  raised until the session ended. Now your own limit is back at once. (No plugin of this project raises it.)
 - **`setMode` to plugin control** from an app sets the motor to 0 if no plugin has it. It kept running with
   nobody in charge.
 

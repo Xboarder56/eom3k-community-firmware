@@ -423,7 +423,7 @@ static command_err_t _plugin_remove(cJSON* response, const char* name, remove_pa
         ESP_LOGI(TAG, "Plugin %s had the motor: stopped", name);
     }
 
-    if (loaded != NULL) orgasm_control_drop_motor_scale(name);
+    if (loaded != NULL) orgasm_control_plugin_off(name);
 
     // Removed, it should not keep the controls locked until the restart (it still runs until then,
     // and may lock them again). Only its own lock: a setLock lock or another plugin's stays.

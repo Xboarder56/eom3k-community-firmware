@@ -75,6 +75,15 @@ until it is released, lost (below) or the user or another plugin takes it:
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
 took the motor has it.
 
+## Raising the limit for a session (since 2.1.3)
+
+`set_arousal_threshold_offset(offset)` (`arousal:write`) moves the limit for this session. A raised limit
+now needs the plugin that raised it: the user's own limit is back when that plugin is turned off, removed or
+replaced, when its toy disconnects, or when its handlers have kept failing for 5 seconds. Automatic mode goes
+on, and stops the motor at once if arousal is over that limit. In manual mode an offset above 0 does nothing,
+with no error: set it on `mode_set` 1. An offset of 0 or less works as before, and stays until the session
+ends.
+
 ## Lowering automatic mode's speed (since 2.1.3)
 
 `set_motor_scale(percent)` (`motor:write`) lowers the motor in automatic mode without taking it: 85

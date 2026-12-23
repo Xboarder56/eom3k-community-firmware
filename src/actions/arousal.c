@@ -162,7 +162,9 @@ static int host_increment_arousal_threshold(
  * Adjust the arousal (sensitivity) threshold for the current session only. Edging decisions use
  * the threshold in force (get_arousal_threshold) plus this offset (minimum 10). Negative values
  * make the device stop sooner. The offset is never saved and resets to 0 when the device returns
- * to manual mode. Replaces any previous offset. If the user has set arousal_limit_floor_percent,
+ * to manual mode. Replaces any previous offset. Since 2.1.3 an offset above 0 also ends when the
+ * plugin that set it is turned off, removed or replaced, keeps failing, or its toy disconnects, and
+ * does nothing in manual mode: set it on mode_set. If the user has set arousal_limit_floor_percent,
  * the result is not taken below that percentage of the threshold in force, whatever the offset.
  * With Limit Scaling (cal_enabled) off, the threshold in force is the saved threshold.
  *
@@ -182,7 +184,11 @@ static int host_set_arousal_threshold_offset(
         mta_read_args(plugin, scope, args, arg_count, specs, 1, v, "set_arousal_threshold_offset");
     if (ret != 0) return ret;
     ESP_LOGD(TAG, "Setting session arousal threshold offset: %d", v[0].val.i);
-    orgasm_control_set_threshold_offset(v[0].val.i);
+    // What stands for the plugin: its toy's connection, or itself (as in actions/motor.c).
+    const void* connection = mta_scope_get_user_data(scope);
+    orgasm_control_set_threshold_offset(
+        mta_plugin_get_name(plugin), connection != NULL ? connection : plugin, v[0].val.i
+    );
     return mta_return_void(plugin, scope);
 }
 

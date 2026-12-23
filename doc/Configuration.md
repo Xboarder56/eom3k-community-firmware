@@ -276,7 +276,8 @@ percentage of full scale and a mark against the target; `getState` reports it as
 A plugin can move the limit for the length of a session without changing your setting: it gives
 an offset, and the motor stops at the Arousal Limit plus that offset (the plugin function
 `set_arousal_threshold_offset`). The offset is never saved and goes back to 0 on the return to
-manual. Until now the only lower end was 10, whatever your Arousal Limit.
+manual. Since 2.1.3 an offset that raises the limit also ends when its plugin is turned off, removed or
+keeps failing. Until now the only lower end was 10, whatever your Arousal Limit.
 
 `arousal_limit_floor_percent` (Edging Settings > Arousal Tuning: "Limit Floor", in steps of 5) sets a lower end
 that follows your own setting: the limit in use never goes below that percentage of the Arousal

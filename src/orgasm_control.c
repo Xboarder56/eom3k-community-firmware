@@ -197,6 +197,34 @@ static const void* pulse_holder;
 static char pulse_owner[NAME_CUT_PLUGIN_MAX + 1];
 static plugin_errors_t pulse_errors;
 
+/*
+ * A plugin's offset to the Arousal Limit for this session (set_arousal_threshold_offset), and the
+ * plugin that set it: raiser and raiser_owner are to it what scale_holder and scale_owner are to the
+ * scale, but only while it raises the limit. A raised limit needs its plugin: when that one is turned
+ * off, gone or keeps failing, the limit is the user's own again. A lowered one stays until the session
+ * ends: without it the motor would run longer than before. Written under the motor's lock; an aligned
+ * int, so it can be read without.
+ */
+static volatile int threshold_offset;
+static const void* raiser;
+static char raiser_owner[NAME_CUT_PLUGIN_MAX + 1];
+static plugin_errors_t raiser_errors;
+
+// Under the motor's lock.
+static void forget_offset(void) {
+    threshold_offset = 0;
+    raiser = NULL;
+    raiser_owner[0] = '\0';
+    plugin_errors_clear(&raiser_errors);
+}
+
+// A session ends: its offset with it.
+static void end_offset(void) {
+    motor_output_lock();
+    forget_offset();
+    motor_output_unlock();
+}
+
 // Under the motor's lock.
 static void forget_scale(void) {
     motor_scale = MOTOR_SCALE_NONE;
@@ -934,12 +962,15 @@ int orgasm_control_get_motor_scale(void) {
     return motor_scale;
 }
 
-void orgasm_control_drop_motor_scale(const char* owner) {
-    char name[sizeof(scale_owner)];
+void orgasm_control_plugin_off(const char* owner) {
+    char name[NAME_CUT_PLUGIN_MAX + 1];
     name_cut(name, sizeof(name), owner);
+    if (name[0] == '\0') return;
     motor_output_lock();
-    if (name[0] != '\0' && strcasecmp(name, scale_owner) == 0) forget_scale();
+    if (strcasecmp(name, scale_owner) == 0) forget_scale();
+    if (strcasecmp(name, raiser_owner) == 0) forget_offset();
     motor_output_unlock();
+    arousal_state.update_flag = ocTRUE;
 }
 
 bool orgasm_control_set_motor_pulse(const char* owner, const void* holder, int bpm, int duty) {
@@ -1053,9 +1084,6 @@ void orgasm_control_increment_arousal_threshold_in_force(int amount) {
     orgasm_control_increment_arousal_threshold((int)delta);
 }
 
-// Written by the plugin task, read by the main task; an aligned int store is atomic here.
-static volatile int threshold_offset;
-
 // Arousal Limit + the plugin's offset, held at arousal_limit_floor_percent of the Arousal Limit
 // (off by default) and never below 10.
 int orgasm_control_get_effective_threshold(void) {
@@ -1083,8 +1111,22 @@ int orgasm_control_get_cal_scale_permille(void) {
     return arousal_scale_permille(Config.cal_clench, Config.cal_ref_clench);
 }
 
-void orgasm_control_set_threshold_offset(int offset) {
-    threshold_offset = offset;
+void orgasm_control_set_threshold_offset(const char* owner, const void* holder, int offset) {
+    char name[sizeof(raiser_owner)];
+    name_cut(name, sizeof(name), owner);
+    motor_output_lock();
+    forget_offset();
+    // A raise not in manual mode, as for the scale: one set late by a plugin that has not heard of a
+    // stop yet would be there in the next session. (No holder: the replay tool, which follows the
+    // limit of a recording.)
+    if (offset <= 0 || holder == NULL) {
+        threshold_offset = offset;
+    } else if (output_state.output_mode != OC_MANUAL_CONTROL) {
+        threshold_offset = offset;
+        raiser = holder;
+        memcpy(raiser_owner, name, sizeof(raiser_owner));
+    }
+    motor_output_unlock();
     arousal_state.update_flag = ocTRUE;
 }
 
@@ -1161,6 +1203,7 @@ void orgasm_control_plugin_gone(const void* holder) {
     motor_output_lock();
     if (plugin_holder == holder) forget_owner();
     if (scale_holder == holder || scaler == holder) forget_scale();
+    if (raiser == holder) forget_offset();
     motor_holders_gone(&motor_holders, holder);
     motor_output_unlock();
 }
@@ -1171,7 +1214,14 @@ void orgasm_control_plugin_error(const void* holder) {
     bool failed = (has_motor(holder) && plugin_errors_add(&plugin_errors, now_ms)) ||
                   (scales_motor(holder) && plugin_errors_add(&scaler_errors, now_ms)) ||
                   (pulses_motor(holder) && plugin_errors_add(&pulse_errors, now_ms));
+    // Not a stop: automatic mode goes on with the user's own limit, and stops at once if it is over.
+    bool lowered = holder != NULL && raiser == holder && plugin_errors_add(&raiser_errors, now_ms);
+    if (lowered) forget_offset();
     motor_output_unlock();
+    if (lowered) {
+        ESP_LOGW(TAG, "The plugin that raised the limit keeps failing: back to the Arousal Limit");
+        arousal_state.update_flag = ocTRUE;
+    }
     if (failed) _stop(OC_STOP_PLUGIN_ERRORS, holder);
 }
 
@@ -1353,7 +1403,7 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         controller->stop();
     }
     // A session ends when control returns to manual.
-    if (mode == OC_MANUAL_CONTROL) threshold_offset = 0;
+    if (mode == OC_MANUAL_CONTROL) end_offset();
 
     knob_light_set(
         (mode + 1) & 0x04 ? 0xFF : 0x00,
@@ -1568,7 +1618,7 @@ static void _apply_stop(void) {
         // device's speed (0, or what the user set since) to the accessories (speed_report_due).
         stop_applied_seq = seq;
         // The stop ended the session, before whatever the user did next.
-        threshold_offset = 0;
+        end_offset();
         if (output_state.output_mode == OC_MANUAL_CONTROL) {
             // Still manual (a button, the knob, setMotor). After setMode automatic or plugin
             // control, set_output_mode has started the new mode and sent its own EVT_MODE_SET;
@@ -1594,7 +1644,7 @@ static void _apply_stop(void) {
 
     orgasm_control_getVibrationMode()->stop();
     // A session ends when control returns to manual (as set_output_mode does).
-    threshold_offset = 0;
+    end_offset();
     // In one step: a client's setMode in between would leave the motor running in manual mode.
     motor_output_lock();
     output_state.control_motor = OC_MANUAL_CONTROL;

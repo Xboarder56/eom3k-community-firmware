@@ -136,8 +136,13 @@ int orgasm_control_get_detector_gate_base(void);
  * and the detector's settings in counts are multiplied by it; the plugin's offset is not.
  */
 int orgasm_control_get_cal_scale_permille(void);
-/** Session-only threshold offset (negative = more sensitive). Never saved; cleared on manual. */
-void orgasm_control_set_threshold_offset(int offset);
+/**
+ * A plugin's offset to the limit for this session (negative: stops sooner). Never saved; 0 again in
+ * manual mode and after every stop. The last plugin to set it counts; `owner` is its name, `holder`
+ * what stands for it (orgasm_control_request_plugin_control). An offset that raises the limit also
+ * ends when that plugin is turned off, gone or keeps failing, and is not taken in manual mode. Any task.
+ */
+void orgasm_control_set_threshold_offset(const char* owner, const void* holder, int offset);
 int orgasm_control_get_threshold_offset(void);
 /**
  * Switch to automatic edging (the plugin action). Returns false if refused: a firmware update is
@@ -188,13 +193,14 @@ bool orgasm_control_request_plugin_control(const char* owner, const void* holder
 /**
  * `holder` is gone (a driver plugin's toy has disconnected, a plugin was unloaded): if it was the
  * last to take the motor and still has it, or its pulses run, the motor stops
- * (OC_STOP_PLUGIN_GONE). A speed scale it set ends. Any task.
+ * (OC_STOP_PLUGIN_GONE). A speed scale it set and a limit it raised end. Any task.
  */
 void orgasm_control_plugin_gone(const void* holder);
 /**
  * A handler of the plugin that `holder` stands for failed. If it has the motor and no longer runs
  * it (util/plugin_errors.h), the motor stops (OC_STOP_PLUGIN_ERRORS). The same for the plugin that
- * set automatic mode's scale or pulses last in this session. Any task.
+ * set automatic mode's scale or pulses last in this session. A limit it raised ends, without a stop.
+ * Any task.
  */
 void orgasm_control_plugin_error(const void* holder);
 /**
@@ -226,8 +232,8 @@ oc_plugin_speed_t orgasm_control_set_motor_speed_direct(const void* holder, uint
  */
 void orgasm_control_set_motor_scale(const char* owner, const void* holder, int percent);
 int orgasm_control_get_motor_scale(void);
-/** Plugin `owner` was turned off or removed: 100 again if it set the scale. Any task. */
-void orgasm_control_drop_motor_scale(const char* owner);
+/** Plugin `owner` was turned off or removed: a speed scale it set and a limit it raised end. Any task. */
+void orgasm_control_plugin_off(const char* owner);
 
 /**
  * A plugin's pulses (set_motor_pulse): the motor output goes on and off at `bpm` beats a minute (20

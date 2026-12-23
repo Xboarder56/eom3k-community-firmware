@@ -401,7 +401,7 @@ static void follow_recorded_limit(int recorded) {
     // No saved value fits (a recorded limit under 10): all of it in the offset, as before.
     if (pick < 1) pick_offset = recorded - orgasm_control_get_arousal_threshold_in_force();
     if (pick_offset != orgasm_control_get_threshold_offset()) {
-        orgasm_control_set_threshold_offset(pick_offset);
+        orgasm_control_set_threshold_offset(NULL, NULL, pick_offset);
     }
 }
 
