@@ -151,8 +151,8 @@ main task's loop is too full for this arrangement, and the plugin task belongs b
   indices; its requests under a spinlock.
 - The screen and the card share one SPI bus: a mutex around every single command to the card, whoever sends
   it. While a file is written in the background the screen only tries it, and the writer pauses for a waiting
-  frame unless somebody waits for the file (a client, a restart, a recording); at other times the screen
-  waits for two ticks at most (`src/system/sd_display_bus.c`).
+  frame (not on a slow card); at other times the screen waits for two ticks at most
+  (`src/system/sd_display_bus.c`).
 - A toy's write: the main task queues it under the connection's mutex, the plugin task sends it, and the
   Bluetooth host's callbacks (core 0) set their flags under a spinlock.
 - Nothing in `src/` turns interrupts off or suspends the scheduler to keep another task out, and nothing

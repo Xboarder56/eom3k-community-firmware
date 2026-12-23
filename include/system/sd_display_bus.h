@@ -28,9 +28,10 @@ extern "C" {
  *   is out: a few ticks, and not again for a while (sd_display_bus.c).
  * - It does not pause while anybody waits for it: a task that needs a lock it holds (the file
  *   system's), a client's command (configSave, recordingStop, or any other: a stop may be queued
- *   behind it), a restart that waits for the last save, and a recording that is open, for every file
- *   but its own (its rows wait in memory). The screen then does not even try: it stands still until
- *   the file is written, and the file takes as long as it did before all this.
+ *   behind it), a restart that waits for the last save, another writer for more than a second (a
+ *   recording's rows wait in memory). Nor on a slow card, where those rows have no time to spare: one
+ *   that took 0.1 s for a command within the last 20 s. The screen then stands still until the file is
+ *   written, as it did for every save before.
  *
  * At other times the card is used by a task that others wait for: the main task itself (menus), the
  * web server's (logList, logGet, pluginInstall), the plugin task, a client's console command. Those do

@@ -301,27 +301,10 @@ static FILE* writer_open(void) {
     return file;
 }
 
-/**
- * The writer begins and ends a turn at its file. While a recording is open no other file that is being
- * written pauses for the screen (writer_start): its rows wait in memory meanwhile. The recording's own
- * does, unless it is behind with the rows because another file came first (normally some 7 wait).
- */
-static bool begin_writing(void) {
-    sd_display_bus_writing(true);
-    bool pauses = sample_ring_waiting(&writer.ring) <= WRITER_RING_ROWS / 4;
-    if (pauses) sd_display_bus_hurry(false);
-    return pauses;
-}
-
-static void end_writing(bool pauses) {
-    if (pauses) sd_display_bus_hurry(true);
-    sd_display_bus_writing(false);
-}
-
 static void writer_task(void* arg) {
-    bool pauses = begin_writing();
+    sd_display_bus_writing(true);
     FILE* file = writer_open();
-    end_writing(pauses);
+    sd_display_bus_writing(false);
     bool ok = file != NULL;
 
     portENTER_CRITICAL(&marker_lock);
@@ -339,10 +322,8 @@ static void writer_task(void* arg) {
     const char* first_event = start_event;
 
     int64_t last_sync_us = esp_timer_get_time();
-    TickType_t sleep = 0; // at first: rows have come in while the file was opened
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, sleep);
-        sleep = pdMS_TO_TICKS(WRITER_WAKE_MS);
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(WRITER_WAKE_MS));
         // Before the rows are taken: every row the control task pushed before it set stop is
         // then in the ring.
         bool stopping = __atomic_load_n(&writer.stop, __ATOMIC_ACQUIRE);
@@ -350,18 +331,20 @@ static void writer_task(void* arg) {
         // Not opened: nothing to write, but the ring stays until the control task has let go of
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
-            pauses = begin_writing();
+            sd_display_bus_writing(true);
+            // Behind with the rows, because another file was being written for long (normally some 7 rows
+            // wait): no pauses for the screen until they are on the card, or some could be lost.
+            bool behind = sample_ring_waiting(&writer.ring) > WRITER_RING_ROWS / 4;
+            if (behind) sd_display_bus_hurry(true);
             sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             int64_t now_us = esp_timer_get_time();
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
                 last_sync_us = now_us;
                 if (ok) ok = fflush(file) == 0 && fsync(fileno(file)) == 0;
-                // That takes a second on a slow card. The rows that came in meanwhile go first, before a
-                // settings save that waits for its turn makes them wait for seconds more.
-                sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             }
             if (stopping && fclose(file) != 0) ok = false;
-            end_writing(pauses);
+            if (behind) sd_display_bus_hurry(false);
+            sd_display_bus_writing(false);
 
             if (!ok) {
                 portENTER_CRITICAL(&marker_lock);
@@ -375,7 +358,6 @@ static void writer_task(void* arg) {
         if (stopping) break;
     }
 
-    sd_display_bus_hurry(false); // writer_start
     free((void*)writer.ring.words);
     uint32_t stack_free = note_stack();
     portENTER_CRITICAL(&marker_lock);
@@ -460,12 +442,10 @@ static bool writer_start(void) {
     // Lowest priority, either core: it runs only when the main loop (priority 1) and the network
     // tasks leave time, and then mostly waits for the card. The main loop sleeps a tick in every
     // pass, so there is always time; the ring covers the gaps.
-    sd_display_bus_hurry(true); // until the writer ends (begin_writing)
     if (xTaskCreatePinnedToCore(
             writer_task, "RECWRITER", WRITER_STACK_BYTES, NULL, tskIDLE_PRIORITY, &task,
             tskNO_AFFINITY
         ) != pdPASS) {
-        sd_display_bus_hurry(false);
         free(rows);
         return false;
     }
