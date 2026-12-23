@@ -685,6 +685,28 @@ test('texts: a mark, sizes, choices, new firmware', async () => {
   check('texts: reloaded: no banner', (await text(page, '#banners')) === '', await text(page, '#banners'));
 });
 
+test('device: how busy the processor is', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#device' });
+  await sleep(900);
+  const rows = () => page.evaluate(() => Array.from(document.querySelectorAll('#p-device dl.kv dt')).filter((e) => /^Processor, /.test(e.textContent))
+    .map((e) => [e.textContent, e.nextElementSibling.textContent, e.nextElementSibling.className]));
+  const after = async (hook) => {
+    await dev.set(hook);
+    await page.evaluate(() => refreshState());
+    await sleep(300);
+    return rows();
+  };
+  check('cpu: both cores, now and most', JSON.stringify(await rows()) === JSON.stringify([
+    ['Processor, control core', '34 % (control 28 %, plugins 4 %), most 41 %', ''], ['Processor, network core', '12 %, most 20 %', '']]), await rows());
+  let r = await after('cpu=12,20,60,93,50,80,10,13');
+  check('cpu: a control core that was nearly full is a warning', r[0][2] === 'warn-text' && r[1][2] === '', r);
+  r = await after('cpu=n');
+  check('cpu: not known yet: no rows', r.length === 0, r);
+  r = await after('cpu=none');
+  check('cpu: firmware without the value: no rows', r.length === 0, r);
+});
+
 test('device: the processor cores', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#device' });

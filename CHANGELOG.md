@@ -260,6 +260,10 @@ of it with the firmware's own code, and not yet tried on a device.
   core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
   ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics, and
   beside the longest control gap the longest wait of that task, which is what a device has to confirm.
+- **How busy the processor is** shows on the web page under Device > Diagnostics, and in `getState` as `cpu`:
+  each of the two cores over the last 5 seconds, and the highest so far.
+- **The console stays quiet about Bluetooth packets.** Each packet wrote a line, and what came after it
+  waited, a phone's commands included. Warnings and errors are still written.
 - **The start no longer waits for its own lights.** The knob still turns red, green and blue for a second
   each, now while the device starts and over the main screen. Pressing AUTO, or anything else that sets the
   light, ends it. The start used to wait for every colour and then fade the screen for 0.4 s. With Wi-Fi off
@@ -437,7 +441,7 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A reply that the network took only in part is finished, or the connection is closed.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
   `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink`, `cores`,
-  `pluginGapMaxMs` and `pluginGapMaxAt` in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
+  `cpu`, `pluginGapMaxMs` and `pluginGapMaxAt` in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
   recording names the pulses in its `events` column (`pulse=100/50`).
 - `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
   newest.

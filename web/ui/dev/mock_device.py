@@ -35,6 +35,7 @@ each answering JSON:
                                      cfg_bt_on=1: Bluetooth set on but not running, getState
                                      btRunning false), cores=<main>,<plugin>,<httpd> (getState
                                      cores; n for null, "none" for firmware before it),
+                                     cpu=<8 percents> (getState cpu; n and "none" as for cores),
                                      plugingap=<ms> (getState pluginGapMaxMs; "none" likewise),
                                      owner=<name> (with mode=plugin: the plugin
                                      that took the motor; default the first one loaded)
@@ -320,7 +321,7 @@ class Device:
         self.log_counts = {}
         self.log_frames = []
         self.hooks = {"sd": True, "pack": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
-                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "plugingap": "30", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
+                      "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "cpu": "12,20,34,41,28,33,4,9", "plugingap": "30", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
                       "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
@@ -839,6 +840,10 @@ class Device:
                 "pluginGapMaxMs": int(self.hooks["plugingap"]), "pluginGapMaxAt": 4200 if int(self.hooks["plugingap"]) else 0}),
             **({} if self.hooks["cores"] == "none" else {"cores": dict(zip(
                 ("main", "plugin", "httpd"), (None if x == "n" else int(x) for x in self.hooks["cores"].split(","))))}),
+            # percents: core0,core0Max,core1,core1Max,main,mainMax,plugin,pluginMax
+            **({} if self.hooks["cpu"] == "none" else {"cpu": None if self.hooks["cpu"] == "n" else dict(zip(
+                ("core0", "core0Max", "core1", "core1Max", "main", "mainMax", "plugin", "pluginMax"),
+                (int(x) for x in self.hooks["cpu"].split(","))))}),
             "readingsDropped": c.dropped, "readingsSkipped": self.skipped_rows,
             "clients": len(self.clients), "readingsSubscribers": sum(1 for x in self.clients if x.readings_ms),
             "fwVersion": self.fw, "millis": self.millis(),
@@ -1702,7 +1707,7 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores", "plugingap"):
+            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores", "cpu", "plugingap"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:

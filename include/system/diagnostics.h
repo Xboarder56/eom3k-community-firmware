@@ -8,6 +8,8 @@ extern "C" {
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "util/cpu_use.h"
+
 /**
  * Health figures for getState. Every read here is cheap: no card or bus access, no lock held for
  * longer than a few instructions, and nothing the control loop waits for.
@@ -66,6 +68,18 @@ void diagnostics_stacks(int32_t* main_bytes, int32_t* plugin_bytes, int32_t* cur
  * per task, no lock.
  */
 void diagnostics_cores(int8_t* main_core, int8_t* plugin_core, int8_t* current_core);
+
+#define DIAGNOSTICS_CPU_SAMPLE_MS 5000
+
+/** Main task, every DIAGNOSTICS_CPU_SAMPLE_MS: how busy the processor was since the last call. */
+void diagnostics_cpu_sample(void);
+
+/**
+ * How busy the processor is, percent of a core. false: not known yet (the first seconds), or never
+ * (a build that does not count, ESP-IDF 4.4). diagnostics_control_gap_reset() forgets the highest
+ * values too. Any task.
+ */
+bool diagnostics_cpu(cpu_use_t* out);
 
 #ifdef __cplusplus
 }

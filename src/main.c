@@ -258,6 +258,13 @@ static void loop_task(void* args) {
     knob_light_show_tick((uint32_t)millis());
     api_broadcast_knob_light();
 
+    // How busy the processor is, for getState (cpu).
+    static long last_cpu_tick = 0;
+    if (millis() - last_cpu_tick >= DIAGNOSTICS_CPU_SAMPLE_MS) {
+        last_cpu_tick = millis();
+        diagnostics_cpu_sample();
+    }
+
     // Periodically print memory diagnostics
     if (millis() - lastMemoryTick > 5000) {
         lastMemoryTick = millis();

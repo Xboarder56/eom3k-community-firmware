@@ -36,6 +36,15 @@ function coresText(c) {
   return 'control ' + one(c.main) + ', plugins ' + one(c.plugin) + ', web ' + one(c.httpd) + (coresRight(c) ? '' : ' (should be 1, 1 and 0)');
 }
 
+// getState's cpu (2.1.3+): percent of each core over the last 5 s, and the highest so far.
+function cpuRows(c) {
+  if (!c) return [];
+  return [
+    ['Processor, control core', c.core1 + ' % (control ' + c.main + ' %, plugins ' + c.plugin + ' %), most ' + c.core1Max + ' %', c.core1Max > 85 ? 'warn-text' : null],
+    ['Processor, network core', c.core0 + ' %, most ' + c.core0Max + ' %'],
+  ];
+}
+
 // btOn is the setting; btRunning (2.1.3+) whether Bluetooth actually runs. Older firmware has
 // only btOn.
 function btText(s) {
@@ -132,6 +141,7 @@ const pageDevice = {
       ['Running for', fmtDur(s.millis)],
       ['Longest control gap', s.controlGapMaxMs != null ? s.controlGapMaxMs + ' ms' + (s.controlGapMaxAt ? ' (at ' + fmtDur(s.controlGapMaxAt) + ')' : '') : null, s.controlGapMaxMs > 200 ? 'warn-text' : null],
       s.pluginGapMaxMs != null ? ['Longest wait of the plugin task', s.pluginGapMaxMs + ' ms' + (s.pluginGapMaxAt ? ' (at ' + fmtDur(s.pluginGapMaxAt) + ')' : ''), s.pluginGapMaxMs > 200 ? 'warn-text' : null] : null,
+      ...cpuRows(s.cpu),
       s.cores ? ['Processor cores', coresText(s.cores), coresRight(s.cores) ? null : 'warn-text'] : null,
       ['Free stack, control', stackText(st.main), st.main != null && st.main < 512 ? 'warn-text' : null],
       ['Free stack, plugins', stackText(st.plugin), st.plugin != null && st.plugin < 512 ? 'warn-text' : null],

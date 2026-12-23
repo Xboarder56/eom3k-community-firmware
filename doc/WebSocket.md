@@ -968,7 +968,7 @@ Since 2.1.0-rc.5. Returns a snapshot of the device state, so a client can resync
 connecting without waiting for `readings`. Supports `nonce`.
 
 Since 2.1.1-dev.15, `{"getState": {"resetControlGap": true}}` replies the same and then starts
-`controlGapMaxMs` afresh (since 2.1.3 `pluginGapMaxMs` too), to measure one session on its own: the
+`controlGapMaxMs` afresh (since 2.1.3 `pluginGapMaxMs` and the highest values in `cpu` too), to measure one session on its own: the
 reply still has the values from before the reset. Any other value changes nothing. There is one figure for the device: a reset
 by one client also resets it for every other.
 
@@ -1016,6 +1016,7 @@ by one client also resets it for every other.
 |pluginGapMaxAt|Numeric|Since 2.1.3: `millis` of the pass that ended that longest time; 0 if none yet|
 |stacks|Object|Since 2.1.1-dev.15: the least free stack there has been since power-on, in bytes, of each task: `main` (the control loop, which also runs the display and the hardware ticks), `plugin` (plugin drivers) and `httpd` (the web server task that runs WebSocket commands). `null` for a task not started yet. Close to 0 means that task nearly overflowed its stack|
 |cores|Object|Since 2.1.3: the processor core each of these tasks is bound to: `main`, `plugin` and `httpd` (the task that runs this command). On a device that is right `main` and `plugin` are 1 and `httpd` is 0 ([IDF61.md](IDF61.md#tasks-and-cores)). -1 for a task that may still run on either core, `null` for one not started yet|
+|cpu|Object or null|Since 2.1.3: how busy the processor is, in percent of one core, over the last 5 s: `core0` (Wi-Fi, Bluetooth, the web server), `core1` (the control loop and the plugins), and of `core1` the tasks `main` (the control loop, the screen and most plugins' handlers) and `plugin` (the toys' plugins). `core0Max`, `core1Max`, `mainMax` and `pluginMax` are the highest of these since power-on or the last `resetControlGap`. `null` in the first seconds. A `core1` near 100 means that the control loop no longer keeps its pace: see `controlGapMaxMs`|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|
 |readingsSkipped|Numeric|Since 2.1.1 (feature `readingsDropped`): control samples since power-on for which no `readings` frame was built at all while a client was subscribed (free heap below 20480 bytes, or the device still busy sending the previous one). These are lost for every subscriber|
 |clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included, and a phone connected over Phone Link (feature `phoneLink`). Plain HTTP requests are not counted. `clientList` says who they are|
