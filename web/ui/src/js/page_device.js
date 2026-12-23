@@ -191,24 +191,28 @@ const pageDevice = {
   async loadClock() {
     const t = await conn.request('time');
     const skew = Math.round(Date.now() / 1000 - t.time);
+    const mine = browserTz();
+    const here = !!mine && (t.timeZone === mine.tz || (mine.tz === '<+00>0' && t.timeZone === 'UTC0'));
     const rows = [
       ['Device time', t.timeValid ? t.local : 'not set'],
       t.timeValid ? ['Set by', t.synced ? 'time server' : 'an app (setTime)'] : null,
-      ['Time zone', t.timeZone],
+      ['Time zone', here ? mine.zone : t.timeZone],
       t.timeValid && Math.abs(skew) >= 2 ? ['Off from this browser', skew + ' s'] : null,
     ];
     const kids = [kv(rows)];
-    // No time server: the clock can be set from here (recordings then get dates in their names).
-    if (!t.synced) {
-      kids.push(h(t.timeValid ? 'button.small' : 'button.small.primary', { type: 'button', text: 'Set from this browser', title: 'Recordings get dates in their names once the clock is set',
-        onclick: (e) => busy(e.currentTarget, () => this.setTime(), 'Clock') }));
-    }
+    // Both name the recordings. Without a time server the time is set from here too.
+    const button = (text, title, zone, primary) => h('button.small' + (primary ? '.primary' : ''), { type: 'button', text, title,
+      onclick: (e) => busy(e.currentTarget, () => this.setTime(!t.synced, zone), 'Clock') });
+    if (!t.synced) kids.push(button('Set from this browser', 'Recordings get dates in their names once the clock is set', here ? null : mine, !t.timeValid));
+    else if (mine && !here) kids.push(button('Use my time zone: ' + mine.zone, 'Recordings are named in local time', mine, t.timeZone === 'UTC0'));
     clear(this.clock, kids);
   },
-  async setTime() {
-    // The time only: the browser's zone is not a POSIX TZ string; the time zone setting stays.
-    const r = await conn.request('setTime', { time: Math.floor(Date.now() / 1000) });
-    toast(r.timeSet ? 'Clock set.' : r.synced ? 'The device has set its clock from a time server; it keeps that time.' : 'Clock not set.', r.timeSet ? 'ok' : 'warn');
+  async setTime(clock, zone) {
+    const r = await conn.request('setTime', Object.assign(clock ? { time: Math.floor(Date.now() / 1000) } : {}, zone ? { timeZone: zone.tz } : {}));
+    const set = [r.timeSet ? 'Clock set.' : '', zone ? 'Time zone set to ' + zone.zone + '.' : ''].filter(Boolean).join(' ');
+    toast((set || (r.synced ? 'The device has set its clock from a time server; it keeps that time.' : 'Clock not set.')) +
+      (zone && !zone.exact ? ' Set it again after the next change to or from summer time: this zone has no fixed rule for it.' : ''), set && !(zone && !zone.exact) ? 'ok' : 'warn');
+    await sleep(100); // the device takes a new zone at its next control step
     await this.loadClock();
   },
   async configSave() {

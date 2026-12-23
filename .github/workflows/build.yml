@@ -259,6 +259,7 @@ jobs:
         env:
           PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright
         run: |
+          node web/ui/tests/timezone_test.js
           node web/ui/tests/page_test.js
           node web/ui/tests/live_test.js
           node web/ui/tests/phone_test.js

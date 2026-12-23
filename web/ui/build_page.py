@@ -80,6 +80,7 @@ JS_FILES = [
     "page_plugins.js",
     "plugin_store.js",
     "page_update.js",
+    "timezone.js",
     "page_device.js",
     "app.js",
 ]

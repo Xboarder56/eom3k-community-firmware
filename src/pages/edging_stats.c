@@ -122,7 +122,9 @@ static bool _pressure_moved(void) {
 
 static ui_render_flag_t on_loop(void* arg) {
     ui_render_flag_t render = NORENDER;
-    uint32_t millis = esp_timer_get_time() / 1000UL;
+    // 64 bits, as the times kept in `state` are: with 32 here the limit notice never ended once
+    // the device had been on for 49.7 days.
+    uint64_t millis = esp_timer_get_time() / 1000UL;
 
     if (orgasm_control_updated()) {
         orgasm_control_clear_update_flag();

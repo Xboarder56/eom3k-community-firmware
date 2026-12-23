@@ -519,7 +519,7 @@ of the other rows. `od_auto_rezero_before_orgasm` is not in the menu.
 |---|---|---|
 | `record_auto_sessions` | false | Start an SD-card recording (CSV, `log-<date>-<time>.csv` at the SD root) each time automatic mode starts from manual, and end it three minutes after the return to manual (see "Automatic recordings" below). A recording started or stopped by hand from the Edging menu is left alone. |
 | `record_knob_marks` | false | While a recording is running, a click of the knob on the main screen writes a mark into it (see below) instead of opening the main menu. Holding the knob for half a second opens the main menu. Without a recording, a click opens the menu as usual. |
-| `time_zone` | `UTC0` | The time zone of recording names, as a POSIX TZ string (see "Recording names" below). Not in the menu: `config.json`, `configSet` or the WebSocket `setTime`. |
+| `time_zone` | `UTC0` | The time zone of recording names, as a POSIX TZ string (see "Recording names" below). Not in the menu: the web page (Device > Clock), `config.json`, `configSet` or the WebSocket `setTime`. |
 
 A recording holds up to 15 seconds of readings in memory between writes to the card.
 
@@ -533,7 +533,8 @@ command if the network has no internet. Until then the clock reads 1970, and a r
 this start (`log-boot12-000345.csv`). If a name is already on the card, `-1` to `-9` is added
 (`log-20261204-184909-1.csv`), so a recording never replaces another.
 
-`time_zone` is a POSIX TZ string: the standard zone's name and its offset **west** of UTC, then
+The web page sets `time_zone` from your browser (since 2.1.3): Device > Clock > **Use my time zone**, or **Set
+from this browser** while the clock is not set. By hand it is a POSIX TZ string: the standard zone's name and its offset **west** of UTC, then
 optionally the summer-time name and the rules for when it starts and ends. Examples:
 
 | Where | `time_zone` |

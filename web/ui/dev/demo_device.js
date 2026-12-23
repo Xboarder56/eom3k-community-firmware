@@ -826,8 +826,9 @@
       const t = Math.floor(Date.now() / 1000);
       return { time: t, timeValid: true, synced: true, timeZone: D.config.time_zone, local: new Date(t * 1000).toISOString().slice(0, 19) + '+00:00' };
     },
-    setTime: () => {
+    setTime: (arg) => {
       const t = Math.floor(Date.now() / 1000);
+      if (arg && arg.timeZone) D.config.time_zone = arg.timeZone;
       return { time: t, timeValid: true, synced: true, timeZone: D.config.time_zone, timeSet: false };
     },
     restart: () => {

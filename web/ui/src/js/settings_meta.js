@@ -95,7 +95,7 @@ const ENUM_LABELS = {
 const HINTS = {
   record_knob_marks: 'During a recording, a click of the knob writes a mark instead of opening the menu.',
   classic_serial: 'Sends arousal data over the serial port, for other software. The first column of 0.x, the raw pressure, is not sent.',
-  time_zone: 'Time zone of the clock that names recordings (a POSIX TZ string).',
+  time_zone: 'Time zone of the clock that names recordings (a POSIX TZ string). The Device page sets it from your browser.',
   bt_on: 'Bluetooth, for toys. While WiFi is on, the device turns it off again unless Bluetooth With WiFi (under Advanced) is on too.',
   remote_console_enabled: 'Lets programs on your network run read-only console commands.',
   arousal_drift_follow_s: 'Lets the resting level follow a slow pressure drift, so it is not counted as arousal. 0 is off.',

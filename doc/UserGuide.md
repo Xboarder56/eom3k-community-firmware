@@ -880,7 +880,8 @@ Each is described in [Configuration.md](Configuration.md):
 
 - `wifi_ssid`, `wifi_key`: your Wi-Fi network (see [Getting a new device onto
   Wi-Fi](#getting-a-new-device-onto-wi-fi)); also on the control page once connected.
-- `time_zone`: the time zone of recording names, such as `PST8PDT,M3.2.0,M11.1.0`.
+- `time_zone`: the time zone of recording names, such as `PST8PDT,M3.2.0,M11.1.0`. The control page sets it for you:
+  Device > Clock.
 - `remote_update_url`: the update channel (see [Updates](#update-channels-joining-or-leaving-the-test-channel)).
 - `calibrate_limit_percent`: how high Calibrate Limit sets the suggestion, as a percentage of
   your squeeze (default 100).

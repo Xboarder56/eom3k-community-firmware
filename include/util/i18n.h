@@ -18,6 +18,12 @@ void i18n_dump(void);
  * more than half of its texts, as for Russian and Japanese. i18n_init() then stays in English.
  */
 bool i18n_can_show(const struct cJSON* root);
+
+/**
+ * A translation can stand in for its English text as a printf format: its % parts are the first
+ * of the English text's, in the same order and of the same kinds.
+ */
+bool i18n_format_fits(const char* key, const char* text);
 const char* _(const char* str);
 
 #ifdef __cplusplus

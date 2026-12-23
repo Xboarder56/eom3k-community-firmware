@@ -47,6 +47,8 @@ static size_t i18n_read_file(const char* path, char** data) {
     if (strstr(path, "old.json")) text = "{\"Saved!\":\"Alt!\"}";
     if (strstr(path, "array.json")) text = "[1,2]";
     if (strstr(path, "broken.json")) text = "{\"keys\":{";
+    if (strstr(path, "formats.json"))
+        text = "{\"keys\":{\"Threshold: %d\":\"Limit: %s\",\"Failed to connect:\\n%s\":\"Nicht verbunden:\\n%s\",\"%d of %s\":\"%s: %d\"}}";
     if (strstr(path, "badkeys.json")) text = "{\"keys\":7,\"Saved!\":\"Sept!\"}";
     *data = NULL;
     if (text == NULL) return 0;
@@ -100,4 +102,40 @@ void test_i18n_a_file_that_cannot_be_used_leaves_english(void) {
     }
     i18n_deinit();
     TEST_ASSERT_EQUAL_INT(0, trees);
+}
+
+// A translation is used as the format of a printf: one whose % parts are other than the English
+// text's read arguments that are not there, and the device crashed at that text.
+void test_i18n_format_fits(void) {
+    static const struct { const char *english, *text; bool fits; } c[] = {
+        { "Saved!", "Gespeichert!", true },
+        { "Threshold: %d", "Limit: %d", true },
+        { "Threshold: %d", "Limit: %3d", true },
+        { "Threshold: %d", "Limit: %u", true },
+        { "Threshold: %d", "Limit: %s", false },
+        { "Threshold: %d", "Limit: %f", false },
+        { "Threshold: %d", "Limit: %d %d", false },
+        { "Threshold: %d", "Limit: %n", false },
+        { "Threshold: %d", "Limit: %*d", false },
+        { "Threshold: %d", "Limit: %1$d", false },
+        { "Threshold: %d", "Limit: %lld", false },
+        { "Threshold: %d", "Limit", true }, // fewer: what is left over is not read
+        { "Threshold: %d", "Limit: %d %", false },
+        { "%d%% of %s", "%d %% von %s", true },
+        { "%s: %d", "%d: %s", false },
+        { "Disconnected.", "100 %sicher", false },
+        { "%.1f s", "%.2f Sek.", true },
+    };
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        TEST_ASSERT_EQUAL_MESSAGE(c[i].fits, i18n_format_fits(c[i].english, c[i].text), c[i].text);
+    }
+}
+
+void test_i18n_a_text_with_another_format_stays_english(void) {
+    strcpy(i18n_config.language_file_name, "formats.json");
+    i18n_init();
+    TEST_ASSERT_EQUAL_STRING("Threshold: %d", _("Threshold: %d"));
+    TEST_ASSERT_EQUAL_STRING("%d of %s", _("%d of %s"));
+    TEST_ASSERT_EQUAL_STRING("Nicht verbunden:\n%s", _("Failed to connect:\n%s"));
+    pick("", ESP_OK, "Saved!");
 }

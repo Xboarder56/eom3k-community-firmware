@@ -946,7 +946,7 @@ class Device:
         vals = {k: v for k, v in arg.items() if k != "nonce"}
         if "remote_console_enabled" in vals and vals["remote_console_enabled"] != self.config["remote_console_enabled"]:
             raise Refused("local_only", "remote_console_enabled can only be changed on the device")
-        if "time_zone" in vals and not re.match(r"^[A-Za-z]{3,}[-+]?\d", str(vals["time_zone"])):
+        if "time_zone" in vals and not re.match(r"^([A-Za-z]{3,10}|<[-+0-9A-Za-z]{3,10}>)[-+]?\d", str(vals["time_zone"])):
             raise Refused("invalid_argument", "time_zone is not a POSIX TZ string", errno=1)
         new = {}
         ignored = []
@@ -1422,6 +1422,10 @@ class Device:
         if t is not None and not self.hooks["synced"]:
             self.time_offset = t - time.monotonic()
             set_ = True
+        if "timeZone" in arg:
+            if not re.match(r"^([A-Za-z]{3,10}|<[-+0-9A-Za-z]{3,10}>)[-+]?\d", str(arg["timeZone"])) or len(arg["timeZone"]) > 63:
+                raise Refused("invalid_argument", errno=1)
+            self.config["time_zone"] = arg["timeZone"]
         out = self.cmd_time({}, c)
         del out["local"]
         out["timeSet"] = set_

@@ -17,7 +17,7 @@ let browser = null;
 // The page of a mock device, connected. o: vp, scheme, hash, init (a script that runs before it).
 async function open(dev, o) {
   o = o || {};
-  const ctx = await browser.newContext({ viewport: o.vp || { width: 1100, height: 900 }, colorScheme: o.scheme || 'dark' });
+  const ctx = await browser.newContext({ viewport: o.vp || { width: 1100, height: 900 }, colorScheme: o.scheme || 'dark', timezoneId: o.zone });
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
@@ -944,6 +944,41 @@ test('stop: never sent again after something new', async () => {
   await isState(page, 'ready');
   await sleep(2000);
   check('stop: after a new start a reconnect does not send the old stop', !(await dev.frames(t)).some((f) => 'stop' in f) && !(await stopped(dev)), await dev.frames(t));
+});
+
+test('clock: the time zone comes from the browser', async () => {
+  const dev = await mockDevice();
+  const zone = async () => (await dev.state()).config.time_zone;
+  const card = (page) => page.locator('#p-device .card', { has: page.locator('h2', { hasText: /^Clock$/ }) });
+  const wait = async (fn) => { for (let i = 0; i < 80 && !(await fn()); i++) await sleep(60); return fn(); };
+  // Without a time server: one tap sets both.
+  let page = await open(dev, { hash: '#device', zone: 'America/New_York' });
+  await card(page).locator('button').waitFor({ timeout: 8000 });
+  check('clock: not set: one button', (await card(page).locator('button').allInnerTexts()).join() === 'Set from this browser', await card(page).innerText());
+  await card(page).locator('button').click();
+  check('clock: the device has the zone as it writes one', await wait(async () => (await zone()) === '<-05>5<-04>4,M3.2.0,M11.1.0'), await zone());
+  check('clock: said', await wait(async () => /Clock set\. Time zone set to America\/New_York\./.test((await toasts(page)).join())), await toasts(page));
+  check('clock: the card names it', await wait(async () => /America\/New_York/.test(await card(page).innerText())), await card(page).innerText());
+  // The time comes from a server: only the zone is offered, and only while it is another one.
+  await dev.set('synced=1');
+  await page.reload();
+  await sleep(1500);
+  check('clock: set by a server, the same zone: nothing to press', (await card(page).locator('button').count()) === 0, await card(page).innerText());
+  check('clock: no page errors', !page.errors.length, page.errors);
+  page = await open(dev, { hash: '#device', zone: 'Asia/Kolkata', vp: { width: 360, height: 740 } });
+  await card(page).locator('button', { hasText: /^Use my time zone: Asia\/(Kolkata|Calcutta)$/ }).waitFor({ timeout: 8000 });
+  if (process.env.SHOTS) { await card(page).scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.SHOTS, 'clock-zone.png') }); }
+  check('clock: phone: no sideways scrolling', (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  const t = await dev.now();
+  await card(page).locator('button').click();
+  check('clock: another zone is taken over', await wait(async () => (await zone()) === '<+0530>-5:30'), await zone());
+  const sent = (await dev.frames(t)).filter((f) => f.setTime);
+  check('clock: the time itself is left to the server', sent.length === 1 && sent[0].setTime.time === undefined, sent);
+  // UTC, the device's own default, is no other zone.
+  await dev.set('cfg_time_zone=UTC0');
+  page = await open(dev, { hash: '#device', zone: 'UTC' });
+  await sleep(1200);
+  check('clock: UTC here and there: nothing to press', (await card(page).locator('button').count()) === 0, await card(page).innerText());
 });
 
 test('stop: said to a screen reader', async () => {

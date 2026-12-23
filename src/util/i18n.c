@@ -6,6 +6,7 @@
 #include "util/fs.h"
 #include "util/utf8.h"
 #include <stdio.h>
+#include <string.h>
 
 static const char* TAG = "i18n";
 
@@ -30,6 +31,48 @@ bool i18n_can_show(const cJSON* root) {
         }
     }
     return blank <= shown;
+}
+
+// The parts of a printf format that take an argument, one letter each: 'd' an int or a character,
+// 'f' a floating point number, 's', 'p', and '?' for anything else after a '%' (a '*', a 64-bit
+// number, the end of the text). "%%" takes none. Returns how many there are.
+static size_t _conversions(const char* text, char* out, size_t size) {
+    size_t n = 0;
+    for (const char* p = text; *p != '\0'; p++) {
+        if (*p != '%') continue;
+        p++;
+        if (*p == '%') continue;
+        char kind = '?';
+        bool wide = false;
+        while (*p != '\0' && strchr("-+ #0123456789.", *p) != NULL) p++;
+        while (*p == 'h' || *p == 'l' || *p == 'z') {
+            if (p[0] == 'l' && p[1] == 'l') wide = true;
+            p++;
+        }
+        if (*p != '\0' && strchr("diouxXc", *p) != NULL) {
+            kind = 'd';
+        } else if (*p != '\0' && strchr("fFeEgG", *p) != NULL) {
+            kind = 'f';
+        } else if (*p == 's' || *p == 'p') {
+            kind = *p;
+        }
+        if (wide) kind = '?';
+        if (n + 1 < size) out[n] = kind;
+        n++;
+        if (*p == '\0') break;
+    }
+    out[n < size ? n : size - 1] = '\0';
+    return n;
+}
+
+bool i18n_format_fits(const char* key, const char* text) {
+    char want[12], got[12];
+    size_t wanted = _conversions(key, want, sizeof(want));
+    size_t given = _conversions(text, got, sizeof(got));
+    // Fewer is harmless: the arguments left over are not read. One more, or another kind, reads
+    // what is not there.
+    if (wanted >= sizeof(want) || given > wanted) return false;
+    return strncmp(want, got, given) == 0;
 }
 
 esp_err_t i18n_load(const char* filename) {
@@ -63,7 +106,9 @@ esp_err_t i18n_load(const char* filename) {
     // Load in entries:
     cJSON* entries = cJSON_GetObjectItem(root, "keys");
     for (cJSON* key = entries != NULL ? entries->child : NULL; key != NULL; key = key->next) {
-        if (cJSON_IsString(key)) hashmap_insert(dict, key->string, key->valuestring);
+        if (cJSON_IsString(key) && i18n_format_fits(key->string, key->valuestring)) {
+            hashmap_insert(dict, key->string, key->valuestring);
+        }
     }
 
     cJSON_Delete(root);
@@ -72,6 +117,14 @@ esp_err_t i18n_load(const char* filename) {
     keys = cJSON_GetObjectItem(root, "keys");
     // Fallback for older, improperly formatted files.
     if (!cJSON_IsObject(keys)) keys = root;
+    // A translation is used as the format of snprintf() and of the messages: one whose % parts
+    // differ from the English text's would read arguments that are not there (a crash).
+    for (cJSON* text = keys->child; text != NULL; text = text->next) {
+        if (!cJSON_IsString(text) || text->string == NULL) continue;
+        if (i18n_format_fits(text->string, text->valuestring)) continue;
+        ESP_LOGW(TAG, "Not used, its %% parts differ from the English text's: \"%s\"", text->string);
+        text->valuestring[0] = '\0'; // _() then gives the English text
+    }
 #endif
     return ESP_OK;
 }

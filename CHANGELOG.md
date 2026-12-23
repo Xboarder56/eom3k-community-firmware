@@ -198,6 +198,8 @@ of it with the firmware's own code, and not yet tried on a device.
   typing its address. It is no setting of its own: it switches `remote_update_url` between the project's two
   addresses, and leaves an address of your own, or an empty one, alone. Turned off on a test version, the
   device keeps that version until a newer final one is out.
+- **The time zone from your browser** (web page: Device > Clock): one tap, instead of typing
+  `CET-1CEST,M3.5.0,M10.5.0/3`. Recordings are then named in local time.
 - **Browse plugins** on the web page (Plugins): shows this project's plugins and installs or updates them
   ([doc/WebUI.md](doc/WebUI.md#browse-plugins)).
   - Your browser gets the list from GitHub, only when you tap **Show**. The device does not go online.
@@ -354,6 +356,10 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   held is not reported. The detector works as before.
 
 **Screen and buttons**
+- After one turn of the knob in automatic mode the message with the limit stayed on the main screen for good, over
+  the pressure and the count, once the device had been on for 49.7 days.
+- A language file of one's own with a wrong `%` part in a text (`%s` for `%d`) crashed the device at that text, again
+  after every restart. Such a text is now left out, and English shows.
 - The Arousal Chart drew its line too low when the arousal was more than about nine times the limit.
 - The main screen follows the pressure while the motor is off, and shows messages at once.
 - While the controls are locked, the button labels read LOCKED and messages close by themselves after 5
@@ -439,6 +445,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A lock set while the Update menu prepared an update could not be taken off, and BACK did nothing.
 
 **Plugins**
+- **Times in plugins are exact however long the device has been on.** They got coarser with every hour: the Coyote
+  driver sent 7 % fewer frames after a day, 22 % after four, and none at all after 24.8 days until a
+  restart. Counted with the firmware's own code on a computer.
 - Changing the settings of a running plugin could crash the device.
 - Removing the plugin that locked the controls unlocks them. Removing one that takes the motor meanwhile stops
   the motor.

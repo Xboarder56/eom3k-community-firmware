@@ -216,7 +216,10 @@ Values and variables:
 * **An argument hides a plugin variable of the same name.** In `on :speed_change with speed`, `$speed`
   is the argument.
 * **Numbers from a calculation are exact up to 16,777,216** (32-bit floats). `millis()` passes that
-  after 4 hours and 40 minutes: times are then a few ms off.
+  after 4 hours and 40 minutes. Since 2.1.3 the difference of two whole numbers and every comparison of two are exact
+  all the same: `now - $last` is right at any time, also when `millis()` turns negative after 24.8 days. A sum is not:
+  `millis() + 5000` is up to 128 ms off after days, and an end stored that way may never come. Keep the
+  start and the length, and test `now - $start >= length`. Before 2.1.3 differences were off as well.
 
 Errors and limits:
 

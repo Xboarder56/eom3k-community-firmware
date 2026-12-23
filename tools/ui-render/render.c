@@ -706,6 +706,22 @@ static void check_chart_top(void) {
     host_arousal = 0; host_arousal_still = false;
     reset_device();
 }
+/* The limit's message on the main screen ends, also when the device has been on for longer than 32 bits of ms. */
+static int notice_pixels(void) { int n = 0; for (int y = 20; y < 44; y++) for (int x = 0; x < 24; x++) n += pixel(x, y); return n; } /* where the plug is without it */
+static void check_notice_ends(void) {
+    static const double days[] = { 0.01, 25, 49.7, 49.8, 60 };
+    int64_t was = host_clock_us;
+    for (int i = 0; i < 5; i++) {
+        host_clock_us = (int64_t)(days[i] * 86400e6);
+        reset_device(); open_main_screen(); host_mode = 1; host_arousal_still = true; run_ms(3000);
+        int before = notice_pixels();
+        turn(1); run_ms(100);
+        if (!before || notice_pixels() == before) PROBLEM("%.1f days on: the knob shows no message with the limit", days[i]);
+        run_ms(4000);
+        if (notice_pixels() != before) PROBLEM("%.1f days on: the message with the limit does not go", days[i]);
+    }
+    host_clock_us = was; reset_device();
+}
 /* Beta Updates: shows and changes which of the project's two addresses is set, and leaves any other alone. */
 static void check_beta_updates(void) {
     static const struct { const char* suffix; bool on; } two[] = { { "", false }, { "/test", true }, { "/", false }, { "/test/", true } };
@@ -1212,6 +1228,7 @@ int main(int argc, char** argv) {
         check_update_messages();
         check_beta_updates();
         check_chart_top();
+        check_notice_ends();
         check_update_plugins();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
