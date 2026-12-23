@@ -322,8 +322,10 @@ static void writer_task(void* arg) {
     const char* first_event = start_event;
 
     int64_t last_sync_us = esp_timer_get_time();
+    TickType_t sleep = 0; // at first: rows have come in while the file was opened
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(WRITER_WAKE_MS));
+        ulTaskNotifyTake(pdTRUE, sleep);
+        sleep = pdMS_TO_TICKS(WRITER_WAKE_MS);
         // Before the rows are taken: every row the control task pushed before it set stop is
         // then in the ring.
         bool stopping = __atomic_load_n(&writer.stop, __ATOMIC_ACQUIRE);
@@ -341,6 +343,9 @@ static void writer_task(void* arg) {
             if (stopping || now_us - last_sync_us >= SAVE_INTERVAL_MS * 1000LL) {
                 last_sync_us = now_us;
                 if (ok) ok = fflush(file) == 0 && fsync(fileno(file)) == 0;
+                // That takes a second on a slow card. The rows that came in meanwhile go first, before a
+                // settings save that waits for its turn makes them wait for seconds more.
+                sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             }
             if (stopping && fclose(file) != 0) ok = false;
             if (behind) sd_display_bus_hurry(false);

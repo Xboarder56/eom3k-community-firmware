@@ -293,6 +293,11 @@ of it with the firmware's own code, and not yet tried on a device.
   of the card after a pause (three times at the start), and with the card pulled out, when one read of the
   card could take a second and a settings save could keep the screen still for 2 seconds. Calculated with the
   firmware's own card driver on a computer; not yet tried on a device.
+- **A message or a setting on the screen takes less of the processor's time.** The dotted background behind it
+  was drawn as 4,096 single pixels, ten times a second; now it is done in one go and looks the same. A picture
+  takes about 0.7 instead of 1.25 million instructions, counted on a computer.
+- **A recording's waiting rows go to the card before another file gets it,** so that fewer are lost on a very
+  slow card. A normal card lost none before either.
 - **The screen goes on while a file is written.** The SD card and the screen share their wires, and the screen
   stood still until the whole file was written: about 0.15 s every 15 s of a recording, and 0.5 to 1 s for
   every changed setting. Now they take turns, and it stands still for about 0.1 s. A save takes about a fifth
@@ -365,6 +370,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   (calculated with the firmware's own code on a computer).
 
 **SD card and settings**
+- Changing the update address or a certificate path while another part of the firmware read it could crash the
+  device. Never seen on one.
 - "Saved!" was shown although the setting could not be written. The screen now says "Not saved: check the SD
   card."
 - A card taken out while the device runs is noticed at the next write.
@@ -437,8 +444,6 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A power cut during an install could lose a plugin kept as a single file in `plugins`.
 
 **Replay page**
-- Changing the update address or a certificate path while another part of the firmware read it could crash the
-  device. Never seen on one.
 - Three texts corrected, and it says when the device would use another value than the one typed.
 
 ### For apps and scripts

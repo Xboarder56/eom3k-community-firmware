@@ -682,7 +682,7 @@ run(async () => {
       };
     });
     check('Settings, Basic: the Edging Menu first and open, with Auto CSV Record', b.first, b);
-    check('Settings, Basic: the device\'s sections with rows of their own (not Update)', JSON.stringify(b.titles) === JSON.stringify(['Edging Menu', 'Edging Settings', 'Orgasm Detection', 'UI Settings', 'Networking', 'System Info']), b.titles);
+    check('Settings, Basic: the device\'s sections with rows of their own', JSON.stringify(b.titles) === JSON.stringify(['Edging Menu', 'Edging Settings', 'Orgasm Detection', 'UI Settings', 'Networking', 'Update', 'System Info']), b.titles);
     check('Settings, Basic: no submenus and nothing "Only on this page"', b.subs === 0 && b.web === 0, b);
   }
   await page.click('#p-settings .levels button:has-text("Advanced")');

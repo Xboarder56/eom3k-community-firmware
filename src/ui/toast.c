@@ -225,14 +225,12 @@ void ui_toast_draw_frame(
 ) {
     u8g2_SetDrawColor(d, 0);
 
-    // Clear Border
-    for (int y = 0; y < EOM_DISPLAY_HEIGHT; y++) {
-        for (int x = 0; x < EOM_DISPLAY_WIDTH; x++) {
-            if ((x + y) % 2 == 0) {
-                u8g2_DrawPixel(d, x, y);
-            }
-        }
-    }
+    // Dim what is behind it: every second pixel off, as on a chessboard. Straight in the frame buffer
+    // (a byte is 8 pixels of a column; turned by 180 degrees the board is the same): as single pixels
+    // this took longer than drawing the whole page.
+    uint8_t* buffer = u8g2_GetBufferPtr(d);
+    size_t bytes = 8 * u8g2_GetBufferTileWidth(d) * u8g2_GetBufferTileHeight(d);
+    for (size_t i = 0; i < bytes; i++) buffer[i] &= i & 1 ? 0x55 : 0xAA;
 
     u8g2_DrawBox(d, start_x, start_y, EOM_DISPLAY_WIDTH - (start_x * 2), height);
 
