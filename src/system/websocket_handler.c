@@ -212,12 +212,12 @@ static esp_err_t _note_stall(websocket_client_t* client) {
 }
 
 /**
- * The frame of a text message: writes its header into the room in front of the text (block is
- * WS_TEXT_ROOM bytes, then len bytes of text), so that nothing is copied and header and text go
- * out in one piece. Returns where the frame starts and its size, or NULL if the text is too long
- * for the header (64 KB: no message of ours).
+ * The frame of a message: writes its header into the room in front of the content (block is
+ * WS_TEXT_ROOM bytes, then len bytes of it), so that nothing is copied and header and content go
+ * out in one piece. Returns where the frame starts and its size, or NULL if it is too long for
+ * the header (64 KB: no message of ours).
  */
-static const char* _frame_text(char* block, size_t len, size_t* total) {
+static const char* _frame(char* block, size_t len, httpd_ws_type_t type, size_t* total) {
     uint8_t* text = (uint8_t*)block + WS_TEXT_ROOM;
     size_t header_len;
     if (len <= 125) {
@@ -231,9 +231,13 @@ static const char* _frame_text(char* block, size_t len, size_t* total) {
     } else {
         return NULL;
     }
-    text[-(int)header_len] = 0x80 | HTTPD_WS_TYPE_TEXT; // FIN + text
+    text[-(int)header_len] = 0x80 | (uint8_t)type; // FIN + type
     *total = header_len + len;
     return (const char*)text - header_len;
+}
+
+static const char* _frame_text(char* block, size_t len, size_t* total) {
+    return _frame(block, len, HTTPD_WS_TYPE_TEXT, total);
 }
 
 /**
@@ -964,6 +968,7 @@ void websocket_close_fd(httpd_handle_t hd, int sockfd) {
         if (client->fd == sockfd) {
             websocket_client_set_readings(client, false, 0);
             api_firmware_client_gone(client->id);
+            api_fsutils_client_gone();
             _list_take();
             list_remove(&_client_list, client);
             if (_sessions > 0) _sessions--;
@@ -1029,6 +1034,26 @@ static esp_err_t _send_reply(httpd_req_t* req, char* block) {
         left -= (size_t)sent;
     }
     return left == 0 ? ESP_OK : ESP_FAIL;
+}
+
+esp_err_t websocket_send_binary(websocket_client_t* client, char* block, size_t len) {
+    if (client == NULL || client->transport != WS_TRANSPORT_WS) return ESP_ERR_NOT_SUPPORTED;
+    size_t left = 0;
+    const char* at = _frame(block, len, HTTPD_WS_TYPE_BINARY, &left);
+    if (at == NULL) return ESP_ERR_INVALID_SIZE;
+    // As _send_reply: two goes, each up to the server's send timeout.
+    for (int goes = 0; goes < 2 && left > 0; goes++) {
+        int sent = httpd_socket_send(client->server, client->fd, at, left, 0);
+        if (sent <= 0) break;
+        at += sent;
+        left -= (size_t)sent;
+    }
+    if (left == 0) return ESP_OK;
+    // Not whole: what comes next would be read as the rest of it. So nothing more goes out; the
+    // command's reply then fails too, which closes the session.
+    ESP_LOGW(TAG, "Client fd %d does not take a binary frame, disconnecting", client->fd);
+    shutdown(client->fd, SHUT_RDWR);
+    return ESP_FAIL;
 }
 
 esp_err_t websocket_handler(httpd_req_t* req) {

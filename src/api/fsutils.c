@@ -1,17 +1,19 @@
 /**
  * Recordings over the WebSocket (2.1.1): "logList" lists the CSV recordings on the SD card and
- * "logGet" reads one, a piece at a time. Each command opens, reads and closes: nothing is kept
- * between them.
+ * "logGet" reads one, a piece at a time. The file it reads stays open between the pieces
+ * (util/log_reader.h), for at most two seconds after the last (api_fsutils_tick).
  */
 #include "api/index.h"
 #include "data_logger.h"
 #include "eom-hal.h"
+#include "esp_timer.h"
 #include "orgasm_control.h"
 #include "system/motor_output.h"
 #include "system/websocket_handler.h"
 #include "update_mode.h"
 #include "util/base64.h"
 #include "util/json_print.h"
+#include "util/log_reader.h"
 #include "util/transfer.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -23,6 +25,12 @@
 // {"name":"","size":4294967295,"recording":true} and a comma
 #define LOG_LIST_ENTRY_MAX (TRANSFER_LOG_NAME_MAX + 48)
 #define LOG_PATH_MAX (TRANSFER_LOG_NAME_MAX + 32)
+_Static_assert(LOG_PATH_MAX <= LOG_READER_PATH_MAX, "the reader keeps the path");
+
+// The recording a client is reading. Used on the web server's task only.
+static log_reader_t reading = LOG_READER_INIT;
+// A look at `reading` from the main loop is waiting for the web server's task (api_fsutils_tick).
+static volatile bool idle_check_queued = false;
 
 static command_err_t _fail(cJSON* response, const char* message, const char* code) {
     websocket_add_error(response, message, code);
@@ -157,14 +165,18 @@ static bool _get_refused(cJSON* response) {
 
 /**
  * {"logGet": {"name": "log-20261204-101500.csv", "offset": 0, "length": 2048}}: up to `length`
- * bytes of a recording from `offset`, in base64.
+ * bytes of a recording from `offset`, in base64. With "binary": true the bytes come as they are,
+ * in a binary frame just before the reply: with no base64 to build and to print again into the
+ * reply, a piece twice as long takes half the memory.
  */
 static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON* name_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "name") : NULL;
     cJSON* offset_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "offset") : NULL;
     cJSON* length_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "length") : NULL;
     const char* name = cJSON_IsString(name_item) ? name_item->valuestring : NULL;
-    uint32_t offset = 0, length = TRANSFER_CHUNK_MAX;
+    bool binary = cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "binary"));
+    const uint32_t most = binary ? TRANSFER_BINARY_MAX : TRANSFER_CHUNK_MAX;
+    uint32_t offset = 0, length = most;
     char path[LOG_PATH_MAX];
 
     if (!transfer_valid_log_name(name) || !_log_path(path, name)) {
@@ -173,45 +185,51 @@ static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_clie
         );
     }
     if ((offset_item != NULL && !_whole(offset_item, 4294967295.0, &offset)) ||
-        (length_item != NULL &&
-         (!_whole(length_item, TRANSFER_CHUNK_MAX, &length) || length == 0))) {
-        cJSON_AddNumberToObject(response, "chunk", TRANSFER_CHUNK_MAX);
+        (length_item != NULL && (!_whole(length_item, most, &length) || length == 0))) {
+        cJSON_AddNumberToObject(response, "chunk", most);
         return CMD_ARG_ERR;
     }
 
-    if (_get_refused(response)) return CMD_FAIL;
-
-    struct stat st;
-    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
-        websocket_add_error(response, "No such recording", "not_found");
-        return CMD_NOT_FOUND;
+    if (_get_refused(response)) {
+        log_reader_close(&reading);
+        return CMD_FAIL;
     }
-    uint32_t size = (uint32_t)st.st_size;
-    if (offset > size) {
-        cJSON_AddNumberToObject(response, "size", size);
-        return _fail(response, "offset is past the end of the file", "bad_offset");
-    }
-    if (length > size - offset) length = size - offset;
 
-    size_t text_room = BASE64_ENCODED_LEN(length) + 1;
-    uint8_t* bytes = malloc(length > 0 ? length : 1);
-    char* text = malloc(text_room);
-    FILE* f = bytes != NULL && text != NULL ? fopen(path, "rb") : NULL;
-    bool read_ok = f != NULL && fseek(f, (long)offset, SEEK_SET) == 0 &&
-                   fread(bytes, 1, length, f) == length;
-    if (f != NULL) fclose(f);
+    // In front of the bytes, room for their frame's header.
+    char* block = malloc(WS_TEXT_ROOM + length);
+    if (block == NULL) return _fail(response, "Out of memory", "no_memory");
+    uint8_t* bytes = (uint8_t*)block + WS_TEXT_ROOM;
 
-    if (!read_ok) {
-        bool no_memory = bytes == NULL || text == NULL;
-        free(bytes);
-        free(text);
-        return no_memory ? _fail(response, "Out of memory", "no_memory")
-                         : _fail(response, "Cannot read the recording", "read_failed");
+    log_reader_result_t result =
+        log_reader_read(&reading, path, offset, bytes, &length, esp_timer_get_time() / 1000);
+    uint32_t size = reading.size;
+
+    if (result != LOG_READER_OK) {
+        free(block);
+        if (result == LOG_READER_NOT_FOUND) {
+            websocket_add_error(response, "No such recording", "not_found");
+            return CMD_NOT_FOUND;
+        }
+        if (result == LOG_READER_PAST_END) {
+            cJSON_AddNumberToObject(response, "size", size);
+            return _fail(response, "offset is past the end of the file", "bad_offset");
+        }
+        return _fail(response, "Cannot read the recording", "read_failed");
     }
 
     uint32_t crc = transfer_crc32(0, bytes, length);
-    base64_encode(bytes, length, text);
-    free(bytes);
+    char* text = NULL;
+    if (binary) {
+        bool sent = websocket_send_binary(client, block, length) == ESP_OK;
+        free(block);
+        // The connection is closed then: nobody gets to see this.
+        if (!sent) return _fail(response, "Cannot send the recording", "read_failed");
+    } else {
+        text = malloc(BASE64_ENCODED_LEN(length) + 1);
+        if (text != NULL) base64_encode(bytes, length, text);
+        free(block);
+        if (text == NULL) return _fail(response, "Out of memory", "no_memory");
+    }
 
     // A reply that lost a field to a failed allocation must not pass for a whole one.
     bool added = cJSON_AddStringToObject(response, "name", name) != NULL &&
@@ -220,11 +238,12 @@ static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_clie
                  cJSON_AddNumberToObject(response, "length", length) != NULL &&
                  cJSON_AddNumberToObject(response, "crc32", crc) != NULL &&
                  cJSON_AddNumberToObject(response, "next", offset + length) != NULL &&
-                 cJSON_AddBoolToObject(response, "eof", offset + length >= size) != NULL;
+                 cJSON_AddBoolToObject(response, "eof", offset + length >= size) != NULL &&
+                 (!binary || cJSON_AddBoolToObject(response, "binary", true) != NULL);
 
     if (!added) {
         free(text);
-    } else if (json_add_owned(response, "data", text, false)) {
+    } else if (binary || json_add_owned(response, "data", text, false)) {
         return CMD_OK;
     }
     return _fail(response, "Out of memory", "no_memory");
@@ -234,6 +253,28 @@ static const websocket_command_t cmd_log_get_s = {
     .command = "logGet",
     .func = &cmd_log_get,
 };
+
+// On the web server's task, the only one that reads or closes the file.
+static void _close_if_idle(void* arg) {
+    if (log_reader_idle(&reading, esp_timer_get_time() / 1000)) log_reader_close(&reading);
+    idle_check_queued = false;
+    websocket_job_done();
+}
+
+void api_fsutils_tick(void) {
+    static int64_t next_ms = 0;
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    if (reading.fd < 0 || idle_check_queued || now_ms < next_ms) return;
+    // Not closed here: closing waits for the card while a recording is being written, and the
+    // main loop must not.
+    next_ms = now_ms + LOG_READER_IDLE_MS;
+    idle_check_queued = true;
+    if (websocket_queue_job(_close_if_idle, NULL) != WS_JOB_QUEUED) idle_check_queued = false;
+}
+
+void api_fsutils_client_gone(void) {
+    log_reader_close(&reading);
+}
 
 void api_register_fsutils(void) {
     websocket_register_command(&cmd_log_list_s);

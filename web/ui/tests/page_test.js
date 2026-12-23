@@ -538,6 +538,66 @@ test('network: Wi-Fi off and Bluetooth on', async () => {
   await page.keyboard.press('Escape');
 });
 
+// A recording as another client reads it, in base64, piece by piece.
+async function readLog(dev, name) {
+  const ws = new WebSocket(dev.base.replace('http', 'ws'));
+  await new Promise((r) => (ws.onopen = r));
+  const parts = [];
+  for (let offset = 0, eof = false; !eof;) {
+    const r = await new Promise((resolve) => {
+      ws.onmessage = (ev) => JSON.parse(ev.data).logGet && resolve(JSON.parse(ev.data).logGet);
+      ws.send(JSON.stringify({ logGet: { name, offset } }));
+    });
+    parts.push(Buffer.from(r.data, 'base64'));
+    offset = r.next;
+    eof = r.eof;
+  }
+  ws.close();
+  return Buffer.concat(parts);
+}
+
+test('recordings: a download is the file, byte for byte', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#recordings' });
+  const rows = page.locator('#p-recordings ul.files li');
+  await rows.first().waitFor();
+  const card = page.locator('#p-recordings');
+  const names = await page.locator('#p-recordings .fname').allTextContents();
+  const get = async (name) => {
+    const got = page.waitForEvent('download', { timeout: 20000 });
+    await rows.filter({ hasText: name }).locator('button:has-text("Download")').click();
+    return fs.readFileSync(await (await got).path());
+  };
+  let largest = '';
+  let size = 0;
+  for (const name of names) {
+    const want = await readLog(dev, name);
+    if (want.length > size) [largest, size] = [name, want.length];
+    await dev.get('/_mock/reset_log');
+    const have = await get(name);
+    const asked = (await dev.get('/_mock/log')).counts.logGet;
+    check('download: ' + name + ' (' + want.length + ' bytes)', have.equals(want), have.length);
+    check('download: ' + name + ': 4 KB a piece', asked === Math.max(1, Math.ceil(want.length / 4096)), asked);
+  }
+  check('download: there was one of many pieces', size > 100000, size);
+  const want = await readLog(dev, largest);
+  await dev.set('corrupt=3');
+  check('download: with three pieces damaged on the way', (await get(largest)).equals(want));
+  await dev.set('slowlog=40');
+  const late = get(largest);
+  await sleep(500);
+  await dev.get('/_mock/drop');
+  check('download: with the connection lost in the middle', (await late).equals(want));
+  await rows.filter({ hasText: largest }).locator('button:has-text("Download")').click();
+  await sleep(300);
+  await page.click('#p-recordings button:has-text("Cancel")');
+  check('download: cancelled', await until(async () => /Cancelled/.test(await card.innerText())));
+  await dev.set('slowlog=0');
+  await rows.filter({ hasText: largest }).locator('button:has-text("Chart")').click();
+  check('download: the chart reads it too', await until(async () => /Read .*CRC-32/.test(await card.innerText()), 10000), (await card.innerText()).slice(0, 300));
+  check('download: no page errors', page.errors.length === 0, page.errors);
+});
+
 test('install: the connection lost while the device loads the plugin', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#plugins' });

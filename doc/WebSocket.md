@@ -81,7 +81,7 @@ build supports (since 2.1.1):
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
-                 "phoneLink", "firmwareUpdate", "motorPulse"],
+                 "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -1522,19 +1522,26 @@ recordings and downloads them with this command.
 |---|---|---|
 |name|String|The file's name as `logList` gives it. A plain `.csv` name: no folders.|
 |offset|Numeric|Optional: where to start, in bytes (default 0)|
-|length|Numeric|Optional: the most bytes to send, 1 to 2048 (default 2048)|
+|length|Numeric|Optional: the most bytes to send, 1 to 2048 (default 2048); with `binary` 1 to 4096 (default 4096)|
+|binary|Boolean|Optional, since 2.1.3 (`info.features` has `logGetBinary`): `true` sends the bytes as they are|
 
 The reply has `data` (the bytes in base64), `length` (how many bytes that is), `crc32` (their
 CRC-32, as zlib computes it), `size` (the file's size), `offset`, `next` (the offset to ask for
-next) and `eof` (true when this piece reaches the end). Each request stands alone: the device
-keeps nothing between them, so a download can stop and go on at any offset. A megabyte takes
-about 490 requests.
+next) and `eof` (true when this piece reaches the end). Each request stands alone, so a download
+can stop and go on at any offset. (Since 2.1.3 the device keeps the file open for up to two seconds
+between them. Before, it searched the card for it at every piece, which took longer the more
+recordings there were.)
+
+With `"binary": true` the bytes come in a binary frame just before the reply, which then has
+`"binary": true` in place of `data`. No other binary frame is ever sent, and other messages can come
+between the two. This is the fast way: less to send, and pieces twice as long for half the memory. Keep
+three requests on their way, as the web page and the tool do; the device answers them in order.
 
 Refused with `code`: `session_active` (automatic or plugin mode is running or the motor is on),
 `recording_active` (a recording is being written, this one or another, or a stopped one is still
 being saved; wait until it has ended), `updating`, `no_sd`, `invalid_argument` (the name is not a
 plain `.csv` name, or a bad offset or length; for a bad offset or length the reply has `chunk`,
-2048), `not_found` (`errno` 255), `bad_offset` (past the end; the reply has `size`),
+2048, or 4096 with `binary`), `not_found` (`errno` 255), `bad_offset` (past the end; the reply has `size`),
 `read_failed`, `no_memory`.
 ```json
 "logGet": {"name": "log-20261203-220000.csv", "offset": 0}

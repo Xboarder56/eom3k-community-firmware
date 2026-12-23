@@ -24,6 +24,12 @@ extern "C" {
 #define TRANSFER_CHUNK_MAX 2048
 
 /**
+ * Most bytes of a recording in one binary frame (logGet with "binary"): eight sectors, which the
+ * card gives in one go. They take their own size in memory, half of what a chunk in base64 does.
+ */
+#define TRANSFER_BINARY_MAX 4096
+
+/**
  * Largest plugin.json accepted. The largest known plugin is 29 KB. The loader reads the whole
  * file into one block at start-up, so this is also the largest block it will ask for.
  */

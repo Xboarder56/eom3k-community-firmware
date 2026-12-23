@@ -245,6 +245,10 @@ of it with the firmware's own code, and not yet tried on a device.
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
+- **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
+  card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
+  with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and the
+  pieces are 4 KB and not in base64. Not yet timed on a device. For apps: `logGet` with `"binary": true` ([doc/WebSocket.md](doc/WebSocket.md#logget)).
 - **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
   is behind a "?". On a phone, dialogs and the recordings and plugins lists fit the screen, and STOP stays
   whole when the phone is held sideways. No control does anything else than before.

@@ -337,6 +337,12 @@ void test_web_origin_own_address_whatever_host_says(void);
 void test_web_origin_malformed(void);
 void test_web_origin_no_header(void);
 
+// test_log_reader.c
+void test_log_reader_reads_a_file_in_order_and_closes_it_at_its_end(void);
+void test_log_reader_gives_what_is_asked_for_whatever_came_before(void);
+void test_log_reader_errors_leave_nothing_open(void);
+void test_log_reader_is_idle_two_seconds_after_the_last_piece(void);
+
 // test_transfer.c
 void test_transfer_plugin_names(void);
 void test_transfer_log_names(void);
@@ -865,6 +871,10 @@ int main(void) {
     RUN_TEST(test_web_origin_no_header);
     // end of test_web_origin.c
     // test_transfer.c
+    RUN_TEST(test_log_reader_reads_a_file_in_order_and_closes_it_at_its_end);
+    RUN_TEST(test_log_reader_gives_what_is_asked_for_whatever_came_before);
+    RUN_TEST(test_log_reader_errors_leave_nothing_open);
+    RUN_TEST(test_log_reader_is_idle_two_seconds_after_the_last_piece);
     RUN_TEST(test_transfer_plugin_names);
     RUN_TEST(test_transfer_log_names);
     RUN_TEST(test_transfer_crc32_is_the_zlib_one);

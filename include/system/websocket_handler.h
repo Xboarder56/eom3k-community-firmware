@@ -116,6 +116,13 @@ enum {
 
 esp_err_t websocket_handler(httpd_req_t* req);
 
+/**
+ * A binary frame to one client, from one of its commands (on the web server's task), before the
+ * command's reply. block: WS_TEXT_ROOM free bytes, then len bytes (at most 64 KB). Waits for the
+ * client as a reply does. After an error the connection is of no more use, and closes.
+ */
+esp_err_t websocket_send_binary(websocket_client_t* client, char* block, size_t len);
+
 /** At a WebSocket's handshake: keeps in its client whose page opened it. Refuses nothing. */
 esp_err_t websocket_note_origin(httpd_req_t* req);
 

@@ -314,12 +314,14 @@ static command_err_t cmd_system_info(cJSON* command, cJSON* response, websocket_
         "timeQuery",   "restartReply", "configRestart", "stop",
         "calibrate",   "inflation",    "knobLight",    "statePlugins",
         "pluginConfig", "configResult", "phoneLink", "firmwareUpdate",
-        "motorPulse",
+        "motorPulse", "logGetBinary",
     };
     // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes;
     // the features whose commands answer not_over_ble are left out (11.3).
     bool ble = client != NULL && client->transport == WS_TRANSPORT_BLE;
-    static const char* const wifi_only[] = { "pluginInstall", "logGet", "pluginRemove", "firmwareUpdate" };
+    static const char* const wifi_only[] = {
+        "pluginInstall", "logGet", "logGetBinary", "pluginRemove", "firmwareUpdate"
+    };
     if (features == NULL) {
         // Nowhere to put them: each of them would stay in memory for good.
         websocket_add_error(response, "Out of memory", "no_memory");

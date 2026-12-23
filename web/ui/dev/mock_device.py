@@ -110,7 +110,7 @@ FEATURES = [
     "pluginInstall", "logGet", "serialCmd", "readingsDropped", "recordingControl", "clientList",
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
-    "configResult", "firmwareUpdate", "motorPulse",
+    "configResult", "firmwareUpdate", "motorPulse", "logGetBinary",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -1176,9 +1176,11 @@ class Device:
             await asyncio.sleep(self.hooks["slowlog"] / 1000)
         data = self.logs[name]
         offset = arg.get("offset", 0)
-        length = arg.get("length", 2048)
-        if not isinstance(offset, int) or offset < 0 or not isinstance(length, int) or not 1 <= length <= 2048:
-            raise Refused("invalid_argument", errno=1, chunk=2048)
+        binary = arg.get("binary") is True
+        most = 4096 if binary else 2048
+        length = arg.get("length", most)
+        if not isinstance(offset, int) or offset < 0 or not isinstance(length, int) or not 1 <= length <= most:
+            raise Refused("invalid_argument", errno=1, chunk=most)
         if offset > len(data):
             raise Refused("bad_offset", size=len(data))
         piece = data[offset:offset + length]
@@ -1187,8 +1189,12 @@ class Device:
             self.hooks["corrupt"] -= 1
             piece = bytes([piece[0] ^ 0x55]) + piece[1:]
         nxt = offset + len(piece)
-        return {"name": name, "size": len(data), "offset": offset, "length": len(piece), "crc32": crc,
-                "next": nxt, "eof": nxt >= len(data), "data": base64.b64encode(piece).decode()}
+        reply = {"name": name, "size": len(data), "offset": offset, "length": len(piece), "crc32": crc,
+                 "next": nxt, "eof": nxt >= len(data)}
+        if binary:
+            # writer() sends the bytes in a frame of their own, before the reply.
+            return dict(reply, binary=True, _bytes=piece)
+        return dict(reply, data=base64.b64encode(piece).decode())
 
     def cmd_pluginList(self, arg, c):
         plugins = self.plugins
@@ -1759,6 +1765,8 @@ async def writer(c):
         if "readings" in msg:
             c.pending_readings -= 1
         try:
+            if isinstance(msg.get("logGet"), dict) and "_bytes" in msg["logGet"]:
+                await c.ws.send(msg["logGet"].pop("_bytes"))
             await c.ws.send(json.dumps(msg, separators=(",", ":")))
         except Exception:
             return

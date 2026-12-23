@@ -1,7 +1,7 @@
 // page_recordings.js: start and stop the SD-card recording, marks, the list of recordings,
-// downloads (logGet, 2 KB at a time, each piece checked against its CRC-32) and a quick chart.
+// downloads (logGet, 4 KB at a time, each piece checked against its CRC-32) and a quick chart.
 
-const LOG_PIECE = 2048;
+const LOG_PIECE = 4096;
 
 const pageRecordings = {
   id: 'recordings',
@@ -435,7 +435,7 @@ async function fetchLog(job, progress) {
   let next = job.offset; // the offset the next request asks for
   const ask = (offset) => ({
     offset,
-    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
+    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE, binary: true }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
   });
   const restart = () => {
     ahead = [];
@@ -466,7 +466,7 @@ async function fetchLog(job, progress) {
       await sleep(300);
       continue;
     }
-    const bytes = b64decode(r.data || '');
+    const bytes = r.bytes || [];
     // The next offset is counted here; a reply whose own differs is a bad piece.
     if (want.offset !== job.offset || r.offset !== job.offset || bytes.length !== r.length || r.next !== job.offset + bytes.length ||
       crc32(bytes) !== r.crc32 >>> 0) {

@@ -740,7 +740,8 @@
       if (offset + page.length < names.length) out.next = offset + page.length;
       return out;
     },
-    logGet: (arg) => {
+    // Only as the page asks: the bytes in a frame of their own, before the reply.
+    logGet: (arg, client) => {
       if (!arg || typeof arg !== 'object') throw new Refused('invalid_argument', { errno: 1 });
       if (sessionActive()) throw new Refused('session_active');
       if (openName()) throw new Refused('recording_active');
@@ -749,12 +750,13 @@
       if (!(name in D.logs)) throw new Refused('not_found', { errno: 255 });
       const data = D.logs[name];
       const offset = arg.offset || 0;
-      const length = arg.length === undefined ? 2048 : arg.length;
-      if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(length) || length < 1 || length > 2048) throw new Refused('invalid_argument', { errno: 1, chunk: 2048 });
+      const length = arg.length;
+      if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(length) || length < 1 || length > 4096) throw new Refused('invalid_argument', { errno: 1, chunk: 4096 });
       if (offset > data.length) throw new Refused('bad_offset', { size: data.length });
       const piece = data.slice(offset, offset + length);
       const next = offset + piece.length;
-      return { name, size: data.length, offset, length: piece.length, crc32: crc32(piece), next, eof: next >= data.length, data: btoa(piece) };
+      client.deliver(Uint8Array.from(piece, (ch) => ch.charCodeAt(0)).buffer);
+      return { name, size: data.length, offset, length: piece.length, crc32: crc32(piece), next, eof: next >= data.length, binary: true };
     },
     pluginList: () => ({ plugins: D.plugins, skipped: D.skipped }),
     pluginInstall: (arg) => {
@@ -980,7 +982,7 @@
       setTimeout(() => this.readyState === 1 && handle(this, String(text)), LATENCY_MS);
     }
     deliver(obj) {
-      const text = JSON.stringify(obj);
+      const text = obj instanceof ArrayBuffer ? obj : JSON.stringify(obj);
       setTimeout(() => {
         if (this.readyState === 1 && this.onmessage) this.onmessage({ data: text });
       }, LATENCY_MS);

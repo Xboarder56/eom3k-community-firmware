@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import time
 import zlib
 
 import websockets
@@ -102,7 +103,25 @@ async def list_logs(ws):
     return logs
 
 
-async def download(ws, log, folder):
+# Bytes in a piece, in a binary frame (firmware with "logGetBinary") and in base64.
+PIECE, CHUNK = 4096, 2048
+AHEAD = 3
+
+
+async def answer(ws, timeout=15.0):
+    """The next logGet reply, with the binary frame that came before it, if one did."""
+    piece = None
+    while True:
+        frame = await asyncio.wait_for(ws.recv(), timeout)
+        if isinstance(frame, bytes):
+            piece = frame
+            continue
+        msg = json.loads(frame)
+        if isinstance(msg, dict) and "logGet" in msg:
+            return msg["logGet"], piece
+
+
+async def download(ws, log, folder, binary):
     name, size = log["name"], log["size"]
     path = target_path(folder, name)
     if path is None:
@@ -116,15 +135,25 @@ async def download(ws, log, folder):
         return False
 
     offset, crc, problem = 0, 0, None
+    started = time.monotonic()
+    step = PIECE if binary else CHUNK
+    asked, waiting = 0, 0  # the offset of the next request, and how many are on their way
     with open(path + ".part", "wb") as f:
         while problem is None:
-            reply = await ask(ws, "logGet", {"name": name, "offset": offset})
+            while waiting == 0 or (waiting < AHEAD and asked < size):
+                args = {"name": name, "offset": asked, "length": step}
+                await ws.send(json.dumps({"logGet": {**args, "binary": True} if binary else args}))
+                asked += step
+                waiting += 1
+            reply, piece = await answer(ws)
+            waiting -= 1
             if failed(reply):
                 problem = f"{reply.get('error')} ({reply.get('code')})"
                 break
-            piece = base64.b64decode(reply["data"], validate=True)
-            if len(piece) != reply["length"] or zlib.crc32(piece) != reply["crc32"] \
-                    or reply["next"] != offset + len(piece):
+            if not binary:
+                piece = base64.b64decode(reply["data"], validate=True)
+            if piece is None or reply["offset"] != offset or len(piece) != reply["length"] \
+                    or zlib.crc32(piece) != reply["crc32"] or reply["next"] != offset + len(piece):
                 problem = "damaged piece"
                 break
             if offset + len(piece) > size or (not piece and not reply["eof"]):
@@ -138,12 +167,15 @@ async def download(ws, log, folder):
                 break
             if sys.stdout.isatty():
                 print(f"\r{name}: {offset} of {reply['size']} bytes", end="", flush=True)
+    for _ in range(waiting):
+        await answer(ws)  # of requests already sent: not the next recording's
     if problem is not None:
         os.remove(path + ".part")
         print(f"{name}: {problem} at byte {offset}")
         return False
     os.replace(path + ".part", path)
-    print(f"{chr(13) if sys.stdout.isatty() else ''}{name}: {offset} bytes, crc32 {crc:08x}")
+    print(f"{chr(13) if sys.stdout.isatty() else ''}{name}: {offset} bytes, crc32 {crc:08x}, "
+          f"{offset / 1024 / max(time.monotonic() - started, 0.001):.0f} KB/s")
     return True
 
 
@@ -177,7 +209,7 @@ async def run(url, a):
         os.makedirs(a.out, exist_ok=True)
         ok = True
         for log in wanted:
-            ok &= await download(ws, log, a.out)
+            ok &= await download(ws, log, a.out, "logGetBinary" in info["features"])
         return ok
 
 

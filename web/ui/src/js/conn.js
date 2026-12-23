@@ -94,6 +94,7 @@ class Conn {
       this._state('open');
       this.emit('open');
     };
+    ws.binaryType = 'arraybuffer';
     ws.onmessage = (ev) => this._message(ev.data);
     ws.onclose = () => {
       clearTimeout(guard);
@@ -220,6 +221,11 @@ class Conn {
 
   _message(text) {
     this.lastMsgAt = Date.now();
+    // Bytes that belong to the reply after them (logGet).
+    if (text instanceof ArrayBuffer) {
+      this.bytes = new Uint8Array(text);
+      return;
+    }
     let msg;
     try {
       msg = JSON.parse(text);
@@ -238,6 +244,7 @@ class Conn {
       if (key === 'code' || key === 'error' || key === 'errno') continue;
       const v = msg[key];
       const err = replyError(v);
+      if (v && v.binary) v.bytes = this.bytes;
       let p = null;
       if (v && typeof v === 'object' && typeof v.nonce === 'number') {
         p = this.pending.find((q) => q.cmd === key && q.nonce === v.nonce);

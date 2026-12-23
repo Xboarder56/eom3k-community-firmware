@@ -29,6 +29,14 @@ void api_broadcast_events_init(void);
 bool api_plugin_install_active(void);
 
 /**
+ * The recording a client reads with logGet stays open between the pieces (api/fsutils.c). tick:
+ * the main loop, on every pass; has it closed once nobody asks for more. client_gone: a session
+ * has closed, on the web server's task.
+ */
+void api_fsutils_tick(void);
+void api_fsutils_client_gone(void);
+
+/**
  * Firmware updates from a web page (api/firmware.c). tick: the main loop, on every pass; it does
  * the device's part and blocks for as long as that takes. piece: a binary WebSocket frame, on the
  * web server's task; writes the reply's text. client_gone: a session has closed, same task.

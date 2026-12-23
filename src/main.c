@@ -364,6 +364,7 @@ static void main_task(void* args) {
         action_manager_poll();
         // An update asked for from the web page: what the main task does of it.
         api_firmware_tick();
+        api_fsutils_tick();
         // A menu callback can enter update mode during ui_task.
         if (update_mode_active()) {
             // The control step does not run, but a recording stopped by the Update menu is still

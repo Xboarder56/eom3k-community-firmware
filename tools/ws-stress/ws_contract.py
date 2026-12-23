@@ -771,6 +771,29 @@ async def logs(url):
             again = await read(777)
             check("read again in pieces of 777 bytes it is the same",
                   again is not None and again[0] == whole[0], again[1] if again else "failed")
+        if "logGetBinary" in info.get("features", []):
+            data, offset, eof = b"", 0, False
+            while not eof:
+                await ws.send(json.dumps({"logGet": {"name": name, "offset": offset, "binary": True}}))
+                piece = reply = None
+                while reply is None:
+                    frame = await asyncio.wait_for(ws.recv(), 5)
+                    if isinstance(frame, bytes):
+                        piece = frame
+                    else:
+                        reply = json.loads(frame).get("logGet")
+                if not (piece is not None and "code" not in reply and "data" not in reply and
+                        reply.get("binary") is True and reply.get("length") == len(piece) <= 4096 and
+                        reply.get("offset") == offset and reply.get("crc32") == zlib.crc32(piece) and
+                        reply.get("next") == offset + len(piece) and
+                        (len(piece) > 0 or reply.get("eof"))):
+                    check(f"binary piece at {offset}", False, reply)
+                    return False
+                data, offset, eof = data + piece, reply["next"], reply["eof"]
+            check("read again in binary frames it is the same", data == whole[0], len(data))
+            reply = await ask(ws, "logGet", {"name": name, "length": 4097, "binary": True})
+            check("a binary piece of 4097 bytes is refused", reply.get("code") == "invalid_argument" and
+                  reply.get("chunk") == 4096, reply)
         check("it starts with the recording's column names",
               size == 0 or whole[0].split(b"\n", 1)[0].startswith(b"millis,"),
               whole[0][:60].decode("ascii", "replace"))
