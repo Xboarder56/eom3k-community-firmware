@@ -63,8 +63,8 @@ _Static_assert(
 
 // Most time one page load may hold the server. While it sends the page, the server runs no
 // WebSocket command from any client (a stop included), so a phone on a weak link, a client that
-// stops reading, or several loads in a row must not hold it long. The page is about 30 KB: well
-// under a second on any working link (0.1-0.3 s measured). Each write waits in select() for at
+// stops reading, or several loads in a row must not hold it long. The page is about 65 KB: well
+// under a second on any working link (0.1-0.3 s measured with 30 KB). Each write waits in select() for at
 // most the time left (to the 10 ms tick), and once select() reports room the write does not block
 // (WEB_UI_SLICE), so a load ends within this time plus the copying of one slice. The one
 // exception is lwIP failing to allocate a segment (ERR_MEM, the heap exhausted): that write then

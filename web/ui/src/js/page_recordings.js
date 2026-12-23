@@ -419,7 +419,14 @@ function concatBytes(parts) {
 // piece drops from (device + network round trip) to about the device's time. A STOP sent during a
 // download waits behind at most LOG_AHEAD - 1 pieces on the device (a few tens of milliseconds);
 // downloads only run in manual mode with the motor off.
-const LOG_AHEAD = 3;
+const LOG_AHEAD = 5;
+
+// The bytes of a logGet reply; the browser unpacks them if the device packed them.
+async function unpack(r) {
+  if (!r.deflate) return r.bytes || [];
+  const s = new Blob([r.bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
 
 /*
  * Reads a recording into job.parts, up to LOG_AHEAD logGets on their way at once. The pieces are
@@ -435,7 +442,7 @@ async function fetchLog(job, progress) {
   let next = job.offset; // the offset the next request asks for
   const ask = (offset) => ({
     offset,
-    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE, binary: true }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
+    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE, binary: true, deflate: !!window.DecompressionStream }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
   });
   const restart = () => {
     ahead = [];
@@ -466,7 +473,8 @@ async function fetchLog(job, progress) {
       await sleep(300);
       continue;
     }
-    const bytes = r.bytes || [];
+    const bytes = await unpack(r).catch(() => []);
+    if (job.cancelled) throw new DeviceError('cancelled');
     // The next offset is counted here; a reply whose own differs is a bad piece.
     if (want.offset !== job.offset || r.offset !== job.offset || bytes.length !== r.length || r.next !== job.offset + bytes.length ||
       crc32(bytes) !== r.crc32 >>> 0) {

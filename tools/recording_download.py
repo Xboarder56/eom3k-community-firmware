@@ -105,7 +105,7 @@ async def list_logs(ws):
 
 # Bytes in a piece, in a binary frame (firmware with "logGetBinary") and in base64.
 PIECE, CHUNK = 4096, 2048
-AHEAD = 3
+AHEAD = 5
 
 
 async def answer(ws, timeout=15.0):
@@ -142,7 +142,7 @@ async def download(ws, log, folder, binary):
         while problem is None:
             while waiting == 0 or (waiting < AHEAD and asked < size):
                 args = {"name": name, "offset": asked, "length": step}
-                await ws.send(json.dumps({"logGet": {**args, "binary": True} if binary else args}))
+                await ws.send(json.dumps({"logGet": {**args, "binary": True, "deflate": True} if binary else args}))
                 asked += step
                 waiting += 1
             reply, piece = await answer(ws)
@@ -152,6 +152,11 @@ async def download(ws, log, folder, binary):
                 break
             if not binary:
                 piece = base64.b64decode(reply["data"], validate=True)
+            elif reply.get("deflate"):
+                try:
+                    piece = zlib.decompressobj(-15).decompress(piece or b"", PIECE + 1)
+                except zlib.error:
+                    piece = None
             if piece is None or reply["offset"] != offset or len(piece) != reply["length"] \
                     or zlib.crc32(piece) != reply["crc32"] or reply["next"] != offset + len(piece):
                 problem = "damaged piece"

@@ -94,8 +94,10 @@ PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
 # Web Bluetooth is not governed by connect-src: 'none' keeps the page from reaching any server.
 PAGES_CSP = DEMO_CSP
 
-# Budget for the gzipped page (doc/WebUI.md, "Limits").
-BUDGET_GZ = 64 * 1024
+# Budget for the gzipped page: so that it does not grow unnoticed. It is no limit of the device: the app
+# partition has room for more. But the device serves nobody else while it sends the page, for 2 seconds at
+# most (WEB_UI_DEADLINE_MS in src/system/web_ui.c): at 85 KB a link slower than 43 KB/s would not get it.
+BUDGET_GZ = 85 * 1024
 
 DEV_BEGIN = "// @dev-begin"
 DEV_END = "// @dev-end"

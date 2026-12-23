@@ -337,6 +337,11 @@ void test_web_origin_own_address_whatever_host_says(void);
 void test_web_origin_malformed(void);
 void test_web_origin_no_header(void);
 
+// test_deflate.c
+void test_deflate_unpacks_to_what_was_packed(void);
+void test_deflate_packs_a_recording_to_less_than_half(void);
+void test_deflate_says_when_it_does_not_fit_and_writes_nothing_past_the_room(void);
+
 // test_log_reader.c
 void test_log_reader_reads_a_file_in_order_and_closes_it_at_its_end(void);
 void test_log_reader_gives_what_is_asked_for_whatever_came_before(void);
@@ -871,6 +876,9 @@ int main(void) {
     RUN_TEST(test_web_origin_no_header);
     // end of test_web_origin.c
     // test_transfer.c
+    RUN_TEST(test_deflate_unpacks_to_what_was_packed);
+    RUN_TEST(test_deflate_packs_a_recording_to_less_than_half);
+    RUN_TEST(test_deflate_says_when_it_does_not_fit_and_writes_nothing_past_the_room);
     RUN_TEST(test_log_reader_reads_a_file_in_order_and_closes_it_at_its_end);
     RUN_TEST(test_log_reader_gives_what_is_asked_for_whatever_came_before);
     RUN_TEST(test_log_reader_errors_leave_nothing_open);

@@ -771,10 +771,11 @@ async def logs(url):
             again = await read(777)
             check("read again in pieces of 777 bytes it is the same",
                   again is not None and again[0] == whole[0], again[1] if again else "failed")
-        if "logGetBinary" in info.get("features", []):
-            data, offset, eof = b"", 0, False
+        for pack in (False, True) if "logGetBinary" in info.get("features", []) else ():
+            data, offset, eof, sent = b"", 0, False, 0
             while not eof:
-                await ws.send(json.dumps({"logGet": {"name": name, "offset": offset, "binary": True}}))
+                await ws.send(json.dumps({"logGet": {"name": name, "offset": offset, "binary": True,
+                                                     "deflate": pack}}))
                 piece = reply = None
                 while reply is None:
                     frame = await asyncio.wait_for(ws.recv(), 5)
@@ -782,6 +783,12 @@ async def logs(url):
                         piece = frame
                     else:
                         reply = json.loads(frame).get("logGet")
+                sent += len(piece or b"")
+                if reply.get("deflate"):
+                    if not pack:
+                        check("not packed without being asked", False, reply)
+                        return False
+                    piece = zlib.decompress(piece or b"", -15)
                 if not (piece is not None and "code" not in reply and "data" not in reply and
                         reply.get("binary") is True and reply.get("length") == len(piece) <= 4096 and
                         reply.get("offset") == offset and reply.get("crc32") == zlib.crc32(piece) and
@@ -790,7 +797,8 @@ async def logs(url):
                     check(f"binary piece at {offset}", False, reply)
                     return False
                 data, offset, eof = data + piece, reply["next"], reply["eof"]
-            check("read again in binary frames it is the same", data == whole[0], len(data))
+            check(f"read again in binary frames{', packed,' if pack else ''} it is the same",
+                  data == whole[0], f"{len(data)} bytes in {sent}")
             reply = await ask(ws, "logGet", {"name": name, "length": 4097, "binary": True})
             check("a binary piece of 4097 bytes is refused", reply.get("code") == "invalid_argument" and
                   reply.get("chunk") == 4096, reply)

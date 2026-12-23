@@ -310,7 +310,7 @@ class Device:
         self.down_until = 0
         self.log_counts = {}
         self.log_frames = []
-        self.hooks = {"sd": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
+        self.hooks = {"sd": True, "pack": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
@@ -1185,16 +1185,24 @@ class Device:
             raise Refused("bad_offset", size=len(data))
         piece = data[offset:offset + length]
         crc = zlib.crc32(piece)
-        if self.hooks["corrupt"] > 0 and piece:
+        def on_the_way(sent):
+            """The corrupt hook: a byte in the middle damaged."""
+            if self.hooks["corrupt"] <= 0 or not sent:
+                return sent
             self.hooks["corrupt"] -= 1
-            piece = bytes([piece[0] ^ 0x55]) + piece[1:]
+            at = len(sent) // 2
+            return sent[:at] + bytes([sent[at] ^ 0x55]) + sent[at + 1:]
+
         nxt = offset + len(piece)
         reply = {"name": name, "size": len(data), "offset": offset, "length": len(piece), "crc32": crc,
                  "next": nxt, "eof": nxt >= len(data)}
         if binary:
             # writer() sends the bytes in a frame of their own, before the reply.
-            return dict(reply, binary=True, _bytes=piece)
-        return dict(reply, data=base64.b64encode(piece).decode())
+            if arg.get("deflate") is True and self.hooks["pack"]:
+                pack = zlib.compressobj(1, zlib.DEFLATED, -15, 8, zlib.Z_FIXED)
+                return dict(reply, binary=True, deflate=True, _bytes=on_the_way(pack.compress(piece) + pack.flush()))
+            return dict(reply, binary=True, _bytes=on_the_way(piece))
+        return dict(reply, data=base64.b64encode(on_the_way(piece)).decode())
 
     def cmd_pluginList(self, arg, c):
         plugins = self.plugins
@@ -1656,7 +1664,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem",
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "pack", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem",
                        "nofirmware", "fwbad", "fwback"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):

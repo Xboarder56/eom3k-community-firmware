@@ -1523,7 +1523,8 @@ recordings and downloads them with this command.
 |name|String|The file's name as `logList` gives it. A plain `.csv` name: no folders.|
 |offset|Numeric|Optional: where to start, in bytes (default 0)|
 |length|Numeric|Optional: the most bytes to send, 1 to 2048 (default 2048); with `binary` 1 to 4096 (default 4096)|
-|binary|Boolean|Optional, since 2.1.3 (`info.features` has `logGetBinary`): `true` sends the bytes as they are|
+|binary|Boolean|Optional, since 2.1.3 (`info.features` has `logGetBinary`): `true` sends the bytes in a frame of their own|
+|deflate|Boolean|Optional, with `binary`: `true` lets the device pack them|
 
 The reply has `data` (the bytes in base64), `length` (how many bytes that is), `crc32` (their
 CRC-32, as zlib computes it), `size` (the file's size), `offset`, `next` (the offset to ask for
@@ -1534,8 +1535,13 @@ recordings there were.)
 
 With `"binary": true` the bytes come in a binary frame just before the reply, which then has
 `"binary": true` in place of `data`. No other binary frame is ever sent, and other messages can come
-between the two. This is the fast way: less to send, and pieces twice as long for half the memory. Keep
-three requests on their way, as the web page and the tool do; the device answers them in order.
+between the two. With `"deflate": true` as well, the frame has them packed whenever that makes less than
+half of them, which it does for nearly every piece (to about 30 %); the reply then has `"deflate": true`.
+It is raw deflate (RFC 1951): `DecompressionStream('deflate-raw')` in a browser, `zlib.decompress(data, -15)`
+in Python. Each piece is packed by itself. `length` and `crc32` are always those of the file's bytes.
+
+This is the fast way. Keep five requests on their way, as the web page and the tool do; the device answers
+them in order.
 
 Refused with `code`: `session_active` (automatic or plugin mode is running or the motor is on),
 `recording_active` (a recording is being written, this one or another, or a stopped one is still

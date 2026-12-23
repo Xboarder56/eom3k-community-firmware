@@ -12,6 +12,7 @@
 #include "system/websocket_handler.h"
 #include "update_mode.h"
 #include "util/base64.h"
+#include "util/deflate.h"
 #include "util/json_print.h"
 #include "util/log_reader.h"
 #include "util/transfer.h"
@@ -163,11 +164,33 @@ static bool _get_refused(cJSON* response) {
     return false;
 }
 
+// Most bytes a packed piece may have. Of real recordings the largest was 1,840, the average 1,100.
+#define LOG_PACKED_MAX (TRANSFER_BINARY_MAX / 2)
+
+/**
+ * The bytes packed (util/deflate.h), in a block like theirs (WS_TEXT_ROOM free bytes in front);
+ * *packed is how many. NULL: they would not get to half their size, or the memory is not there. They
+ * then go out as they are.
+ */
+static char* _packed(const uint8_t* bytes, uint32_t length, size_t* packed) {
+    char* block = malloc(WS_TEXT_ROOM + LOG_PACKED_MAX);
+    uint16_t* table = malloc(DEFLATE_TABLE * sizeof(uint16_t));
+    *packed = 0;
+    if (block != NULL && table != NULL) {
+        *packed = deflate_pack(bytes, length, (uint8_t*)block + WS_TEXT_ROOM, LOG_PACKED_MAX, table);
+    }
+    free(table);
+    if (*packed != 0) return block;
+    free(block);
+    return NULL;
+}
+
 /**
  * {"logGet": {"name": "log-20261204-101500.csv", "offset": 0, "length": 2048}}: up to `length`
  * bytes of a recording from `offset`, in base64. With "binary": true the bytes come as they are,
  * in a binary frame just before the reply: with no base64 to build and to print again into the
- * reply, a piece twice as long takes half the memory.
+ * reply, a piece twice as long takes half the memory. With "deflate": true too they are packed, which
+ * makes a third of them.
  */
 static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_client_t* client) {
     cJSON* name_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "name") : NULL;
@@ -175,6 +198,7 @@ static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_clie
     cJSON* length_item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "length") : NULL;
     const char* name = cJSON_IsString(name_item) ? name_item->valuestring : NULL;
     bool binary = cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "binary"));
+    bool deflate = binary && cJSON_IsTrue(cJSON_GetObjectItem(command, "deflate"));
     const uint32_t most = binary ? TRANSFER_BINARY_MAX : TRANSFER_CHUNK_MAX;
     uint32_t offset = 0, length = most;
     char path[LOG_PATH_MAX];
@@ -220,7 +244,16 @@ static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_clie
     uint32_t crc = transfer_crc32(0, bytes, length);
     char* text = NULL;
     if (binary) {
-        bool sent = websocket_send_binary(client, block, length) == ESP_OK;
+        size_t send = length;
+        char* packed = deflate ? _packed(bytes, length, &send) : NULL;
+        deflate = packed != NULL;
+        if (deflate) {
+            free(block);
+            block = packed;
+        } else {
+            send = length;
+        }
+        bool sent = websocket_send_binary(client, block, send) == ESP_OK;
         free(block);
         // The connection is closed then: nobody gets to see this.
         if (!sent) return _fail(response, "Cannot send the recording", "read_failed");
@@ -239,7 +272,8 @@ static command_err_t cmd_log_get(cJSON* command, cJSON* response, websocket_clie
                  cJSON_AddNumberToObject(response, "crc32", crc) != NULL &&
                  cJSON_AddNumberToObject(response, "next", offset + length) != NULL &&
                  cJSON_AddBoolToObject(response, "eof", offset + length >= size) != NULL &&
-                 (!binary || cJSON_AddBoolToObject(response, "binary", true) != NULL);
+                 (!binary || cJSON_AddBoolToObject(response, "binary", true) != NULL) &&
+                 (!deflate || cJSON_AddBoolToObject(response, "deflate", true) != NULL);
 
     if (!added) {
         free(text);

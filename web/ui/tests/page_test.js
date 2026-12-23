@@ -583,6 +583,9 @@ test('recordings: a download is the file, byte for byte', async () => {
   const want = await readLog(dev, largest);
   await dev.set('corrupt=3');
   check('download: with three pieces damaged on the way', (await get(largest)).equals(want));
+  await dev.set('pack=0&corrupt=2');
+  check('download: not packed, two pieces damaged', (await get(largest)).equals(want));
+  await dev.set('pack=1');
   await dev.set('slowlog=40');
   const late = get(largest);
   await sleep(500);
