@@ -184,6 +184,11 @@ Device > Firmware (since 2.1.3; not over Bluetooth). Two ways:
   The device looks at its beginning first and refuses anything but whole firmware for the Edge-o-Matic
   3000; nothing is erased for that. Keep the page open until the device restarts.
 
+**Beta updates** (off by default) is the same switch as Update > Beta Updates on the device: it sets
+`remote_update_url` to the project's test channel or back to its stable one
+([UserGuide.md](UserGuide.md#update-channels-joining-or-leaving-the-test-channel)). With an address of your own, or
+none, it cannot be changed and says why. Settings > Update has a button that leads there.
+
 Before either starts, the page says which version it is, how long it takes, and that toys are disconnected.
 An older version can be installed, with a warning: it is the way back. Versions before 2.1.3 have no updates from
 the page, only the device's Update menu; before you go back to 2.0.x or the original firmware install 2.1.2 and let

@@ -622,6 +622,7 @@ details.sub > summary { min-height: var(--tap); font-size: var(--fs-small); colo
 .now { font-size: var(--fs-small); color: var(--muted); margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .now:empty { display: none; }
 .field { border-top: 1px solid var(--border); }
+#fw-update .field { margin-top: 6px; border-top: 0; }
 .frow { display: flex; gap: 4px 12px; align-items: center; min-height: 52px; }
 .field .name { flex: 0 1 auto; min-width: 0; min-height: var(--tap); display: flex; flex-wrap: wrap; align-items: center; }
 .field .ctl { display: flex; gap: 8px; align-items: center; flex: none; max-width: 100%; margin-left: auto; }

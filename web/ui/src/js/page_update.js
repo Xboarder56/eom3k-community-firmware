@@ -43,7 +43,11 @@ const fwUpdate = {
     this.go = h('button.primary', { type: 'button', text: 'Update', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.online(), 'Update') });
     this.pick = h('button', { type: 'button', text: 'Install a file', onclick: () => this.file.click() });
     this.stop = h('button', { type: 'button', text: 'Cancel', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.cancel(), 'Cancel') });
-    this.box = h('div', { id: 'fw-update', hidden: true }, this.line, this.bar, h('div.row', null, this.go, this.check, this.pick, this.stop, this.file));
+    this.beta = h('input.switch', { type: 'checkbox', role: 'switch', id: 'fw-beta', onchange: () => this.setBeta(this.beta.checked).catch((e) => toastError(e, 'Beta updates')) });
+    this.betaRow = h('div.field', { hidden: true }, h('div.frow', null, h('label.name', { for: 'fw-beta', text: 'Beta updates' }), h('div.ctl', null, this.beta)), (this.betaText = h('p.small.muted')));
+    this.box = h('div', { id: 'fw-update', hidden: true }, this.line, this.bar, h('div.row', null, this.go, this.check, this.pick, this.stop, this.file), this.betaRow);
+    store.on('config', () => this.showBeta());
+    store.on('schema', () => this.showBeta());
     // Opened from a file it never gets a connection that could say so.
     if (location.protocol === 'file:') this.refuse();
     conn.on('firmwareUpload', (r) => this.answered(r));
@@ -70,6 +74,45 @@ const fwUpdate = {
     this.line.hidden = !text;
     setText(this.line, text);
   },
+  // What the device's update address offers: the project's final versions ('stable'), its test versions
+  // too ('beta'), 'own' (an address the user set), 'off' (none), or '' while that is not known yet.
+  // Beta updates is no setting of its own, only which of the project's two addresses is set.
+  channel() {
+    const own = ((store.schema || {}).remote_update_url || {}).default;
+    if (!own || !store.config || store.config.remote_update_url === undefined) return '';
+    const url = (store.config.remote_update_url || '').replace(/\/$/, '');
+    return !url ? 'off' : url === own ? 'stable' : url === own + '/test' ? 'beta' : 'own';
+  },
+  showBeta() {
+    const c = this.channel();
+    const ours = c === 'stable' || c === 'beta';
+    this.betaRow.hidden = !c;
+    this.beta.checked = c === 'beta';
+    this.beta.disabled = !ours || !!this.job || !!this.setting;
+    setText(this.betaText, ours ? 'Also offers versions that are still being tested. They can have faults. When you turn this off, you keep your version until a newer final one is out.'
+      : (c === 'off' ? 'Online updates are turned off: there is no update address.' : 'Updates come from an address of your own.') + ' Change it in Settings, Advanced, Update Channel URL.');
+    // What was found at another address says nothing about this one.
+    if (this.asked !== undefined && this.asked !== store.config.remote_update_url && !this.job) {
+      this.asked = undefined;
+      this.go.hidden = true;
+      this.say('');
+    }
+  },
+  async setBeta(on) {
+    this.setting = true;
+    this.showBeta();
+    try {
+      if (isLocked()) throw new Error(LOCKED_TEXT);
+      const r = await conn.request('configSet', { remote_update_url: store.schema.remote_update_url.default + (on ? '/test' : '') });
+      if (r.notSaved) setNotSaved(r.notSaved);
+      ingestConfig(await conn.request('configList'));
+      if ((this.channel() === 'beta') !== on) throw new Error('The device did not take it.');
+      toast(r.notSaved ? 'In use, but not saved: ' + notSavedText() : on ? 'Beta updates are on.' : 'Beta updates are off.', r.notSaved ? 'warn' : 'ok');
+    } finally {
+      this.setting = false;
+      this.showBeta(); // what the device has, also after an error
+    }
+  },
   // The version at the device's update address, read by this browser.
   async look() {
     if (!store.config) await refreshConfig(); // a slow link: asked before the page had read it
@@ -86,6 +129,7 @@ const fwUpdate = {
     } finally {
       clearTimeout(late);
     }
+    this.asked = url;
     this.found = VERSION.test(v.replace(/\+.*/, '')) && v.length < 64 ? v : '';
     const newer = !this.found || verCmp(this.found, store.info.fwVersion) > 0;
     this.go.hidden = !newer;
@@ -103,9 +147,8 @@ const fwUpdate = {
   },
   async online() {
     // Every client can change that setting: say so when it is not the project's (its test channel is).
-    const url = store.config.remote_update_url;
-    const own = ((store.schema || {}).remote_update_url || {}).default;
-    if (await this.ask('Update to ' + (this.found || 'the newest version') + '?', 'Update', 'The device downloads the update by itself.', false, url !== own && url !== own + '/test' && url)) await this.start({ cmd: 'firmwareOnline', to: this.found }, {});
+    const c = this.channel();
+    if (await this.ask('Update to ' + (this.found || 'the newest version') + '?', 'Update', 'The device downloads the update by itself.', false, c !== 'stable' && c !== 'beta' && store.config.remote_update_url)) await this.start({ cmd: 'firmwareOnline', to: this.found }, {});
   },
   async open() {
     const f = this.file.files[0];
@@ -146,6 +189,7 @@ const fwUpdate = {
     this.job = job;
     store.updating = true;
     this.go.hidden = this.check.hidden = this.pick.hidden = true;
+    this.beta.disabled = true;
     let heard = Date.now();
     let end = null;
     while (!end) {
@@ -167,6 +211,8 @@ const fwUpdate = {
     store.updating = false;
     this.check.hidden = this.pick.hidden = !!this.old;
     this.stop.hidden = this.bar.hidden = true;
+    this.asked = undefined; // the end stays to be read
+    this.showBeta();
     this.say(end[0], end[1]);
   },
   // What the device says; its last word, [text, kind], when it is over.

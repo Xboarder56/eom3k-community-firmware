@@ -53,6 +53,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 
 ### New
 - **Firmware updates on the web page** (Device > Firmware): check for a new version, or send a file.
+- **Beta Updates,** a switch in the Update menu and on the web page: also offers versions still being
+  tested. Off by default.
 - **Plugins:** Browse plugins on the web page installs and updates this project's plugins, and first shows
   what each one may do. Update > Update Plugins updates them on the device. Plugin settings are on the web
   page too.
@@ -192,6 +194,10 @@ of it with the firmware's own code, and not yet tried on a device.
   - An older version can be installed, with a warning. Not over Phone Link.
   - Only the device's own page or a program can start it, not a page from elsewhere. Like the rest of the page
     it has no password.
+- **Beta Updates** (Update menu; web page: Device > Firmware) joins or leaves the test channel, instead of
+  typing its address. It is no setting of its own: it switches `remote_update_url` between the project's two
+  addresses, and leaves an address of your own, or an empty one, alone. Turned off on a test version, the
+  device keeps that version until a newer final one is out.
 - **Browse plugins** on the web page (Plugins): shows this project's plugins and installs or updates them
   ([doc/WebUI.md](doc/WebUI.md#browse-plugins)).
   - Your browser gets the list from GitHub, only when you tap **Show**. The device does not go online.

@@ -102,6 +102,21 @@ void test_update_feed_version_text(void) {
     TEST_ASSERT_NOT_NULL(update_feed_version(longest));
 }
 
+void test_update_feed_channel(void) {
+    static const char* const p = "https://example.org/fw";
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_OFF, update_feed_channel(NULL, p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_OFF, update_feed_channel("", p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_STABLE, update_feed_channel("https://example.org/fw", p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_STABLE, update_feed_channel("https://example.org/fw/", p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/test", p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/test/", p));
+    static const char* const own[] = { "https://example.org/f", "https://example.org/fw2", "https://example.org/fw/test2",
+                                       "https://example.org/fwtest", "http://example.org/fw", "https://other.example/fw/test", "x" };
+    for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE(UPDATE_CHANNEL_OWN, update_feed_channel(own[i], p), own[i]);
+    }
+}
+
 void test_update_feed_only_status_200_is_the_file(void) {
     TEST_ASSERT_TRUE(update_feed_status_ok(200));
     static const int not_the_file[] = { 0, -1, 204, 206, 301, 304, 401, 403, 404, 500, 503 };

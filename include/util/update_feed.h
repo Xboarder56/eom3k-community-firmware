@@ -46,6 +46,16 @@ const char* update_feed_version(char* text);
  */
 const char* update_feed_image_url(const cJSON* feed);
 
+typedef enum {
+    UPDATE_CHANNEL_OFF,    // no address: no online updates
+    UPDATE_CHANNEL_STABLE, // the project's address: final releases
+    UPDATE_CHANNEL_BETA,   // its "/test": release candidates and test builds too
+    UPDATE_CHANNEL_OWN,    // any other address, set by the user
+} update_channel_t;
+
+/** What the update address `url` offers; `project` is the project's own (REMOTE_UPDATE_URL). */
+update_channel_t update_feed_channel(const char* url, const char* project);
+
 /** The feed's "version" or "date" string, or "?" if it is missing or not a string. */
 const char* update_feed_string(const cJSON* feed, const char* key);
 

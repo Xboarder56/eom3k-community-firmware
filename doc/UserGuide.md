@@ -131,15 +131,20 @@ Keep the firmware file of the version you have on the SD card before you update.
 
 ### Update channels: joining or leaving the test channel
 
+**Beta Updates** joins and leaves the test channel (since 2.1.3): Main Menu > Update > Beta Updates on the
+device, or Device > Firmware > Beta updates on the control page. Both are the same switch, and it is off
+unless you turn it on. Then use Check for Updates as usual.
+
 There are two channels:
 
 - **Stable** (the default): releases only.
 - **Test**: every test build, release candidate and release. Test builds are for trying out new features
   before a release; they may have problems.
 
-The channel is the `remote_update_url` setting. There is no menu item for it. To change it, edit
-`config.json` on the SD card and restart the device, or use the control page: Settings > Advanced > Update >
-Update Channel URL:
+Behind the switch is the `remote_update_url` setting. With an address of your own there, or an empty one
+(online updates are off), Beta Updates cannot be changed and says why, so that it does not overwrite yours. To
+change the address itself, or the channel before 2.1.3, edit `config.json` on the SD card and restart the
+device, or use the control page: Settings > Advanced > Update > Update Channel URL:
 
 - Join the test channel:
   `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`
@@ -150,7 +155,7 @@ Before 2.1.1 the address was `https://xboarder56.github.io/edge-o-matic-3000` (a
 firmware changes a `config.json` that still holds either to the new address, on the same channel,
 when it first starts.
 
-Then use Check for Updates as usual. A device that is running a test build is not offered an
+A device that is running a test build is not offered an
 older stable release after going back to the stable channel; it is offered the next release when
 it comes out. Channels only move forward: you will not be offered a version older than the one
 you have.

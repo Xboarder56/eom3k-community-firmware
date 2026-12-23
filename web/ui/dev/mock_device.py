@@ -1671,8 +1671,8 @@ def mock_hook(path, q):
                 "config": {k: v for k, v in d.config.items() if k != "wifi_key"}}
     if path == "/_mock/set":
         for k, v in one.items():
-            if v == "" and k != "noload":
-                continue  # as before blank values were kept: only "noload=" means something
+            if v == "" and k not in ("noload", "cfg_remote_update_url"):
+                continue  # as before blank values were kept: only for these does one mean something
             if k == "mode":
                 m = {"manual": 0, "auto": 1, "plugin": 2}[v]
                 d.set_mode(m, one.get("owner") or d.first_plugin() if m == 2 else None)

@@ -151,7 +151,7 @@ for the device, not pages to visit:
 | Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Final releases (`vX.Y.Z` tags) only |
 | Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build and every release, release candidates (`vX.Y.Z-rc.N`) included |
 
-How to switch is in the [user guide](doc/UserGuide.md#update-channels-joining-or-leaving-the-test-channel);
+Update > **Beta Updates** on the device or Device > Firmware on its page switches between them (since 2.1.3); more in the [user guide](doc/UserGuide.md#update-channels-joining-or-leaving-the-test-channel);
 how test builds are numbered and published is in [doc/Building.md](doc/Building.md).
 
 ## Building

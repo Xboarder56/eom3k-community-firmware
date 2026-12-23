@@ -28,6 +28,7 @@
 #include "ui/toast.h"
 #include "util/wifi_join.h"
 #include "ui/ui.h"
+#include "config_defs.h"
 #include "system/plugin_update.h"
 #include "update_manager.h"
 #include "esp_err.h"
@@ -331,9 +332,16 @@ static void walk(void) {
 }
 
 /* ---- passes ---- */
+/* set_config_value() ends here (src/config.c is not built): the one text setting a menu writes. */
+static char host_update_url[200]; static bool host_config_full;
+bool _config_defs(enum _config_def_operation op, cJSON* root, config_t* cfg, const char* key, const char* in, char* out, size_t len, bool* restart) {
+    if (op != CFG_SET || !key || strcmp(key, "remote_update_url")) return false;
+    if (!host_config_full) { strlcpy(host_update_url, in, sizeof host_update_url); cfg->remote_update_url = host_update_url; }
+    return true;
+}
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
-    cfg_defaults(&Config);
+    cfg_defaults(&Config); Config.remote_update_url = (char*)REMOTE_UPDATE_URL; host_config_full = false;
     host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1;
 }
 static bool apply_state(const char* set) {
@@ -683,6 +691,45 @@ static void check_update_messages(void) {
         if (i) shot("update", "Update", "Update  the online check failed");
     }
     host_online_update = UM_UPDATE_NOT_AVAILABLE;
+    reset_device();
+}
+/* Beta Updates: shows and changes which of the project's two addresses is set, and leaves any other alone. */
+static void check_beta_updates(void) {
+    static const struct { const char* suffix; bool on; } two[] = { { "", false }, { "/test", true }, { "/", false }, { "/test/", true } };
+    char url[200];
+    for (int i = 0; i < 4; i++) for (int full = 0; full < 2; full++) {
+        snprintf(url, sizeof url, "%s%s", REMOTE_UPDATE_URL, two[i].suffix);
+        reset_device(); Config.remote_update_url = url; host_config_full = full;
+        open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        const ui_menu_item_t* it = ui_menu_get_nth_item(&UPDATE_MENU, 2);
+        const char* rows[] = { "\x04 Beta Updates", "\x05 Beta Updates" };
+        if (!it || (it->label[0] == rows[0][0]) == two[i].on || strcmp(it->label + 1, rows[0] + 1)) { PROBLEM("Beta Updates: at \"%s\" the row is \"%s\"", two[i].suffix, it ? it->label : "missing"); continue; }
+        char before = it->label[0];
+        cursor_to(2); click(EOM_HAL_BUTTON_OK);
+        if (i < 2 && !full) shot("update", "Update", "Update  Beta Updates %s", two[i].on ? "on" : "off");
+        click(EOM_HAL_BUTTON_MID);
+        if (i == 0 && !full) shot("update", "Update", "Update  Beta Updates, HELP");
+        dismiss_toast(); turn(two[i].on ? -1 : 1); click(EOM_HAL_BUTTON_OK);
+        const char* want = full ? "Not changed:\nlow memory." : "Saved!";
+        if (strcmp(ui_toast_get_str(), want)) PROBLEM("Beta Updates from \"%s\" says \"%s\", not \"%s\"", two[i].suffix, ui_toast_get_str(), want);
+        dismiss_toast(); run_ms(50);
+        if (!full) snprintf(url, sizeof url, "%s%s", REMOTE_UPDATE_URL, two[i].on ? "" : "/test");
+        if (strcmp(Config.remote_update_url, url)) PROBLEM("Beta Updates from \"%s\" sets \"%s\"", two[i].suffix, Config.remote_update_url);
+        click(EOM_HAL_BUTTON_BACK); run_ms(50);
+        ui_close_all(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        it = ui_menu_get_nth_item(&UPDATE_MENU, 2);
+        if (!it || (it->label[0] == before) != full) PROBLEM("Beta Updates from \"%s\": the row then says \"%s\"", two[i].suffix, it ? it->label : "missing");
+    }
+    static const struct { char* url; const char* want; } other[] = {
+        { "https://example.org/feed", "Your own update\naddress is set." }, { "", "Online updates are\nturned off." }, { NULL, "Online updates are\nturned off." } };
+    for (int i = 0; i < 3; i++) {
+        reset_device(); Config.remote_update_url = other[i].url;
+        open_main_screen(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
+        cursor_to(2); click(EOM_HAL_BUTTON_OK);
+        if (strcmp(ui_toast_get_str(), other[i].want)) PROBLEM("Beta Updates with another address says \"%s\"", ui_toast_get_str());
+        if (i < 2) shot("update", "Update", "Update  Beta Updates, %s", i ? "updates off" : "an address of one's own");
+        if (Config.remote_update_url != other[i].url) PROBLEM("Beta Updates changes an address the user set");
+    }
     reset_device();
 }
 /* Update Plugins: what it does not interrupt, what it finds, and how it ended. */
@@ -1150,6 +1197,7 @@ int main(int argc, char** argv) {
         check_phone_question();
         check_port_scan();
         check_update_messages();
+        check_beta_updates();
         check_update_plugins();
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");

@@ -55,6 +55,16 @@ const char* update_feed_image_url(const cJSON* feed) {
     return NULL;
 }
 
+update_channel_t update_feed_channel(const char* url, const char* project) {
+    if (url == NULL || url[0] == '\0') return UPDATE_CHANNEL_OFF;
+    size_t len = strlen(project);
+    if (strncmp(url, project, len) != 0) return UPDATE_CHANNEL_OWN;
+    const char* rest = url + len;
+    if (strcmp(rest, "") == 0 || strcmp(rest, "/") == 0) return UPDATE_CHANNEL_STABLE;
+    if (strcmp(rest, "/test") == 0 || strcmp(rest, "/test/") == 0) return UPDATE_CHANNEL_BETA;
+    return UPDATE_CHANNEL_OWN;
+}
+
 const char* update_feed_string(const cJSON* feed, const char* key) {
     const cJSON* item = cJSON_IsObject(feed) ? cJSON_GetObjectItemCaseSensitive(feed, key) : NULL;
     return cJSON_IsString(item) && item->valuestring != NULL ? item->valuestring : "?";

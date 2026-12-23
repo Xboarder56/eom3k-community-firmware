@@ -212,7 +212,16 @@ const TREE = [
       'ssl_cacert_path', 'ssl_prvtkey_path'],
     subs: [{ title: 'Phone Link', rows: ['phone_link_on'], web: ['phone_link_lease_ms'] }],
   },
-  { title: 'Update', rows: [], web: ['remote_update_url'] },
+  {
+    title: 'Update',
+    rows: [
+      // Not in the Bluetooth build: its Device page has no updates.
+      // @ws-begin
+      { row: 'Beta Updates', text: 'Also offers versions that are still being tested: on the Device page.', btn: 'Device', go: 'device' },
+      // @ws-end
+    ],
+    web: ['remote_update_url'],
+  },
   {
     title: 'System Info',
     rows: [{ row: 'System Info', name: 'Firmware and device', text: 'Version, memory, card and clock: on the Device page.', btn: 'Device', go: 'device' }],

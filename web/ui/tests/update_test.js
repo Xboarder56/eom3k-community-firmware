@@ -67,7 +67,7 @@ async function open(dev, feed, vp) {
   return page;
 }
 const box = (page) => page.locator('#fw-update');
-const line = (page) => page.locator('#fw-update p').textContent();
+const line = (page) => page.locator('#fw-update > p').textContent();
 const button = (page, text) => box(page).locator('button', { hasText: new RegExp('^' + text + '$') });
 const modal = (page) => page.locator('.modal');
 const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
@@ -128,6 +128,72 @@ test('check: asked for only on a tap, newer, same, unreadable', async () => {
   check('check: the test channel is asked when the device is on it', /2\.1\.4-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /test/version.txt', page.asked);
   check('check: nothing else was asked, nothing sent to the device', !page.other.length && !(await sent(dev)).length, page.other);
   check('check: no page errors', !page.errors.length, page.errors);
+});
+
+test('beta updates: the switch is the update address', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, '2.1.4');
+  const sw = page.locator('#fw-beta');
+  const url = async () => (await dev.state()).config.remote_update_url;
+  const text = () => box(page).locator('.field p').textContent();
+  await sw.waitFor({ timeout: 8000 });
+  check('beta: off at the project\'s address, with what it means', !(await sw.isChecked()) && await sw.isEnabled() && /still being tested.*keep your version/.test(await text()), await text());
+  check('beta: the name belongs to the switch', await page.getByRole('switch', { name: 'Beta updates' }).count() === 1);
+  await shot(page, 'beta-off');
+  await button(page, 'Check for updates').click();
+  await says(page, /2\.1\.4 is available/);
+  await sw.click();
+  check('beta: on: the device has the test address', await until(async () => (await url()) === FEED + '/test'), await url());
+  check('beta: on: said', await until(async () => /Beta updates are on\./.test(await toasts(page))), await toasts(page));
+  check('beta: what the other address offered is gone', !(await button(page, 'Update').isVisible()) && !(await box(page).locator('p').first().isVisible()));
+  page.asked = [];
+  page.feed = '2.1.5-rc.1';
+  await button(page, 'Check for updates').click();
+  check('beta: on: the check asks there', /2\.1\.5-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /test/version.txt', page.asked);
+  await shot(page, 'beta-on');
+  await button(page, 'Update').click();
+  check('beta: on: no warning about a foreign address', !/does not come from/.test(await modal(page).innerText()));
+  await modal(page).locator('button', { hasText: 'Cancel' }).click();
+  await page.reload();
+  await sw.waitFor({ timeout: 8000 });
+  check('beta: on after a reload', await until(() => sw.isChecked()));
+  await sw.click();
+  check('beta: off again: the project\'s address', await until(async () => (await url()) === FEED), await url());
+  // Changed elsewhere (the device's menu, another page), and the forms with a slash at the end.
+  for (const [u, on, can, why] of [['/test', true, true, /still being tested/], ['/', false, true, /still being tested/], ['/test/', true, true, /still being tested/], [null, false, false, /turned off/], ['https://elsewhere.example/feed', false, false, /an address of your own/]]) {
+    const v = u === null ? '' : u[0] === '/' ? FEED + u : u;
+    await dev.set('cfg_remote_update_url=' + encodeURIComponent(v));
+    await page.reload();
+    await sw.waitFor({ timeout: 8000 });
+    check('beta: at "' + v + '": ' + (on ? 'on' : 'off') + (can ? '' : ', and not to be changed here'), await until(async () => (await sw.isChecked()) === on && (await sw.isEnabled()) === can && why.test(await text())), [await sw.isChecked(), await sw.isEnabled(), await text()]);
+    check('beta: at "' + v + '": the address stays', (await url()) === v, await url());
+  }
+  await shot(page, 'beta-own');
+  check('beta: no page errors', !page.errors.length, page.errors);
+});
+
+test('beta updates: locked, no card, phone size, the row in Settings', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, '2.1.4', { width: 360, height: 740 });
+  const sw = page.locator('#fw-beta');
+  await sw.waitFor({ timeout: 8000 });
+  await sw.scrollIntoViewIfNeeded();
+  await shot(page, 'beta-phone');
+  check('beta: phone: no sideways scrolling', (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  await dev.set('lock=1');
+  await sleep(600);
+  await sw.click();
+  check('beta: locked: refused, said, and the switch shows what is', await until(async () => /Locked/.test(await toasts(page)) && !(await sw.isChecked())) && (await dev.state()).config.remote_update_url === FEED, await toasts(page));
+  await dev.set('lock=0&sd=0');
+  await sleep(600);
+  await sw.click();
+  check('beta: no card: in use, but not saved', await until(async () => /not saved/.test(await toasts(page))) && (await sw.isChecked()), await toasts(page));
+  await page.evaluate(() => (location.hash = '#settings'));
+  await page.locator('#p-settings [data-row="Beta Updates"]').waitFor({ state: 'attached', timeout: 20000 });
+  await page.evaluate(() => document.querySelectorAll('#p-settings details').forEach((d) => (d.open = true)));
+  await page.locator('#p-settings [data-row="Beta Updates"] button').click();
+  check('beta: the row in Settings leads to the switch', await until(() => sw.isVisible()));
+  check('beta: no page errors there', !page.errors.length, page.errors);
 });
 
 test('online: from the tap to the new version', async () => {

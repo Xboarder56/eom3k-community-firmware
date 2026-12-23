@@ -1,11 +1,15 @@
+#include "config.h"
 #include "menus/common.h"
 #include "menus/plugin_update_menu.h"
 #include "esp_log.h"
+#include "ui/input.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "update_manager.h"
 #include "update_session.h"
 #include "util/i18n.h"
+#include "util/update_feed.h"
+#include <stdio.h>
 #include <string.h>
 
 static const char* TAG = "update_menu";
@@ -97,10 +101,45 @@ static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_ME
     ui_toast_clear();
 }
 
+// Beta Updates is no setting of its own: it is which of the project's two addresses
+// remote_update_url holds. Read afresh each time the menu opens (the web page can change it too).
+static bool beta_updates;
+
+static void on_beta_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
+    if (!final) return;
+    char url[128];
+    snprintf(url, sizeof(url), "%s%s", REMOTE_UPDATE_URL, value ? "/test" : "");
+    set_config_value("remote_update_url", url, NULL);
+    beta_updates = update_feed_channel(Config.remote_update_url, REMOTE_UPDATE_URL) == UPDATE_CHANNEL_BETA;
+    if (beta_updates != (value != 0)) {
+        ui_toast("%s", _("Not changed:\nlow memory."));
+        return;
+    }
+    on_config_save(value, final, arg);
+}
+
+static const ui_input_toggle_t BETA_UPDATES_INPUT = {
+    ToggleInputValues("Beta Updates", &beta_updates, on_beta_save),
+    .input.help = "Also offer versions that are still being tested. They can have faults. "
+                  "When you turn this off, you keep your version until a newer final one is out.",
+};
+
+static void add_beta_row(const ui_menu_t* m) {
+    update_channel_t channel = update_feed_channel(Config.remote_update_url, REMOTE_UPDATE_URL);
+    beta_updates = channel == UPDATE_CHANNEL_BETA;
+    ui_menu_item_t* item = ui_menu_add_input(m, (ui_input_t*)&BETA_UPDATES_INPUT);
+    if (item == NULL || channel == UPDATE_CHANNEL_STABLE || channel == UPDATE_CHANNEL_BETA) return;
+    // An address the user set, or cleared to turn online updates off, is not overwritten from here.
+    item->on_select = NULL;
+    item->why_disabled = channel == UPDATE_CHANNEL_OFF ? _("Online updates are\nturned off.")
+                                                       : _("Your own update\naddress is set.");
+}
+
 static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     // Selecting it first stops the motor and accessories and saves a recording (prepare_update).
     ui_menu_add_item(m, _("Check for Updates"), prepare_update, NULL);
     ui_menu_add_item(m, _("Update Plugins"), plugin_update_menu_select, NULL);
+    add_beta_row(m);
 }
 
 static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
