@@ -560,8 +560,8 @@ demo page too.
 it instead of the built-in page while the card is free (no session, no recording, no update);
 otherwise, or when the file is not gzip, it serves the built-in one, at the same `/`. Remove the
 file and restart to go back. This is a development aid only: the file is read on the web server's
-task without the lock that keeps the card from holding up the screen, so a page load from the card
-can delay the control loop's screen updates. Without the file, a page load never touches the card. To try a page against a device without copying
+task, and a screen update of the control loop waits for a read that is under way, for up to two ticks
+(20 ms). Without the file, a page load never touches the card. To try a page against a device without copying
 it, open the mock's development build with `http://127.0.0.1:8080/?ws=<device address>`.
 
 The firmware side is `src/system/web_ui.c`. It has no route of its own: the WebSocket handler at `/`

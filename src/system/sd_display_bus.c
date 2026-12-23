@@ -5,11 +5,11 @@
 #include "freertos/task.h"
 
 enum {
-    // The longest pause of a background writer for the screen, in ticks of 10 ms. The main loop comes
-    // round to a waiting frame in one or two; with 2 or 3 here it often just missed the pause.
+    // The longest pause of a background writer for the screen, in ticks of 10 ms; it ends as soon as the
+    // frame is out. The main loop comes round to it in one or two; with 2 or 3 here it often just missed it.
     ROOM_TICKS = 4,
     // After a pause, whether the frame came or not, a writer works on for this long before the next: a save
-    // takes about a third longer, and at most 1.8 times as long plus one pause, however slow the main loop.
+    // takes about a fifth longer, and at most 1.8 times as long plus one pause, however slow the main loop.
     WORK_TICKS = 5,
     // How long the screen waits for a card command while no background writer has a file under way.
     WAIT_TICKS = 2,
