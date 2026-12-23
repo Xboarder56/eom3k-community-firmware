@@ -405,6 +405,24 @@ async function main() {
     const soon = lg.filter((e) => isCal(e) && e.t > tb + 150 && e.t < tb + 900);
     const later = lg.filter((e) => isCal(e) && e.t >= tb + 900);
     check('calibration: after ble_busy the polls pause for a second, then go on', soon.length === 0 && later.length >= 1, [soon.length, later.length, t1]);
+
+    // ---- the plain Calibrate Limit over Bluetooth: to the result, and Apply ----
+    await fake(page, 'set({ runMs: 0 })');
+    await fake(page, 'other({ calibrate: { action: "abort" } })');
+    await fake(page, 'other({ configSet: { cal_enabled: false, sensitivity_threshold: 160 } })');
+    const cardHas = (re, ms) => waitFor(async () => re.test(await page.locator('#cal-card').innerText()), ms);
+    await cardHas(/Calibration stopped/, 5000);
+    await page.locator('#cal-card button:has-text("Close")').click();
+    check('calibrate limit: offered over Bluetooth', await cardHas(/Stay still for 8 s/, 8000), await page.locator('#cal-card').innerText());
+    await page.locator('#cal-card button:has-text("Calibrate")').click();
+    const got = await cardHas(/Suggested limit \d+/, 40000);
+    check('calibrate limit: a result over Bluetooth', got, await page.locator('#cal-card').innerText());
+    if (got) {
+      await sleep(900);
+      await page.locator('#cal-card button:has-text("Apply")').click();
+      const said = await waitFor(async () => /Arousal Limit set to \d+\./.test((await page.locator('.toast').allTextContents()).join()), 8000);
+      check('calibrate limit: Apply over Bluetooth', said, await page.locator('.toast').allTextContents());
+    }
     await ctx.close();
   }
 

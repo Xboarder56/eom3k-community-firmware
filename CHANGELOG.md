@@ -60,6 +60,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   page too.
 - **Four vibration modes, experimental:** Tide, Staircase, Heartbeat and Surge. They stop at the limit like
   Ramp/Stop.
+- **Calibrate Limit on the web page** (Live page), also without Limit Scaling.
 - **Pulses for a valve on the motor output,** up to 1000 beats a minute. Only if a plugin asks for them
   (SeriousKit Pulse). Untested on hardware.
 - **Phone Link, experimental:** control over Bluetooth, without Wi-Fi, from Chrome on an Android phone, or
@@ -210,6 +211,11 @@ of it with the firmware's own code, and not yet tried on a device.
   updates them ([doc/UserGuide.md](doc/UserGuide.md#updating-the-plugins)). Only with the motor off and no
   session, recording or lock. A power cut leaves the old plugin or the new one. A plugin that comes with a
   warning has to be updated on the web page the first time.
+- **Calibrate Limit on the web page, without Limit Scaling** (Live page, folded under the chart). It shows
+  the same steps as the device and suggests an Arousal Limit; **Apply** sets it, nothing else does. The
+  motor stays off: the motor check is on the device only. Stop, or any button on the device, ends it. The
+  button in Settings used to lead to a page that could not start it
+  ([doc/UserGuide.md](doc/UserGuide.md#calibrate-limit)).
 - **Plugin settings on the web page:** open a plugin under **Installed** (Plugins). Its settings and **Remove**
   are there, also texts the device's menu cannot edit, such as a lock plugin's Timer Address. While the
   controls are locked, a plugin can only be turned off. Turning off the plugin that has the motor stops the motor, and turning off the one that locked the controls
@@ -466,6 +472,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - `sdCard` in `getState` turns `false` when a card that was taken out is noticed.
 - `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
 - A reply that the network took only in part is finished, or the connection is closed.
+- **`calibrate`** runs the plain Calibrate Limit with `"plain": true` (feature `calibrateLimit`). Without it
+  the command is as before.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
   `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink`, `cores`,
   `cpu`, `pluginGapMaxMs` and `pluginGapMaxAt` in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A

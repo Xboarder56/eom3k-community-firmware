@@ -81,7 +81,7 @@ build supports (since 2.1.1):
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
-                 "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary"],
+                 "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary", "calibrateLimit"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -107,7 +107,8 @@ but `stop`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` and unlocking (`s
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
-(except turning a plugin off) and starting `calibrate` are refused with `locked` while it holds.
+(except turning a plugin off), starting `calibrate` and its `apply` with a `limit` are refused with `locked`
+while it holds.
 
 **Frame size.** Inbound frames larger than `maxFrame` bytes (4096) are answered with
 `{"error": "Frame too large", "code": "frame_too_large"}` and the connection is closed. A full
@@ -1097,7 +1098,8 @@ event for every valid request, and for every mark set with the knob (`record_kno
 Since 2.1.1 (feature `calibrate`). Runs the pressure calibration of Limit Scaling
 (`cal_enabled`; doc/Configuration.md, "Pressure calibration") from a client: the same steps as
 "Calibrate Limit" on the device with Limit Scaling on (20 s at rest, then three firm clenches at least 2 s apart; the
-motor stays off), on the device's screen. Takes `{"action": ...}` and supports `nonce`:
+motor stays off), on the device's screen. Since 2.1.3 (feature `calibrateLimit`) it also runs the plain
+"Calibrate Limit", with Limit Scaling off: see below. Takes `{"action": ...}` and supports `nonce`:
 
 - `"status"`: the state, nothing changes.
 - `"start"`: open the calibration page on the device and start measuring. Refused with `code`
@@ -1105,13 +1107,27 @@ motor stays off), on the device's screen. Takes `{"action": ...}` and supports `
   `locked` (controls locked), `installing` (a `pluginInstall` is under way), `updating`, or `busy`
   (a calibration is measuring, or an earlier request has not been taken yet).
 - `"abort"`: while measuring, stop (the page shows the failure, `failure` `aborted`); otherwise
-  close the page. Not an error when nothing is open. Any button on the device also stops it.
+  close the page. Not an error when nothing is open. Any button on the device also stops a run that a
+  client started.
 - `"apply"`: use the result on the page, as APPLY on the device: stores `cal_clench`, `cal_rest`,
   `cal_noise` (and `cal_ref_clench` if it is 0) and saves. Refused with `cal_disabled`, or
   `no_result` if there is no result that can be used (none, rejected or already applied).
 - `"setReference"`: make the last stored clench the reference (`cal_ref_clench` = `cal_clench`, so
   the scale is x1 from now on) and save. Refused with `cal_disabled`, or `no_calibration` if none
   has been stored.
+
+**Without Limit Scaling** (since 2.1.3, feature `calibrateLimit`; doc/Configuration.md, "Calibrating
+your limit"): 8 s at rest, three squeezes, and a suggested Arousal Limit. The motor stays off: the
+motor check at the end is only for a run started on the device. A client says that it means this run:
+
+- `{"action": "start", "plain": true}`: refused as `start` above, but with `cal_enabled` if Limit
+  Scaling is on, and with `no_readings` during a pressure sensor fault.
+- `{"action": "apply", "limit": 172}`: as APPLY on the device: makes the suggested limit the Arousal
+  Limit and saves. `limit` is the `suggested` the client showed; with another one there by now, or
+  none, it is refused with `no_result` and nothing changes. Also refused with `cal_enabled`, and with
+  `locked` while the controls are locked. It also takes the result of a run started on the device.
+
+`start` without `plain` and `apply` without `limit` mean the pressure calibration, as before.
 
 `start`, `abort` and `apply` are carried out at the next step of the control loop; the reply does
 not wait and shows the state from before, with `"pending": true`. Poll `"status"`.
@@ -1133,8 +1149,12 @@ result gives, before it is held to 500..2000) and `reject`: `""` if it can be us
 `clipped` (a squeeze reached the top of the sensor), `small` (squeezes under 50 counts), `noisy`
 (rest noise over a fifth of the squeeze), `uneven` (the largest squeeze over twice the smallest)
 or `out_of_range` (the scale is outside x0.5..x2). A rejected result changes nothing.
+Without Limit Scaling `smallest`, `largest` and `maxReading` are 0, and `result` has (since 2.1.3)
+`suggested` (the suggested limit), `limit` (the Arousal Limit now) and `warnings`, the "!" lines of
+the device's screen: any of `not_counted` (the squeezes are under `arousal_peak_min_amplitude`: with
+it the motor would never stop), `near_ceiling`, `noise_high` and `detector_busy` ("Detector not idle").
 
-When a result is applied while an SD-card recording runs, the next row gets `calibration` in its
+When a pressure calibration is applied while an SD-card recording runs, the next row gets `calibration` in its
 `events` column.
 
 **Example:**
@@ -1151,6 +1171,14 @@ A later `status` during the squeezes:
 "calibrate": { "phase": "squeeze", "scaleRun": true, "pending": false, "squeezes": 1,
                "remainingMs": 12400, "rise": 12, "riseNeeded": 50, "prompt": "clench",
                "enabled": true, "scalePermille": 1000 }
+```
+The result without Limit Scaling:
+```json
+"calibrate": { "phase": "result", "scaleRun": false, "pending": false,
+               "result": { "rest": 2870, "noise": 9, "squeeze": 172, "smallest": 0, "largest": 0,
+                           "maxReading": 0, "suggested": 172, "limit": 160, "warnings": [],
+                           "applied": false },
+               "enabled": false, "scalePermille": 1000 }
 ```
 
 ### `recordingStart` and `recordingStop`

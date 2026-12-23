@@ -55,7 +55,8 @@ each answering JSON:
                                      known content on the card: fixture_csv)
                                      knobcolor=rrggbb (the knob light, as a plugin's set_led_color;
                                      automatic mode sets it again at the next step),
-                                     calrest=ms (the rest step of a calibration: default 20000),
+                                     calrest=ms (the rest step of a calibration: default 20000, or
+                                     8000 without Limit Scaling; 0: the default),
                                      calfast=1 (the pretend user clenches every second during a
                                      calibration: trains, then too_fast; default every 2.5 s),
                                      calreject=<reason> (the next result is rejected with it:
@@ -63,6 +64,10 @@ each answering JSON:
                                      (no clenches at all: no_squeeze after 15 s)
                                      calnomem=1 (the next start fails at once, short of memory),
                                      calopen=1 (Calibrate Limit just opened on the device; 0: closed)
+                                     calmotor=ask|run (a run started on the device is at its motor
+                                     check), calwarn=<names> (with commas: the warnings of the next
+                                     result without Limit Scaling), nocalplain=1 (firmware that runs
+                                     it only with Limit Scaling)
                                      failreads=N (the next N of info, streamReadings, getState,
                                      configList and configSchema are answered no_memory),
                                      toperror=<command> (the next such command is answered with a
@@ -115,6 +120,7 @@ FEATURES = [
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
     "configResult", "firmwareUpdate", "motorPulse", "logGetBinary",
+    "calibrateLimit",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -322,7 +328,7 @@ class Device:
         self.log_frames = []
         self.hooks = {"sd": True, "pack": True, "slowcard": False, "race": False, "retake": False, "corrupt": 0,
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "cpu": "12,20,34,41,28,33,4,9", "plugingap": "30", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
-                      "calrest": 20000, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
+                      "calrest": 0, "calwarn": "", "nocalplain": False, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
                       "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
         self.fwjob = None  # the firmware update under way (firmwareUpload, firmwareOnline)
@@ -515,7 +521,10 @@ class Device:
     CAL_GAP_MS = 2000
 
     def cal_measuring(self):
-        return self.cal["phase"] in ("rest", "squeeze")
+        return self.cal["phase"] in ("rest", "squeeze", "motorAsk", "motorRun")
+
+    def cal_rest_ms(self):
+        return self.hooks["calrest"] or (20000 if self.cal["scaleRun"] else 8000)
 
     def cal_fail(self, why):
         self.cal["phase"] = "failed"
@@ -527,13 +536,23 @@ class Device:
             w = c["want"]
             c["want"] = None
             c["pending"] = False
+            plain = w == "startPlain"
+            if plain:
+                w = "start"
+            if w == "applyLimit":
+                r = c.get("result")
+                if c["phase"] == "result" and not c["scaleRun"] and r["suggested"] == c["asked"] and not self.config.get("cal_enabled"):
+                    self.config["sensitivity_threshold"] = r["suggested"]
+                    c["phase"] = "off"  # the device leaves the page
+                    asyncio.get_running_loop().call_later(0.3, self.saved)
+                return
             if w == "start" and self.hooks["calnomem"]:
                 # As calibration_begin(): opened, then failed before it was a run with Limit Scaling.
                 self.hooks["calnomem"] = False
                 c.update(phase="failed", scaleRun=False, failure="no_memory")
                 return
             if w == "start":
-                c.update(phase="rest", scaleRun=True, squeezes=0, stepStart=now, result=None, failure="",
+                c.update(phase="rest", scaleRun=not plain, squeezes=0, stepStart=now, result=None, failure="",
                          sizes=[], peak=0, max=0, rest=[], rise=0, onset=None, last_onset=-10 ** 9,
                          pending_h=None, in_train=False, trains=0, next_clench=0)
                 self.squeeze = None  # this reading may still carry an ordinary clench: not rest
@@ -560,18 +579,24 @@ class Device:
             return self.cal_fail("motor_on")
         if self.lock_state.get("locked"):
             return self.cal_fail("locked")
+        if self.sensor_fault and not c["scaleRun"]:
+            return self.cal_fail("no_readings")
+        if c["phase"] in ("motorAsk", "motorRun"):
+            return
         if c["phase"] == "rest":
             c["rest"].append(p)
-            if now - c["stepStart"] >= self.hooks["calrest"]:
+            if now - c["stepStart"] >= self.cal_rest_ms():
                 rest = c["rest"]
                 c["restLevel"] = sum(rest) / len(rest)
                 c["noise"] = max(1, int(max(rest) - min(rest)))
-                c["need"] = max(50, 4 * c["noise"])
+                c["need"] = max(50 if c["scaleRun"] else 15, 4 * c["noise"])
                 c.update(phase="squeeze", stepStart=now, next_clench=now + 1500)
             return
         rise = int(p - c["restLevel"])
         c["rise"] = max(0, rise)
         need = c["need"]
+        if not c["scaleRun"]:
+            return self.cal_step_plain(now, rise)
         if rise >= need:
             if c["onset"] is None:
                 c["onset"] = now
@@ -615,17 +640,38 @@ class Device:
         elif now - c["stepStart"] >= self.CAL_SQUEEZE_MS:
             self.cal_fail("too_fast" if c["in_train"] else "no_squeeze")
 
+    def cal_step_plain(self, now, rise):
+        """Without Limit Scaling: a rise that comes down again is a squeeze, however close."""
+        c = self.cal
+        if rise >= c["need"]:
+            c["peak"] = max(c["peak"], rise)
+        elif c["peak"] and rise <= c["need"] // 2:
+            c["sizes"].append(c["peak"])
+            c.update(peak=0, squeezes=len(c["sizes"]), stepStart=now)
+        if len(c["sizes"]) >= 3:
+            mid = sorted(c["sizes"])[1]
+            pct = max(25, min(300, self.config.get("calibrate_limit_percent", 100)))
+            c["result"] = {"rest": int(c["restLevel"]), "noise": c["noise"], "squeeze": mid, "smallest": 0, "largest": 0,
+                           "maxReading": 0, "suggested": max(10, min(2048, mid * pct // 100)),
+                           "warnings": [w for w in self.hooks["calwarn"].split(",") if w], "applied": False}
+            self.hooks["calwarn"] = ""
+            c["phase"] = "result"
+        elif now - c["stepStart"] >= self.CAL_SQUEEZE_MS:
+            self.cal_fail("not_released" if c["peak"] else "no_squeeze")
+
     def cal_status(self):
         c = self.cal
         out = {"phase": c["phase"], "scaleRun": c["scaleRun"], "pending": c["pending"]}
         now = self.millis()
-        if self.cal_measuring():
+        if c["phase"] in ("rest", "squeeze"):
             out["squeezes"] = c["squeezes"]
-            out["remainingMs"] = max(0, (self.hooks["calrest"] if c["phase"] == "rest" else self.CAL_SQUEEZE_MS) - (now - c["stepStart"]))
+            out["remainingMs"] = max(0, (self.cal_rest_ms() if c["phase"] == "rest" else self.CAL_SQUEEZE_MS) - (now - c["stepStart"]))
         if c["phase"] == "squeeze":
             out["rise"] = c["rise"]
             out["riseNeeded"] = c["need"]
-            if c["onset"] is not None:
+            if not c["scaleRun"]:
+                pass  # the device says one thing throughout
+            elif c["onset"] is not None:
                 out["prompt"] = "hold"
             elif c["in_train"] and now - c["last_onset"] < 2 * self.CAL_GAP_MS:
                 out["prompt"] = "tooFast"
@@ -637,6 +683,8 @@ class Device:
             out["failure"] = c["failure"]
         if c["phase"] == "result":
             out["result"] = dict(c["result"])
+            if not c["scaleRun"]:
+                out["result"]["limit"] = self.config["sensitivity_threshold"]
         out.update(enabled=bool(self.config.get("cal_enabled")), scalePermille=self.scale_permille())
         return out
 
@@ -646,8 +694,13 @@ class Device:
         cfg = self.config
         if action == "status":
             return self.cal_status()
+        # As the firmware: "plain" with start, "limit" with apply, mean the run without Limit Scaling.
+        limit = arg.get("limit") if action == "apply" else None
+        plain = not self.hooks["nocalplain"] and (limit is not None or (action == "start" and arg.get("plain") is True))
+        if plain and cfg.get("cal_enabled"):
+            raise Refused("cal_enabled", "Limit Scaling (cal_enabled) is on")
         if action == "start":
-            if not cfg.get("cal_enabled"):
+            if not plain and not cfg.get("cal_enabled"):
                 raise Refused("cal_disabled", "Limit Scaling (cal_enabled) is off")
             if self.mode != 0:
                 raise Refused("not_manual", "Switch to manual mode first")
@@ -659,11 +712,19 @@ class Device:
                 raise Refused("installing", "A plugin is being installed")
             if self.cal_measuring() or cal["want"]:
                 raise Refused("busy", "A calibration is running")
+            if plain and self.sensor_fault:
+                raise Refused("no_readings", "The pressure sensor gives no readings")
+        elif action == "apply" and plain:
+            if self.lock_state.get("locked"):
+                raise Refused("locked", "The controls are locked")
+            r = cal.get("result")
+            if cal["phase"] != "result" or cal["scaleRun"] or r["suggested"] != limit:
+                raise Refused("no_result", "No such result to apply")
         elif action == "apply":
             if not cfg.get("cal_enabled"):
                 raise Refused("cal_disabled", "Limit Scaling (cal_enabled) is off")
             r = cal.get("result")
-            if cal["phase"] != "result" or not r or r["reject"] or r["applied"]:
+            if cal["phase"] != "result" or not cal["scaleRun"] or not r or r["reject"] or r["applied"]:
                 raise Refused("no_result", "No result to apply")
         elif action == "setReference":
             if not cfg.get("cal_enabled"):
@@ -678,7 +739,8 @@ class Device:
         if cal["want"]:
             raise Refused("busy", "An earlier request has not been taken yet")
         before = self.cal_status()
-        cal["want"] = action
+        cal["want"] = {"start": "startPlain", "apply": "applyLimit"}[action] if plain else action
+        cal["asked"] = limit
         cal["pending"] = True
         before["pending"] = True
         return before
@@ -810,6 +872,7 @@ class Device:
                 "fwVersion": self.fw, "apiLevel": 1,
                 "features": [f for f in FEATURES if not (f == "stop" and self.hooks["nostop"])
                              and not (f == "statePlugins" and self.hooks["nostateplugins"])
+                             and not (f == "calibrateLimit" and self.hooks["nocalplain"])
                              and not (f == "configResult" and self.hooks["noconfigresult"])
                              and not (f == "pluginConfig" and self.hooks["nopluginconfig"])
                              and not (f == "firmwareUpdate" and self.hooks["nofirmware"])], "readingsMaxHz": 50,
@@ -1684,7 +1747,7 @@ def mock_hook(path, q):
             elif k == "lock":
                 d.lock_state = {"locked": v == "1", "reason": one.get("reason", "Session running") if v == "1" else ""}
                 d.emit_event("lock_changed", int(v == "1"), **d.lock_state)
-            elif k in ("sd", "slowcard", "race", "retake", "synced", "pack", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem",
+            elif k in ("sd", "slowcard", "race", "retake", "synced", "pack", "nostop", "nostateplugins", "nopluginconfig", "btfail", "nosensorfault", "savefail", "noconfigresult", "calnomem", "nocalplain",
                        "nofirmware", "fwbad", "fwback"):
                 d.hooks[k] = v == "1"
             elif k in ("button", "knob"):
@@ -1707,7 +1770,9 @@ def mock_hook(path, q):
                 d.fw = v
             elif k == "calopen":
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
-            elif k in ("calreject", "toperror", "fwend", "fwonline", "cores", "cpu", "plugingap"):
+            elif k == "calmotor":
+                d.cal.update(phase="motorAsk" if v == "ask" else "motorRun", scaleRun=False)
+            elif k in ("calreject", "calwarn", "toperror", "fwend", "fwonline", "cores", "cpu", "plugingap"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:

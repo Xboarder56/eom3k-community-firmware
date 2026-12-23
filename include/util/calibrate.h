@@ -28,6 +28,9 @@ extern "C" {
  * the rest step lasts CALIBRATE_SCALE_REST_MS, there is no motor check (SQUEEZE goes straight to
  * RESULT), and the result is checked for use as a scale (calibrate_judge_scale).
  *
+ * A plain run that a client started (params.client_run) has no motor check either: SQUEEZE goes
+ * straight to RESULT, and the motor stays off whatever is called.
+ *
  * This code never touches the motor. calibrate_wants_motor() is true in MOTOR_RUN and in no
  * other phase; MOTOR_RUN is entered only by calibrate_answer_motor(run = true), and left after
  * CALIBRATE_MOTOR_MS at the latest, by time alone.
@@ -131,6 +134,9 @@ typedef struct {
     bool scale_mode;
     // Pressure calibration: the reference squeeze size (cal_ref_clench), 0 for none.
     int ref_clench;
+    // A plain Calibrate Limit started by a client (WebSocket "calibrate"): no motor check, and any
+    // button on the device stops it (calibrate_any_button_stops).
+    bool client_run;
 } calibrate_params_t;
 
 typedef struct {
@@ -250,6 +256,18 @@ unsigned long calibrate_rest_ms(const calibrate_t* c);
 
 /** True from begin to the end of the measuring steps: REST, SQUEEZE, MOTOR_ASK, MOTOR_RUN. */
 bool calibrate_measuring(const calibrate_t* c);
+
+/**
+ * True for a run that any button on the device stops while it measures: a pressure calibration, and
+ * a run a client started. In the others only BACK leaves.
+ */
+bool calibrate_any_button_stops(const calibrate_t* c);
+
+/**
+ * True if a client that asks for `limit` may have it: the result of a plain run is there, and it
+ * suggests just that. Another run may have ended since the client showed its suggestion.
+ */
+bool calibrate_suggests(const calibrate_t* c, int limit);
 
 /** Milliseconds left of a timed step (REST, MOTOR_RUN, the wait for a squeeze), else 0. */
 unsigned long calibrate_remaining_ms(const calibrate_t* c, unsigned long now_ms);

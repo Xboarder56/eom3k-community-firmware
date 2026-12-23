@@ -243,6 +243,13 @@ The suggestion is a starting point, not a measurement of your edge. Adjust from 
 knob. The squeezes during calibration are real squeezes to the rest of the device: arousal rises
 and plugins see them.
 
+**From the web page** (*2.1.3*): the Live page's **Calibrate Limit** section (folded, under the chart)
+runs the same steps, without the motor check. The device shows them on its screen too. **Stop** on the
+page, or any button on the device, ends it. At the end the page shows "Suggested limit" with the
+limit now, and any warning. **Apply** sets and saves it, like APPLY on the device, which works as well.
+Discard, or closing the page, changes nothing. It cannot start during a session, with the motor on, or
+while the buttons are locked.
+
 #### Limit Scaling (pressure calibration)
 
 Main Menu > Edging Settings > Sensor & Scaling > **Limit Scaling**. Off by default; with
@@ -262,8 +269,8 @@ uneven, or a scale outside x0.5 to x2), APPLY is not offered and the last good c
 **Set Reference** (below Limit Scaling) makes your last clench the reference, so the scale is x1
 again: use it after you set a new Arousal Limit. The scale is kept across restarts.
 
-**From the web page:** the Live page's Limit Scaling section (folded, under the chart) runs the
-same calibration. It lists what has to hold first (Limit Scaling on, manual mode, motor off, the buttons unlocked), and while
+**From the web page:** with Limit Scaling on, the Live page's Calibrate Limit section runs the
+same calibration. It lists what has to hold first (manual mode, motor off, the buttons unlocked), and while
 it measures it shows the step, the device's prompt ("Clench now", "Relax", "Too fast") and a bar
 with your clench against the rise that counts. The device shows it on its screen at the same time,
 and any button there stops it. The result shows the same values as the device's screen, with the

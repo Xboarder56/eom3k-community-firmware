@@ -529,6 +529,8 @@ void test_cal_warns_when_three_squeezes_do_not_fit_under_the_ceiling(void);
 void test_cal_warns_when_noise_is_over_half_the_gate(void);
 void test_cal_warns_when_the_squeezes_do_not_count(void);
 void test_cal_apply_is_refused_just_after_the_result_appears(void);
+void test_cal_client_run_ends_without_the_motor_check(void);
+void test_cal_client_gets_only_the_suggestion_it_showed(void);
 void test_cal_begin_needs_the_first_screen_and_a_buffer(void);
 void test_cal_remaining_time(void);
 void test_cal_clock_wrap(void);
@@ -1226,6 +1228,8 @@ int main(void) {
     RUN_TEST(test_cal_warns_when_noise_is_over_half_the_gate);
     RUN_TEST(test_cal_warns_when_the_squeezes_do_not_count);
     RUN_TEST(test_cal_apply_is_refused_just_after_the_result_appears);
+    RUN_TEST(test_cal_client_run_ends_without_the_motor_check);
+    RUN_TEST(test_cal_client_gets_only_the_suggestion_it_showed);
     RUN_TEST(test_cal_begin_needs_the_first_screen_and_a_buffer);
     RUN_TEST(test_cal_remaining_time);
     RUN_TEST(test_cal_clock_wrap);
