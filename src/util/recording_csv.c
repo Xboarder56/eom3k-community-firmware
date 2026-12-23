@@ -95,17 +95,23 @@ bool recording_csv_pulse_event(recording_pulse_t* state, const recording_sample_
     return true;
 }
 
+void recording_csv_clean(char* text) {
+    for (char* c = text; *c; c++) {
+        char ch = *c;
+        bool keep = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                    ch == '.' || ch == '+' || ch == '-' || ch == '_';
+        if (!keep) *c = '_';
+    }
+}
+
 void recording_csv_start_event(char* out, size_t size, const char* version) {
     static const char NAME[] = "recording_start=";
     size_t n = 0;
     for (const char* c = NAME; *c && n + 1 < size; c++) out[n++] = *c;
-    for (const char* c = version != NULL ? version : ""; *c && n + 1 < size; c++) {
-        char ch = *c;
-        bool keep = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
-                    ch == '.' || ch == '+' || ch == '-' || ch == '_';
-        out[n++] = keep ? ch : '_';
-    }
+    size_t value = n;
+    for (const char* c = version != NULL ? version : ""; *c && n + 1 < size; c++) out[n++] = *c;
     out[n] = '\0';
+    recording_csv_clean(out + value);
 }
 
 unsigned long recording_csv_elapsed_ms(unsigned long* start_ms, unsigned long tick_ms) {

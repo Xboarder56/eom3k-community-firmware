@@ -73,6 +73,7 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 - **Wi-Fi comes back by itself** after a router restart, and joins the strongest access point. The web
   page also connects on iPhones when the device's name is long.
 - **Web page:** a calmer look with fewer words, and a better layout on phones.
+- **Recordings hold their settings:** the replay page needs only the recording, no config.json.
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
 - **Starts in about 2 seconds** and no longer waits for Wi-Fi: 5 to 8 seconds before, 30 with the router off
   (calculated). The Wi-Fi symbol is a cross until the network is joined.
@@ -277,6 +278,13 @@ of it with the firmware's own code, and not yet tried on a device.
   of the card after a pause (three times at the start), and with the card pulled out, when one read of the
   card could take a second and a settings save could keep the screen still for 2 seconds. Calculated with the
   firmware's own card driver on a computer; not yet tried on a device.
+- **Recordings hold the settings they were made with** (names in the `events` column,
+  [doc/Configuration.md](doc/Configuration.md)), every change while they run, and the plugins that were
+  loaded. Numbers and on/off only: no Wi-Fi name, password or other text. The columns are the same, and
+  older tools skip the new names.
+- **The replay needs only the recording.** The replay page no longer takes a config.json. A recording made
+  before 2.1.3 still opens there, with the default settings and a note; `replay.py` takes its config.json as
+  before. A setting changed during the recording is replayed from its row on.
 - **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
   card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
@@ -367,7 +375,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   phone. When somebody connects meanwhile, the load ends as before (2 seconds after its start, or at once
   when they are over), so a STOP from a page or an app never waits longer for a page load than it did.
   Calculated with the firmware's own code on a computer: the page then arrives with round trips of up to
-  0.5 s, or 0.4 s and a lost packet (0.1 s, or 0.02 s and a lost packet, before). Not yet tried on a device.
+  0.5 s, or 0.4 s and a lost packet (0.1 s, or 0.02 s and a lost packet, before). A browser that opens a
+  second connection of its own gets the 2 seconds only, as before. Not yet tried on a device.
 - Tall clenches were cut off in the charts, by up to 28 %. Gaps without readings were drawn as a straight
   line.
 - Denials and rounds have the same numbers everywhere, and the session time says when the page missed a part.

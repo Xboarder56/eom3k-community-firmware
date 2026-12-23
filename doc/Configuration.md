@@ -589,6 +589,24 @@ digits and `. + - _`, any other character is written as `_`. Recordings from fir
 2.1.1-dev.17 do not have it. A tool that reads the column should skip names it does not know, and
 can compare the version with its own to warn about a recording from another firmware.
 
+Since 2.1.3 a recording also holds the settings it was made with, in the same column, so that a
+[replay](Replay.md) needs no `config.json`:
+
+- `settings=<n>` on the first row: how many settings the list has.
+- `set:<key>=<value>`, n of them, several a row, on that row and the next ones (eight or nine rows in all):
+  the values at the start, as whole numbers, 1 and 0 for on and off. A reader that finds fewer has a
+  very short recording, or a damaged one.
+- Any later `set:<key>=<value>` is a change: it counts from the control step of its row. One made in
+  the first quarter of a second, while the list is written, stands behind the list. If settings
+  change faster than the card takes them, some values in between are left out, never the last.
+- `plugin:<name>=<version>` for each plugin that is loaded, after the list. Characters other than
+  letters, digits and `. + - _` are written as `_`.
+
+These are the settings that decide what the device does in a session, and those needed to read the
+rows: the limit, arousal, the motor and the pauses, the vibration mode, the detector, Sensor
+Sensitivity and the calibration. Only numbers and on/off settings can be in the list: no network
+name, password, address or other text.
+
 ### Marks
 
 A mark is a note in the recording that says "this moment matters". There are two ways to set one:

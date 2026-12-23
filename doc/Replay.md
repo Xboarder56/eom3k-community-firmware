@@ -20,29 +20,30 @@ because of it.
 - This source tree, at the version your device runs (see
   [Which firmware it matches](#which-firmware-it-matches)). You do not need PlatformIO, the
   ESP-IDF or the device.
-- A recording (`log-....csv`) and the `config.json` from the SD card's top folder, as it was when
-  you recorded. See "Recording" in the [User Guide](UserGuide.md) for how to record; "Auto CSV
+- A recording (`log-....csv`) from the SD card's top folder. Since 2.1.3 it holds the settings it was
+  made with. For an older one you also need the `config.json` from the card, as it was when you
+  recorded. See "Recording" in the [User Guide](UserGuide.md) for how to record; "Auto CSV
   Record" and "Knob Marks" make recordings that are easy to replay.
 
 Nothing leaves your computer: the tool opens no network connection and writes only the files you
-ask for. Your `config.json` holds your Wi-Fi password; the tool does not use or print it, but
-mind who you give the file to.
+ask for. A `config.json` holds your Wi-Fi password (a recording never does); the tool does not use or
+print it, but mind who you give the file to.
 
 ## Try it first on a made-up recording
 
 ```
-python3 tools/replay/make_fixture.py demo.csv demo-config.json
-python3 tools/replay/replay.py check demo.csv demo-config.json
+python3 tools/replay/make_fixture.py demo.csv
+python3 tools/replay/replay.py check demo.csv
 ```
 
 The first command writes a synthetic recording (single squeezes, two holds, a train of quick
-squeezes and a series of contractions; no person's data) and its settings. The first run of
+squeezes and a series of contractions; no person's data), with its settings in it. The first run of
 `replay.py` compiles the control code, which takes a few seconds.
 
 ## 1. Check: does the replay reproduce your recording?
 
 ```
-python3 tools/replay/replay.py check log-20270101-203000.csv config.json
+python3 tools/replay/replay.py check log-20270101-203000.csv
 ```
 
 ```
@@ -50,7 +51,7 @@ Recording: demo.csv
   9595 rows, 4:40.0, 34.3 rows a second
   modes: auto 0:00.0-3:40.2, manual 3:40.2-4:40.0
   recorded events: 2 denial, 2 edge, 2 mark1, 1 orgasm
-Settings: demo-config.json
+Settings: in the recording
 Control code: this source tree (...), id ...
 
 Check: does the replay give what the device recorded?
@@ -64,6 +65,12 @@ Check: does the replay give what the device recorded?
 
 PASS: the replay reproduces this recording. What-if runs start from a replay that is known to be right.
 ```
+
+**Settings.** The recording's own are used, and a setting changed while it ran changes in the replay at
+the same row; the tool lists those changes. A recording made before 2.1.3 does not hold them: give its
+`config.json` after it (`check log-....csv config.json`). Without one, or for the settings a cut-off
+file lacks, the firmware's defaults are used, and one line says so. A `config.json` never replaces what
+the recording says; if the two differ, one line names the settings.
 
 The replay feeds every row's pressure to the control code at that row's time and compares what
 comes out with the other columns of the row.
@@ -96,11 +103,11 @@ The exit code is 0 for PASS, 1 for FAIL and 2 when a file or option could not be
 **If it fails**, do not use what-if results for that recording. The usual causes, most likely
 first:
 
-- **The settings are not the ones the recording was made with.** The tool tells you what it can
+- **The settings are not the ones the recording was made with** (one made before 2.1.3). The tool tells you what it can
   see: a limit that differs from the recorded one, a motor faster than `motor_max_speed`, a
   cooldown the cooldown settings do not allow. Put the old value back for the replay with
   `--set name=value`, or, if you changed it during the recording, `--at SECONDS:name=value`.
-- **The limit changed during the recording** (the knob, an app, or a plugin's offset). The check
+- **The limit is not the settings'** (a plugin's offset; before 2.1.3 also the knob or an app). The check
   then runs a second time with the limit taken from the recording, and passes "with the recorded
   limit" if that explains it. Use `--follow-limit` from then on.
 - **The recording was made by another firmware version** whose control code behaves differently.
@@ -117,7 +124,7 @@ stretch.
 ## 2. Run: what would the device have done?
 
 ```
-python3 tools/replay/replay.py run demo.csv demo-config.json --limit 350 --gate 30
+python3 tools/replay/replay.py run demo.csv --limit 350 --gate 30
 ```
 
 ```
@@ -146,7 +153,8 @@ Motor on for 82% of the 3:40.0 in automatic mode
 
 Settings are changed with `--set name=value`, by the names in
 [Configuration.md](Configuration.md) (`replay.py settings` lists the ones the control code
-reads). Short forms for the common ones:
+reads). A setting you give stays as given for the whole recording, whatever it was changed to while it
+ran. Short forms for the common ones:
 
 | Option | Setting |
 |---|---|
@@ -174,7 +182,7 @@ range (Configuration.md says which); the replay only checks that a value fits it
 ## 3. Sweep: try a range of values
 
 ```
-python3 tools/replay/replay.py sweep demo.csv demo-config.json --vary sensitivity_threshold=300:700:100
+python3 tools/replay/replay.py sweep demo.csv --vary sensitivity_threshold=300:700:100
 ```
 
 ```
@@ -198,7 +206,7 @@ leaves those out), and `--csv FILE` writes every stop and orgasm report of every
 ## A page with charts
 
 ```
-python3 tools/replay/replay.py report demo.csv demo-config.json --limit 350 -o report.html
+python3 tools/replay/replay.py report demo.csv --limit 350 -o report.html
 ```
 
 One HTML file with nothing loaded from the network: pressure, arousal against the limit, and the
@@ -208,7 +216,7 @@ shows the check instead. The page contains your recording; keep it as private as
 
 ## In a browser: change a setting and watch
 
-The same replay as a web page: open your recording and `config.json`, move a slider, and the
+The same replay as a web page: open your recording, move a slider, and the
 charts and the list of stops follow at once. It is the same control code, compiled for the browser
 (WebAssembly) from the same files as the command line tool, and it gives the same rows: the tests
 compare the two byte for byte.
@@ -222,12 +230,12 @@ writes one file, `tools/replay/build/web/index.html`. Building it needs, besides
 `brew install llvm lld`), and no other tools or downloads. Using it needs only a browser from the
 last few years.
 
-**Your files stay in the browser.** The page reads the two files you choose from your disk and
-never sends them anywhere: it has no server, and its first lines tell the browser to refuse every
+**Your files stay in the browser.** The page reads the recording you choose from your disk and
+never sends it anywhere: it has no server, and its first lines tell the browser to refuse every
 network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
 tab forgets everything. You can check this: your browser's developer tools show no request after
 the page itself, and the page works with the network switched off. The file holds no recording
-except a made-up example ("Load example", about nine minutes of automatic mode with six stops, one limit change and the contractions at the end; the page marks it "Example data" while it is open). The example is `tools/replay/web/example/` (a recording and its config.json), made by `make_fixture.py --variant example` with a fixed seed; `python3 tools/replay/web/build.py --make-example` makes it again, and `test_web.py` fails if the checked-in files differ from a fresh making.
+except a made-up example ("Load example", about nine minutes of automatic mode with six stops, one limit change and the contractions at the end; the page marks it "Example data" while it is open). The example is `tools/replay/web/example/log-example.csv`, made by `make_fixture.py --variant example` with a fixed seed; `python3 tools/replay/web/build.py --make-example` makes it again, and `test_web.py` fails if the checked-in file differs from a fresh making.
 
 To use it, either
 
@@ -241,10 +249,11 @@ To use it, either
 What is on the page, from top to bottom:
 
 - **Recording:** before a file is open, the three steps (open a recording, check the replay, try
-  other settings) and two pickers: the recording (required) and its `config.json` (optional;
-  without it the firmware's defaults are used). You can also drop both files anywhere on the page.
-  Once open, the pickers name the files and the card lists the recording's length, modes, recorded
-  events and where its settings came from. For a recording in an older format the page asks for
+  other settings) and one picker, for the recording. You can also drop it anywhere on the page. Once
+  open, the card lists its length, modes, recorded events, and the settings that changed while it ran.
+  A recording made before 2.1.3 does not hold its settings: it opens with this firmware's defaults, a
+  note says so, and you can set the sliders as your device was set. The check then fails unless your
+  device had the defaults; `replay.py` can take the `config.json`. For a recording in an older format the page asks for
   the mode. A damaged recording is read with repairs, as `replay.py run` reads it (see
   [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
   lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
@@ -253,8 +262,8 @@ What is on the page, from top to bottom:
   with the recorded limit, or FAIL with the usual causes, each with a sentence on what it means.
   "What was compared" lists the same lines `replay.py check` prints. The check is always of the
   recording as it is, whatever you change further down. "Settings changed during the recording"
-  takes what `--at` takes, one `seconds:setting=value` a line; these describe the recording, so
-  the check uses them too.
+  (only for a recording that does not hold all its settings) takes what `--at` takes, one
+  `seconds:setting=value` a line; these describe the recording, so the check uses them too.
 - **Counts and chart:** above the chart, the stops and orgasm reports of the replay (in colour)
   next to the recording's (grey), marked when they differ, and how long the motor ran in automatic
   mode. The chart has the pressure (with the detector's resting baseline), arousal against the
@@ -266,7 +275,7 @@ What is on the page, from top to bottom:
   pointer. On a phone the counts and the chart stay at the top while the settings scroll under
   them.
 - **Try other settings:** sliders and switches for the settings the control code reads, under
-  their menu names with a line of help and the `config.json` name, in groups (arousal and the
+  their menu names with a line of help and the setting's name, in groups (arousal and the
   limit, Limit Scaling, the orgasm detector, motor and cooldown, motor speed). Every change
   replays the whole recording.
   - A setting is shown only while it can change the replay: Boost Amount with Clench Boost on,
@@ -285,7 +294,7 @@ What is on the page, from top to bottom:
     `inflation_target_percent` (the inflation check on the screen) are not offered. A changed setting is marked and shows a button that puts it back;
   "Undo all changes" puts back all of them. The box above the groups lists what is changed.
   - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
-    is not the one in the settings (you turned the knob); turn it off to try one limit for the
+    is not the one its settings give (a plugin's offset, or the knob before 2.1.3); turn it off to try one limit for the
     whole recording.
   - "Automatic mode for the whole recording" is `--all-auto`.
 - **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
@@ -350,8 +359,9 @@ newest test build. For any other version, build the page from that version's sou
 Recordings from 2.1.1-dev.17 on name the firmware that made them, in their first row
 (`recording_start=<version>` in the events column; it is not an event and is never replayed). A
 plugin's pulses (`pulse=<beats>/<percent>`, since 2.1.3) are not replayed either: the motor column has
-the speed of their time on.
-When it differs from the tool's or the page's own version, they say so once: "Recorded with
+the speed of their time on. The settings (`settings=`, `set:`) are used as said above; the plugins
+(`plugin:`) are only named.
+When the version differs from the tool's or the page's own version, they say so once: "Recorded with
 firmware X; this replay runs Y. Results may differ." (the page in its banner above the work
 area). When they match, or for older recordings, nothing is said. Older recordings do not say
 which firmware made them. Either way the check is the test: if it passes, this
@@ -360,13 +370,15 @@ another version, check out that version's source and run the tool from there, if
 has it. A recording from an older version often still passes, because most releases do not
 change how the control code behaves with the settings you had.
 
-Settings that a `config.json` does not have (it is from an older firmware) take this firmware's
-defaults, as the device does when it loads the file, and the tool lists them. Settings and events
+Settings that a recording or a `config.json` does not have (it is from an older firmware) take this
+firmware's defaults, as the device does when it loads the file, and the tool lists them. Settings and events
 it does not know (a newer firmware) are listed and left out.
 
 ### Older recordings
 
-- **2.1.0-rc.6 and later** (13 columns, ending in `events`): fully supported.
+- **2.1.3 and later:** the recording holds its settings.
+- **2.1.0-rc.6 and later** (13 columns, ending in `events`): fully supported, with the `config.json` of
+  that day.
 - **A first row with a time near 4294967295** (some 2.1.1 test builds, in a recording started
   over the network): read as a time just before 0.
 - **Recordings without the `events` column, or with only the first six columns** (before
@@ -436,9 +448,9 @@ read. A file without damage reads exactly as with `--strict`.
 - **Plugins are not run.** A plugin's effect on the limit is in the recording (`--follow-limit`);
   what a plugin would have done with other settings is not known. In plugin control mode the
   motor is taken from the recording.
-- **A followed limit is taken as a changed Arousal Limit.** The recording has only the limit in
-  use, so it cannot tell a limit changed with the knob, the menu or an app from a plugin's
-  session offset (`set_arousal_threshold_offset`). `--follow-limit` replays every recorded limit
+- **A followed limit is taken as a changed Arousal Limit.** Since 2.1.3 a recording names a limit
+  changed with the knob, the menu or an app, and needs no `--follow-limit` for it; what is left is a
+  plugin's session offset (`set_arousal_threshold_offset`). Older ones cannot tell the two apart. `--follow-limit` replays every recorded limit
   as a changed Arousal Limit (with Limit Scaling on, a few counts left over by the rounding go
   into the offset; with Limit Floor at or near 100 % as well, the gates can then be a count or
   two lower than on the device). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
@@ -457,7 +469,8 @@ python3 tools/replay/test_replay.py
 
 runs the tool on synthetic recordings: the check on a whole session, on recordings started late,
 on recordings made with other settings (other vibration modes, Limit Scaling, Early Stop and so
-on), with a limit or motor setting changed during the recording, what-if runs, a sweep, the
+on), with a limit or motor setting changed during the recording, on recordings that hold their settings and
+ones that do not or not all, what-if runs, a sweep, the
 report, older formats, the files it must refuse, and each kind of damage the reading with repairs
 handles (`make_damaged.py` makes the damaged copies of a synthetic recording).
 

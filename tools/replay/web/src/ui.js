@@ -1,5 +1,5 @@
 /*
- * ui.js: the page. Opens the two files with the File API, runs the check, and replays the
+ * ui.js: the page. Opens a recording with the File API, runs the check, and replays the
  * recording again on every change of a setting.
  *
  * Nothing here talks to a network, and nothing is kept: the page's Content-Security-Policy
@@ -115,7 +115,6 @@
     var state = {
         core: null, info: null, meta: null,
         recording: null, // {name, bytes}
-        config: null, // {name, text}
         rec: null, base: null,
         overrides: {}, follow: false, followDefault: false, allAuto: false,
         changeOptions: [], checked: null,
@@ -211,10 +210,7 @@
             broken(String(event.reason && event.reason.message || event.reason));
         });
         $("file-recording").addEventListener("change", function () {
-            if (this.files[0]) take([this.files[0]], "recording");
-        });
-        $("file-config").addEventListener("change", function () {
-            if (this.files[0]) take([this.files[0]], "config");
+            if (this.files[0]) take(this.files[0]);
         });
         $("assume").addEventListener("change", open);
         $("example").addEventListener("click", example);
@@ -239,7 +235,11 @@
             dragging = 0;
             document.body.classList.remove("dropping");
             if (event.dataTransfer && event.dataTransfer.files.length) {
-                take(Array.prototype.slice.call(event.dataTransfer.files));
+                var files = Array.prototype.slice.call(event.dataTransfer.files);
+                // Dropped with other files of the card: the recording among them.
+                take(files.filter(function (file) {
+                    return /\.csv$/i.test(file.name);
+                })[0] || files[0]);
             }
         });
         $("reset").addEventListener("click", function () {
@@ -272,76 +272,49 @@
         });
     }
 
-    /** The names of the files in use, on the two pickers. */
-    function showFiles() {
-        var show = function (id, file, empty) {
-            var box = $(id);
-            box.textContent = "";
-            if (file) box.textContent = file.name;
-            else box.innerHTML = empty;
-            box.parentNode.classList.toggle("chosen", !!file);
-        };
-        show("name-recording", state.recording, "Choose a <code>log-….csv</code>");
-        show("name-config", state.config, state.recording ? "None: the firmware's defaults. Choose <code>config.json</code>"
-            : "Choose <code>config.json</code>");
+    /** The name of the recording in use, on the picker. */
+    function showFile() {
+        if (!state.recording) return;
+        $("name-recording").textContent = state.recording.name;
+        $("name-recording").parentNode.classList.add("chosen");
     }
 
-    /** Files chosen or dropped. as: "recording" or "config"; without it the name decides. */
-    function take(files, as) {
-        var kindOf = function (file) {
-            return as || (/\.json$/i.test(file.name) ? "config" : "recording");
-        };
-        if (!$("example-badge").hidden && files.slice(0, 2).some(function (file) { return kindOf(file) === "recording"; })) {
-            // Your own recording replaces the example, and the example's settings go with it.
-            $("example-badge").hidden = true;
-            state.config = null;
-            $("file-config").value = "";
-        }
-        var jobs = files.slice(0, 2).map(function (file) {
-            var kind = kindOf(file);
-            // Not read at all when too large: a card holds hours of recording in a few MB.
-            if (file.size > L.MAX_FILE_BYTES || (kind === "config" && file.size > 1048576)) {
-                return Promise.reject(new Error(file.name + " is " + Math.round(file.size / 1e6) + " MB: larger " +
-                    "than any " + (kind === "config" ? "config.json" : "recording (" + (L.MAX_FILE_BYTES / 1048576) +
-                    " MB at most; an hour of recording is about 5 MB)") + ". Is it the right file?"));
-            }
-            return file.arrayBuffer().then(function (buffer) {
-                if (kind === "config") state.config = { name: file.name, text: new TextDecoder().decode(buffer) };
-                else {
-                    state.recording = { name: file.name, bytes: new Uint8Array(buffer) };
-                    $("changes").value = "";
-                    $("assume").value = "";
-                    $("assume-box").hidden = true;
-                }
-            });
-        });
-        Promise.all(jobs).then(open, function (error) {
-            showFiles();
+    /** A recording chosen or dropped. */
+    function take(file) {
+        // Not read at all when too large: a card holds hours of recording in a few MB.
+        var read = file.size > L.MAX_FILE_BYTES
+            ? Promise.reject(new Error(file.name + " is " + Math.round(file.size / 1e6) + " MB: larger than any recording (" +
+                (L.MAX_FILE_BYTES / 1048576) + " MB at most; an hour of recording is about 5 MB). Is it the right file?"))
+            : file.arrayBuffer();
+        read.then(function (buffer) {
+            use({ name: file.name, bytes: new Uint8Array(buffer) });
+        }, function (error) {
             fail("The file could not be read: " + error.message);
         });
+    }
+
+    function use(recording, isExample) {
+        state.recording = recording;
+        $("example-badge").hidden = !isExample;
+        $("changes").value = "";
+        $("assume").value = "";
+        $("assume-box").hidden = true;
+        open();
     }
 
     function example() {
         if (!window.DecompressionStream) {
             fail("This browser is too old to unpack the built-in example (it needs Safari 16.4, or a recent Chrome, Edge or Firefox). " +
-                "Your own recording and config.json still work.");
+                "Your own recording still works.");
             return;
         }
-        var data = JSON.parse($("replay-example").textContent);
-        var raw = atob(data.recording);
+        var raw = atob(JSON.parse($("replay-example").textContent));
         var packed = new Uint8Array(raw.length);
         for (var i = 0; i < raw.length; i++) packed[i] = raw.charCodeAt(i);
         var stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
         new Response(stream).arrayBuffer().then(function (buffer) {
-            state.recording = { name: "example recording (made up, not a person's)", bytes: new Uint8Array(buffer) };
-            state.config = { name: "the example's config.json", text: data.config };
-            $("example-badge").hidden = false;
             $("file-recording").value = "";
-            $("file-config").value = "";
-            $("changes").value = "";
-            $("assume").value = "";
-            $("assume-box").hidden = true;
-            open();
+            use({ name: "example recording (made up, not a person's)", bytes: new Uint8Array(buffer) }, true);
         });
     }
 
@@ -349,11 +322,8 @@
     function open() {
         if (!state.info) return;
         fail("");
-        showFiles();
-        if (!state.recording) {
-            if (state.config) $("about").textContent = "Settings: " + state.config.name + ". Now choose the recording.";
-            return;
-        }
+        showFile();
+        if (!state.recording) return;
         // A large file takes a moment to read: say so first, and let the page show it.
         if (state.recording.bytes.length > 4 * 1048576 && !state.reading) {
             state.reading = true;
@@ -372,7 +342,7 @@
             // Read with repairs: a damaged line is skipped and counted, not a reason to refuse the file.
             state.rec = L.loadRecording(state.recording.bytes, state.recording.name, state.info, $("assume").value || null,
                 { strict: false });
-            state.base = L.loadSettings(state.config ? state.config.text : null, state.config ? state.config.name : "", state.info);
+            state.base = L.recordingSettings(state.rec, state.info);
         } catch (error) {
             if (!(error instanceof L.ReplayError)) throw error;
             if (error.needsMode) $("assume-box").hidden = false;
@@ -396,7 +366,7 @@
     }
 
     function about() {
-        var rec = state.rec, base = state.base;
+        var rec = state.rec, base = state.base, changes = rec.settings.changes;
         var box = $("about");
         box.textContent = "";
         var seconds = (rec.ms[rec.count - 1] - rec.ms[0]) / 1000;
@@ -419,7 +389,9 @@
                 (rec.kind === "full" ? "" : " (older format: " + rec.kind + ")")],
             ["Modes", parts.join(", ") + (modes.length > 8 ? " ..." : "")],
             ["Recorded events", listed.join(", ") || "none"],
-            ["Settings", base.source],
+            ["Settings", base.source + (changes.length ? "; changed during it: " + changes.slice(0, 8).map(function (change) {
+                return change[1] + "=" + change[2].replace("true", "1").replace("false", "0") + " from " + L.clock(rec.ms[change[0]]);
+            }).join(", ") + (changes.length > 8 ? " ..." : "") : "")],
         ];
         var list = el("dl");
         lines.forEach(function (line) {
@@ -501,7 +473,9 @@
     }
 
     function banner() {
-        var checked = state.checked, rec = state.rec;
+        var checked = state.checked, rec = state.rec, whole = rec.settings.whole();
+        // A recording that holds its settings also says when one changed.
+        $("changes-box").hidden = whole;
         var box = $("banner");
         box.hidden = false;
         box.className = "banner " + checked.verdict;
@@ -516,8 +490,7 @@
             text = "";
             if (checked.stretches.length === 1) {
                 text += "The recording has the limit at " + checked.stretches[0][1] + " throughout, the settings give " +
-                    checked.settingsLimit + ": the Arousal Limit was changed after the recording, or the config.json " +
-                    "is from another day.";
+                    checked.settingsLimit + ".";
             } else {
                 text += "It changes during the recording (the knob, an app or a plugin): " +
                     checked.stretches.slice(0, 8).map(function (stretch) {
@@ -537,15 +510,19 @@
         if (old) old.remove();
         var points = [];
         checked.check.hints.forEach(function (hint) {
+            // With nothing but defaults it says no more than the point below.
+            if (whole || !Object.keys(rec.settings.start).length) return;
             points.push(hint.text + " If it was changed during the recording, add the line " + hint.seconds +
                 ":motor_max_speed=" + hint.value + " under \"Settings changed during the recording\", below (the time of the " +
-                "change, at the latest); if after, the config.json is not the recording's.");
+                "change, at the latest).");
         });
         if (checked.verdict === "fail") {
-            points.push("Usual cause: the config.json is not the one the recording was made with (a setting was " +
-                "changed since, or during the recording: see \"Settings changed during the recording\", below).");
-            points.push("Or the recording was made by a firmware version whose control code differs from this " +
-                "page's (built from firmware " + state.meta.firmware + "): use the page built from that version." +
+            if (!whole) {
+                points.push("The recording does not say all of its settings, and the check uses this firmware's defaults " +
+                    "for the rest. The command line tool (doc/Replay.md) can take them from the config.json of that day.");
+            }
+            points.push((whole ? "Usual cause: the" : "Or the") + " recording was made by a firmware version whose control " +
+                "code differs from this page's (built from firmware " + state.meta.firmware + "): use the page built from that version." +
                 (state.rec.recordedVersion ? " The recording names firmware " + state.rec.recordedVersion + "." : ""));
             points.push("Or rows are missing from the file.");
         }
@@ -560,7 +537,7 @@
             lines = lines.concat(checked.followed.lines);
         }
         $("check-lines").textContent = lines.join("\n");
-        box.querySelector("details").open = checked.verdict === "fail";
+        box.querySelector("details").open = checked.verdict === "fail" && whole;
     }
 
     /** The settings of the replay shown: the file's, with what was changed here. */

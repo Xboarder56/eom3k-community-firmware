@@ -622,6 +622,21 @@ void test_ring_write_csv_after_an_error_takes_rows_but_writes_none(void);
 void test_ring_two_threads_lose_nothing_uncounted(void);
 // end of test_sample_ring.c
 
+// test_recording_settings.c
+void test_settings_list_is_on_the_first_rows(void);
+void test_settings_list_has_no_text_and_no_key_twice(void);
+void test_settings_negative_and_largest_values(void);
+void test_settings_change_is_on_its_own_row(void);
+void test_settings_list_keeps_the_values_of_the_start(void);
+void test_settings_newest_value_gets_in_after_a_full_ring(void);
+void test_settings_many_changes_at_once_take_several_rows(void);
+void test_settings_fit_behind_what_the_row_says_already(void);
+void test_settings_plugins_come_after_the_list(void);
+void test_settings_of_a_dropped_row_go_to_the_next(void);
+void test_settings_of_a_very_short_recording(void);
+void test_settings_two_threads(void);
+// end of test_recording_settings.c
+
 // test_plugin_files.c
 void test_plugin_file_swap_ext(void);
 void test_plugin_file_candidates(void);
@@ -1164,6 +1179,20 @@ int main(void) {
     RUN_TEST(test_ring_write_csv_matches_direct_rows);
     RUN_TEST(test_ring_write_csv_after_an_error_takes_rows_but_writes_none);
     RUN_TEST(test_ring_two_threads_lose_nothing_uncounted);
+
+    // test_recording_settings.c
+    RUN_TEST(test_settings_list_is_on_the_first_rows);
+    RUN_TEST(test_settings_list_has_no_text_and_no_key_twice);
+    RUN_TEST(test_settings_negative_and_largest_values);
+    RUN_TEST(test_settings_change_is_on_its_own_row);
+    RUN_TEST(test_settings_list_keeps_the_values_of_the_start);
+    RUN_TEST(test_settings_newest_value_gets_in_after_a_full_ring);
+    RUN_TEST(test_settings_many_changes_at_once_take_several_rows);
+    RUN_TEST(test_settings_fit_behind_what_the_row_says_already);
+    RUN_TEST(test_settings_plugins_come_after_the_list);
+    RUN_TEST(test_settings_of_a_dropped_row_go_to_the_next);
+    RUN_TEST(test_settings_of_a_very_short_recording);
+    RUN_TEST(test_settings_two_threads);
     RUN_TEST(test_cal_rest_gives_median_and_spread);
     RUN_TEST(test_cal_rest_lasts_eight_seconds);
     RUN_TEST(test_cal_rest_ignores_a_stray_reading);

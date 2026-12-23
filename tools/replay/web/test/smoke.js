@@ -1,10 +1,11 @@
-// node smoke.js PAGE.html RECORDING.csv CONFIG.json EXPECT.json [--shots DIR]
+// node smoke.js PAGE.html RECORDING.csv EXPECT.json [--shots DIR]
 // Opens the built page in a headless browser (Playwright), as a user would from their disk:
-// chooses the two files, reads the check, changes a setting, opens the example. Fails if the
+// chooses a recording, reads the check, changes a setting, opens the example. Fails if the
 // page asks the network for anything. For test_web.py; EXPECT.json holds what replay.py says
-// about the same files: {"stops": n, "limit": value to set, "stopsAtLimit": n}, and more files
-// to open: "limitChange" and "speedChange" ([recording, config] each, with a setting changed
-// during the recording; "speedAt" is the line that tells the page), "old" (an older format) and
+// about the same file: {"stops": n, "limit": value to set, "stopsAtLimit": n}, and more files
+// to open: "limitChange" and "speedChange" (a setting changed during the recording), "offset" (a
+// limit that is not the settings'), "noSettings" (made before 2.1.3; "noSettingsStops" with the
+// defaults, "speedAt" a line for "Settings changed during the recording"), "old" (an older format) and
 // "damaged" (a damaged file read with repairs; "damagedSays" is how its banner begins).
 "use strict";
 const fs = require("fs");
@@ -24,7 +25,7 @@ try {
 }
 
 const argv = process.argv.slice(2);
-const [pageFile, recording, config, expectFile] = argv.splice(0, 4);
+const [pageFile, recording, expectFile] = argv.splice(0, 3);
 const shots = argv[0] === "--shots" ? argv[1] : null;
 const expect = JSON.parse(fs.readFileSync(expectFile, "utf8"));
 const problems = [];
@@ -68,11 +69,12 @@ const check = function (good, what) {
     check(await page.locator("#work").isHidden(), "the working area shows before a file is opened");
     check(await page.locator("#back").isHidden(), "a page opened from the disk links to a start page it does not have");
 
-    // The two files, from the disk.
-    await afterRun(async function () {
-        await page.setInputFiles("#file-config", config);
-        await page.setInputFiles("#file-recording", recording);
-    });
+    // A recording, from the disk. It is all the page takes.
+    check((await page.locator("input[type=file]").count()) === 1, "the page has more than one file to choose");
+    check((await page.locator("body").innerText()).indexOf("config.json") < 0, "the page speaks of a config.json before it is open");
+    await afterRun(() => page.setInputFiles("#file-recording", recording));
+    check((await page.locator("#about").innerText()).indexOf("in the recording") >= 0, "the settings are not taken from the recording: " + await page.locator("#about").innerText());
+    check(await page.locator("#changes-box").isHidden(), "the page asks for changes that the recording holds");
     check((await page.locator("#banner").getAttribute("class")).split(" ").indexOf("pass") >= 0, "the check does not pass on the fixture: " + await page.locator("#banner").innerText());
     check((await page.locator("#verdict-badge").innerText()) === "PASS", "the badge does not say PASS");
     check((await summary()).indexOf("Stops (denials): " + expect.stops + " in the replay, " + expect.stops + " in the recording") >= 0,
@@ -185,11 +187,20 @@ const check = function (good, what) {
         check((await page.locator("#set-" + key).count()) === 0, key + " is offered, but a replay does not use it");
     }
 
-    // A limit changed during the recording: found, and taken from the recording.
-    await afterRun(async function () {
-        await page.setInputFiles("#file-config", expect.limitChange[1]);
-        await page.setInputFiles("#file-recording", expect.limitChange[0]);
-    });
+    // Settings changed during the recording are in it: replayed at their row, until they are set here.
+    await afterRun(() => page.setInputFiles("#file-recording", expect.limitChange));
+    check((await page.locator("#verdict-badge").innerText()) === "PASS", "a limit changed during the recording: " + await page.locator("#banner").innerText());
+    check((await page.locator("#about").innerText()).indexOf("changed during it: sensitivity_threshold=380 from ") >= 0, "the change is not named: " + await page.locator("#about").innerText());
+    check(!(await page.isChecked("#special-follow")), "the limit is followed although the recording names its change");
+    const limits = () => page.evaluate(() => document.querySelector("#stops tbody") ? Array.from(document.querySelectorAll("#stops tbody tr td:nth-child(3)")).map((cell) => cell.textContent.split(" / ")[1]) : []);
+    check((await limits()).indexOf("380") >= 0, "no stop at the changed limit: " + await limits());
+    await afterRun(() => page.fill("#set-sensitivity_threshold", "300"));
+    check((await limits()).every((limit) => limit === "300"), "a limit set on the page is not used for the whole recording: " + await limits());
+    await afterRun(() => page.setInputFiles("#file-recording", expect.speedChange));
+    check((await page.locator("#verdict-badge").innerText()) === "PASS", "a motor setting changed during the recording: " + await page.locator("#banner").innerText());
+
+    // A limit that is not the settings' (a plugin's offset): found, and taken from the recording.
+    await afterRun(() => page.setInputFiles("#file-recording", expect.offset));
     check((await page.locator("#verdict-badge").innerText()) === "PASS with the recorded limit", "a limit changed during the recording is not followed: " + await page.locator("#banner").innerText());
     check(await page.isChecked("#special-follow"), "the limit is not taken from the recording");
     check(await page.isDisabled("#set-sensitivity_threshold"), "the limit can be set while the recording's is used");
@@ -198,21 +209,19 @@ const check = function (good, what) {
     check(!(await page.isDisabled("#set-sensitivity_threshold")), "the limit cannot be set with the switch off");
     check((await page.locator("#changed").innerText()).indexOf("one limit for the whole recording") >= 0, "one limit for the whole recording is not named");
 
-    // A motor setting changed during the recording: the check fails, says what to add, and
-    // passes once told.
-    await afterRun(async function () {
-        await page.setInputFiles("#file-config", expect.speedChange[1]);
-        await page.setInputFiles("#file-recording", expect.speedChange[0]);
-    });
-    check((await page.locator("#verdict-badge").innerText()) === "FAIL", "a motor setting changed during the recording passes the check");
-    check((await page.locator("#banner").innerText()).indexOf(":motor_max_speed=") >= 0, "the page does not say which line to add");
+    // A recording made before 2.1.3: opens with the defaults, and one line says so. Its changes can be told.
+    await afterRun(() => page.setInputFiles("#file-recording", expect.noSettings));
+    check((await page.locator("#about .note", { hasText: "made before 2.1.3" }).count()) === 1, "a recording without settings is not noted: " + await page.locator("#about").innerText());
+    check((await summary()).indexOf("Stops (denials): " + expect.noSettingsStops + " in the replay") >= 0, "a recording without settings: " + await summary());
+    check((await page.locator("#verdict-badge").innerText()) === "FAIL", "a recording of other settings than the defaults passes the check");
+    check((await page.locator("#banner").innerText()).indexOf("does not say all of its settings") >= 0, "the page does not say why the check fails");
+    await shot("6-no-settings");
     await page.click("#changes-box > summary");
     await page.fill("#changes", "nonsense");
     await afterRun(() => page.locator("#changes").blur());
     check((await page.locator("#changes-error").innerText()).indexOf("expected SECONDS:setting=value") >= 0, "a wrong line is not explained");
     await page.fill("#changes", expect.speedAt);
     await afterRun(() => page.locator("#changes").blur());
-    check((await page.locator("#verdict-badge").innerText()) === "PASS", "the check does not pass once the change is given: " + await page.locator("#banner").innerText());
     check(await page.locator("#changes-error").isHidden(), "the error of the wrong line stays");
 
     // An older format: the page asks for the mode.
@@ -227,10 +236,7 @@ const check = function (good, what) {
 
     // A damaged file: read with repairs, said in a banner that can be dismissed, the breaks drawn.
     if (expect.damaged) {
-        await afterRun(async function () {
-            await page.setInputFiles("#file-config", config);
-            await page.setInputFiles("#file-recording", expect.damaged);
-        });
+        await afterRun(() => page.setInputFiles("#file-recording", expect.damaged));
         check(await page.locator("#error").isHidden(), "a damaged file is refused: " + await page.locator("#error").innerText());
         check(await page.locator("#repairs").isVisible(), "the repairs are not said");
         const said = await page.locator("#repairs-text").innerText();
@@ -257,7 +263,7 @@ const check = function (good, what) {
     }
 
     // Something that is not a recording is refused with a reason.
-    await page.setInputFiles("#file-recording", config);
+    await page.setInputFiles("#file-recording", { name: "config.json", mimeType: "application/json", buffer: Buffer.from('{"sensitivity_threshold": 500}') });
     await page.waitForFunction(() => !document.getElementById("error").hidden);
     check((await page.locator("#error").innerText()).indexOf("JSON file, not a recording") >= 0, "a JSON file given as the recording is not explained");
     check(await page.locator("#work").isHidden(), "the old replay stays on show after a file was refused");
@@ -269,8 +275,7 @@ const check = function (good, what) {
     check((await page.locator("#example-note").innerText()).indexOf("Made-up example session; not from a person.") === 0, "the note about the example is missing");
     await afterRun(() => page.click("#example"));
     check(await page.locator("#example-badge").isVisible(), "the example badge does not show while the example is open");
-    check((await page.locator("#verdict-badge").innerText()) === "PASS with the recorded limit", "the example does not pass its check: " + await page.locator("#banner").innerText());
-    check(await page.isChecked("#special-follow"), "the example's limit is not taken from the recording");
+    check((await page.locator("#verdict-badge").innerText()) === "PASS", "the example does not pass its check: " + await page.locator("#banner").innerText());
     check((await page.locator("#stops tbody tr").count()) === expect.example.stops, "the example's table of stops has another number of rows");
     const [exampleDownload] = await Promise.all([page.waitForEvent("download"), page.click("#save-rows")]);
     check(fs.readFileSync(await exampleDownload.path(), "utf8") === fs.readFileSync(expect.example.rows, "utf8"),
@@ -278,7 +283,7 @@ const check = function (good, what) {
     // A setting changed on the example works as on any recording.
     await afterRun(() => page.fill("#set-motor_max_speed", "150"));
     check((await page.locator("#changed").innerText()).indexOf("motor_max_speed") >= 0, "the example's settings cannot be changed");
-    // A file of one's own replaces it, and its settings go with it.
+    // A file of one's own replaces it.
     await afterRun(async function () {
         await page.setInputFiles("#file-recording", recording);
     });
@@ -287,11 +292,8 @@ const check = function (good, what) {
     // The example again, then another file clears it as well.
     await afterRun(() => page.click("#example"));
     check(await page.locator("#example-badge").isVisible(), "the example badge does not come back");
-    await afterRun(async function () {
-        await page.setInputFiles("#file-config", config);
-        await page.setInputFiles("#file-recording", recording);
-    });
-    check(await page.locator("#example-badge").isHidden(), "the example badge stays after both files of one's own were opened");
+    await afterRun(() => page.setInputFiles("#file-recording", recording));
+    check(await page.locator("#example-badge").isHidden(), "the example badge stays after a file of one's own was opened");
 
     // A browser that cannot unpack the example says so, and the rest still works.
     const old = await context.newPage();

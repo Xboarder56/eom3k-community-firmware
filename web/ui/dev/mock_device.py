@@ -184,7 +184,8 @@ def synthetic_csv(rows, seed):
 
 def fixture_csv(kind):
     """Recordings with known content, for the chart tests (hook fixture=<kind>, file
-    fixture-<kind>.csv). rounds: recording_start=2.1.1-dev.17 in the first row, a calibration,
+    fixture-<kind>.csv). rounds: recording_start=2.1.1-dev.17 in the first row, a short list of settings
+    as firmware 2.1.3 writes them (Tide; the limit and the mode change at 2:01), a calibration,
     stops at 1:00, 1:53 and 2:31 (each written as three denial rows), cooldowns of 8 s, the limit
     170 then 175 from 2:01, mark1 at 1:10, orgasm|series at 3:09, manual at 3:15, the end at 3:20:
     rounds of 1:00, 0:45 and 0:30, a final run of 0:36. manual: manual mode only. cal: manual with a
@@ -207,6 +208,11 @@ def fixture_csv(kind):
             ev.append("mode_auto" if auto_end else "mode_manual")
             if kind == "rounds":
                 ev.append("recording_start=2.1.1-dev.17")
+                ev += ["settings=3", "set:sensitivity_threshold=170", "set:vibration_mode=5"]
+        if kind == "rounds" and t == step:
+            ev += ["set:motor_max_speed=200", "plugin:sensitivity-per-denial=0.1.0"]
+        if kind == "rounds" and 121000 <= t < 121000 + step:
+            ev += ["set:sensitivity_threshold=175", "set:vibration_mode=1"]
         limit = 175 if kind == "rounds" and t >= 121000 else 170
         auto = auto_end is not None and t < auto_end
         if kind in ("rounds", "cal") and t == 2016:

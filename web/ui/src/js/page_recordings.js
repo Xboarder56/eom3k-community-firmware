@@ -182,7 +182,8 @@ function newestFirst(a, b) {
  * so those rows count as one denial until the motor has run again. A round has the number of the
  * denial that ends it, counted from the start of the file. "orgasm|series" (the experimental
  * series detector) is one orgasm; "recording_start=<version>" in the first row names the
- * firmware and is no event. Older files without the mode in their first row: automatic if they
+ * firmware and is no event; nor are the settings and plugins a file names from 2.1.3 on
+ * ("settings=", "set:", "plugin:"). Older files without the mode in their first row: automatic if they
  * have denials. sensor_fault is on every row without a reading: one mark where the device stops the
  * motor for it (300 ms of them in a row), and another only after 1 s of good rows. Without a
  * baseline column, pressure above rest is above the file's lowest.
@@ -195,7 +196,7 @@ function parseRecording(text) {
   const d = newSeries();
   const ev = [];
   const rounds = [];
-  const rec = { d, ev, rounds, firmware: null, orgasmAt: null, series: false };
+  const rec = { d, ev, rounds, firmware: null, vibration: null, orgasmAt: null, series: false };
   const hasModes = /mode_(auto|plugin|manual)/.test(text);
   let mode = hasModes || !/denial/.test(text) ? ST_MANUAL : ST_RUN;
   let cool = false;
@@ -233,6 +234,8 @@ function parseRecording(text) {
       if (!name) continue;
       if (name.startsWith('recording_start=')) {
         if (!d.t.length) rec.firmware = name.slice(16);
+      } else if (name.startsWith('set:vibration_mode=')) {
+        if (rec.vibration == null) rec.vibration = Number(name.slice(19)); // the first: that of the start
       } else if (name === 'mode_auto' || name === 'mode_plugin') {
         if (mode === ST_MANUAL) startRound(t);
         mode = name === 'mode_auto' ? ST_RUN : ST_PLUGIN;
@@ -316,6 +319,7 @@ function recordingChart(card, rec, name, close) {
     facts.push(['Longest round', fmtRound(lens[longest]) + ' (round ' + stopped[longest].n + ')']);
   }
   facts.push(['Orgasm', rec.orgasmAt != null ? 'at ' + tt(rec.orgasmAt) + (rec.series ? ' (series, experimental)' : '') : 'none reported']);
+  if (rec.vibration != null) facts.push(['Vibration mode', ENUM_LABELS.vibration_mode[rec.vibration] || String(rec.vibration)]);
   if (rec.firmware) facts.push(['Firmware', rec.firmware]);
 
   const minSpan = Math.min(len, 15000);

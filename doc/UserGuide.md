@@ -552,7 +552,9 @@ Each row is one control step (about 35 a second). The columns, in short:
   reading; since 2.1.3). A report by the experimental Series
   detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
   The first row also says which firmware made the recording, for instance
-  `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17).
+  `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17). Since 2.1.3 the first rows also hold
+  the settings of the session (`set:sensitivity_threshold=600`), and later rows each one you change,
+  so the [replay page](Replay.md) needs only this file. No Wi-Fi name or password is in it.
 
 ## Which Wi-Fi networks work
 

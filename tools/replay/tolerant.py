@@ -136,18 +136,138 @@ PULSE_PREFIX = "pulse="
 # Events of later firmware that this tool knows to leave out without a note (the control code of an
 # older tree has no marker for them): "series" marks an orgasm report of the series rule.
 QUIET_EVENTS = ("series",)
+# The settings and plugins in a recording (2.1.3): RecordedSettings.
+COUNT_PREFIX = "settings="
+SETTING_PREFIX = "set:"
+PLUGIN_PREFIX = "plugin:"
+QUIET_PREFIXES = (PULSE_PREFIX, COUNT_PREFIX, SETTING_PREFIX, PLUGIN_PREFIX)
+_SETTING = re.compile(r"set:([A-Za-z0-9_]+)=(-?[0-9]{1,10})")
+_COUNT = re.compile(r"settings=([0-9]{1,4})")
+
+
+class RecordedSettings:
+    """The settings a recording names in its events column (include/util/recording_settings.h), read
+    row by row: "settings=<n>" and then n "set:<key>=<value>" on its first rows, the values at its
+    start; every later one is a change, on the row it counts from.
+
+    The first rows have at least one each until the list is whole. So the list ends at n names or at
+    the first row without one, and a change later in the file is not taken for a value of the start
+    where a damaged row left a hole in the list."""
+
+    def __init__(self, info):
+        self.info = info
+        self.start = {}  # key -> text, as the host program takes it ("true", "false" or a number)
+        self.changes = []  # (row, key, text), in the file's order
+        self.listed = 0  # settings of the first list that were read, unknown ones included
+        self.expected = None  # how many it should have; None: the file does not say
+        self.unknown = set()  # keys this firmware does not have
+        self.plugins = []  # "name version" of each plugin that was loaded
+        self._keys = None  # the keys of the list being read; None: none is
+        self._row = 0  # where that list begins
+        self._count = None
+        self._first = True  # it is the recording's first
+
+    def read(self, row, text):
+        """The events column of row number `row`, for every row in order."""
+        if self._keys is None and SETTING_PREFIX not in text and COUNT_PREFIX not in text \
+                and PLUGIN_PREFIX not in text:
+            return
+        began = found = False
+        for name in text.split("|"):
+            if name.startswith(COUNT_PREFIX):
+                match = _COUNT.fullmatch(name)
+                self._begin(row, int(match.group(1)) if match else None)
+                began = True
+            elif name.startswith(SETTING_PREFIX):
+                if row == 0 and not self.listed and self._keys is None:
+                    self._begin(row, None)  # the row with settings=<n> is lost
+                found = True
+                self._setting(row, name)
+            elif name.startswith(PLUGIN_PREFIX):
+                self.plugins.append(name[len(PLUGIN_PREFIX):].replace("=", " ", 1).strip())
+        if not found and not began:
+            self._keys = None
+
+    def _begin(self, row, count):
+        # A second list is that of another recording appended to the file: changes, for the replay.
+        self._first = not self.start and not self.changes and row == 0
+        self._keys, self._row, self._count = set(), row, count
+        if self._first:
+            self.expected = count
+
+    def _setting(self, row, name):
+        match = _SETTING.fullmatch(name)
+        if not match:
+            return
+        key, number = match.group(1), int(match.group(2))
+        spec = self.info.settings.get(key)
+        text = str(number)
+        if spec is None:
+            self.unknown.add(key)
+        elif spec[0] == "string":
+            return
+        elif spec[0] == "bool":
+            if number not in (0, 1):
+                return
+            text = "true" if number else "false"
+        elif not spec[2] <= number <= spec[3]:
+            return
+        in_list = self._keys is not None and key not in self._keys and (
+            self._count is None or len(self._keys) < self._count)
+        if in_list:
+            self._keys.add(key)
+            if self._first:
+                self.listed += 1
+        if spec is None:
+            return
+        if in_list and self._first:
+            self.start[key] = text
+        else:
+            self.changes.append((self._row if in_list else row, key, text))
+
+    def whole(self):
+        """Whether the file has all settings of its start."""
+        return self.expected is not None and self.listed >= self.expected
+
+    def before(self, row):
+        """{key: text} of the changes before this row."""
+        return {key: text for at, key, text in self.changes if at < row}
+
+    def names(self):
+        """{row: ["set:<key>=<value>", ...]} of the changes, for the host program."""
+        out = {}
+        for row, key, text in self.changes:
+            out.setdefault(row, []).append("%s%s=%s" % (SETTING_PREFIX, key, text))
+        return out
+
+
+def rows_text(rec, info, first, end, offset):
+    """The rows first..end-1 as the host program reads them, with `offset` taken off the times."""
+    out = [info.header]
+    changed = rec.settings.names()
+    for i in range(first, end):
+        names = list(rec.events[i]) + changed[i] if i in changed else rec.events[i]
+        out.append(
+            "%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s" % (
+                rec.ms[i] - offset, rec.pressure[i], rec.avg[i], rec.arousal[i], rec.motor[i],
+                rec.threshold[i], rec.state[i], rec.mode_used[i], rec.baseline[i],
+                rec.sustained[i], rec.peaks[i], rec.interval[i], "|".join(names),
+            )
+        )
+    return ("\n".join(out) + "\n").encode()
 
 
 def event_names(text, known, unknown_events):
     """The events of a row's events column that the control code knows, and the firmware version a
-    recording_start token names (or None). Others are counted in unknown_events."""
+    recording_start token names (or None). Others are counted in unknown_events, but not settings and
+    plugins (RecordedSettings)."""
     names, version = [], None
     for name in text.split("|"):
         if name.startswith(START_PREFIX):
             version = name[len(START_PREFIX):]
         elif name in known:
             names.append(name)
-        elif name not in QUIET_EVENTS and not name.startswith(PULSE_PREFIX):
+        elif name not in QUIET_EVENTS and not name.startswith(QUIET_PREFIXES):
             unknown_events[name] = unknown_events.get(name, 0) + 1
     return tuple(names), version
 
@@ -457,6 +577,7 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
     rec.path = path
     rec.kind = kind
     rec.read_lines = len(lines)
+    rec.settings = RecordedSettings(info)
     offset = 0
     shown_end = None
     for why, step, part_rows in merged:
@@ -468,6 +589,7 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
         start = len(rec)
         for number, ms, values, state, mode_used, rest, event_text, _ in part_rows:
             names = ()
+            rec.settings.read(len(rec), event_text)
             if event_text:
                 names, version = event_names(event_text, known, unknown_events)
                 if version is not None:
@@ -544,21 +666,9 @@ def read_tolerant(raw, path, info, assume_mode, Recording, ReplayError, bad_form
         )
     rec.repairs = repairs
 
-    def text_of(first, end, offset):
-        out = [info.header]
-        for i in range(first, end):
-            out.append(
-                "%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%s" % (
-                    rec.ms[i] - offset, rec.pressure[i], rec.avg[i], rec.arousal[i], rec.motor[i],
-                    rec.threshold[i], rec.state[i], rec.mode_used[i], rec.baseline[i],
-                    rec.sustained[i], rec.peaks[i], rec.interval[i], "|".join(rec.events[i]),
-                )
-            )
-        return ("\n".join(out) + "\n").encode()
-
-    rec.text = text_of(0, len(rec), 0)
+    rec.text = rows_text(rec, info, 0, len(rec), 0)
     for seg in rec.segments:
-        seg.text = rec.text if len(rec.segments) == 1 else text_of(seg.first, seg.end, seg.offset)
+        seg.text = rec.text if len(rec.segments) == 1 else rows_text(rec, info, seg.first, seg.end, seg.offset)
     return rec
 
 

@@ -879,6 +879,8 @@ void orgasm_control_tick() {
         arousal_state.tick_s = tick_s;
         arousal_state.last_update_us = now_us;
 
+        // Before the step reads any setting: one changed from here on counts for the next row.
+        data_logger_step_begins();
         orgasm_control_updateArousal();
         _sensor_fault_step();
         orgasm_control_updateMotorSpeed();

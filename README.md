@@ -115,11 +115,12 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
 
 `tools/replay` runs the device's own control code on your computer over an SD-card recording: it
 checks that it reproduces what the device recorded, then shows where the device would have
-stopped with other settings. It needs Python 3 and a C compiler, not the device.
+stopped with other settings. It needs Python 3 and a C compiler, not the device. A recording made
+before 2.1.3 does not hold its settings: give its `config.json` after it.
 
 ```
-python3 tools/replay/replay.py check LOG.csv config.json
-python3 tools/replay/replay.py sweep LOG.csv config.json --vary sensitivity_threshold=200:400:50
+python3 tools/replay/replay.py check LOG.csv
+python3 tools/replay/replay.py sweep LOG.csv --vary sensitivity_threshold=200:400:50
 ```
 
 The same replay runs in a browser on the

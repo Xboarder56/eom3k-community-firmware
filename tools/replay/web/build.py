@@ -14,8 +14,8 @@ paths with --cc and --ld (or REPLAY_WASM_CC and REPLAY_WASM_LD) if they are not 
     --out DIR       where to write index.html (default tools/replay/build/web); the folder then
                     holds the whole page and can be served as it is
     --no-example    leave the example recording out
-    --make-example  make web/example/ again (the checked-in example recording and its
-                    config.json; synthetic, fixed seed) and stop
+    --make-example  make web/example/ again (the checked-in example recording; synthetic, fixed
+                    seed) and stop
     --wasm-only     build only the control code, as DIR/replay.wasm
     --wasm FILE     use this replay.wasm, already built, and only put the page together
 """
@@ -140,28 +140,24 @@ def control_keys():
 
 EXAMPLE = os.path.join(HERE, "example")
 EXAMPLE_CSV = os.path.join(EXAMPLE, "log-example.csv")
-EXAMPLE_CONFIG = os.path.join(EXAMPLE, "config.json")
 
 
-def make_example(csv_path, config_path):
-    """Generate the example (make_fixture.py, variant "example", its fixed seed) at these paths."""
+def make_example(csv_path):
+    """Generate the example (make_fixture.py, variant "example", its fixed seed) at this path."""
     import make_fixture
 
-    make_fixture.make(csv_path, config_path, "example", quiet=True)
+    make_fixture.make(csv_path, None, "example", quiet=True)
 
 
-def example_files():
-    """The page's example recording and its config.json, as bytes: the checked-in files of
-    web/example/. They are made, not written by hand; `build.py --make-example` makes them
-    again, and test_web.py fails if they differ from a fresh making."""
+def example_file():
+    """The page's example recording, as bytes: the checked-in file of web/example/. It is made, not
+    written by hand; `build.py --make-example` makes it again, and test_web.py fails if it differs
+    from a fresh making."""
     try:
         with open(EXAMPLE_CSV, "rb") as handle:
-            recording = handle.read()
-        with open(EXAMPLE_CONFIG, "rb") as handle:
-            config = handle.read()
+            return handle.read()
     except OSError as error:
         raise BuildError("the example is missing (%s); `build.py --make-example` makes it" % error)
-    return recording, config
 
 
 def _b64(data):
@@ -196,11 +192,7 @@ def build_page(wasm_path, out_dir, with_example=True, quiet=False):
     if with_example:
         if not quiet:
             print("Making the example recording...", file=sys.stderr)
-        recording, config = example_files()
-        example = json.dumps({
-            "recording": _b64(gzip.compress(recording, 9, mtime=0)),
-            "config": config.decode("utf-8"),
-        })
+        example = json.dumps(_b64(gzip.compress(example_file(), 9, mtime=0)))
     parts = {
         "/*@style*/": _read(os.path.join(SRC, "style.css")),
         "/*@script*/": script,
@@ -238,8 +230,8 @@ def main(argv=None):
     try:
         if args.make_example:
             os.makedirs(EXAMPLE, exist_ok=True)
-            make_example(EXAMPLE_CSV, EXAMPLE_CONFIG)
-            print("Wrote %s and %s" % (EXAMPLE_CSV, EXAMPLE_CONFIG))
+            make_example(EXAMPLE_CSV)
+            print("Wrote %s" % EXAMPLE_CSV)
             return 0
         if args.wasm_only:
             wasm_path = build_wasm(os.path.join(args.out, "replay.wasm"), args.cc, args.ld, args.quiet)

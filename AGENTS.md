@@ -130,7 +130,8 @@ else that takes a device's address or a serial port.
   `src/util/config_schema.c`), `doc/Configuration.md`, and three lists:
   `web/ui/dev/fixtures/device.json` (`make_fixture.py` writes it), `tools/replay/web/example/`
   (`tools/replay/web/build.py --make-example`) and `examples/config.json` (by hand; nothing checks
-  it). Then follow the value to the code that reads it: settings were saved and not used before.
+  it). One that the control code reads also goes into `RECORDING_SETTINGS`
+  (`include/util/recording_settings.h`), or recordings do not hold it. Then follow the value to the code that reads it: settings were saved and not used before.
 - **The device's menus and the page's Settings tree:** a row in `src/menus/` and in `TREE`
   (`web/ui/src/js/settings_meta.js`). `tools/ui-render/build.sh` writes the device's tree (`MENUS.md`).
 - **A command, reply field, event or error code:** `src/api/` and `doc/WebSocket.md`;

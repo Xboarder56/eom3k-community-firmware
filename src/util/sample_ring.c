@@ -49,29 +49,39 @@ bool sample_ring_pop(sample_ring_t* ring, recording_sample_t* row) {
     return true;
 }
 
+uint32_t sample_ring_pushed(const sample_ring_t* ring) {
+    return ring->head;
+}
+
 uint32_t sample_ring_dropped(const sample_ring_t* ring) {
     return __atomic_load_n(&ring->dropped, __ATOMIC_RELAXED);
 }
 
-uint32_t
-sample_ring_write_csv_first(sample_ring_t* ring, FILE* file, bool* ok, const char** first_event) {
+uint32_t sample_ring_write_csv_first(
+    sample_ring_t* ring, FILE* file, bool* ok, const char** first_event,
+    recording_settings_t* settings
+) {
     recording_sample_t row;
     uint32_t taken = 0;
-    while (sample_ring_pop(ring, &row)) {
+    for (uint32_t number = ring->tail; sample_ring_pop(ring, &row); number++) {
         ++taken;
-        const char* extra = NULL;
-        if (first_event != NULL) {
-            extra = *first_event;
+        char extra[REC_NAMES_MAX + 1] = "";
+        _Static_assert(sizeof(extra) >= REC_START_EVENT_SIZE + 64, "no room for a setting");
+        if (first_event != NULL && *first_event != NULL) {
+            snprintf(extra, sizeof(extra), "%s", *first_event);
             *first_event = NULL;
+        } else {
+            // Pulses that run at the start of a recording: in its second row.
+            recording_csv_pulse_event(&ring->pulses, &row, extra);
         }
-        // Pulses that run at the start of a recording: in its second row.
-        char pulse[REC_PULSE_EVENT_SIZE];
-        if (extra == NULL && recording_csv_pulse_event(&ring->pulses, &row, pulse)) extra = pulse;
+        if (settings != NULL) {
+            recording_settings_names(settings, number, extra, strlen(extra), sizeof(extra));
+        }
         if (*ok && recording_csv_write_row_with(file, &row, extra) < 0) *ok = false;
     }
     return taken;
 }
 
 uint32_t sample_ring_write_csv(sample_ring_t* ring, FILE* file, bool* ok) {
-    return sample_ring_write_csv_first(ring, file, ok, NULL);
+    return sample_ring_write_csv_first(ring, file, ok, NULL, NULL);
 }

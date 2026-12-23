@@ -33,7 +33,18 @@ def run(*argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def make_old(csv, config, variant="session", **more):
+    """A recording as firmware before 2.1.3 wrote it, without its settings, and its config.json."""
+    make_fixture.make(csv, config, variant, **more)
+    with open(csv) as handle:
+        text = make_fixture.without_settings(handle.read())
+    with open(csv, "w") as handle:
+        handle.write(text)
+
+
 class ReplayTest(unittest.TestCase):
+    """The replay itself, on recordings that do not hold their settings: they come from config.json."""
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(prefix="replay-test-")
@@ -42,7 +53,7 @@ class ReplayTest(unittest.TestCase):
         for variant in make_fixture.VARIANTS:
             csv = os.path.join(cls.dir, variant + ".csv")
             config = os.path.join(cls.dir, variant + ".json")
-            make_fixture.make(csv, config, variant)
+            make_old(csv, config, variant)
             cls.files[variant] = (csv, config)
 
     @classmethod
@@ -115,7 +126,7 @@ class ReplayTest(unittest.TestCase):
         for name, overrides in cases.items():
             csv = os.path.join(self.dir, name + ".csv")
             config = os.path.join(self.dir, name + ".json")
-            make_fixture.make(csv, config, overrides=overrides)
+            make_old(csv, config, overrides=overrides)
             code, out, _ = run("check", csv, config)
             self.assertEqual(code, 0, name + "\n" + out)
             self.assertNotIn("FAIL", out, name)
@@ -573,6 +584,291 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("control code id: " + replay.control_id(), out)
 
 
+class RecordedSettingsTest(unittest.TestCase):
+    """Recordings that hold their settings (2.1.3, include/util/recording_settings.h): no config.json."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="replay-settings-test-")
+        cls.info = replay.Info(replay.build(quiet=True))
+        cls.files = {}
+        for variant in ("session", "limit-change", "speed-change"):
+            csv_path = os.path.join(cls.dir, variant + ".csv")
+            config = os.path.join(cls.dir, variant + ".json")
+            make_fixture.make(csv_path, config, variant)
+            with open(csv_path) as handle:
+                text = handle.read()
+            cls.files[variant] = (csv_path, config, text)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir)
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as handle:
+            handle.write(text)
+        return path
+
+    def old(self, variant):
+        return self.write(variant + "-old.csv", make_fixture.without_settings(self.files[variant][2]))
+
+    def rows(self, *argv):
+        """The replayed rows of `run`, as text."""
+        path = os.path.join(self.dir, "rows.csv")
+        code, out, err = run("run", *argv, "--rows", path)
+        self.assertEqual(code, 0, out + err)
+        with open(path) as handle:
+            return handle.read()
+
+    # ---- the firmware's list ----
+
+    def recorded_keys(self):
+        out = subprocess.run([self.info.binary, "info"], capture_output=True, text=True).stdout
+        return [line.split()[1] for line in out.splitlines() if line.startswith("recorded ")]
+
+    def test_every_setting_the_control_code_reads_is_recorded(self):
+        recorded = self.recorded_keys()
+        self.assertGreater(len(self.info.control_keys), 40)
+        missing = [key for key in self.info.control_keys if key not in recorded]
+        self.assertEqual(missing, [], "the control code reads these: add them to RECORDING_SETTINGS "
+                                      "(include/util/recording_settings.h)")
+        for key in recorded:
+            self.assertIn(self.info.settings[key][0], ("int", "bool", "enum"), key)
+
+    def test_a_text_setting_cannot_be_recorded(self):
+        # Not a matter of care: the compiler refuses it, whichever way the text is stored.
+        def compiles(field):
+            source = self.write("one_setting.c", '#include "util/recording_settings.h"\n'
+                                "int size = REC_SETTING_SIZE(%s);\n" % field)
+            command = [os.environ.get("CC", "cc"), "-std=gnu11", "-w", "-fsyntax-only"]
+            command += ["-I" + os.path.join(replay.ROOT, include) for include in replay.INCLUDES]
+            return subprocess.run(command + [source], capture_output=True).returncode == 0
+        for field in ("od_mode", "motor_max_speed", "cal_enabled"):
+            self.assertTrue(compiles(field), field)
+        texts = [key for key, spec in self.info.settings.items() if spec[0] == "string"]
+        self.assertIn("wifi_key", texts)
+        self.assertIn("remote_update_url", texts)
+        for field in texts:
+            self.assertFalse(compiles(field), field)
+
+    # ---- the format ----
+
+    def test_the_file_stays_a_recording_for_a_reader_that_does_not_know_the_names(self):
+        for variant, (_, _, text) in self.files.items():
+            lines = text.splitlines()
+            self.assertEqual(lines[0], self.info.header, variant)
+            self.assertTrue(all(line.count(",") == 12 for line in lines), variant)
+            self.assertLess(max(len(line.split(",")[12]) for line in lines), 201)
+            self.assertTrue(lines[1].split(",")[12].startswith(
+                "mode_auto|settings=%d|set:" % len(self.recorded_keys())))
+
+    # ---- replays ----
+
+    def test_a_recording_alone_replays_as_with_its_config_json(self):
+        what_if = (["--limit", "350", "--gate", "30"], ["--set", "od_mode=1", "--boost", "off"], ["--all-auto"], [])
+        for options in what_if:
+            self.assertEqual(self.rows(self.files["session"][0], *options),
+                             self.rows(self.old("session"), self.files["session"][1], *options), options)
+        code, out, _ = run("check", self.files["session"][0])
+        self.assertEqual(code, 0, out)
+        self.assertIn("Settings: in the recording\n", out)
+        self.assertNotIn("config.json", out)
+        rec = replay.load_recording(self.files["session"][0], self.info)
+        self.assertTrue(rec.settings.whole())
+        self.assertEqual(rec.settings.changes, [])
+        own = replay.load_settings(None, self.info, rec)
+        config = replay.load_settings(self.files["session"][1], self.info)
+        self.assertEqual({key: own.get(key) for key in self.info.control_keys},
+                         {key: config.get(key) for key in self.info.control_keys})
+        code, out, err = run("sweep", self.files["session"][0], "--vary", "sensitivity_threshold=400,500")
+        self.assertEqual(code, 0, out + err)
+        page = os.path.join(self.dir, "report.html")
+        code, out, err = run("report", self.files["session"][0], "-o", page)
+        self.assertEqual(code, 0, out + err)
+
+    def test_a_change_during_the_recording_is_replayed_at_its_row(self):
+        for variant, key, value in (("speed-change", "motor_max_speed", "250"),
+                                    ("limit-change", "sensitivity_threshold", "380")):
+            csv_path, config, text = self.files[variant]
+            code, out, _ = run("check", csv_path)
+            self.assertEqual(code, 0, out)
+            self.assertIn("PASS: the replay reproduces", out)
+            self.assertIn("changed during the recording: %s=%s from" % (key, value), out)
+            rec = replay.load_recording(csv_path, self.info)
+            [(row, changed, new)] = rec.settings.changes
+            self.assertEqual((changed, new), (key, value))
+            # The same as an old recording with the change given by hand, at that row's time.
+            told = "%.3f:%s=%s" % (rec.ms[row] / 1000.0, key, value)
+            self.assertEqual(self.rows(csv_path), self.rows(self.old(variant), config, "--at", told))
+            # One that is varied stays as set for the whole recording.
+            fixed = self.rows(csv_path, "--set", key + "=200")
+            self.assertEqual(fixed, self.rows(self.old(variant), config, "--set", key + "=200"))
+            self.assertNotEqual(fixed, self.rows(csv_path))
+            # Another one that is varied leaves the change in.
+            self.assertEqual(self.rows(csv_path, "--gate", "30"),
+                             self.rows(self.old(variant), config, "--gate", "30", "--at", told))
+
+    def test_a_cooldown_setting_changed_during_the_recording_passes_the_check(self):
+        # The random part a cooldown may have had is that of its own time.
+        csv_path = os.path.join(self.dir, "cooldown.csv")
+        make_fixture.make(csv_path, None, overrides={"cooldown_random_ms": 100, "cooldown_delay_ms": 500},
+                          do=[(130000, "set:cooldown_random_ms:9000"), (130000, "set:cooldown_delay_ms:4000")])
+        rec = replay.load_recording(csv_path, self.info)
+        self.assertEqual([key for _, key, _ in rec.settings.changes], ["cooldown_delay_ms", "cooldown_random_ms"])
+        code, out, _ = run("check", csv_path)
+        self.assertEqual(code, 0, out)
+
+    def test_many_changes_at_once_and_many_in_a_row(self):
+        # A client that sends every setting (more than one row holds), and a knob turned for a while.
+        do = [(60000 + 40 * k, "set:sensitivity_threshold:%d" % (500 - k)) for k in range(80)]
+        do += [(100000, "set:%s:%d" % (key, value)) for key, value in (
+            ("motor_max_speed", 180), ("motor_min_speed", 20), ("motor_ramp_time_s", 10),
+            ("arousal_decay_rate", 70), ("od_sustained_threshold", 180), ("od_peak_min_amplitude", 50),
+            ("od_rhythmic_min_peaks", 3), ("od_recovery_ms", 2000), ("arousal_peak_min_amplitude", 30))]
+        csv_path = os.path.join(self.dir, "many.csv")
+        make_fixture.make(csv_path, None, do=do)
+        rec = replay.load_recording(csv_path, self.info)
+        # (Two changes of one setting while the device was busy are one: only the newer counted.)
+        self.assertGreater(len(rec.settings.changes), 75)
+        self.assertEqual([text for _, key, text in rec.settings.changes if key == "sensitivity_threshold"][-1], "421")
+        self.assertEqual(len(set(key for _, key, _ in rec.settings.changes)), 10)
+        self.assertEqual(rec.notes, replay.load_recording(csv_path, self.info, strict=False).notes)
+        code, out, _ = run("check", csv_path)
+        self.assertEqual(code, 0, out)
+
+    # ---- files that do not say everything ----
+
+    def test_an_older_recording_opens_with_the_defaults_and_one_line(self):
+        old = self.old("session")
+        for config in ([], ["defaults"]):
+            code, out, err = run("run", old, *config)
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(out.count("made before 2.1.3: it does not hold its settings"), 1)
+            self.assertIn("Settings: the firmware's defaults", out)
+        code, out, _ = run("check", old, self.files["session"][1])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("2.1.3:", out)
+
+    def test_a_recording_cut_short_takes_the_rest_from_config_json_or_the_defaults(self):
+        csv_path, config, text = self.files["session"]
+        lines = text.splitlines()
+        whole = replay.load_recording(csv_path, self.info).settings
+        # Three rows only.
+        short = self.write("short.csv", "\n".join(lines[:4]) + "\n")
+        rec = replay.load_recording(short, self.info)
+        self.assertFalse(rec.settings.whole())
+        self.assertEqual(rec.settings.expected, whole.expected)
+        self.assertTrue(0 < rec.settings.listed < whole.listed)
+        code, out, err = run("run", short)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("holds only %d of the %d of its settings" % (rec.settings.listed, whole.expected), out)
+        # The rest of the list lost in a longer file, with and without its config.json.
+        holes = [line if k not in (3, 4) else make_fixture.without_settings(line + "\n").strip()
+                 for k, line in enumerate(lines)]
+        path = self.write("holes.csv", "\n".join(holes) + "\n")
+        rec = replay.load_recording(path, self.info)
+        self.assertFalse(rec.settings.whole())
+        self.assertEqual(self.rows(path, config), self.rows(csv_path))
+        code, out, _ = run("check", path, config)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Settings: in the recording, the rest from ", out)
+
+    def test_a_change_is_not_taken_for_a_lost_value_of_the_start(self):
+        # The row of the list with motor_max_speed is damaged: its later change stays a change.
+        _, _, text = self.files["speed-change"]
+        lines = text.splitlines()
+        self.assertIn("set:motor_max_speed=200", lines[1])
+        lines[1] = lines[1].replace("|set:motor_max_speed=200", "")
+        rec = replay.load_recording(self.write("lost.csv", "\n".join(lines) + "\n"), self.info)
+        self.assertNotIn("motor_max_speed", rec.settings.start)
+        self.assertEqual([change[1:] for change in rec.settings.changes], [("motor_max_speed", "250")])
+        self.assertFalse(rec.settings.whole())
+
+    def test_the_recording_wins_over_a_config_json_that_differs(self):
+        csv_path, config, _ = self.files["session"]
+        with open(config) as handle:
+            data = json.load(handle)
+        data.update(sensitivity_threshold=300, od_clench_arousal_boost=False)
+        code, out, _ = run("check", csv_path, self.write("differs.json", json.dumps(data)))
+        self.assertEqual(code, 0, out)
+        self.assertIn("config.json differs from the recording in 2 setting(s): sensitivity_threshold, "
+                      "od_clench_arousal_boost. The recording's own are used.", out)
+        code, out, _ = run("check", csv_path, config)
+        self.assertNotIn("differs", out)
+
+    def test_names_that_are_wrong_or_unknown_do_no_harm(self):
+        csv_path, _, text = self.files["session"]
+        clean = replay.load_recording(csv_path, self.info)
+        lines = text.splitlines()
+        lines[3000] += "|".join(["set:motor_max_speed=999", "set:motor_max_speed=", "set:motor_max_speed=fast",
+                                 "set:cal_enabled=2", "set:=5", "set:wifi_ssid=5", "set:wifi_key=secret", "set:",
+                                 "set:od_mode=1.5", "set:a b=1", "plugin:smart-lock=0.2.0", "plugin:odd="])
+        count = clean.settings.expected
+        lines[1] = lines[1].replace("settings=%d" % count, "settings=%d" % (count + 1))
+        lines[2] += "|set:future_setting=7"
+        path = self.write("odd.csv", "\n".join(lines) + "\n")
+        for strict in (True, False):
+            rec = replay.load_recording(path, self.info, strict=strict)
+            self.assertEqual(rec.text, clean.text)
+            self.assertEqual(rec.settings.start, clean.settings.start)
+            self.assertTrue(rec.settings.whole())
+            self.assertEqual(rec.settings.plugins, ["smart-lock 0.2.0", "odd"])
+            self.assertEqual(rec.settings.unknown, {"future_setting"})
+            self.assertEqual(rec.notes, clean.notes)
+        code, out, _ = run("run", path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("does not know: future_setting", out)
+        self.assertIn("Plugins loaded: smart-lock 0.2.0, odd", out)
+        self.assertNotIn("secret", out)
+
+    def test_damaged_files_with_settings_are_read_as_those_without(self):
+        text = self.files["session"][2]
+        settings = {}
+        for name, (data, expected) in sorted(make_damaged.cases(text).items()):
+            if "error" in expected:
+                continue
+            with self.subTest(name):
+                path = os.path.join(self.dir, "damaged-" + name + ".csv")
+                with open(path, "wb") as handle:
+                    handle.write(data)
+                rec = replay.load_recording(path, self.info, expected.get("assume"), strict=False)
+                self.assertEqual(len(rec), expected["rows"])
+                self.assertEqual([seg.why for seg in rec.segments], expected["segments"])
+                self.assertEqual({key: value[0] for key, value in rec.repairs.items()}, expected["repairs"])
+                if rec.kind != "full":
+                    self.assertEqual(rec.settings.start, {})
+                    continue
+                self.assertTrue(rec.settings.whole())
+                own = replay.load_settings(None, self.info, rec)
+                settings[name] = own.values
+                check = replay.compare(rec, replay.run_host(self.info, rec, own), own)
+                self.assertTrue(check.ok, "\n".join(check.lines))
+        self.assertEqual(len(set(json.dumps(values, sort_keys=True) for values in settings.values())), 1)
+
+    def test_each_part_of_a_file_has_the_settings_in_force_there(self):
+        # A change before a break holds after it; another recording appended brings its own settings.
+        changed, _, text = self.files["speed-change"]
+        lines = text.splitlines()
+        rec = replay.load_recording(changed, self.info)
+        row = rec.settings.changes[0][0]
+        gap = [lines[0]] + lines[1:row + 1500]
+        for line in lines[row + 1500:]:
+            fields = line.split(",")
+            fields[0] = str(int(fields[0]) + 20000)
+            gap.append(",".join(fields))
+        other = os.path.join(self.dir, "other.csv")
+        make_fixture.make(other, None, overrides={"motor_max_speed": 120, "sensitivity_threshold": 450})
+        with open(other) as handle:
+            appended = lines + handle.read().splitlines()
+        for name, content, whys in (("gap", gap, ["start", "gap"]), ("appended", appended, ["start", "appended"])):
+            rec = replay.load_recording(self.write(name + ".csv", "\n".join(content) + "\n"), self.info, strict=False)
+            self.assertEqual([seg.why for seg in rec.segments], whys)
+            settings = replay.load_settings(None, self.info, rec)
+            check = replay.compare(rec, replay.run_host(self.info, rec, settings), settings)
+            self.assertTrue(check.ok, name + "\n" + "\n".join(check.lines))
+
+
 class TolerantTest(unittest.TestCase):
     """The reading with repairs (tolerant.py): run, sweep, report and the page read a damaged file."""
 
@@ -582,7 +878,7 @@ class TolerantTest(unittest.TestCase):
         cls.info = replay.Info(replay.build(quiet=True))
         cls.csv = os.path.join(cls.dir, "session.csv")
         cls.config = os.path.join(cls.dir, "session.json")
-        make_fixture.make(cls.csv, cls.config, "session")
+        make_old(cls.csv, cls.config)
         with open(cls.csv) as handle:
             cls.cases = make_damaged.cases(handle.read())
         cls.paths = {}
@@ -626,7 +922,7 @@ class TolerantTest(unittest.TestCase):
             with self.subTest(variant):
                 csv = os.path.join(self.dir, "clean-" + variant + ".csv")
                 config = os.path.join(self.dir, "clean-" + variant + ".json")
-                make_fixture.make(csv, config, variant)
+                (make_fixture.make if variant == "session" else make_old)(csv, config, variant)
                 strict = replay.load_recording(csv, self.info)
                 tolerant = replay.load_recording(csv, self.info, strict=False)
                 self.assertEqual(tolerant.text, strict.text)

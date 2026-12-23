@@ -148,6 +148,8 @@ test('recording: chart texts', async () => {
   const chips = await page.locator('.rchip').allInnerTexts();
   check('recording: a round says its peak and the limit, not "stopped at" it', /peak \d+, limit 170/.test(chips[0]) && !/stopped at/.test(chips.join()), chips);
   check('recording: the legend says what the numbers count', /Denial \(in this recording\)/.test(await text(page, '#p-recordings .legend')));
+  const facts = await text(page, '#p-recordings dl.facts');
+  check('recording: settings and plugins in the file are no events; its vibration mode is named', /Denials\s*3\b/.test(facts) && /Vibration mode\s*Tide/.test(facts) && /2\.1\.1-dev\.17/.test(facts), facts);
   check('recording: the help names Early Stop', /Early Stop/.test(await page.locator('.howto').textContent()));
 });
 
