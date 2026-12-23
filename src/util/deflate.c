@@ -23,11 +23,11 @@ static void _put(writer_t* w, uint32_t value, unsigned count) {
     }
 }
 
-// Huffman codes go out with their highest bit first.
+// Huffman codes go out with their highest bit first. At most 12 bits.
 static void _put_code(writer_t* w, uint32_t code, unsigned count) {
-    uint32_t turned = 0;
-    for (unsigned i = 0; i < count; i++) turned |= (code >> i & 1u) << (count - 1 - i);
-    _put(w, turned, count);
+    static const uint8_t turned[16] = { 0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15 };
+    uint32_t all = (uint32_t)turned[code & 15] << 8 | (uint32_t)turned[code >> 4 & 15] << 4 | turned[code >> 8];
+    _put(w, all >> (12 - count), count);
 }
 
 // A symbol in the fixed code (RFC 1951, 3.2.6): a byte, 256 for the end, from 257 a length.
