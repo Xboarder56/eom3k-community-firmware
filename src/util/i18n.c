@@ -33,30 +33,26 @@ bool i18n_can_show(const cJSON* root) {
     return blank <= shown;
 }
 
-// The parts of a printf format that take an argument, one letter each: 'd' an int or a character,
-// 'f' a floating point number, 's', 'p', and '?' for anything else after a '%' (a '*', a 64-bit
-// number, the end of the text). "%%" takes none. Returns how many there are.
+// The parts of a printf format that take an argument, one letter each: 'd' an int, 'l' a long, 'z' a
+// size_t, 'f' a floating point number, 's' a text, and '?' for anything else after a '%': a '*', a
+// 64-bit number, wide characters ("%ls"), "%n", the end of the text. "%%" takes none. Returns how many.
 static size_t _conversions(const char* text, char* out, size_t size) {
     size_t n = 0;
     for (const char* p = text; *p != '\0'; p++) {
         if (*p != '%') continue;
         p++;
         if (*p == '%') continue;
-        char kind = '?';
-        bool wide = false;
         while (*p != '\0' && strchr("-+ #0123456789.", *p) != NULL) p++;
-        while (*p == 'h' || *p == 'l' || *p == 'z') {
-            if (p[0] == 'l' && p[1] == 'l') wide = true;
-            p++;
+        char length = '\0';
+        if (*p == 'h' || *p == 'l' || *p == 'z') length = *p++;
+        char kind = '?';
+        if (*p != '\0' && strchr("diouxX", *p) != NULL) {
+            kind = length == 'l' || length == 'z' ? length : 'd';
+        } else if (length == '\0') {
+            if (*p == 'c') kind = 'd';
+            if (*p == 's') kind = 's';
+            if (*p != '\0' && strchr("fFeEgG", *p) != NULL) kind = 'f';
         }
-        if (*p != '\0' && strchr("diouxXc", *p) != NULL) {
-            kind = 'd';
-        } else if (*p != '\0' && strchr("fFeEgG", *p) != NULL) {
-            kind = 'f';
-        } else if (*p == 's' || *p == 'p') {
-            kind = *p;
-        }
-        if (wide) kind = '?';
         if (n + 1 < size) out[n] = kind;
         n++;
         if (*p == '\0') break;
@@ -70,8 +66,8 @@ bool i18n_format_fits(const char* key, const char* text) {
     size_t wanted = _conversions(key, want, sizeof(want));
     size_t given = _conversions(text, got, sizeof(got));
     // Fewer is harmless: the arguments left over are not read. One more, or another kind, reads
-    // what is not there.
-    if (wanted >= sizeof(want) || given > wanted) return false;
+    // what is not there. Two that are not known here are not taken for the same.
+    if (wanted >= sizeof(want) || given > wanted || strchr(got, '?') != NULL) return false;
     return strncmp(want, got, given) == 0;
 }
 
@@ -182,7 +178,8 @@ const char* _(const char* str) {
     if (Config.language_file_name[0] == '\0') return str;
 
 #ifdef I18N_USE_CJSON_DICT
-    cJSON* obj = cJSON_GetObjectItem(keys, str);
+    // To the letter: i18n_load() has compared this key, and no other spelling of it, with its text.
+    cJSON* obj = cJSON_GetObjectItemCaseSensitive(keys, str);
     const char* value = cJSON_IsString(obj) ? obj->valuestring : NULL;
 #else
     const char* value = hashmap_find(dict, str);

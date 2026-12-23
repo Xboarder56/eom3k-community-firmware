@@ -48,7 +48,7 @@ static size_t i18n_read_file(const char* path, char** data) {
     if (strstr(path, "array.json")) text = "[1,2]";
     if (strstr(path, "broken.json")) text = "{\"keys\":{";
     if (strstr(path, "formats.json"))
-        text = "{\"keys\":{\"Threshold: %d\":\"Limit: %s\",\"Failed to connect:\\n%s\":\"Nicht verbunden:\\n%s\",\"%d of %s\":\"%s: %d\"}}";
+        text = "{\"keys\":{\"Threshold: %d\":\"Limit: %s\",\"Failed to connect:\\n%s\":\"Nicht verbunden:\\n%s\",\"%d of %s\":\"%s: %d\",\"SAVED!\":\"%n\",\"saved!\":\"klein\"}}";
     if (strstr(path, "badkeys.json")) text = "{\"keys\":7,\"Saved!\":\"Sept!\"}";
     *data = NULL;
     if (text == NULL) return 0;
@@ -125,6 +125,18 @@ void test_i18n_format_fits(void) {
         { "%s: %d", "%d: %s", false },
         { "Disconnected.", "100 %sicher", false },
         { "%.1f s", "%.2f Sek.", true },
+        { "%s", "%ls", false },
+        { "%s", "%hs", false },
+        { "%c", "%lc", false },
+        { "%ld", "%ld", true },
+        { "%ld", "%d", false },
+        { "%d", "%ld", false },
+        { "%zu", "%zu", true },
+        { "%d", "%hd", true },
+        { "Threshold: %D", "%n", false }, // neither is known
+        { "Threshold: %D", "%*d", false },
+        { "Threshold: %D", "%D", false },
+        { "%p", "%p", false },
     };
     for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
         TEST_ASSERT_EQUAL_MESSAGE(c[i].fits, i18n_format_fits(c[i].english, c[i].text), c[i].text);
@@ -136,6 +148,9 @@ void test_i18n_a_text_with_another_format_stays_english(void) {
     i18n_init();
     TEST_ASSERT_EQUAL_STRING("Threshold: %d", _("Threshold: %d"));
     TEST_ASSERT_EQUAL_STRING("%d of %s", _("%d of %s"));
+    TEST_ASSERT_EQUAL_STRING("Saved!", _("Saved!")); // another spelling of a key is another key
+    TEST_ASSERT_EQUAL_STRING("klein", _("saved!"));
+    TEST_ASSERT_EQUAL_STRING("SAVED!", _("SAVED!"));
     TEST_ASSERT_EQUAL_STRING("Nicht verbunden:\n%s", _("Failed to connect:\n%s"));
     pick("", ESP_OK, "Saved!");
 }
