@@ -197,6 +197,8 @@ PlatformIO then rebuilds every env once, because the project configuration chang
 | `portTICK_RATE_MS` removed | `portTICK_PERIOD_MS` everywhere (same value) |
 | Headers no longer included indirectly (`time.h`, `esp_chip_info.h`, `esp_timer.h`, `esp_random.h`) | the files that use them |
 | GCC 10+ `-fno-common`: the event names are declared `extern` in the header | `include/system/event_manager.h` |
+| The SD card driver waits before every command until the card's answer line (GPIO 19) is high, for up to 40 ms; nothing on the board holds it high while the card is not selected | `src/main.c` turns on the pin's pull-up before the HAL sets up the bus |
+| A new task that names no core starts on its maker's core | [Tasks and cores](#tasks-and-cores) |
 
 ## Switching between 4.4 and 6.1 on a device
 

@@ -254,6 +254,11 @@ of it with the firmware's own code, and not yet tried on a device.
   as long; now it has its turn within 0.06 s. The web server and Phone Link's commands are on the network's
   core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
   ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics.
+- **The SD card's answer line is held high** (the pull-up of GPIO 19; nothing on the board does it). ESP-IDF 6.1
+  waits for that before every card command, for up to 40 ms with the screen's bus taken: at every first use
+  of the card after a pause (three times at the start), and with the card pulled out, when one read of the
+  card could take a second and a settings save could keep the screen still for 2 seconds. Calculated with the
+  firmware's own card driver on a computer; not yet tried on a device.
 - **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
   card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it

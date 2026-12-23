@@ -7,6 +7,7 @@
 #include "config.h"
 #include "config_defs.h"
 #include "console.h"
+#include "driver/gpio.h"
 #include "drivers/plugin_driver.h"
 #include "eom-hal.h"
 #include "esp_chip_info.h"
@@ -66,6 +67,10 @@ static const char* TAG = "main";
 // has the whole list and what to check at every ESP-IDF upgrade (tools/task_cores_check.py, getState
 // "cores").
 #define CONTROL_CORE 1
+
+// The line the SD card answers on (MISO of the SPI bus that the HAL sets up for the card and the
+// display). The card lets go of it while it is not selected, and nothing on the board holds it then.
+#define SD_CARD_ANSWER_GPIO GPIO_NUM_19
 
 static StackType_t main_task_stack[MAIN_TASK_STACK_SIZE / sizeof(StackType_t)];
 static StaticTask_t main_task_tcb;
@@ -433,8 +438,17 @@ void app_main() {
         (int)esp_get_free_heap_size() - (int)heap_before_release
     );
 
+    // Hold the card's answer line high while the card lets go of it. ESP-IDF 5 and later wait before
+    // every card command until the line is high, for up to 40 ms and with the screen's bus taken, and
+    // then send the command all the same: so did every first use of the card after a pause, and every
+    // use with the card pulled out. Before the HAL sets up the bus, so that the card's own start gains
+    // too: that set-up (bus, card, display) leaves a pin's pull-up as it is, on ESP-IDF 4.4.6 and 6.1.1.
+    gpio_pullup_en(SD_CARD_ANSWER_GPIO);
+
     // Initialize HAL and storage first
     eom_hal_init();
+    // Once more, should a later HAL or ESP-IDF set up the bus's pins afresh.
+    gpio_pullup_en(SD_CARD_ANSWER_GPIO);
     // Bluetooth bond records written by a build on another ESP-IDF, before NimBLE can read them
     // (util/ble_bond_purge.h). eom_hal_init has initialised NVS.
     ble_bond_purge_run();
