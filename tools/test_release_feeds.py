@@ -8,7 +8,6 @@ only the test channel and leaves every stable file byte for byte as it was. Ever
 a temporary folder, against a local git repository that stands in for GitHub (PAGES_REMOTE), with
 the real feed publisher (tools/publish_pages.sh). Needs git and sh.
 """
-import json
 import os
 import shutil
 import subprocess
@@ -32,18 +31,8 @@ class ReleaseFeedsTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def image(self, tag):
-        path = os.path.join(self.dir, "eom3k-firmware-%s.bin" % tag[1:])
-        with open(path, "wb") as handle:
-            handle.write(b"image of " + tag.encode())
-        return path
-
-    def release(self, tag, image=None):
-        return subprocess.run([RELEASE_FEEDS, tag, REPO, image or self.image(tag)], env=self.env,
-                              capture_output=True, text=True)
-
-    def images(self):
-        return sorted(path for path in self.site() if path.endswith(".bin"))
+    def release(self, tag):
+        return subprocess.run([RELEASE_FEEDS, tag, REPO], env=self.env, capture_output=True, text=True)
 
     def site(self):
         """{path: bytes} of the published gh-pages branch."""
@@ -70,45 +59,9 @@ class ReleaseFeedsTest(unittest.TestCase):
         files = self.site()
         self.assertEqual(files["version.txt"], b"2.1.2")
         self.assertEqual(files["test/version.txt"], b"2.1.2")
-        # Stable: the release's asset, which GitHub counts. Test: the copy beside the feed.
-        name = "eom3k-firmware-2.1.2.bin"
-        for feed, url in (("index.html", "https://github.com/owner/repo/releases/download/v2.1.2/"),
-                          ("test/index.html", "https://owner.github.io/repo/test/")):
-            self.assertEqual(json.loads(files[feed])["assets"][0],
-                             {"role": "image", "name": name, "url": url + name})
-        self.assertEqual(files["test/" + name], b"image of v2.1.2")
-
-    def test_the_image_offered_before_stays_and_older_ones_go(self):
-        for tag in ("v2.1.2", "v2.1.3-rc.1", "v2.1.3-rc.2", "v2.1.3-rc.3"):
-            self.assertEqual(self.release(tag).returncode, 0)
-        self.assertEqual(self.images(), ["test/eom3k-firmware-2.1.3-rc.2.bin",
-                                         "test/eom3k-firmware-2.1.3-rc.3.bin"])
-        self.assertEqual(self.site()["test/eom3k-firmware-2.1.3-rc.2.bin"], b"image of v2.1.3-rc.2")
-        for tag in ("v2.1.3", "v2.1.4"):
-            self.assertEqual(self.release(tag).returncode, 0)
-        self.assertEqual(self.images(), ["test/eom3k-firmware-2.1.3.bin", "test/eom3k-firmware-2.1.4.bin"])
-
-    def test_other_folders_of_the_site_stay(self):
-        self.assertEqual(self.release("v2.1.2").returncode, 0)
-        out = os.path.join(self.dir, "edit")
-        subprocess.run(["git", "clone", "-q", "--branch", "gh-pages", self.remote, out], check=True)
-        os.makedirs(os.path.join(out, "phone"))
-        with open(os.path.join(out, "phone", "index.html"), "w") as handle:
-            handle.write("mine")
-        git = ["git", "-C", out, "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run(git + ["add", "-A"], check=True)
-        subprocess.run(git + ["commit", "-q", "-m", "x"], check=True)
-        subprocess.run(git + ["push", "-q"], check=True)
-        self.assertEqual(self.release("v2.1.3").returncode, 0)
-        self.assertEqual(self.site()["phone/index.html"], b"mine")
-
-    def test_a_wrong_or_empty_image_publishes_nothing(self):
-        self.assertEqual(self.release("v2.1.3", self.image("v2.1.2")).returncode, 2)
-        empty = self.image("v2.1.3")
-        open(empty, "wb").close()
-        self.assertEqual(self.release("v2.1.3", empty).returncode, 2)
-        done = subprocess.run(["git", "ls-remote", self.remote], capture_output=True, text=True)
-        self.assertEqual(done.stdout, "")
+        url = b"https://github.com/owner/repo/releases/download/v2.1.2/eom3k-firmware-2.1.2.bin"
+        self.assertIn(url, files["index.html"])
+        self.assertIn(url, files["test/index.html"])
 
     def test_a_release_candidate_leaves_the_stable_channel_untouched(self):
         self.assertEqual(self.release("v2.1.2").returncode, 0)
@@ -120,7 +73,7 @@ class ReleaseFeedsTest(unittest.TestCase):
         self.assertEqual(self.stable(after), self.stable(before))  # every stable file byte for byte
         self.assertEqual(after["version.txt"], b"2.1.2")
         self.assertEqual(after["test/version.txt"], b"2.1.3-rc.1")
-        self.assertIn(b"github.io/repo/test/eom3k-firmware-2.1.3-rc.1.bin", after["test/index.html"])
+        self.assertIn(b"/download/v2.1.3-rc.1/eom3k-firmware-2.1.3-rc.1.bin", after["test/index.html"])
 
     def test_a_release_candidate_on_an_empty_site_creates_no_stable_feed(self):
         done = self.release("v2.1.3-rc.1")

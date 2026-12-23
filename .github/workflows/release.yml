@@ -190,11 +190,7 @@ jobs:
       - name: Publish the feeds (stable and test; test only for a prerelease)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # The release's own asset, so that the site offers the very file the release has.
-          image="eom3k-firmware-${GITHUB_REF_NAME#v}.bin"
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$image" --dir "$RUNNER_TEMP"
-          tools/publish_release_feeds.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$RUNNER_TEMP/$image"
+        run: tools/publish_release_feeds.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
 
   # The replay page of this same commit, published next to the feed it matches (replay/).
   # A job of its own, after the feed is published: it cannot hold up or change the feed (the

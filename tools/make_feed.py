@@ -3,15 +3,10 @@
 
 Two channels share the site:
   stable  <pages>/             version.txt + index.html; changed only by releases
-  test    <pages>/test/        version.txt + index.html + the image; test builds and releases
+  test    <pages>/test/        version.txt + index.html (+ the test image); test builds and releases
 
 The feed is the JSON the device's remote_update_url points at:
   {"version", "date", "assets": [{"role": "image", "name", "url"}]}
-
-The stable feed names the release's asset: GitHub counts those downloads. The test channel's image
-lies on the same site, so that a device gets it from the feed's own server: a release asset is behind
-a redirect to a second one, 6 to 7 seconds before the first byte. The image it offered before stays too, for a device that has read the old feed (GitHub lets it be
-cached for 10 minutes); older ones go, so the site does not grow.
 
 Only the files of the chosen channel are replaced; the other channel is left as it is.
 
@@ -33,7 +28,6 @@ import shutil
 import sys
 
 NOT_NEWER = 3
-IMAGE = re.compile(r"^eom3k-firmware-[0-9A-Za-z.+-]+\.bin$")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -95,18 +89,6 @@ def write_feed(directory, version, name, url):
         json.dump(feed, f, separators=(",", ":"))
 
 
-def offered_image(directory):
-    """The file name of the image the channel offers now, if it lies beside its feed; else None."""
-    try:
-        with open(os.path.join(directory, "index.html")) as f:
-            name = json.load(f)["assets"][0]["name"]
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return None
-    if not isinstance(name, str) or not IMAGE.match(name):
-        return None
-    return name if os.path.isfile(os.path.join(directory, name)) else None
-
-
 def main():
     if len(sys.argv) not in (5, 6) or sys.argv[2] not in ("stable", "test"):
         sys.exit(__doc__)
@@ -130,20 +112,13 @@ def main():
             sys.exit("stable images are release assets; pass only their URL")
         write_feed(pages, version, name, url)
     else:
-        # Everything else in the folder goes: only the channel's feed and its images belong there.
-        keep = offered_image(channel_dir)
-        previous = None
-        if keep:
-            with open(os.path.join(channel_dir, keep), "rb") as f:
-                previous = f.read()
-        shutil.rmtree(channel_dir, ignore_errors=True)
-        os.makedirs(channel_dir)
-        if previous is not None:
-            with open(os.path.join(channel_dir, keep), "wb") as f:
-                f.write(previous)
+        test_dir = os.path.join(pages, "test")
+        # Keep only the current test image so the site does not grow with every build.
+        shutil.rmtree(test_dir, ignore_errors=True)
+        os.makedirs(test_dir)
         if image:
-            shutil.copyfile(image, os.path.join(channel_dir, name))
-        write_feed(channel_dir, version, name, url)
+            shutil.copyfile(image, os.path.join(test_dir, name))
+        write_feed(test_dir, version, name, url)
 
     open(os.path.join(pages, ".nojekyll"), "a").close()
     print("%s feed: %s -> %s" % (channel, version, url))
