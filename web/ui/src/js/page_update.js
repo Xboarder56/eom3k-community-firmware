@@ -72,6 +72,7 @@ const fwUpdate = {
   },
   // The version at the device's update address, read by this browser.
   async look() {
+    if (!store.config) await refreshConfig(); // a slow link: asked before the page had read it
     const url = store.config && store.config.remote_update_url;
     if (!url) throw new Error(fwText('no_feed'));
     const stop = new AbortController();

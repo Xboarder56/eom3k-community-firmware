@@ -353,6 +353,8 @@ test('own page: other names, a port forward, proxies, the demo, a file', async (
   check('own page: the commands are refused', r.firmwareOnline.code === 'not_own_page' && r.firmwareUpload.code === 'not_own_page', r);
   // Nor may it change where updates come from: the other settings of the same save are taken.
   await page.evaluate(() => (location.hash = '#settings'));
+  // Built once the device has described its settings: folds opened before that would be closed again.
+  await page.locator('#p-settings [data-key="remote_update_url"] input').first().waitFor({ state: 'attached', timeout: 20000 });
   await page.locator('button', { hasText: /^Advanced$/ }).first().click();
   await page.evaluate(() => document.querySelectorAll('#p-settings details').forEach((d) => (d.open = true)));
   const field = (key) => page.locator('#p-settings [data-key="' + key + '"] input').first();
