@@ -1421,6 +1421,15 @@ def check_diag_state(check, st, label=""):
           {"pluginGapMaxMs": gap, "pluginGapMaxAt": at, "millis": now})
 
 
+    # Since 2.1.3: percent of each core and of the two tasks on core 1. null in the first seconds.
+    cpu = st.get("cpu", "missing")
+    names = {n + m for n in ("core0", "core1", "main", "plugin") for m in ("", "Max")}
+    check(f"{label}cpu: null, or percents with the highest so far", cpu is None or (
+        isinstance(cpu, dict) and set(cpu) == names and
+        all(isinstance(v, int) and 0 <= v <= 100 for v in cpu.values()) and
+        all(cpu[n] <= cpu[n + "Max"] for n in ("core0", "core1", "main", "plugin"))), cpu)
+
+
 async def diag(url, reset_gap):
     check = Checks()
     connect = dict(open_timeout=5, max_size=2**20)
@@ -1430,6 +1439,7 @@ async def diag(url, reset_gap):
         print(f"  getState reply: {len(json.dumps({'getState': st}, separators=(',', ':')))} bytes")
         print(f"  longest control gap: {st.get('controlGapMaxMs')} ms at {st.get('controlGapMaxAt')}")
         print(f"  longest wait of the plugin task: {st.get('pluginGapMaxMs')} ms at {st.get('pluginGapMaxAt')}")
+        print(f"  processor: {st.get('cpu')}")
         if reset_gap:
             before = await ask(ws, "getState", {"resetControlGap": True})
             await asyncio.sleep(1)

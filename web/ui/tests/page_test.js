@@ -685,6 +685,61 @@ test('texts: a mark, sizes, choices, new firmware', async () => {
   check('texts: reloaded: no banner', (await text(page, '#banners')) === '', await text(page, '#banners'));
 });
 
+test('settings: the descriptions are read once per firmware, in every tab', async () => {
+  const dev = await mockDevice();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  // Opens the page in a new tab; how often it asked for the descriptions with their help texts.
+  const tab = async (init) => {
+    const page = await ctx.newPage();
+    let asked = 0;
+    page.on('websocket', (ws) => ws.on('framesent', (f) => {
+      if (/"configSchema"/.test(f.payload) && /"help":true/.test(f.payload)) asked++;
+    }));
+    if (init) await page.addInitScript(init);
+    await page.goto(dev.base + '/#settings');
+    await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready', null, { timeout: 10000 });
+    await sleep(1500);
+    const n = asked;
+    const helps = await page.evaluate(() => Array.from(document.querySelectorAll('#p-settings [data-key] [hidden]')).filter((e) => e.textContent.trim().length > 10).length);
+    await page.close();
+    return { n, helps };
+  };
+  const first = await tab();
+  check('schema: the first tab reads the descriptions', first.n > 1 && first.helps > 20, first);
+  const second = await tab();
+  check('schema: a new tab has them already, help texts too', second.n === 0 && second.helps === first.helps, second);
+  const torn = await tab(() => localStorage.setItem('eom.schema', '{"fw":'));
+  check('schema: a damaged copy is read again', torn.n === first.n && torn.helps === first.helps, torn);
+  await dev.set('fw=2.1.4');
+  const other = await tab();
+  check('schema: another firmware: read again', other.n === first.n, other);
+  check('schema: and then kept', (await tab()).n === 0);
+  await ctx.close();
+});
+
+test('device: how busy the processor is', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, { hash: '#device' });
+  await sleep(900);
+  const rows = () => page.evaluate(() => Array.from(document.querySelectorAll('#p-device dl.kv dt')).filter((e) => /^Processor, /.test(e.textContent))
+    .map((e) => [e.textContent, e.nextElementSibling.textContent, e.nextElementSibling.className]));
+  const after = async (hook) => {
+    await dev.set(hook);
+    await page.evaluate(() => (location.hash = '#live'));
+    await page.evaluate(() => (location.hash = '#device'));
+    await sleep(900);
+    return rows();
+  };
+  check('cpu: both cores, now and most', JSON.stringify(await rows()) === JSON.stringify([
+    ['Processor, control core', '34 % (control 28 %, plugins 4 %), most 41 %', ''], ['Processor, network core', '12 %, most 20 %', '']]), await rows());
+  let r = await after('cpu=12,20,60,93,50,80,10,13');
+  check('cpu: a control core that was nearly full is a warning', r[0][2] === 'warn-text' && r[1][2] === '', r);
+  r = await after('cpu=n');
+  check('cpu: not known yet: no rows', r.length === 0, r);
+  r = await after('cpu=none');
+  check('cpu: firmware without the value: no rows', r.length === 0, r);
+});
+
 test('device: the processor cores', async () => {
   const dev = await mockDevice();
   const page = await open(dev, { hash: '#device' });

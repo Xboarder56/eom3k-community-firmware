@@ -263,6 +263,25 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
             }
         }
     }
+    // How busy the two cores are, and the two tasks on core 1 (2.1.3); null until it is known.
+    cpu_use_t use;
+    if (diagnostics_cpu(&use)) {
+        cJSON* cpu = cJSON_AddObjectToObject(response, "cpu");
+        if (cpu != NULL) {
+            static const char* const names[CPU_USE_COUNT][2] = {
+                [CPU_USE_CORE0] = { "core0", "core0Max" },
+                [CPU_USE_CORE1] = { "core1", "core1Max" },
+                [CPU_USE_MAIN] = { "main", "mainMax" },
+                [CPU_USE_PLUGIN] = { "plugin", "pluginMax" },
+            };
+            for (size_t i = 0; i < CPU_USE_COUNT; i++) {
+                cJSON_AddNumberToObject(cpu, names[i][0], use.now[i]);
+                cJSON_AddNumberToObject(cpu, names[i][1], use.most[i]);
+            }
+        }
+    } else {
+        cJSON_AddNullToObject(response, "cpu");
+    }
     if (cJSON_IsObject(command) && cJSON_IsTrue(cJSON_GetObjectItem(command, "resetControlGap"))) {
         diagnostics_control_gap_reset();
     }

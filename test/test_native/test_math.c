@@ -661,6 +661,7 @@ void test_card_watch_only_a_card_that_does_not_answer_is_gone(void);
 void test_card_watch_says_a_change_once(void);
 void test_reset_reason_name(void);
 void test_control_gap(void);
+void test_cpu_use(void);
 void test_motor_watchdog_trips(void);
 void test_plugin_delay(void);
 void test_plugin_errors(void);
@@ -1298,6 +1299,7 @@ int main(void) {
     RUN_TEST(test_card_watch_says_a_change_once);
     RUN_TEST(test_reset_reason_name);
     RUN_TEST(test_control_gap);
+    RUN_TEST(test_cpu_use);
     RUN_TEST(test_plugin_delay);
     RUN_TEST(test_plugin_errors);
     RUN_TEST(test_plugin_toast);

@@ -70,7 +70,9 @@ async function refreshConfig() {
   ingestConfig(await conn.request('configList'));
 }
 
-// ---- settings schema: read once per firmware version (kept for the browser session) ----
+// ---- settings schema: read once per firmware version (kept in this browser, localStorage eom.schema) ----
+// 19 KB in 7 replies, over a second on Phone Link. One firmware's at a time: { fw, items }. What depends
+// on the device's settings (limits) is read again at every connect (refreshSchemaLimits).
 
 function setSchema(items) {
   const by = {};
@@ -82,43 +84,42 @@ function setSchema(items) {
   store.set('schema', by);
 }
 
+// Also says whether that was all of it: a part is good enough for now, but not to be kept.
 async function readSchema(help) {
   let items = [];
   let offset = 0;
+  let total = null;
   for (let i = 0; i < 20; i++) {
     const r = await conn.request('configSchema', { offset, help }, { timeout: 8000 });
     items = items.concat(r.items || []);
+    total = r.total;
     if (r.next == null || r.next <= offset) break;
     offset = r.next;
   }
-  return items;
+  return { items, whole: items.length > 0 && items.length === total };
 }
 
+const keepSchema = (items) => store_put('schema', { fw: store.info.fwVersion, items });
+
 async function loadSchema() {
-  const key = 'eom.schema.' + store.info.fwVersion;
-  let items = null;
-  try {
-    items = JSON.parse(sessionStorage.getItem(key) || 'null');
-  } catch (e) {
-    items = null;
+  const kept = store_get('schema', null);
+  const cached = !!kept && kept.fw === store.info.fwVersion && Array.isArray(kept.items) && kept.items.length > 0;
+  if (cached) {
+    store.schemaKept = true;
+    setSchema(kept.items);
+  } else {
+    const { items, whole } = await readSchema(true);
+    store.schemaKept = whole;
+    if (whole) keepSchema(items);
+    setSchema(items);
   }
-  const cached = Array.isArray(items);
-  if (!cached) {
-    items = await readSchema(true);
-    try {
-      sessionStorage.setItem(key, JSON.stringify(items));
-    } catch (e) {
-      // not kept: read again next time
-    }
-  }
-  setSchema(items);
   return cached;
 }
 
 // Limits that depend on other settings (Motor Min Speed and Motor Max Speed, the rhythm interval).
 async function refreshSchemaLimits() {
   try {
-    const items = await readSchema(false);
+    const { items } = await readSchema(false);
     for (const it of items) {
       const old = store.schema && store.schema[it.key];
       if (!old) continue;
@@ -136,7 +137,7 @@ async function refreshSchemaLimits() {
       }
       f.meta();
     }
-    sessionStorage.setItem('eom.schema.' + store.info.fwVersion, JSON.stringify(store.schemaOrder.map((k) => store.schema[k])));
+    if (store.schemaKept) keepSchema(store.schemaOrder.map((k) => store.schema[k]));
   } catch (e) {
     // the old limits stay; the device corrects a value outside the new ones
   }
