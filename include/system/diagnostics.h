@@ -29,8 +29,20 @@ void diagnostics_control_step(uint32_t sample_ms);
  */
 void diagnostics_control_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms);
 
-/** Start measuring the longest gap afresh. Any task. */
+/** Start measuring the longest gap afresh, and that of the plugin task's passes. Any task. */
 void diagnostics_control_gap_reset(void);
+
+/**
+ * Plugin task only, at the start of every pass of its loop. With diagnostics_plugin_gap(): the longest
+ * time from one pass to the next, which is how long a toy's write that another task queued can have
+ * waited for this task (doc/IDF61.md, "Tasks and cores": it runs when the main task sleeps). Measured
+ * from the control loop's first step on, as the longest control gap is. A few instructions under the
+ * lock of diagnostics_control_step().
+ */
+void diagnostics_plugin_pass(void);
+
+/** That longest time, ms, and the millis of the pass that ended it (0 if none yet). Any task. */
+void diagnostics_plugin_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms);
 
 /** The main control task and the plugin task, once created (app_main). */
 void diagnostics_set_tasks(void* main_task, void* plugin_task);
@@ -43,6 +55,17 @@ void diagnostics_set_tasks(void* main_task, void* plugin_task);
  * microseconds, no lock.
  */
 void diagnostics_stacks(int32_t* main_bytes, int32_t* plugin_bytes, int32_t* current_bytes);
+
+#define DIAGNOSTICS_CORE_ANY (-1)  // may still run on either core
+#define DIAGNOSTICS_CORE_NONE (-2) // not created yet
+
+/**
+ * The core each of these tasks is bound to, 0 or 1 (doc/IDF61.md, "Tasks and cores": the main control
+ * task and the plugin task belong on core 1, the web server's on core 0), or one of the two values
+ * above. `current_core`: of the task calling this, as for diagnostics_stacks(). A read of one word
+ * per task, no lock.
+ */
+void diagnostics_cores(int8_t* main_core, int8_t* plugin_core, int8_t* current_core);
 
 #ifdef __cplusplus
 }

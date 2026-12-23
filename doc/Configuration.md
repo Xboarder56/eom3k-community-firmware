@@ -526,7 +526,8 @@ A recording holds up to 15 seconds of readings in memory between writes to the c
 ### Recording names
 
 A recording is named by the local time it starts: `log-YYYYMMDD-HHMMSS.csv`. The device's clock
-is set from the internet (SNTP) once Wi-Fi is connected, or by an app with the WebSocket `setTime`
+is set from the internet (SNTP) once Wi-Fi is connected (*2.1.3* within about 5 seconds of that; before,
+half a minute after the start or later), or by an app with the WebSocket `setTime`
 command if the network has no internet. Until then the clock reads 1970, and a recording is named
 `log-boot<N>-<SSSSSS>.csv` instead: `N` counts the device's starts, `SSSSSS` is the seconds since
 this start (`log-boot12-000345.csv`). If a name is already on the card, `-1` to `-9` is added
@@ -613,7 +614,7 @@ click of a session is a mark and not the dismissal of that message.
 | `led_brightness` | 128 | LED Brightness, the knob's light: 0-255. |
 | `denial_count_mode` | 0 | Denial Display, how the main screen writes the denial count: 0 decimal, 1 "8-Bit" (000 to 255, then 000 again), 2 hex (00 to FF, then 00 again). |
 | `reverse_menu_scroll` | false | Reverse Scroll: turn the knob the other way in menus. |
-| `force_bt_coex` | false | Let Bluetooth and Wi-Fi be on at the same time. Without it, Bluetooth is turned off while Wi-Fi is on. There may be too little memory for both. No menu item. |
+| `force_bt_coex` | false | Let Bluetooth and Wi-Fi be on at the same time. Without it, Bluetooth is turned off while Wi-Fi is on. There may be too little memory for both: at the start Bluetooth is skipped ("Bluetooth off: low memory") unless 66 KB are free, which leaves room for the network that is joined after it (*2.1.3*; 50 KB with Wi-Fi off, and before 2.1.3 with the network already joined). No menu item. |
 | `classic_serial` | false | Send a line of data over the USB serial port at every control step, for other software: the average pressure, arousal, motor speed, limit in use, then the detector's state, mode, baseline, sustained time, contraction count and last interval. The raw pressure, the first column in 0.x, is not sent. No menu item. |
 
 ## Network settings

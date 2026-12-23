@@ -32,6 +32,9 @@ bool phone_link_running(void);
 /** A phone is connected and allowed (link state 0). */
 bool phone_link_connected(void);
 
+/** A phone has a link, allowed or not yet. Any task. */
+bool phone_link_linked(void);
+
 /** "The phone drives" (doc/BLE.md section 10). */
 bool phone_link_drives(void);
 

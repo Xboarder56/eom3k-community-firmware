@@ -229,6 +229,10 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     diagnostics_control_gap(&gap_ms, &gap_at_ms);
     cJSON_AddNumberToObject(response, "controlGapMaxMs", gap_ms);
     cJSON_AddNumberToObject(response, "controlGapMaxAt", gap_at_ms);
+    // The same of the plugin task's passes: how long a toy's write can have waited to be sent (2.1.3).
+    diagnostics_plugin_gap(&gap_ms, &gap_at_ms);
+    cJSON_AddNumberToObject(response, "pluginGapMaxMs", gap_ms);
+    cJSON_AddNumberToObject(response, "pluginGapMaxAt", gap_at_ms);
     // The least free stack since power-on, bytes, per task; null for one not started.
     int32_t main_free, plugin_free, httpd_free;
     diagnostics_stacks(&main_free, &plugin_free, &httpd_free);
@@ -241,6 +245,21 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
                 cJSON_AddNullToObject(stacks, names[i]);
             } else {
                 cJSON_AddNumberToObject(stacks, names[i], values[i]);
+            }
+        }
+    }
+    // The core each task is bound to (doc/IDF61.md, "Tasks and cores"): main and plugin 1, httpd 0.
+    int8_t main_core, plugin_core, httpd_core;
+    diagnostics_cores(&main_core, &plugin_core, &httpd_core);
+    cJSON* cores = cJSON_AddObjectToObject(response, "cores");
+    if (cores != NULL) {
+        const int8_t values[] = { main_core, plugin_core, httpd_core };
+        static const char* const names[] = { "main", "plugin", "httpd" };
+        for (size_t i = 0; i < 3; i++) {
+            if (values[i] == DIAGNOSTICS_CORE_NONE) {
+                cJSON_AddNullToObject(cores, names[i]);
+            } else {
+                cJSON_AddNumberToObject(cores, names[i], values[i]);
             }
         }
     }

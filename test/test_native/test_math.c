@@ -109,6 +109,8 @@ void test_https_setup_refuses_ssl_without_its_files(void);
 void test_http_server_ssl_without_usable_files_starts_nothing(void);
 void test_http_server_ssl_start_failing_starts_nothing(void);
 void test_http_server_ports(void);
+void test_http_server_task_is_on_core_0(void);
+void test_http_server_says_while_it_is_being_stopped(void);
 void test_http_server_ssl_files_by_name(void);
 // end of test_http_server.c
 
@@ -311,6 +313,7 @@ void test_firmware_check_codes(void);
 
 // test_firmware_update.c
 void test_firmware_update_upload(void);
+void test_firmware_update_erase_steps_of_the_real_flash(void);
 void test_firmware_update_connection_lost_at_every_piece(void);
 void test_firmware_update_power_cut_at_every_step(void);
 void test_firmware_update_flash_errors(void);
@@ -401,6 +404,13 @@ void test_web_ui_send_all_slow_peer_ends_at_the_deadline(void);
 void test_web_ui_send_all_never_writes_after_the_deadline(void);
 void test_web_ui_send_all_errors(void);
 void test_web_ui_send_all_a_write_taking_nothing_fails(void);
+void test_web_ui_send_all_alone_takes_the_longer_time(void);
+void test_web_ui_send_all_alone_ends_at_the_longer_deadline(void);
+void test_web_ui_send_all_somebody_before_the_deadline_waits_as_before(void);
+void test_web_ui_send_all_somebody_after_the_deadline_ends_the_load_at_once(void);
+void test_web_ui_send_all_no_write_once_somebody_has_come(void);
+void test_web_ui_send_all_not_alone_once_is_for_the_rest_of_the_load(void);
+void test_web_ui_send_all_the_longer_time_changes_nothing_on_a_good_link(void);
 // end of test_web_ui_http.c
 
 // test_recording_csv.c
@@ -822,6 +832,13 @@ int main(void) {
     RUN_TEST(test_web_ui_send_all_never_writes_after_the_deadline);
     RUN_TEST(test_web_ui_send_all_errors);
     RUN_TEST(test_web_ui_send_all_a_write_taking_nothing_fails);
+    RUN_TEST(test_web_ui_send_all_alone_takes_the_longer_time);
+    RUN_TEST(test_web_ui_send_all_alone_ends_at_the_longer_deadline);
+    RUN_TEST(test_web_ui_send_all_somebody_before_the_deadline_waits_as_before);
+    RUN_TEST(test_web_ui_send_all_somebody_after_the_deadline_ends_the_load_at_once);
+    RUN_TEST(test_web_ui_send_all_no_write_once_somebody_has_come);
+    RUN_TEST(test_web_ui_send_all_not_alone_once_is_for_the_rest_of_the_load);
+    RUN_TEST(test_web_ui_send_all_the_longer_time_changes_nothing_on_a_good_link);
     // end of test_web_ui_http.c
     // test_console_policy.c
     RUN_TEST(test_console_policy_allows_the_read_only_commands);
@@ -850,6 +867,7 @@ int main(void) {
     // end of test_firmware_image.c
     // test_firmware_update.c
     RUN_TEST(test_firmware_update_upload);
+    RUN_TEST(test_firmware_update_erase_steps_of_the_real_flash);
     RUN_TEST(test_firmware_update_connection_lost_at_every_piece);
     RUN_TEST(test_firmware_update_power_cut_at_every_step);
     RUN_TEST(test_firmware_update_flash_errors);
@@ -1450,6 +1468,8 @@ int main(void) {
     RUN_TEST(test_http_server_ssl_without_usable_files_starts_nothing);
     RUN_TEST(test_http_server_ssl_start_failing_starts_nothing);
     RUN_TEST(test_http_server_ports);
+    RUN_TEST(test_http_server_task_is_on_core_0);
+    RUN_TEST(test_http_server_says_while_it_is_being_stopped);
     RUN_TEST(test_http_server_ssl_files_by_name);
 
     // test_plugin_title.c

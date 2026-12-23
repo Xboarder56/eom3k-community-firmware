@@ -74,6 +74,27 @@ size_t web_ui_response_head(
     size_t content_length
 );
 
+// While a load is on its longer time (web_ui_alone_t), no wait is longer than this: who else needs
+// the server is then looked at again. Two ticks: a phone that links to Phone Link needs longer than
+// that until its first command (its link is encrypted first), and a look costs next to nothing.
+#define WEB_UI_ALONE_LOOK_MS 20
+
+/**
+ * The longer time of a load that keeps nobody waiting. The server runs nothing else while it sends
+ * the page, so a load must end by its deadline when anybody else needs the server; one that nobody
+ * waits for may go on until `deadline_ms`, for as long as `check` says so. Once `check` has said
+ * otherwise the usual deadline counts for the rest of this load, and `check` is not asked again:
+ * whoever came is waiting, or may come back.
+ */
+typedef struct {
+    // Whether nobody else needs the server at this moment. `ctx` is the connection's (web_ui_tx_t).
+    bool (*check)(void* ctx);
+    // When the load ends at the latest, on now_ms's clock. Not before the usual deadline.
+    int64_t deadline_ms;
+    // Set by web_ui_send_all when `check` has said no. false at the start of a load.
+    bool over;
+} web_ui_alone_t;
+
 /**
  * How the page's bytes reach the network: web_ui_send_all's view of a connection, so the native
  * tests can run it against a simulated peer.
@@ -83,10 +104,14 @@ typedef struct {
     // Milliseconds on a monotonic clock.
     int64_t (*now_ms)(void* ctx);
     // Waits, for at most timeout_ms (> 0), until a write of up to `slice` bytes will not block.
-    // 1: it will; 0: the time ran out; < 0: the connection failed.
+    // 1: it will; 0: not yet (the time ran out, or, on the longer time, somebody else has come and
+    // `check` will say so); < 0: the connection failed.
     int (*wait_writable)(void* ctx, int64_t timeout_ms);
     // Writes up to len bytes: the number taken (> 0), or < 0 on an error.
     int (*send)(void* ctx, const uint8_t* buf, size_t len);
+    // The longer time, kept by the caller for the whole load (its `over` goes from one
+    // web_ui_send_all to the next). NULL: the usual deadline only.
+    web_ui_alone_t* alone;
 } web_ui_tx_t;
 
 typedef enum {
@@ -97,7 +122,11 @@ typedef enum {
 
 /**
  * Sends all of buf, at most `slice` bytes per write, each write only after wait_writable allowed
- * it, never once `deadline_ms` has passed. A write taking nothing (0) counts as a failure.
+ * it, never once the time is up: at `deadline_ms`, or, with tx->alone and for as long as its `check`
+ * says that nobody else needs the server, at tx->alone->deadline_ms. `check` is asked before every
+ * wait and before every write, and at least every WEB_UI_ALONE_LOOK_MS. So when somebody comes
+ * before `deadline_ms`, the load ends there as without the longer time, and when somebody comes
+ * later it ends at once, without another write. A write taking nothing (0) counts as a failure.
  */
 web_ui_tx_result_t web_ui_send_all(
     const web_ui_tx_t* tx, const uint8_t* buf, size_t len, size_t slice, int64_t deadline_ms

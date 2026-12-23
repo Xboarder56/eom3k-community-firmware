@@ -19,6 +19,7 @@
  *   `stop` included. Every write first waits, for at most the time left before the deadline
  *   (WEB_UI_DEADLINE_MS), until lwIP has room for all of it (_tx_wait); a client that reads
  *   slowly or not at all is cut off at the deadline. See WEB_UI_DEADLINE_MS for the worst case.
+ *   Only a load that keeps nobody waiting may take longer (WEB_UI_ALONE_DEADLINE_MS, _alone).
  *
  * Runs on the httpd task, like every WebSocket command: nothing here touches the control loop.
  */
@@ -32,7 +33,9 @@
 #include "lwip/opt.h"
 #include "lwip/sockets.h"
 #include "orgasm_control.h"
+#include "system/http_server.h"
 #include "system/motor_output.h"
+#include "system/phone_link.h"
 #include "update_mode.h"
 #include "util/fs.h"
 #include "util/web_ui_http.h"
@@ -72,6 +75,15 @@ _Static_assert(
 // at most about 1.5 s more; the same bounds the FIN (_done) in that case.
 #define WEB_UI_DEADLINE_MS 2000
 
+// Most time a page load may take while it keeps nobody waiting (_alone): no other connection to the
+// server, no phone, and nobody who connects meanwhile. On a weak link the page does not arrive
+// within WEB_UI_DEADLINE_MS: it needs about 15 round trips, and one lost packet alone costs 1.5 s
+// (lwIP's first resend), so the page was cut off again at every try. With this much, a round trip
+// may take about 0.5 s, or three packets may be lost. The limit is there for a browser that has
+// gone: its connection holds one of the server's four, and 11-15 KB of memory, until the end.
+#define WEB_UI_ALONE_DEADLINE_MS 8000
+_Static_assert(WEB_UI_ALONE_DEADLINE_MS >= WEB_UI_DEADLINE_MS, "the longer time is the longer one");
+
 // SO_SNDTIMEO for the page's connection, in place of the server's 3 s (http_server.c): the
 // backstop above. lwIP also uses it as the close timeout when the FIN cannot be queued.
 #define WEB_UI_SEND_TIMEOUT_MS 500
@@ -88,6 +100,23 @@ static int64_t _now_ms(void) {
     return esp_timer_get_time() / 1000;
 }
 
+// One page load, on the server's task: what the bounded send (util/web_ui_http.h) works on.
+typedef struct {
+    httpd_req_t* req;
+    int fd; // its connection
+    // When the load ends once anybody else needs the server: WEB_UI_DEADLINE_MS after its start.
+    int64_t deadline_ms;
+    // The longer time. Used only while listen_fd is known.
+    web_ui_alone_t alone;
+    // The server's listening socket, where somebody who connects during the load shows (_tx_wait).
+    // -1: not looked for (the card's page) or not found: then there is no longer time.
+    int listen_fd;
+    // The load is on its longer time, as _alone last said: _tx_wait watches listen_fd as well.
+    bool watch;
+    // Somebody has connected since the load began (_tx_wait). _alone says no from then on.
+    bool came;
+} page_load_t;
+
 static int64_t _tx_now(void* ctx) {
     (void)ctx;
     return _now_ms();
@@ -99,19 +128,35 @@ static int64_t _tx_now(void* ctx) {
  * its send buffer are free (api_msg.c: NETCONN_EVT_SENDMINUS after each write that leaves less,
  * NETCONN_EVT_SENDPLUS from sent_tcp and poll_tcp once there is more), so the write that follows
  * is queued at once. select() wakes on an ACK, an error, or the timeout.
+ *
+ * On the longer time it also wakes when somebody connects to the server: lwIP marks a listening
+ * socket readable for every connection that waits to be accepted (api_msg.c, accept_function:
+ * NETCONN_EVT_RCVPLUS), which is how the server itself learns of one (httpd_server). Nobody accepts
+ * it while this load runs, so it stays readable: once seen, the socket is not watched again
+ * (_alone clears `watch`), or every wait would end at once.
  */
 static int _tx_wait(void* ctx, int64_t timeout_ms) {
-    int fd = httpd_req_to_sockfd((httpd_req_t*)ctx);
-    fd_set wr, ex;
+    page_load_t* load = ctx;
+    fd_set rd, wr, ex;
+    FD_ZERO(&rd);
     FD_ZERO(&wr);
     FD_ZERO(&ex);
-    FD_SET(fd, &wr);
-    FD_SET(fd, &ex);
+    FD_SET(load->fd, &wr);
+    FD_SET(load->fd, &ex);
+    int top = load->fd;
+    if (load->watch) {
+        FD_SET(load->listen_fd, &rd);
+        if (load->listen_fd > top) top = load->listen_fd;
+    }
     struct timeval tv = {.tv_sec = timeout_ms / 1000, .tv_usec = (timeout_ms % 1000) * 1000};
-    int n = select(fd + 1, NULL, &wr, &ex, &tv);
+    int n = select(top + 1, load->watch ? &rd : NULL, &wr, &ex, &tv);
     if (n == 0) return 0;
-    if (n < 0 || FD_ISSET(fd, &ex) || !FD_ISSET(fd, &wr)) return -1;
-    return 1;
+    if (n < 0 || FD_ISSET(load->fd, &ex)) return -1;
+    bool came = load->watch && FD_ISSET(load->listen_fd, &rd);
+    if (came) load->came = true;
+    if (FD_ISSET(load->fd, &wr)) return 1;
+    // Woken by the listening socket alone: no room yet. The caller asks _alone again.
+    return came ? 0 : -1;
 }
 
 /**
@@ -119,15 +164,68 @@ static int _tx_wait(void* ctx, int64_t timeout_ms) {
  * through TLS. Called only after _tx_wait.
  */
 static int _tx_send(void* ctx, const uint8_t* buf, size_t len) {
-    return httpd_send((httpd_req_t*)ctx, (const char*)buf, len);
+    return httpd_send(((page_load_t*)ctx)->req, (const char*)buf, len);
 }
 
-/** Sends buf, bounded by the deadline (util/web_ui_http.h, web_ui_send_all). */
-static esp_err_t _send(httpd_req_t* req, const void* buf, size_t len, int64_t deadline_ms) {
+/**
+ * The server's listening socket: the one TCP socket of the device that listens. The server does not
+ * tell which it is, so it is looked for among lwIP's sockets (the device makes outgoing connections
+ * only, apart from this server). -1 if none or more than one listens: then nobody who connects
+ * would be noticed, and there is no longer time.
+ */
+static int _listen_fd(void) {
+    int found = -1;
+    for (int fd = LWIP_SOCKET_OFFSET; fd < FD_SETSIZE; fd++) {
+        int listens = 0;
+        socklen_t size = sizeof(listens);
+        // Fails for a number that is no socket, and for one that is not TCP.
+        if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listens, &size) != 0 || !listens) continue;
+        if (found >= 0) return -1;
+        found = fd;
+    }
+    return found;
+}
+
+/**
+ * Whether this load keeps nobody waiting, so that it may go on past WEB_UI_DEADLINE_MS
+ * (web_ui_alone_t; asked before every wait and every write, on the server's task). Everything that
+ * waits for the server's task is looked at:
+ * - Another connection to the server: a page's or an app's WebSocket, whose commands (a stop
+ *   among them) run on this task. None is accepted or closed while the load runs, so the server's
+ *   own list is the same throughout.
+ * - Somebody who connects meanwhile: seen by _tx_wait at once, also in the middle of a wait.
+ * - A phone on Phone Link: its commands run on this task while the server runs. (Not its Stop,
+ *   which never waits for anything.) A phone that connects is seen at the next look, within
+ *   WEB_UI_ALONE_LOOK_MS and a tick, while its link is still being encrypted: no command of a
+ *   phone runs before that.
+ * - The server being stopped (Wi-Fi turned off at the device): the main task waits for this one,
+ *   and for no longer than it does anyway (httpd_stop looks every 100 ms).
+ * The device's own STOP, its buttons and the control loop never wait for this task.
+ */
+static bool _alone(void* ctx) {
+    page_load_t* load = ctx;
+    load->watch = false;
+    if (load->came) return false;
+
+    // Room for two: more are an error, which counts as "not alone".
+    int fds[2];
+    size_t count = sizeof(fds) / sizeof(fds[0]);
+    if (httpd_get_client_list(load->req->handle, &count, fds) != ESP_OK) return false;
+    if (count != 1 || fds[0] != load->fd) return false;
+
+    if (phone_link_linked() || http_server_stopping()) return false;
+
+    load->watch = true;
+    return true;
+}
+
+/** Sends buf, bounded by the load's deadline (util/web_ui_http.h, web_ui_send_all). */
+static esp_err_t _send(page_load_t* load, const void* buf, size_t len) {
     web_ui_tx_t tx = {
-        .ctx = req, .now_ms = _tx_now, .wait_writable = _tx_wait, .send = _tx_send
+        .ctx = load, .now_ms = _tx_now, .wait_writable = _tx_wait, .send = _tx_send,
+        .alone = load->listen_fd >= 0 ? &load->alone : NULL,
     };
-    switch (web_ui_send_all(&tx, buf, len, WEB_UI_SLICE, deadline_ms)) {
+    switch (web_ui_send_all(&tx, buf, len, WEB_UI_SLICE, load->deadline_ms)) {
     case WEB_UI_TX_OK: return ESP_OK;
     case WEB_UI_TX_TIMEOUT: return ESP_ERR_TIMEOUT;
     default: return ESP_FAIL;
@@ -136,15 +234,15 @@ static esp_err_t _send(httpd_req_t* req, const void* buf, size_t len, int64_t de
 
 /** The status line and headers (util/web_ui_http.h, web_ui_response_head). */
 static esp_err_t _send_head(
-    httpd_req_t* req, bool not_modified, const char* cache_control, const char* etag,
-    size_t content_length, int64_t deadline_ms
+    page_load_t* load, bool not_modified, const char* cache_control, const char* etag,
+    size_t content_length
 ) {
     char head[WEB_UI_HEAD_MAX];
     size_t n = web_ui_response_head(
         head, sizeof(head), not_modified, cache_control, etag, content_length
     );
     if (n == 0) return ESP_ERR_INVALID_SIZE;
-    return _send(req, head, n, deadline_ms);
+    return _send(load, head, n);
 }
 
 /**
@@ -185,16 +283,16 @@ static bool _not_modified(httpd_req_t* req, const char* etag) {
     return web_ui_etag_matches(value, etag);
 }
 
-static esp_err_t _send_builtin(httpd_req_t* req, int64_t deadline_ms) {
+static esp_err_t _send_builtin(page_load_t* load) {
     size_t len = _web_ui_page_end - _web_ui_page_start;
     const char* etag = _page_etag();
 
-    if (_not_modified(req, etag)) {
-        return _send_head(req, true, "no-cache", etag, 0, deadline_ms);
+    if (_not_modified(load->req, etag)) {
+        return _send_head(load, true, "no-cache", etag, 0);
     }
-    esp_err_t err = _send_head(req, false, "no-cache", etag, len, deadline_ms);
+    esp_err_t err = _send_head(load, false, "no-cache", etag, len);
     if (err != ESP_OK) return err;
-    return _send(req, _web_ui_page_start, len, deadline_ms);
+    return _send(load, _web_ui_page_start, len);
 }
 
 /**
@@ -213,7 +311,7 @@ static bool _card_free(void) {
  * @return ESP_ERR_NOT_FOUND if not, with nothing sent (the built-in page is used); otherwise the
  *         result of sending it.
  */
-static esp_err_t _send_sd(httpd_req_t* req, int64_t deadline_ms) {
+static esp_err_t _send_sd(page_load_t* load) {
     char path[CONFIG_PATH_MAX];
     snprintf(path, sizeof(path), "%s/%s", fs_sd_root(), WEB_UI_SD_FILE);
 
@@ -235,7 +333,7 @@ static esp_err_t _send_sd(httpd_req_t* req, int64_t deadline_ms) {
 
     ESP_LOGI(TAG, "Serving the page from %s", path);
     size_t left = (size_t)st.st_size;
-    esp_err_t err = _send_head(req, false, "no-store", NULL, left, deadline_ms);
+    esp_err_t err = _send_head(load, false, "no-store", NULL, left);
     while (err == ESP_OK && left > 0) {
         if (n == 0) {
             // Shorter than its size said: the browser would wait for the rest.
@@ -243,7 +341,7 @@ static esp_err_t _send_sd(httpd_req_t* req, int64_t deadline_ms) {
             break;
         }
         if (n > left) n = left;
-        err = _send(req, buf, n, deadline_ms);
+        err = _send(load, buf, n);
         left -= n;
         if (err == ESP_OK && left > 0) n = fread(buf, 1, WEB_UI_SD_PIECE, f);
     }
@@ -288,14 +386,28 @@ void web_ui_init(void) {
 }
 
 esp_err_t web_ui_send_page(httpd_req_t* req) {
-    int64_t deadline_ms = _now_ms() + WEB_UI_DEADLINE_MS;
+    int64_t start_ms = _now_ms();
+    page_load_t load = {
+        .req = req,
+        .fd = httpd_req_to_sockfd(req),
+        .deadline_ms = start_ms + WEB_UI_DEADLINE_MS,
+        .listen_fd = -1,
+    };
     _coalesce_writes(req);
 
     // The response is written here, head included (web_ui_response_head), not with
     // httpd_resp_send_chunk: its httpd_send_all loops until every byte is out, each send blocking
     // up to the send timeout, so nothing could bound it.
-    esp_err_t err = _card_free() ? _send_sd(req, deadline_ms) : ESP_ERR_NOT_FOUND;
-    if (err == ESP_ERR_NOT_FOUND) err = _send_builtin(req, deadline_ms);
+    esp_err_t err = _card_free() ? _send_sd(&load) : ESP_ERR_NOT_FOUND;
+    if (err == ESP_ERR_NOT_FOUND) {
+        // The longer time is for the built-in page only: the card's page is a development aid, and
+        // the card is not to be held for longer.
+        load.listen_fd = _listen_fd();
+        load.alone = (web_ui_alone_t){
+            .check = _alone, .deadline_ms = start_ms + WEB_UI_ALONE_DEADLINE_MS
+        };
+        err = _send_builtin(&load);
+    }
 
     if (err != ESP_OK) {
         // A failed handler makes the server drop the connection: a half-sent page cannot go on.

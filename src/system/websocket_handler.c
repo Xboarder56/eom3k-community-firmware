@@ -1175,8 +1175,9 @@ esp_err_t websocket_handler(httpd_req_t* req) {
             ESP_LOGE(TAG, "Failed to send frame: %s", esp_err_to_name(ret));
         }
     } else if (ws_pkt.type == HTTPD_WS_TYPE_BINARY && req->sess_ctx != NULL) {
-        // A piece of a firmware file (doc/WebSocket.md, firmwareUpload). Written to flash here, at
-        // most one sector erased: the server is free for other clients after each.
+        // A piece of a firmware file (doc/WebSocket.md, firmwareUpload). Written to flash here;
+        // about every 16th erases the next 64 KB first (one block of the flash chip, some 0.15 s).
+        // The server is free for other clients after each.
         char block[WS_TEXT_ROOM + 160];
         api_firmware_piece(
             (websocket_client_t*)req->sess_ctx, ws_pkt.payload, ws_pkt.len, block + WS_TEXT_ROOM,

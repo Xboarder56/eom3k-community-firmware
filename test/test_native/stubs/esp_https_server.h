@@ -10,7 +10,8 @@ typedef struct {
     size_t servercert_len, prvtkey_len;
     uint16_t port_secure;
 } httpd_ssl_config_t;
-#define HTTPD_SSL_CONFIG_DEFAULT() { .httpd = { .stack_size = 10240 }, .port_secure = 443 }
+#define HTTPD_SSL_CONFIG_DEFAULT() \
+    { .httpd = { .stack_size = 10240, .core_id = HTTPD_STUB_EITHER_CORE }, .port_secure = 443 }
 
 esp_err_t httpd_ssl_start(httpd_handle_t* handle, httpd_ssl_config_t* config);
 

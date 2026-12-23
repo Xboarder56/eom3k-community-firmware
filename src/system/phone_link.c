@@ -435,6 +435,10 @@ bool phone_link_connected(void) {
     return c;
 }
 
+bool phone_link_linked(void) {
+    return phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE;
+}
+
 bool phone_link_running(void) {
     if (!bluetooth_manager_is_running()) return false;
     return phone_link_conn_handle() != BLE_HS_CONN_HANDLE_NONE ||
@@ -843,7 +847,11 @@ static void _kick(void) {
         return;
     }
     TaskHandle_t created = NULL;
-    if (xTaskCreate(_phone_task, "PHONE", PHONE_TASK_STACK, NULL, 5, &created) != pdPASS) {
+    // On core 0, where the web server's task runs these commands otherwise. Made for either core by
+    // the host task, it started on core 1 and would interrupt the control loop there (main.c,
+    // CONTROL_CORE).
+    if (xTaskCreatePinnedToCore(_phone_task, "PHONE", PHONE_TASK_STACK, NULL, 5, &created, 0) !=
+        pdPASS) {
         // No task: the message is lost, and one behind it; say so (the watchdog does not retry
         // this). Not a stop in them.
         ESP_LOGE(TAG, "No memory for the command task");

@@ -1,5 +1,7 @@
 #include "util/firmware_job.h"
 
+_Static_assert(FIRMWARE_ERASE_STEP % FIRMWARE_SECTOR == 0, "a step is whole sectors");
+
 static void _end(firmware_job_t* job, const firmware_flash_t* flash, const char* why) {
     if (job->open) flash->abort(flash->ctx);
     job->open = false;
@@ -37,13 +39,27 @@ void firmware_job_prepared(
         _end(job, flash, error);
     } else if (!job->upload) {
         job->state = FIRMWARE_JOB_DOWNLOADING;
-    } else if (!flash->begin(flash->ctx)) {
-        _end(job, flash, "flash_failed");
     } else {
-        job->open = true;
-        job->last_ms = now_ms;
-        job->state = FIRMWARE_JOB_RECEIVING;
+        // Never 0, which the flash's begin would take for "all of the partition": an image has
+        // bytes.
+        uint32_t first = firmware_job_erase_len(0, job->size, FIRMWARE_ERASE_STEP);
+        if (first == 0 || !flash->begin(flash->ctx, first)) {
+            _end(job, flash, "flash_failed");
+        } else {
+            job->open = true;
+            job->erased = first;
+            job->last_ms = now_ms;
+            job->state = FIRMWARE_JOB_RECEIVING;
+        }
     }
+}
+
+uint32_t firmware_job_erase_len(uint32_t erased, uint32_t size, uint32_t step) {
+    // In 64 bits: no size or place can wrap them.
+    uint64_t limit = ((uint64_t)size + FIRMWARE_SECTOR - 1) / FIRMWARE_SECTOR * FIRMWARE_SECTOR;
+    uint64_t end = ((uint64_t)erased / step + 1) * step;
+    if (end > limit) end = limit;
+    return end > erased ? (uint32_t)(end - erased) : 0;
 }
 
 const char* firmware_job_piece(
@@ -58,6 +74,17 @@ const char* firmware_job_piece(
     if (!firmware_image_follow(job->image, offset, data, len)) {
         _end(job, flash, "verify_failed");
         return job->result;
+    }
+    // A step ahead: the pieces that follow find their flash erased. The piece ends within the
+    // image (checked above), so within its sectors: there is a step to erase (0 would never end
+    // this).
+    while (job->erased < job->done + (uint32_t)len) {
+        uint32_t step = firmware_job_erase_len(job->erased, job->size, FIRMWARE_ERASE_STEP);
+        if (step == 0 || !flash->erase(flash->ctx, job->erased, step)) {
+            _end(job, flash, "flash_failed");
+            return job->result;
+        }
+        job->erased += step;
     }
     if (!flash->write(flash->ctx, data, len)) {
         _end(job, flash, "flash_failed");

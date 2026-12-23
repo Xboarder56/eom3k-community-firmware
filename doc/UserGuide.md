@@ -52,8 +52,9 @@ card:
 
    Every line but the last in the file ends in a comma. A `"` or `\` in the name or password needs a
    `\` before it.
-3. Put the card back while the device is off, and turn it on. It connects as it starts, which can
-   take up to 30 seconds.
+3. Put the card back while the device is off, and turn it on. It joins the network while you can
+   already use it (since 2.1.3 the start does not wait for that). The Wi-Fi symbol at the top of the
+   screen is a cross until the network is joined, which usually takes a few seconds.
 4. Main Menu > Networking > **Connection Status** shows "WiFi Connected" and the device's IP address.
    Open `http://eom3k.local/` or `http://<that address>/` in a browser on the same network: that is
    the control page. From there you can change the name and password later (Settings > Networking).
@@ -65,7 +66,8 @@ Networking > **Enable WiFi** turns Wi-Fi off and on.
 
 Main Menu > Update > **Check for Updates**
 
-The device looks for a newer version online (Wi-Fi must be connected) and for firmware files
+The device looks for a newer version online (Wi-Fi must be connected: just after switching on, wait
+until the Wi-Fi symbol is no longer a cross) and for firmware files
 (`.bin` or `.BIN`) at the top of the SD card; only files built for the Edge-o-Matic 3000 are listed. Each one it finds is listed: "Update via Internet" or
 "SD: *version*". Choose one to install. The device restarts by itself when the install is done.
 If nothing is found you see "No updates found." If the online check failed (no Wi-Fi, no answer) and
@@ -529,7 +531,7 @@ timeout](#screen-dim-and-timeout).
 - The **record icon** in the status bar shows while any recording is running.
 - Files go in the top folder of the SD card, named by the date and time they started, as the
   device's clock has it: `log-YYYYMMDD-HHMMSS.csv`. The clock is set from the internet once
-  Wi-Fi connects (or by an app); it is UTC unless you set `time_zone` (see
+  Wi-Fi connects (or by an app), which takes a few seconds after switching on; it is UTC unless you set `time_zone` (see
   [Configuration.md](Configuration.md), "Recording names"). Before the clock is set, a file is
   named `log-boot<N>-<seconds>.csv`: the device's start number and the seconds since that start.
 - The device keeps up to 15 seconds of readings in memory between writes to the card. **Before
@@ -579,6 +581,13 @@ When Networking > **Connect to ...** fails it says why (since 2.1.3):
 After any of these the device goes on trying by itself (next section).
 
 ## Wi-Fi reconnects by itself
+
+When the device is switched on it joins the network in the background (since 2.1.3): the main screen,
+the knob and the buttons work at once, also when the router is off. The Wi-Fi symbol at the top is a
+cross until the network is joined; the control page, the `.local` name and everything else that needs
+the network (Check for Updates, Update Plugins, a plugin that talks to a lock or a server) work from
+then on. Before, the device stood still on its start screen until the network was there, for up to 30
+seconds.
 
 When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
 itself for as long as Enable WiFi is on: a few times at once, then every 5 s, 10 s, 20 s, 40 s and

@@ -615,16 +615,6 @@ static bool fade_tick(uint32_t millis) {
     return false;
 }
 
-// Blocks for 400 ms: only for the end of the boot, before the control loop starts (main.c).
-void ui_fade_to(uint8_t color) {
-    u8g2_t* d = eom_hal_get_display_ptr();
-    for (int i = 4; i > 0; i--) {
-        ui_draw_pattern_fill(d, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, i);
-        ui_send_buffer();
-        vTaskDelay(100UL / portTICK_PERIOD_MS);
-    }
-}
-
 enum { LOCKED_MESSAGE_MS = 5000 };
 
 /**

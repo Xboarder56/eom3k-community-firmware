@@ -625,7 +625,7 @@ anything is stopped:
 |`verify_failed`|What arrived is not whole and undamaged (SHA-256), not the file that was announced, or, online, not firmware for this device|
 |`no_update`|Online: the device's update feed has nothing newer|
 |`feed_failed`|Online: the feed did not answer, or not with a version|
-|`download_failed`|Online: the download broke off|
+|`download_failed`|Online: the download broke off, or the image is larger than the partition|
 
 **What is safe.** Only the app partition that is not running is written. The device starts from it only after
 all of it was written and its SHA-256 found right, so a lost connection, a closed page or a power cut
@@ -633,11 +633,22 @@ leaves the running firmware in place. The version that was in the other partitio
 has begun. A new firmware that does not run for 30 seconds is taken back by the next restart, on a
 device whose bootloader can (doc/UserGuide.md, "Automatic rollback").
 
+**What stands still.** While the flash chip erases, the device does nothing else: no task runs, no reply
+goes out, the screen stays as it is. The flash is erased in blocks of 64 KB, each one pause of about
+0.15 s (typical chip data, not measured; a chip may take up to 2 s for a block). An online update erases
+the room for the whole image when its download begins: about 4 s of such pauses with a moment between
+them, in which `firmwareInfo` is answered late, `done` does not move, and an `abort` is taken once it
+is over. An upload erases the next block before about every 16th piece. All of it comes after the
+device has prepared: the motor is off and nothing can start it until the update is over, so there is
+nothing that a `stop` would have to stop in such a pause.
+
 ### `firmwareOnline`
 Since 2.1.3. The device's own online update, as Update via Internet in its Update menu: it asks the
 feed in `remote_update_url`, downloads the image and installs it, if it is newer than what runs. It
 goes on when the client that asked for it disconnects. Takes `{}`. `{"abort": true}` gives it up
-(from any client), until the image has arrived; the reply's `aborted` says whether it did.
+(from any client), until the image has arrived; the reply's `aborted` says whether it did. An image
+that the server announces as larger than the partition is refused before anything is erased
+(`download_failed`).
 
 Refused as above, and with `no_feed` when `remote_update_url` is empty.
 ```json
@@ -663,7 +674,8 @@ Since 2.1.3. Installs a firmware file that the client sends.
 3. **Pieces:** binary messages, in order: 4 bytes with the offset (little endian), then up to `chunk`
    bytes of the file. Each is answered `{"firmwareUpload": {"next": <offset of the next>}}` once it is
    written, or with `error` and `code`. A second piece may be on its way before the first is
-   answered: more gain nothing.
+   answered: more gain nothing. About every 16th is answered some 0.15 s later than the others: the
+   next 64 KB of flash are erased before it is written.
 4. After the last piece `state` is `verifying` for a second or two, then `restarting`.
 
 `{"abort": true}` gives it up, from the client that began it; `aborted` says whether it did (not once
@@ -672,8 +684,8 @@ all pieces are there). It also ends when that client's connection closes. To sta
 
 The file must be named as this firmware, which proves nothing about who built it.
 
-About 30 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 60 ms
-in the flash). An older version is taken too: it is the way back.
+About 15 seconds for a file of 1.6 MB (worked out, not measured: 4 KB take about 10 ms on Wi-Fi and 15 ms
+to write, and each 64 KB about 0.15 s to erase). An older version is taken too: it is the way back.
 
 |Code|When|
 |---|---|
@@ -859,7 +871,9 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
 - `configSave`: up to 4 s, waiting for the settings saver to write the card (a card that takes
   longer is answered `save_failed` while the save goes on);
 - a browser loading the web page (`GET /`, [WebUI.md](WebUI.md)): about 2 s at most once its
-  request has arrived, as the page is cut off then; several loads queued one after another add up;
+  request has arrived, as the page is cut off then; several loads queued one after another add up
+  (since 2.1.3 a load may take up to 8 s, but only while nobody else is connected: it ends when a
+  client connects, so no client's `stop` waits for it longer than these 2 s);
 - any connection whose request or frame arrives only in part: the server waits up to 5 s for each
   further piece (its receive timeout) before it gives up on it.
 - `logList`: it looks at every recording on its page of the list, which takes longer the more there are
@@ -954,8 +968,8 @@ Since 2.1.0-rc.5. Returns a snapshot of the device state, so a client can resync
 connecting without waiting for `readings`. Supports `nonce`.
 
 Since 2.1.1-dev.15, `{"getState": {"resetControlGap": true}}` replies the same and then starts
-`controlGapMaxMs` afresh, to measure one session on its own: the reply still has the values from
-before the reset. Any other value changes nothing. There is one figure for the device: a reset
+`controlGapMaxMs` afresh (since 2.1.3 `pluginGapMaxMs` too), to measure one session on its own: the
+reply still has the values from before the reset. Any other value changes nothing. There is one figure for the device: a reset
 by one client also resets it for every other.
 
 |Field|Type|Description|
@@ -998,7 +1012,10 @@ by one client also resets it for every other.
 |resetReason|String|Since 2.1.1-dev.15: why the device last started: `poweron`, `sw` (a restart: menu, `restart`, an update), `panic` (a crash), `task_wdt`, `int_wdt`, `wdt` (watchdogs), `brownout` (supply voltage too low), `deepsleep`, `ext`, `sdio` or `unknown`|
 |controlGapMaxMs|Numeric|Since 2.1.1-dev.15: the longest time between two steps of the control loop (arousal, motor and detection; normally 1000 / `update_frequency_hz` + 1 ms, about 30 ms), ms, since its first step after power-on or since the last `resetControlGap`. 0 until there have been two steps. A long one means the loop stalled (the card, the display, a plugin). It also counts the time spent in the device's Update menu and in menu actions that keep the loop waiting (a blocking message such as "Saving...", disconnecting accessories), during which no control step runs. Since 2.1.3 the motor is stopped when a gap reaches 5 s with the motor on (see `stop`, "The device's own stops")|
 |controlGapMaxAt|Numeric|Since 2.1.1-dev.15: `millis` of the step that ended that longest gap; 0 if none yet|
+|pluginGapMaxMs|Numeric|Since 2.1.3: the longest time from one pass of the plugin task to the next, ms, since power-on or the last `resetControlGap`. That task sends the toys' writes, so this is how long one can have waited to be sent; it runs when the control loop sleeps ([IDF61.md](IDF61.md#tasks-and-cores)). About 20 to 60 ms is normal; a slow handler of a toy's plugin counts too. Measured from the first control step on. 0 until then|
+|pluginGapMaxAt|Numeric|Since 2.1.3: `millis` of the pass that ended that longest time; 0 if none yet|
 |stacks|Object|Since 2.1.1-dev.15: the least free stack there has been since power-on, in bytes, of each task: `main` (the control loop, which also runs the display and the hardware ticks), `plugin` (plugin drivers) and `httpd` (the web server task that runs WebSocket commands). `null` for a task not started yet. Close to 0 means that task nearly overflowed its stack|
+|cores|Object|Since 2.1.3: the processor core each of these tasks is bound to: `main`, `plugin` and `httpd` (the task that runs this command). On a device that is right `main` and `plugin` are 1 and `httpd` is 0 ([IDF61.md](IDF61.md#tasks-and-cores)). -1 for a task that may still run on either core, `null` for one not started yet|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|
 |readingsSkipped|Numeric|Since 2.1.1 (feature `readingsDropped`): control samples since power-on for which no `readings` frame was built at all while a client was subscribed (free heap below 20480 bytes, or the device still busy sending the previous one). These are lost for every subscriber|
 |clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included, and a phone connected over Phone Link (feature `phoneLink`). Plain HTTP requests are not counted. `clientList` says who they are|

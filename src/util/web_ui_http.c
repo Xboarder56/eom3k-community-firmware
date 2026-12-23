@@ -123,17 +123,34 @@ size_t web_ui_response_head(
     return (size_t)n;
 }
 
+/** Whether the load is on its longer time now. Asks `check`, until it has said no once. */
+static bool _alone(const web_ui_tx_t* tx) {
+    web_ui_alone_t* alone = tx->alone;
+    if (alone == NULL || alone->over) return false;
+    if (!alone->check(tx->ctx)) alone->over = true;
+    return !alone->over;
+}
+
 web_ui_tx_result_t web_ui_send_all(
     const web_ui_tx_t* tx, const uint8_t* buf, size_t len, size_t slice, int64_t deadline_ms
 ) {
     while (len > 0) {
-        int64_t left = deadline_ms - tx->now_ms(tx->ctx);
+        bool alone = _alone(tx);
+        int64_t left = (alone ? tx->alone->deadline_ms : deadline_ms) - tx->now_ms(tx->ctx);
         if (left <= 0) return WEB_UI_TX_TIMEOUT;
-        int ready = tx->wait_writable(tx->ctx, left);
-        if (ready == 0) return WEB_UI_TX_TIMEOUT;
+        // On the longer time: not all of it in one wait, so that somebody who comes is noticed.
+        int64_t wait = alone && left > WEB_UI_ALONE_LOOK_MS ? WEB_UI_ALONE_LOOK_MS : left;
+        int ready = tx->wait_writable(tx->ctx, wait);
         if (ready < 0) return WEB_UI_TX_FAIL;
-        // wait_writable may return a little late (the scheduler's tick): no write after the end.
-        if (tx->now_ms(tx->ctx) >= deadline_ms) return WEB_UI_TX_TIMEOUT;
+        if (ready == 0) {
+            if (wait == left) return WEB_UI_TX_TIMEOUT;
+            continue; // a short wait: look again who else needs the server, and how much time is left
+        }
+        // wait_writable may return a little late (the scheduler's tick), and somebody may have come
+        // during the wait: no write after the end.
+        if (tx->now_ms(tx->ctx) >= (_alone(tx) ? tx->alone->deadline_ms : deadline_ms)) {
+            return WEB_UI_TX_TIMEOUT;
+        }
 
         size_t n = len < slice ? len : slice;
         int sent = tx->send(tx->ctx, buf, n);

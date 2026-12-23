@@ -314,6 +314,20 @@ static void start_services(void) {
     s_services_pending = false;
     if (!s_want_connected || s_wifi_status != WIFI_MANAGER_CONNECTED) return;
 
+    // Ask the time server now that there is a network. SNTP is started with Wi-Fi itself
+    // (wifi_manager_init), before any link: its first request then finds no network, and it asks
+    // again only after 15 s, 30 s, 60 s, 120 s and then every 150 s, however soon the link came.
+    // Started afresh it asks within 5 s (the delay lwIP draws for a first request). Only while the
+    // clock is not set: from then on SNTP keeps it right by itself. The restart is handed to lwIP's
+    // task and not waited for.
+    if (!s_time_synced) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+        esp_sntp_restart();
+#else
+        sntp_restart();
+#endif
+    }
+
     if (!s_mdns_running && Config.mdns_enabled && Config.hostname[0] != '\0') {
         esp_err_t mdns_err = mdns_init();
         if (mdns_err == ESP_OK) {

@@ -42,23 +42,31 @@ static const char* http_server_test_err_name(esp_err_t err) { return "error"; }
 
 int esp_get_free_heap_size(void) { return 100000; }
 
-static int plain_starts, ssl_starts, last_port;
+static int plain_starts, ssl_starts, last_port, last_core;
 static esp_err_t ssl_result;
 esp_err_t httpd_start(httpd_handle_t* handle, const httpd_config_t* config) {
     plain_starts++;
     last_port = config->server_port;
+    last_core = config->core_id;
     *handle = &plain_starts;
     return ESP_OK;
 }
 esp_err_t httpd_ssl_start(httpd_handle_t* handle, httpd_ssl_config_t* config) {
     ssl_starts++;
     last_port = config->port_secure;
+    last_core = config->httpd.core_id;
     TEST_ASSERT_TRUE(https_setup_is_certificate((const char*)config->servercert));
     TEST_ASSERT_TRUE(https_setup_is_private_key((const char*)config->prvtkey_pem));
     if (ssl_result == ESP_OK) *handle = &ssl_starts;
     return ssl_result;
 }
-esp_err_t httpd_stop(httpd_handle_t handle) { return ESP_OK; }
+static int stops, stops_announced;
+esp_err_t httpd_stop(httpd_handle_t handle) {
+    stops++;
+    // The real one waits here for the server's task, which may be sending a page.
+    if (http_server_stopping()) stops_announced++;
+    return ESP_OK;
+}
 esp_err_t httpd_register_uri_handler(httpd_handle_t handle, const httpd_uri_t* uri) { return ESP_OK; }
 
 #define CERT "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
@@ -67,6 +75,7 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t handle, const httpd_uri_t* u
 static void setup(bool ssl, int port, const char* cert, const char* key) {
     http_server_disconnect();
     plain_starts = ssl_starts = last_port = 0;
+    last_core = -1;
     ssl_result = ESP_OK;
     toast[0] = '\0';
     memset(card, 0, sizeof(card));
@@ -146,6 +155,38 @@ void test_http_server_ports(void) {
     http_server_get_address(&https, &port);
     TEST_ASSERT_TRUE(!https && port == 8080);
     TEST_ASSERT_EQUAL(0, ssl_starts);
+}
+
+// The server's task is made for core 0, HTTP and HTTPS: ESP-IDF's default is either core, which is the
+// core of whoever starts the server, the main task's (doc/IDF61.md, "Tasks and cores").
+void test_http_server_task_is_on_core_0(void) {
+    setup(false, 80, NULL, NULL);
+    TEST_ASSERT_EQUAL(ESP_OK, http_server_connect());
+    TEST_ASSERT_EQUAL(1, plain_starts);
+    TEST_ASSERT_EQUAL(0, last_core);
+    setup(true, 80, CERT, KEY);
+    TEST_ASSERT_EQUAL(ESP_OK, http_server_connect());
+    TEST_ASSERT_EQUAL(1, ssl_starts);
+    TEST_ASSERT_EQUAL(0, last_core);
+    setup(false, 80, NULL, NULL);
+}
+
+// While the server is being stopped a page load must know it (web_ui.c: it then ends at its usual
+// deadline, as with somebody waiting), and not before or after.
+void test_http_server_says_while_it_is_being_stopped(void) {
+    setup(false, 80, NULL, NULL);
+    stops = stops_announced = 0;
+    TEST_ASSERT_FALSE(http_server_stopping());
+    TEST_ASSERT_EQUAL(ESP_OK, http_server_connect());
+    TEST_ASSERT_FALSE(http_server_stopping());
+    http_server_disconnect();
+    TEST_ASSERT_EQUAL(1, stops);
+    TEST_ASSERT_EQUAL(1, stops_announced);
+    TEST_ASSERT_FALSE(http_server_stopping());
+    // No server: nothing is stopped.
+    http_server_disconnect();
+    TEST_ASSERT_EQUAL(1, stops);
+    TEST_ASSERT_FALSE(http_server_stopping());
 }
 
 void test_http_server_ssl_files_by_name(void) {

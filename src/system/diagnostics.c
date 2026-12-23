@@ -1,8 +1,10 @@
 #include "system/diagnostics.h"
 
+#include "esp_idf_version.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "polyfill.h"
 #include "util/control_gap.h"
 #include "util/reset_reason.h"
 
@@ -39,9 +41,29 @@ void diagnostics_control_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms) {
     portEXIT_CRITICAL(&control_gap_lock);
 }
 
+// Written by the plugin task, read and reset by the WebSocket task. Under control_gap_lock too.
+static control_gap_t plugin_gap = CONTROL_GAP_INIT;
+
 void diagnostics_control_gap_reset(void) {
     portENTER_CRITICAL(&control_gap_lock);
     control_gap_reset(&control_gap);
+    control_gap_reset(&plugin_gap);
+    portEXIT_CRITICAL(&control_gap_lock);
+}
+
+void diagnostics_plugin_pass(void) {
+    uint32_t now = (uint32_t)millis();
+    portENTER_CRITICAL(&control_gap_lock);
+    // Not before the control loop's first step, so that the start-up does not count here either.
+    // (A time of 0 would read as "no pass yet": the first step is never in the first millisecond.)
+    if (control_gap.started) control_gap_step(&plugin_gap, now);
+    portEXIT_CRITICAL(&control_gap_lock);
+}
+
+void diagnostics_plugin_gap(uint32_t* max_gap_ms, uint32_t* max_at_ms) {
+    portENTER_CRITICAL(&control_gap_lock);
+    *max_gap_ms = plugin_gap.max_gap_ms;
+    *max_at_ms = plugin_gap.max_at_ms;
     portEXIT_CRITICAL(&control_gap_lock);
 }
 
@@ -62,4 +84,22 @@ void diagnostics_stacks(int32_t* main_bytes, int32_t* plugin_bytes, int32_t* cur
     *main_bytes = _free_stack(main_task_handle);
     *plugin_bytes = _free_stack(plugin_task_handle);
     *current_bytes = (int32_t)uxTaskGetStackHighWaterMark(NULL);
+}
+
+// The core a task is bound to: the one it was made for, or, for a task made for either core, the one
+// its first float instruction ran on (the kernel then keeps it there and writes that core here).
+static int8_t _core_of(TaskHandle_t task) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+    BaseType_t core = xTaskGetCoreID(task);
+#else
+    BaseType_t core = xTaskGetAffinity(task);
+#endif
+    return core == 0 || core == 1 ? (int8_t)core : DIAGNOSTICS_CORE_ANY;
+}
+
+void diagnostics_cores(int8_t* main_core, int8_t* plugin_core, int8_t* current_core) {
+    TaskHandle_t main_task = main_task_handle, plugin_task = plugin_task_handle;
+    *main_core = main_task == NULL ? DIAGNOSTICS_CORE_NONE : _core_of(main_task);
+    *plugin_core = plugin_task == NULL ? DIAGNOSTICS_CORE_NONE : _core_of(plugin_task);
+    *current_core = _core_of(NULL);
 }

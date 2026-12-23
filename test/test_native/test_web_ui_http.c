@@ -285,3 +285,225 @@ void test_web_ui_send_all_a_write_taking_nothing_fails(void) {
     tx.send = zero_send;
     TEST_ASSERT_EQUAL(WEB_UI_TX_FAIL, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
 }
+
+// ---- The longer time of a load that keeps nobody waiting ----
+//
+// A second simulated connection, with a clock of its own: the peer acknowledges at fixed times
+// (every `ack_every` ms; 0: never), whatever the waits in between. "Alone" until `alone_until`
+// (somebody comes at that moment; < 0: nobody comes); a wait that is under way then ends at once,
+// as select() does for a connection that arrives.
+
+typedef struct {
+    int64_t now;
+    size_t room;
+    size_t window;
+    int64_t ack_every;
+    int64_t next_ack;
+    int64_t alone_until;
+    int64_t alone_again; // from this time on the check would say yes again (0: never)
+    size_t sent;
+    int writes;
+    int64_t last_write_at;
+    int checks;          // how often the check was asked
+    int checks_after_no; // of them, after it had said no
+    bool said_no;
+    int64_t longest_wait; // the longest wait asked for while the check still said yes
+    int64_t longest_gap;  // the longest time between two checks, while it still said yes
+    int64_t last_check_at;
+} alone_peer_t;
+
+static int64_t alone_now(void* ctx) {
+    return ((alone_peer_t*)ctx)->now;
+}
+
+static bool alone_yes(const alone_peer_t* p) {
+    if (p->alone_until < 0 || p->now < p->alone_until) return true;
+    return p->alone_again > 0 && p->now >= p->alone_again;
+}
+
+static bool alone_check(void* ctx) {
+    alone_peer_t* p = ctx;
+    p->checks++;
+    if (p->said_no) p->checks_after_no++;
+    if (!p->said_no && p->now - p->last_check_at > p->longest_gap) {
+        p->longest_gap = p->now - p->last_check_at;
+    }
+    p->last_check_at = p->now;
+    bool yes = alone_yes(p);
+    if (!yes) p->said_no = true;
+    return yes;
+}
+
+static int alone_wait(void* ctx, int64_t timeout_ms) {
+    alone_peer_t* p = ctx;
+    TEST_ASSERT_TRUE_MESSAGE(timeout_ms > 0, "a wait of no time");
+    if (!p->said_no && timeout_ms > p->longest_wait) p->longest_wait = timeout_ms;
+    if (p->room > 0) return 1;
+    int64_t end = p->now + timeout_ms;
+    // Somebody comes during this wait: it ends then, without room (only while the load is on its
+    // longer time: afterwards the listening socket is not watched).
+    bool comes = !p->said_no && p->alone_until >= 0 && p->alone_until > p->now &&
+                 p->alone_until <= end;
+    bool acked = p->ack_every > 0 && p->next_ack <= end;
+    if (comes && (!acked || p->alone_until < p->next_ack)) {
+        p->now = p->alone_until;
+        return 0;
+    }
+    if (!acked) {
+        p->now = end;
+        return 0;
+    }
+    if (p->next_ack > p->now) p->now = p->next_ack;
+    p->next_ack += p->ack_every;
+    p->room = p->window;
+    return 1;
+}
+
+static int alone_send(void* ctx, const uint8_t* buf, size_t len) {
+    alone_peer_t* p = ctx;
+    (void)buf;
+    size_t n = len < p->room ? len : p->room;
+    TEST_ASSERT_TRUE_MESSAGE(n > 0, "send called without room");
+    p->room -= n;
+    p->sent += n;
+    p->writes++;
+    p->last_write_at = p->now;
+    return (int)n;
+}
+
+static web_ui_tx_t alone_tx(alone_peer_t* p, web_ui_alone_t* alone) {
+    web_ui_tx_t tx = {
+        .ctx = p, .now_ms = alone_now, .wait_writable = alone_wait, .send = alone_send,
+        .alone = alone,
+    };
+    return tx;
+}
+
+// A weak link: 2900 bytes acknowledged every 400 ms, so the 30000 bytes take 3.6 s.
+#define WEAK_LINK .room = 5760, .window = 2900, .ack_every = 400, .next_ack = 400
+
+// Nobody else there: the page arrives, after the usual deadline. Without the longer time the same
+// load is cut off at 2 s, as before.
+void test_web_ui_send_all_alone_takes_the_longer_time(void) {
+    alone_peer_t p = {WEAK_LINK, .alone_until = -1};
+    web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+    web_ui_tx_t tx = alone_tx(&p, &alone);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_OK, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_size_t(sizeof(page), p.sent);
+    TEST_ASSERT_TRUE(p.now > 2000 && p.now < 8000);
+    TEST_ASSERT_FALSE(alone.over);
+    TEST_ASSERT_EQUAL_INT64(WEB_UI_ALONE_LOOK_MS, p.longest_wait);
+    TEST_ASSERT_TRUE(p.longest_gap <= WEB_UI_ALONE_LOOK_MS);
+
+    alone_peer_t q = {WEAK_LINK, .alone_until = -1};
+    tx = alone_tx(&q, NULL);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_INT64(2000, q.now);
+    TEST_ASSERT_EQUAL(0, q.checks);
+}
+
+// A browser that has gone, nobody else there: the load ends at the longer deadline, and somebody
+// who came would have been noticed within WEB_UI_ALONE_LOOK_MS all the time.
+void test_web_ui_send_all_alone_ends_at_the_longer_deadline(void) {
+    alone_peer_t p = {.room = 5760, .alone_until = -1};
+    web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+    web_ui_tx_t tx = alone_tx(&p, &alone);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_INT64(8000, p.now);
+    TEST_ASSERT_EQUAL_size_t(5760, p.sent);
+    TEST_ASSERT_EQUAL_INT64(WEB_UI_ALONE_LOOK_MS, p.longest_wait);
+    TEST_ASSERT_TRUE(p.longest_gap <= WEB_UI_ALONE_LOOK_MS);
+    // Already past it: nothing is even waited for.
+    alone_peer_t q = {.now = 8000, .room = 5760, .alone_until = -1};
+    web_ui_alone_t alone_q = {.check = alone_check, .deadline_ms = 8000};
+    tx = alone_tx(&q, &alone_q);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, 10, 2048, 2000));
+    TEST_ASSERT_EQUAL(0, q.writes);
+}
+
+// Somebody comes before the usual deadline: the load ends at that deadline, exactly as without
+// the longer time, whenever before it they came (also from the very start).
+void test_web_ui_send_all_somebody_before_the_deadline_waits_as_before(void) {
+    static const int64_t comes_at[] = {0, 1, 950, 1999};
+    for (size_t i = 0; i < sizeof(comes_at) / sizeof(comes_at[0]); i++) {
+        alone_peer_t p = {WEAK_LINK, .alone_until = comes_at[i]};
+        web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+        web_ui_tx_t tx = alone_tx(&p, &alone);
+        TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+        TEST_ASSERT_EQUAL_INT64(2000, p.now);
+        TEST_ASSERT_TRUE(alone.over);
+
+        // The same link without the longer time: the same bytes at the same moments.
+        alone_peer_t q = {WEAK_LINK, .alone_until = -1};
+        tx = alone_tx(&q, NULL);
+        TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+        TEST_ASSERT_EQUAL_INT64(q.now, p.now);
+        TEST_ASSERT_EQUAL_size_t(q.sent, p.sent);
+        TEST_ASSERT_EQUAL_INT64(q.last_write_at, p.last_write_at);
+    }
+}
+
+// Somebody comes after the usual deadline, in the middle of a wait: the load ends at that very
+// moment, and nothing more is written.
+void test_web_ui_send_all_somebody_after_the_deadline_ends_the_load_at_once(void) {
+    static const int64_t comes_at[] = {2000, 2001, 2650, 3333, 7999};
+    for (size_t i = 0; i < sizeof(comes_at) / sizeof(comes_at[0]); i++) {
+        // A link that is too slow even for the longer time.
+        alone_peer_t p = {
+            .room = 5760, .window = 2048, .ack_every = 1000, .next_ack = 1000,
+            .alone_until = comes_at[i],
+        };
+        web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+        web_ui_tx_t tx = alone_tx(&p, &alone);
+        TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+        TEST_ASSERT_EQUAL_INT64(comes_at[i], p.now);
+        TEST_ASSERT_TRUE(p.last_write_at < comes_at[i]);
+    }
+}
+
+// Room and somebody at the same moment: no write then (the check is asked again after the wait).
+void test_web_ui_send_all_no_write_once_somebody_has_come(void) {
+    alone_peer_t p = {
+        .room = 0, .window = 2900, .ack_every = 500, .next_ack = 3000, .alone_until = 3000,
+    };
+    web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+    web_ui_tx_t tx = alone_tx(&p, &alone);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_INT64(3000, p.now);
+    TEST_ASSERT_EQUAL(0, p.writes);
+}
+
+// Somebody came and went: the usual deadline counts for the rest of the load, in a later call for
+// the same load too, and the check is not asked again.
+void test_web_ui_send_all_not_alone_once_is_for_the_rest_of_the_load(void) {
+    alone_peer_t p = {WEAK_LINK, .alone_until = 300, .alone_again = 600};
+    web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+    web_ui_tx_t tx = alone_tx(&p, &alone);
+    // The head: goes out at once, while still alone.
+    TEST_ASSERT_EQUAL(WEB_UI_TX_OK, web_ui_send_all(&tx, page, 200, 2048, 2000));
+    TEST_ASSERT_FALSE(alone.over);
+    // The page: somebody is there from 300 to 600 ms.
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_INT64(2000, p.now);
+    TEST_ASSERT_TRUE(alone.over);
+    TEST_ASSERT_EQUAL(0, p.checks_after_no);
+    int checks = p.checks;
+    TEST_ASSERT_EQUAL(WEB_UI_TX_TIMEOUT, web_ui_send_all(&tx, page, 10, 2048, 2000));
+    TEST_ASSERT_EQUAL(checks, p.checks);
+}
+
+// With the longer time and nobody coming, a link that is good enough for the usual deadline sends
+// the same bytes at the same moments as without it.
+void test_web_ui_send_all_the_longer_time_changes_nothing_on_a_good_link(void) {
+    alone_peer_t p = {.room = 5760, .window = 2900, .ack_every = 20, .next_ack = 20, .alone_until = -1};
+    web_ui_alone_t alone = {.check = alone_check, .deadline_ms = 8000};
+    web_ui_tx_t tx = alone_tx(&p, &alone);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_OK, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    alone_peer_t q = {.room = 5760, .window = 2900, .ack_every = 20, .next_ack = 20, .alone_until = -1};
+    tx = alone_tx(&q, NULL);
+    TEST_ASSERT_EQUAL(WEB_UI_TX_OK, web_ui_send_all(&tx, page, sizeof(page), 2048, 2000));
+    TEST_ASSERT_EQUAL_INT64(q.now, p.now);
+    TEST_ASSERT_EQUAL(q.writes, p.writes);
+    TEST_ASSERT_EQUAL_size_t(sizeof(page), p.sent);
+    TEST_ASSERT_TRUE(p.now < 2000);
+}

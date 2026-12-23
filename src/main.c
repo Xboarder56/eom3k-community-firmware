@@ -7,6 +7,7 @@
 #include "config.h"
 #include "config_defs.h"
 #include "console.h"
+#include "driver/gpio.h"
 #include "drivers/plugin_driver.h"
 #include "eom-hal.h"
 #include "esp_chip_info.h"
@@ -56,6 +57,25 @@ static const char* TAG = "main";
 // plugins: the BLE controller + NimBLE host take about 38 KB, and the rest of the system needs
 // roughly 12 KB left over to keep running (web server sessions, plugin requests).
 #define BT_MIN_FREE_HEAP BLUETOOTH_MIN_FREE_HEAP
+// What joining the Wi-Fi network takes after Bluetooth has started, and keeps: mDNS (its task's 4 KB
+// stack and about 2 KB more; 4 to 7 KB on devices), the web server (its task's 6 KB stack and about
+// 2 KB more) and the link itself (address, name server, keys: about 1 KB). But for mDNS these are
+// sums of sizes, not measurements. An HTTPS server takes about 6 KB more: not counted.
+#define BT_BOOT_WIFI_HEAP (16 * 1024)
+
+// The control side has core 1: the main task (the control loop, the buttons and the knob, the screen)
+// and the plugin task, which sends the toys' writes. All that belongs to the radios and the network is
+// on core 0 (Wi-Fi, Bluetooth, the timers, the web server, mDNS), so a page that is loaded or a network
+// that is joined does not hold up a control step or a stop. Named here and not left to the scheduler:
+// ESP-IDF 4.4 started the main task on the idle core 1, 6.x starts a new task on its maker's core 0,
+// and its first float instruction keeps a task on its core for good. doc/IDF61.md, "Tasks and cores",
+// has the whole list and what to check at every ESP-IDF upgrade (tools/task_cores_check.py, getState
+// "cores").
+#define CONTROL_CORE 1
+
+// The line the SD card answers on (MISO of the SPI bus that the HAL sets up for the card and the
+// display). The card lets go of it while it is not selected, and nothing on the board holds it then.
+#define SD_CARD_ANSWER_GPIO GPIO_NUM_19
 
 static StackType_t main_task_stack[MAIN_TASK_STACK_SIZE / sizeof(StackType_t)];
 static StaticTask_t main_task_tcb;
@@ -260,6 +280,8 @@ static void loop_task(void* args) {
 
 static void plugin_task(void* args) {
     while (true) {
+        // How long this task waits for its turn, for getState (pluginGapMaxMs).
+        diagnostics_plugin_pass();
         if (update_mode_try_work()) {
             plugin_driver_tick();
             update_mode_end_work();
@@ -310,6 +332,14 @@ static bool boot_pending_verification(void) {
 }
 
 static void main_task(void* args) {
+    // Loud if a kernel ever starts it elsewhere (see CONTROL_CORE).
+    int core = xPortGetCoreID();
+    if (core == CONTROL_CORE) {
+        ESP_LOGI(TAG, "Main task on core %d", core);
+    } else {
+        ESP_LOGE(TAG, "Main task on core %d: it belongs on core %d", core, CONTROL_CORE);
+    }
+
     ui_open_page(&PAGE_EDGING_STATS, NULL);
     ui_reset_idle_timer();
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
@@ -398,7 +428,6 @@ static void main_task(void* args) {
 }
 
 void app_main() {
-    TickType_t boot_tick = xTaskGetTickCount();
     uint32_t heap_at_start = esp_get_free_heap_size();
 
     // Parse version string first so all subsystems can use EOM_PARSED_VERSION.
@@ -415,8 +444,17 @@ void app_main() {
         (int)esp_get_free_heap_size() - (int)heap_before_release
     );
 
+    // Hold the card's answer line high while the card lets go of it. ESP-IDF 5 and later wait before
+    // every card command until the line is high, for up to 40 ms and with the screen's bus taken, and
+    // then send the command all the same: so did every first use of the card after a pause, and every
+    // use with the card pulled out. Before the HAL sets up the bus, so that the card's own start gains
+    // too: that set-up (bus, card, display) leaves a pin's pull-up as it is, on ESP-IDF 4.4.6 and 6.1.1.
+    gpio_pullup_en(SD_CARD_ANSWER_GPIO);
+
     // Initialize HAL and storage first
     eom_hal_init();
+    // Once more, should a later HAL or ESP-IDF set up the bus's pins afresh.
+    gpio_pullup_en(SD_CARD_ANSWER_GPIO);
     // Bluetooth bond records written by a build on another ESP-IDF, before NimBLE can read them
     // (util/ble_bond_purge.h). eom_hal_init has initialised NVS.
     ble_bond_purge_run();
@@ -456,9 +494,10 @@ void app_main() {
         ui_set_icon(UI_ICON_PLUG, PLUGIN_ICON_ACTIVE);
     }
 
-    // Boot sequence with status indication via LED colors
+    // The knob's light says how far the start is: red up to here, green while the network is prepared,
+    // blue for Bluetooth, and then the main screen's own. Each colour lasts as long as its step takes:
+    // the start does not wait for the light (it used to hold each colour to a full second).
     // Green = prepare Networking
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
     knob_light_set(0, 255, 0);
 
     ESP_LOGI(TAG, "Heap before Wi-Fi: free %u", esp_get_free_heap_size());
@@ -466,17 +505,10 @@ void app_main() {
     web_ui_init();
     http_server_init();
 
-    // Connect to WiFi if enabled
-    if (Config.wifi_on) {
-        if (ESP_OK == wifi_manager_connect_to_ap(Config.wifi_ssid, Config.wifi_key)) {
-            ui_set_icon(UI_ICON_WIFI, WIFI_ICON_WEAK_SIGNAL);
-        } else {
-            ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
-        }
-    }
+    // The network is joined last, below, and the start does not wait for it.
+    bool wifi_join = Config.wifi_on && Config.wifi_ssid[0] != '\0';
 
-    // Blue = loading plugins and drivers
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
+    // Blue = Bluetooth
     knob_light_set(0, 0, 255);
 
     // The phone list, before Bluetooth starts (Phone Link, doc/BLE.md).
@@ -489,14 +521,21 @@ void app_main() {
         // so the device still boots, and say why.
         size_t bt_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         size_t bt_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        ESP_LOGI(TAG, "Heap before Bluetooth: free %u, largest block %u", bt_free, bt_largest);
+        // This used to be asked with the network joined, when there was one. Now the join comes
+        // after it, so what the join will take must be free as well: Bluetooth starts on the devices
+        // it started on before (and no longer on one that had room only because the network was away).
+        size_t bt_needed = BT_MIN_FREE_HEAP + (wifi_join ? BT_BOOT_WIFI_HEAP : 0);
+        ESP_LOGI(
+            TAG, "Heap before Bluetooth: free %u, largest block %u, needed %u", bt_free, bt_largest,
+            (unsigned)bt_needed
+        );
 
-        if (bt_free < BT_MIN_FREE_HEAP) {
+        if (bt_free < bt_needed) {
             ESP_LOGE(
                 TAG,
                 "Not enough heap for Bluetooth (%u < %u). Remove a plugin from the SD card.",
                 bt_free,
-                (unsigned)BT_MIN_FREE_HEAP
+                (unsigned)bt_needed
             );
             ui_toast("%s", _("Bluetooth off:\nlow memory.\nRemove a plugin."));
             ui_set_icon(UI_ICON_BT, -1);
@@ -518,30 +557,47 @@ void app_main() {
     ui_toast("Bond purge test:\n%s", ble_bond_purge_test_result());
 #endif
 
-    // Boot complete - fade LED to off
-    vTaskDelayUntil(&boot_tick, 1000UL / portTICK_PERIOD_MS);
-    ui_fade_to(0x00);
+    // Wi-Fi: start to join the network, and do not wait for it. The main screen, the knob, the buttons
+    // and automatic mode are there at once, also when the network is away (the start used to stand
+    // still here for 3 to 30 s). The join goes on by itself, as after a lost link: the main loop sets
+    // the Wi-Fi symbol when the link is there and starts the web server and mDNS for it
+    // (wifi_manager_tick), on its own core, away from the radio's work (CONTROL_CORE).
+    //
+    // After Bluetooth, never while it starts. So each radio starts as it already does elsewhere:
+    // Bluetooth with the station idle, as at a start with Wi-Fi off, and the join with Bluetooth
+    // running, as when Wi-Fi is turned on in the Networking menu or a lost link comes back.
+    if (Config.wifi_on) {
+        wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key); // logs why if it cannot
+        // The cross, until the main loop sees the link.
+        ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
+    }
 
     print_boot_banner();
 
-    TaskHandle_t plugin_handle = xTaskCreateStatic(
+    // With the main task on its core: it runs whenever the main task sleeps, never behind the network
+    // side, and the main task, which waits for a plugin's handler that runs here, never waits for that
+    // side either. Left to the scheduler it was bound by chance, where its first handler ran.
+    TaskHandle_t plugin_handle = xTaskCreateStaticPinnedToCore(
         plugin_task,
         "PLUGIN",
         PLUGIN_TASK_STACK_SIZE / sizeof(StackType_t),
         NULL,
         tskIDLE_PRIORITY,
         plugin_task_stack,
-        &plugin_task_tcb
+        &plugin_task_tcb,
+        CONTROL_CORE
     );
 
-    TaskHandle_t main_handle = xTaskCreateStatic(
+    // It starts at once, beside the last lines here.
+    TaskHandle_t main_handle = xTaskCreateStaticPinnedToCore(
         main_task,
         "MAIN",
         MAIN_TASK_STACK_SIZE / sizeof(StackType_t),
         NULL,
         tskIDLE_PRIORITY + 1,
         main_task_stack,
-        &main_task_tcb
+        &main_task_tcb,
+        CONTROL_CORE
     );
 
     diagnostics_set_tasks(main_handle, plugin_handle);

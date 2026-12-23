@@ -275,21 +275,51 @@ static __attribute__((noinline)) esp_err_t _check_project(esp_https_ota_handle_t
 }
 
 /**
+ * An image that is announced as larger than the partition is refused here, before anything is
+ * erased. (ESP-IDF 6.1 would find out when it erases for it, and then keeps the partition as "being
+ * written": no update could begin until a restart.) Without a length from the server the download
+ * finds out itself, at the partition's end.
+ */
+static esp_err_t _check_size(esp_https_ota_handle_t handle) {
+    const esp_partition_t* partition = esp_ota_get_next_update_partition(NULL);
+    int size = esp_https_ota_get_image_size(handle);
+    if (partition == NULL || size <= 0 || (uint32_t)size <= partition->size) return ESP_OK;
+    ESP_LOGE(
+        TAG, "The image is too large: %d bytes, the partition has %u", size,
+        (unsigned)partition->size
+    );
+    return ESP_ERR_INVALID_SIZE;
+}
+
+/**
  * The download, as esp_https_ota() does it, with what that leaves out: the image must be this
- * firmware's (known from its first bytes, before anything is erased), a server that goes silent
- * ends it, and so does stop_cb. The boot partition changes in esp_https_ota_finish(), once the
- * whole image has been verified.
+ * firmware's and fit the partition (known from its first bytes and the server's answer, before
+ * anything is erased), a server that goes silent ends it, and so does stop_cb. The boot partition
+ * changes in esp_https_ota_finish(), once the whole image has been verified.
+ *
+ * bulk_flash_erase: the flash is erased in one go before the first byte is written, in blocks of
+ * 64 KB, each of which the chip erases several times as fast as its 16 sectors one by one (what
+ * esp_https_ota does otherwise, a sector at every write; the update from the SD card always erased
+ * in one go). ESP-IDF 6.1 erases as much as the image is long, 4.4 the whole partition. It happens
+ * in the first esp_https_ota_perform(), after the two checks: for some seconds nothing is read from
+ * the server, and every task stands still for the time of a block (doc/WebSocket.md, "What stands
+ * still"). The image's first bytes count as received after it, so the silence limit does not see
+ * that time.
+ * Should that erase fail (a fault of the flash chip), ESP-IDF 6.1 keeps the partition as "being
+ * written" and refuses every update until a restart: esp_https_ota_abort() does not end what its
+ * begin left behind.
  */
 static esp_err_t _download_image(
     const esp_http_client_config_t* http_config, um_progress_callback_t* progress_cb,
     um_stop_callback_t* stop_cb, void* cb_arg
 ) {
-    esp_https_ota_config_t ota_config = { .http_config = http_config };
+    esp_https_ota_config_t ota_config = { .http_config = http_config, .bulk_flash_erase = true };
     esp_https_ota_handle_t handle = NULL;
     esp_err_t err = esp_https_ota_begin(&ota_config, &handle);
     if (err != ESP_OK) return err;
 
     err = _check_project(handle);
+    if (err == ESP_OK) err = _check_size(handle);
     int received = 0;
     TickType_t received_at = xTaskGetTickCount();
     while (err == ESP_OK) {

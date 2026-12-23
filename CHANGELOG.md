@@ -74,6 +74,10 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   page also connects on iPhones when the device's name is long.
 - **Web page:** a calmer look with fewer words, and a better layout on phones.
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
+- **Starts in about 2 seconds** and no longer waits for Wi-Fi: 5 to 8 seconds before, 30 with the router off
+  (calculated). The Wi-Fi symbol is a cross until the network is joined.
+- **Updates take about 14 seconds less,** from the internet and from the web page (calculated). You see it
+  at the update after this one: the version that runs does the updating.
 - **Built on ESP-IDF 6.1.1;** 4.4 is no longer maintained. Joining Wi-Fi on channel 12 or 13 can take
   longer, and your own update server must give an `https://` address for the image.
 
@@ -247,17 +251,54 @@ of it with the firmware's own code, and not yet tried on a device.
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote
   6 instead of 14. Plugin files stay as they are.
+- **The control loop keeps a processor core of its own,** as up to 2.1.2. Left alone, ESP-IDF 6.1 puts it on
+  the core of Wi-Fi, Bluetooth and the web server (so in 2.1.3-rc.1), where a page being loaded or a network
+  being joined held up control steps and the device's STOP button, for up to 0.1 and 0.4 seconds. New: the task
+  that sends the toys' writes is on that core too. Up to 2.1.2 it mostly ran beside the network and could wait
+  as long; now it has its turn within 0.06 s. The web server and Phone Link's commands are on the network's
+  core. All calculated with ESP-IDF's own scheduler code, not yet tried on a device
+  ([doc/IDF61.md](doc/IDF61.md#tasks-and-cores)). The page shows the cores under Device > Diagnostics, and
+  beside the longest control gap the longest wait of that task, which is what a device has to confirm.
+- **The start no longer waits for its own lights.** The knob still turns red, then green while the network is
+  prepared and blue for Bluetooth, each for as long as that step takes. It used to hold each colour to a full
+  second and then fade the screen for 0.4 s. With Wi-Fi off the main screen is there about 2 seconds sooner
+  (calculated with the firmware's own code on a computer: 1.2 s after the boot loader instead of 3.4).
+- **The start does not wait for Wi-Fi.** The main screen, the knob, the buttons and AUTO are there about 1.3
+  seconds after the boot loader, also with the router off. The start used to stand still until the network was
+  joined: 3 to 8 seconds on devices, up to 30 and more without the router. The network is now joined
+  meanwhile. The Wi-Fi symbol is a cross until then; the control page, Check for Updates, Update Plugins and a
+  plugin's network requests work from then on (a lock plugin's game started in the very first seconds says
+  "offline"). With Bluetooth on as well (`force_bt_coex`), Bluetooth starts first and the network is joined
+  after it; Bluetooth is then skipped unless 66 KB are free instead of 50, which is the same memory as before
+  with the network counted in. Calculated with the firmware's own start code on a computer; the radios
+  themselves could not be run there, and none of it is tried on a device yet.
+- **The SD card's answer line is held high** (the pull-up of GPIO 19; nothing on the board does it). ESP-IDF 6.1
+  waits for that before every card command, for up to 40 ms with the screen's bus taken: at every first use
+  of the card after a pause (three times at the start), and with the card pulled out, when one read of the
+  card could take a second and a settings save could keep the screen still for 2 seconds. Calculated with the
+  firmware's own card driver on a computer; not yet tried on a device.
 - **Recording downloads are faster** (web page and `tools/recording_download.py`). The device searched the
   card for the recording again for every 2 KB: with 30 recordings on it that made 17 card reads for one piece,
   with 100 it made 44 (counted on a computer, with the same file system code). Now the file stays open, and it
   goes out in packed pieces of 4 KB, about 30 % of its size. Not yet timed on a device. For apps: `logGet`
   with `"binary"` and `"deflate"` ([doc/WebSocket.md](doc/WebSocket.md#logget)).
+- **Updates erase the flash in blocks of 64 KB,** which the chip does several times as fast as the same room
+  in pieces of 4 KB: about 4 seconds of erasing for this firmware instead of 18 (typical chip data, not
+  measured). Update via Internet erases the room for the image before it downloads: the progress stands
+  still for those seconds and then runs through. An update from the web page erases a block ahead of the
+  pieces, and takes about 15 seconds for the file instead of 30. While a block is erased the whole device
+  stands still for about 0.15 s, where it was 0.05 s at every piece; the motor is off then and nothing can
+  start it. As before, only the partition that does not run is written, and the device starts from it only
+  once the whole image is checked. It shows at the update after this one, because the version that runs
+  does the updating. Not yet tried on a device
+  ([doc/WebSocket.md](doc/WebSocket.md#firmwareinfo), "What stands still").
 - **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
   is behind a "?". On a phone, dialogs and the recordings and plugins lists fit the screen, and STOP stays
   whole when the phone is held sideways. No control does anything else than before.
 - **The page says when a setting is in use but not saved,** and which values the device did not take.
-- **Update via Internet** refuses firmware of another project before it erases anything, gives up when the
-  server is silent for 20 seconds, and checks that the server's certificate is for its own name.
+- **Update via Internet** refuses firmware of another project, or more than fits, before it erases anything,
+  gives up when the server is silent for 20 seconds, and checks that the server's certificate is for its own
+  name.
 - **A toy that pairs when the list is full** replaces the oldest one that is not connected, not simply the
   oldest.
 
@@ -289,6 +330,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A plugin's errors are shown at most every 10 seconds. Fifty a second made the menus unusable.
 - Long setting titles move through their bar, large numbers are shown whole, speeds also in percent.
 - UI Settings > Language: changing it twice crashed the device, and opening it could take nearly all memory.
+- Opening UI Settings > Language held up the control loop and the STOP button while it wrote a line to the
+  console for every file on the card: 0.3 seconds with 30 recordings, over 2 with 300. Now 0.1 to 0.2
+  (calculated with the firmware's own code on a computer).
 
 **SD card and settings**
 - "Saved!" was shown although the setting could not be written. The screen now says "Not saved: check the SD
@@ -305,6 +349,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   away until a restart. A device that started while the router was off now gets its control page too.
 - With several access points it joins the strongest one, not the first it finds. It still does not change over
   while the link holds.
+- The clock was set by the time server half a minute after the start at the earliest, and up to two and a
+  half minutes after a network that came later. The time server is now asked when the network is there: within
+  5 seconds. A recording or a screenshot made before that has no date in its name.
 - The web page stayed on "connecting" on iPhones when the device's address had 20 characters or more.
 - Names of 32 characters and keys of 64 hex digits lost their last character.
 - Networking > Connect to ... says why it failed, for example "Wrong password?" or "Network not found.", and
@@ -315,6 +362,12 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A lock text or setting cut inside a special character took every browser offline.
 
 **Web page**
+- Over weak Wi-Fi the page did not arrive: a load was cut off after 2 seconds, and one lost packet alone
+  takes 1.5. A load now has up to 8 seconds while it keeps nobody waiting: no other page or app connected, no
+  phone. When somebody connects meanwhile, the load ends as before (2 seconds after its start, or at once
+  when they are over), so a STOP from a page or an app never waits longer for a page load than it did.
+  Calculated with the firmware's own code on a computer: the page then arrives with round trips of up to
+  0.5 s, or 0.4 s and a lost packet (0.1 s, or 0.02 s and a lost packet, before). Not yet tried on a device.
 - Tall clenches were cut off in the charts, by up to 28 %. Gaps without readings were drawn as a straight
   line.
 - Denials and rounds have the same numbers everywhere, and the session time says when the page missed a part.
@@ -373,8 +426,8 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - `knob_light` events no longer push out others, such as denials. A `nonce` comes back as it was sent.
 - A reply that the network took only in part is finished, or the connection is closed.
 - New: `firmwareInfo`, `firmwareOnline`, `firmwareUpload`, `pluginConfig`, `pluginConfigSet`; `version` and
-  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse` and `phoneLink` in
-  `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
+  `hasSettings` in `pluginList`; `sensorFault`, `btRunning`, `motorScale`, `motorPulse`, `phoneLink`, `cores`,
+  `pluginGapMaxMs` and `pluginGapMaxAt` in `getState`; `motorPulse` in the readings while a plugin pulses the motor; the event `sensor_fault`. A
   recording names the pulses in its `events` column (`pulse=100/50`).
 - `tools/recording_download.py --latest` no longer takes a recording made before the clock was set for the
   newest.
@@ -402,6 +455,10 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
   merges from upstream working; it cannot detect a sensor fault.
 - Only `src/system/motor_output.c` writes the motor. Every build checks it (`tools/motor_owner_check.py`).
 - A failed assertion prints an address instead of file and line. The release has the ELF that turns it back.
+- Every task names its core: the control loop and the plugin task have core 1, the network side has core 0.
+  CI checks it (`tools/task_cores_check.py`), `getState` says it (`cores`, and `pluginGapMaxMs` for how long
+  the plugin task waits there), and [doc/IDF61.md](doc/IDF61.md#tasks-and-cores) has what to check at an
+  ESP-IDF upgrade.
 - The web page's tests are in `web/ui/tests` and run in CI. A release also publishes the phone page that
   matches it ([doc/Building.md](doc/Building.md#the-projects-web-pages)). `tools/ble-phone/ble_check.py`
   checks Phone Link from a computer.

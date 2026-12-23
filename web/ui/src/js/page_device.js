@@ -26,6 +26,16 @@ function stackText(v) {
   return v + ' B' + (v < 512 ? ' (very low)' : '');
 }
 
+// getState's cores (2.1.3+): the control loop and the plugins on core 1, the web server on core 0.
+function coresRight(c) {
+  return c.main === 1 && (c.plugin == null || c.plugin === 1) && c.httpd === 0;
+}
+
+function coresText(c) {
+  const one = (v) => (v == null ? 'not started' : v < 0 ? 'either' : String(v));
+  return 'control ' + one(c.main) + ', plugins ' + one(c.plugin) + ', web ' + one(c.httpd) + (coresRight(c) ? '' : ' (should be 1, 1 and 0)');
+}
+
 // btOn is the setting; btRunning (2.1.3+) whether Bluetooth actually runs. Older firmware has
 // only btOn.
 function btText(s) {
@@ -121,6 +131,8 @@ const pageDevice = {
       ['Last start', s.resetReason ? RESET_REASONS[s.resetReason] || s.resetReason : null, s.resetReason === 'panic' || /wdt|brownout/.test(s.resetReason || '') ? 'warn-text' : null],
       ['Running for', fmtDur(s.millis)],
       ['Longest control gap', s.controlGapMaxMs != null ? s.controlGapMaxMs + ' ms' + (s.controlGapMaxAt ? ' (at ' + fmtDur(s.controlGapMaxAt) + ')' : '') : null, s.controlGapMaxMs > 200 ? 'warn-text' : null],
+      s.pluginGapMaxMs != null ? ['Longest wait of the plugin task', s.pluginGapMaxMs + ' ms' + (s.pluginGapMaxAt ? ' (at ' + fmtDur(s.pluginGapMaxAt) + ')' : ''), s.pluginGapMaxMs > 200 ? 'warn-text' : null] : null,
+      s.cores ? ['Processor cores', coresText(s.cores), coresRight(s.cores) ? null : 'warn-text'] : null,
       ['Free stack, control', stackText(st.main), st.main != null && st.main < 512 ? 'warn-text' : null],
       ['Free stack, plugins', stackText(st.plugin), st.plugin != null && st.plugin < 512 ? 'warn-text' : null],
       ['Free stack, web', stackText(st.httpd), st.httpd != null && st.httpd < 512 ? 'warn-text' : null],
