@@ -169,8 +169,8 @@ static bool count_squeeze(calibrate_t* c, unsigned long now_ms, int height) {
     c->heights[c->squeeze_count++] = height;
     c->wait_start_ms = now_ms;
     if (c->squeeze_count < CALIBRATE_SQUEEZES) return false;
-    // Pressure calibration has no motor check: the motor stays off.
-    if (c->params.scale_mode) {
+    // These have no motor check: the motor stays off.
+    if (calibrate_any_button_stops(c)) {
         finish(c, now_ms);
     } else {
         enter(c, CALIBRATE_MOTOR_ASK, now_ms);
@@ -302,8 +302,8 @@ bool calibrate_answer_motor(calibrate_t* c, bool run, unsigned long now_ms) {
         return true;
     }
     if (now_ms - c->phase_start_ms < CALIBRATE_INPUT_GUARD_MS) return false;
-    // Not reached (scale mode skips MOTOR_ASK); the motor stays off in scale mode whatever calls.
-    if (c->params.scale_mode) return false;
+    // Not reached (these skip MOTOR_ASK); the motor stays off in them whatever calls.
+    if (calibrate_any_button_stops(c)) return false;
     c->sample_count = 0;
     c->noise_motor = -1;
     enter(c, CALIBRATE_MOTOR_RUN, now_ms);
@@ -333,6 +333,14 @@ void calibrate_fail(calibrate_t* c, calibrate_failure_t why) {
 bool calibrate_measuring(const calibrate_t* c) {
     return c->phase == CALIBRATE_REST || c->phase == CALIBRATE_SQUEEZE ||
            c->phase == CALIBRATE_MOTOR_ASK || c->phase == CALIBRATE_MOTOR_RUN;
+}
+
+bool calibrate_any_button_stops(const calibrate_t* c) {
+    return c->params.scale_mode || c->params.client_run;
+}
+
+bool calibrate_suggests(const calibrate_t* c, int limit) {
+    return c->phase == CALIBRATE_RESULT && !c->params.scale_mode && c->result.suggested == limit;
 }
 
 bool calibrate_wants_motor(const calibrate_t* c) {

@@ -24,7 +24,8 @@
     'recordingState', 'mark', 'calibration', 'configSchema', 'readingsFull', 'denialReason',
     'pluginInstall', 'logGet', 'serialCmd', 'readingsDropped', 'recordingControl', 'clientList',
     'pluginRemove', 'setTime', 'configSave', 'timeQuery', 'restartReply', 'configRestart', 'stop',
-    'calibrate', 'inflation', 'knobLight', 'statePlugins', 'pluginConfig'];
+    'calibrate', 'inflation', 'knobLight', 'statePlugins', 'pluginConfig',
+    'calibrateLimit'];
   const CSV_HEADER = 'millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,' +
     'detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n';
   const MODES = ['MANUAL_CONTROL', 'AUTOMAITC_CONTROL', 'PLUGIN_CONTROL'];
@@ -245,8 +246,8 @@
     markRow(['mode_manual', 'mode_auto', 'mode_plugin'][m]);
   }
 
-  // ---- calibration (Limit Scaling), as on the device: 20 s at rest, then three clenches ----
-  const CAL_REST_MS = 20000;
+  // ---- calibration, as on the device: 20 s at rest (8 s without Limit Scaling), then three clenches ----
+  const calRestMs = () => (D.cal.scaleRun ? 20000 : 8000);
   const CAL_SQUEEZE_MS = 15000;
   const calMeasuring = () => D.cal.phase === 'rest' || D.cal.phase === 'squeeze';
   function calFail(why) {
@@ -259,11 +260,15 @@
       const w = c.want;
       c.want = null;
       c.pending = false;
-      if (w === 'start') {
-        Object.assign(c, { phase: 'rest', scaleRun: true, squeezes: 0, stepStart: now, result: null, failure: '', sizes: [], peak: 0, max: 0, restSum: 0, restSq: 0, restN: 0, rise: 0, lastEnd: 0 });
+      if (w === 'start' || w === 'startPlain') {
+        Object.assign(c, { phase: 'rest', scaleRun: w === 'start', squeezes: 0, stepStart: now, result: null, failure: '', sizes: [], peak: 0, max: 0, restSum: 0, restSq: 0, restN: 0, rise: 0, lastEnd: 0 });
       } else if (w === 'abort') {
         if (calMeasuring()) calFail('aborted');
         else c.phase = 'off';
+      } else if (w === 'applyLimit' && c.phase === 'result') {
+        D.config.sensitivity_threshold = c.result.suggested;
+        c.phase = 'off';
+        setTimeout(saved, 300);
       } else if (w === 'apply' && c.result && !c.result.reject && !c.result.applied) {
         D.config.cal_clench = c.result.squeeze;
         D.config.cal_rest = c.result.rest;
@@ -282,7 +287,7 @@
       c.restSum += p;
       c.restSq += p * p;
       c.restN++;
-      if (now - c.stepStart >= CAL_REST_MS) {
+      if (now - c.stepStart >= calRestMs()) {
         c.phase = 'squeeze';
         c.stepStart = now;
         c.nextClench = now + 1500;
@@ -311,6 +316,11 @@
         applied: false, scalePermille: Math.round((s[1] * 1000) / ref), reject: '',
       };
       if (s[2] > 2 * s[0]) c.result.reject = 'uneven';
+      if (!c.scaleRun) {
+        const pct = D.config.calibrate_limit_percent || 100;
+        c.result = { rest: c.result.rest, noise, squeeze: s[1], smallest: 0, largest: 0, maxReading: 0, applied: false,
+          suggested: Math.max(10, Math.min(2048, Math.floor((s[1] * pct) / 100))), warnings: [] };
+      }
       c.phase = 'result';
     } else if (now - c.stepStart >= CAL_SQUEEZE_MS) {
       calFail('no_squeeze');
@@ -321,16 +331,16 @@
     const out = { phase: c.phase, scaleRun: c.scaleRun, pending: c.pending, enabled: !!D.config.cal_enabled, scalePermille: scalePermille() };
     if (calMeasuring()) {
       out.squeezes = c.squeezes;
-      out.remainingMs = Math.max(0, (c.phase === 'rest' ? CAL_REST_MS : CAL_SQUEEZE_MS) - (millis() - c.stepStart));
+      out.remainingMs = Math.max(0, (c.phase === 'rest' ? calRestMs() : CAL_SQUEEZE_MS) - (millis() - c.stepStart));
     }
     if (c.phase === 'squeeze') {
       // As the device: the latest rise over rest, the rise that counts, and the screen's prompt.
       out.rise = c.rise || 0;
       out.riseNeeded = 50;
-      out.prompt = c.peak ? 'hold' : millis() - (c.lastEnd || 0) < 2000 ? 'relax' : 'clench';
+      if (c.scaleRun) out.prompt = c.peak ? 'hold' : millis() - (c.lastEnd || 0) < 2000 ? 'relax' : 'clench';
     }
     if (c.phase === 'failed') out.failure = c.failure;
-    if (c.phase === 'result') out.result = Object.assign({}, c.result);
+    if (c.phase === 'result') out.result = Object.assign({}, c.result, c.scaleRun ? null : { limit: D.config.sensitivity_threshold });
     return out;
   }
 
@@ -887,13 +897,19 @@
       const action = arg && typeof arg === 'object' ? arg.action : undefined;
       const c = D.cal;
       if (action === 'status') return calStatus();
+      const limit = action === 'apply' ? arg.limit : undefined;
+      const plain = limit !== undefined || (action === 'start' && arg.plain === true);
+      if (plain && D.config.cal_enabled) throw new Refused('cal_enabled');
       if (action === 'start') {
-        if (!D.config.cal_enabled) throw new Refused('cal_disabled');
+        if (!plain && !D.config.cal_enabled) throw new Refused('cal_disabled');
         if (D.mode !== 0) throw new Refused('not_manual');
         if (D.motor > 0) throw new Refused('motor_on');
         if (D.lock.locked) throw new Refused('locked');
         if (D.upload) throw new Refused('installing');
         if (calMeasuring() || c.want) throw new Refused('busy');
+      } else if (plain) {
+        if (D.lock.locked) throw new Refused('locked');
+        if (c.phase !== 'result' || c.scaleRun || c.result.suggested !== limit) throw new Refused('no_result');
       } else if (action === 'apply') {
         if (!D.config.cal_enabled) throw new Refused('cal_disabled');
         if (!c.result || c.result.reject || c.result.applied) throw new Refused('no_result');
@@ -907,7 +923,7 @@
         throw new Refused('invalid_argument', { errno: 1 });
       }
       const before = calStatus();
-      c.want = action;
+      c.want = plain ? (action === 'start' ? 'startPlain' : 'applyLimit') : action;
       c.pending = true;
       before.pending = true;
       return before;

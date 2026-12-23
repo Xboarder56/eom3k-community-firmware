@@ -474,6 +474,50 @@ void test_cal_apply_is_refused_just_after_the_result_appears(void) {
     TEST_ASSERT_TRUE(calibrate_can_apply(&cal, now + CALIBRATE_INPUT_GUARD_MS));
 }
 
+void test_cal_client_run_ends_without_the_motor_check(void) {
+    // On the device: three squeezes, then the motor check, skipped.
+    reset();
+    measure(4, 150, 170, 190);
+    TEST_ASSERT_FALSE(calibrate_any_button_stops(&cal));
+    TEST_ASSERT_TRUE(calibrate_answer_motor(&cal, false, now));
+    calibrate_result_t device = cal.result;
+
+    // Started by a client, the same readings: the same result, straight away, and no motor.
+    reset();
+    params.client_run = true;
+    begin();
+    hold(REST, 4, CALIBRATE_REST_MS + 1000);
+    TEST_ASSERT_TRUE(calibrate_any_button_stops(&cal));
+    hold(REST, 4, 1000);
+    squeeze(150);
+    hold(REST, 4, 1500);
+    squeeze(170);
+    hold(REST, 4, 1500);
+    squeeze(190);
+    TEST_ASSERT_EQUAL(CALIBRATE_RESULT, cal.phase);
+    TEST_ASSERT_EQUAL(device.suggested, cal.result.suggested);
+    TEST_ASSERT_EQUAL(device.rest, cal.result.rest);
+    TEST_ASSERT_EQUAL(-1, cal.result.noise_motor);
+    TEST_ASSERT_FALSE(calibrate_answer_motor(&cal, true, now + 10000));
+    TEST_ASSERT_EQUAL(0, motor_starts);
+    // Not even from the motor check's screen, if a run like this ever got there.
+    cal.phase = CALIBRATE_MOTOR_ASK;
+    TEST_ASSERT_FALSE(calibrate_answer_motor(&cal, true, now + 10000));
+    TEST_ASSERT_FALSE(calibrate_wants_motor(&cal));
+}
+
+void test_cal_client_gets_only_the_suggestion_it_showed(void) {
+    reset();
+    TEST_ASSERT_FALSE(calibrate_suggests(&cal, 0));
+    measure(0, 170, 170, 170);
+    TEST_ASSERT_FALSE(calibrate_suggests(&cal, 170)); // no result yet
+    calibrate_answer_motor(&cal, false, now);
+    TEST_ASSERT_TRUE(calibrate_suggests(&cal, cal.result.suggested));
+    TEST_ASSERT_FALSE(calibrate_suggests(&cal, cal.result.suggested + 1));
+    cal.params.scale_mode = true; // a pressure calibration suggests no limit
+    TEST_ASSERT_FALSE(calibrate_suggests(&cal, cal.result.suggested));
+}
+
 void test_cal_begin_needs_the_first_screen_and_a_buffer(void) {
     reset();
     TEST_ASSERT_FALSE(calibrate_begin(&cal, &params, NULL, CALIBRATE_SAMPLE_MAX, now));

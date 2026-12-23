@@ -107,6 +107,7 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   setting in the device's menu order (Basic and Advanced), recordings (start, stop, marks,
   download, charts by round), plugins, diagnostics, and a STOP button on every page.
 * *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
+* *2.1.3* Calibrate Limit without Limit Scaling can, too (not yet tried on a device).
 * *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
   menu cannot edit (such as a lock plugin's Timer Address). Browse plugins installs and updates this
   project's plugins.

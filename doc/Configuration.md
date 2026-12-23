@@ -184,6 +184,8 @@ What to know:
 - The squeezes are real squeezes to the rest of the firmware: arousal rises, and the orgasm
   detector and plugins see them.
 - The numbers are written to the log, and `getState` reports the last result as `calibration`.
+- *2.1.3* The web page's Live page and other clients (`calibrate`, doc/WebSocket.md) can run it too,
+  without the motor check. Any button on the device stops a run started that way.
 
 ### Pressure calibration (`cal_enabled`)
 

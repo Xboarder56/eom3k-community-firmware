@@ -147,7 +147,7 @@ const MEASURED = { cal_clench: 1, cal_rest: 1, cal_noise: 1 };
  * menu's own rows come first, in the device's order, then its submenus, folded. A row is a
  * setting's key, or a device row with no setting of its own: {row: the device's name for it,
  * name: what the page calls it (row if left out), text, btn: the button, go: a page to open, or
- * act: 'cal' (Live's Limit Scaling section) or 'reset' (the denial count, as on Live)}; the button
+ * act: 'cal' (Live's Calibrate Limit section), 'ref' (the same, for Set Reference) or 'reset' (the denial count, as on Live)}; the button
  * names where it goes, and text is its tooltip and what the search finds. web: settings
  * the device's menus do not have, after them. Device rows the page has nothing for (Plugin
  * Settings, Accessory Port, Accessories, Check for Updates) are left out. shared: the section's
@@ -168,7 +168,7 @@ const TREE = [
   {
     title: 'Edging Settings',
     rows: ['sensitivity_threshold', 'motor_max_speed',
-      { row: 'Calibrate Limit', text: 'Adjust your Arousal Limit to today\'s clench: on the Live page.', btn: 'Limit Scaling', act: 'cal' },
+      { row: 'Calibrate Limit', text: 'Measures your clench for the Arousal Limit: on the Live page.', btn: 'Live', act: 'cal' },
       'cooldown_delay_ms', 'vibration_mode', 'inflation_target_percent'],
     subs: [
       { title: 'Motor & Cooldown', rows: ['motor_min_speed', 'motor_ramp_time_s', 'cooldown_random_ms', 'arousal_holdoff_ms'] },
@@ -179,7 +179,7 @@ const TREE = [
       },
       {
         title: 'Sensor & Scaling',
-        rows: ['cal_enabled', { row: 'Set Reference', text: 'Make today\'s clench your reference: on the Live page.', btn: 'Limit Scaling', act: 'cal' }, 'sensor_sensitivity'],
+        rows: ['cal_enabled', { row: 'Set Reference', text: 'Make today\'s clench your reference: on the Live page.', btn: 'Live', act: 'ref' }, 'sensor_sensitivity'],
         web: ['calibrate_limit_percent', 'cal_ref_clench', 'cal_clench', 'cal_rest', 'cal_noise', 'pressure_smoothing', 'use_average_values', 'update_frequency_hz'],
       },
     ],

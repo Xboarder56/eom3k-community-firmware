@@ -319,7 +319,7 @@ static command_err_t cmd_system_info(cJSON* command, cJSON* response, websocket_
         "timeQuery",   "restartReply", "configRestart", "stop",
         "calibrate",   "inflation",    "knobLight",    "statePlugins",
         "pluginConfig", "configResult", "phoneLink", "firmwareUpdate",
-        "motorPulse", "logGetBinary",
+        "motorPulse", "logGetBinary", "calibrateLimit",
     };
     // Over Phone Link (doc/BLE.md 11.1): JSON readings at most 2 Hz, messages up to 2048 bytes;
     // the features whose commands answer not_over_ble are left out (11.3).

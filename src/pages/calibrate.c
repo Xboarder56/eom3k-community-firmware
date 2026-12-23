@@ -11,9 +11,10 @@
  *   that began on the screen before does nothing.
  * - While the motor runs, any button going down stops it at once, also while a message is on
  *   screen (ui.c calls calibrate_page_stop_if_running() before the message takes the press).
- * - Pressure calibration (Limit Scaling): any button going down while it measures stops it, also
- *   while a message is on screen (calibrate_page_stop_if_running()); APPLY is offered only for a
- *   result that can be used.
+ * - Pressure calibration (Limit Scaling), and a run started from the web page or an app: any
+ *   button going down while it measures stops it, also while a message is on screen
+ *   (calibrate_page_stop_if_running()). The result of a pressure calibration offers APPLY only if
+ *   it can be used.
  * - The knob does nothing here (on the main screen it would set the motor speed), except to
  *   scroll the result.
  */
@@ -45,7 +46,8 @@
 static struct {
     // Screen at which each button last went down (BACK, MID, OK, MENU).
     calibrate_phase_t down_phase[4];
-    // The press stopped a pressure calibration: its release (or hold) does nothing more.
+    // The press stopped the measuring (calibration_button_abort): its release (or hold) does
+    // nothing more.
     bool stopped_by[4];
     calibrate_phase_t shown_phase;
     unsigned long last_render_ms;
@@ -288,8 +290,10 @@ static void on_render(u8g2_t* d, void* arg) {
         ui_draw_button_disable(d, 0b010);
         break;
     default:
-        // Limit Scaling: any button stops the measuring, and the next one leaves.
-        ui_draw_button_labels(d, c->params.scale_mode ? _("CANCEL") : _("BACK"), NULL, NULL);
+        // Any button stops the measuring, and the next one leaves; or only BACK leaves.
+        ui_draw_button_labels(
+            d, calibrate_any_button_stops(c) ? _("CANCEL") : _("BACK"), NULL, NULL
+        );
         ui_draw_button_disable(d, 0b011);
         break;
     }
@@ -414,8 +418,8 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
     if (event == EOM_HAL_BUTTON_DOWN) {
         page.down_phase[idx] = phase;
         page.stopped_by[idx] = false;
-        // Pressure calibration: any button stops the measuring. The press ends there: only the
-        // next press acts on the FAILED screen that follows.
+        // Where any button stops the measuring, the press ends there: only the next press acts
+        // on the FAILED screen that follows.
         if (calibration_button_abort()) {
             page.stopped_by[idx] = true;
             return RENDER;
@@ -501,7 +505,7 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
 }
 
 bool calibrate_page_stop_if_running(eom_hal_button_t button) {
-    // Pressure calibration: any button stops the measuring, also under a message.
+    // Where any button stops the measuring: also under a message.
     if (calibration_button_abort()) {
         page.stopped_by[button_index(button)] = true;
         return true;

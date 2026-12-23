@@ -2,10 +2,14 @@
 // configSet (only the changed ones). The Wi-Fi password is never shown: its box starts empty and is
 // sent only if something is typed into it.
 
-// Limit Scaling is a section of the Live page that folds away: go there, open it, bring it up.
-function openCalibration() {
+// Calibrate Limit is a section of the Live page that folds away: go there, open it, bring it up.
+function openCalibration(ref) {
+  if (ref && !calib.cal().enabled) {
+    toast('Set Reference is for Limit Scaling, which is off.', 'warn');
+    return;
+  }
   if (calib.el.hidden) {
-    toast('This firmware has no Limit Scaling from the page: use Calibrate Limit in Edging Settings on the device.', 'warn');
+    toast('This firmware calibrates on the device only: Edging Settings > Calibrate Limit.', 'warn');
     return;
   }
   location.hash = 'live';
@@ -47,9 +51,9 @@ const pageSettings = {
   // A device row with no setting of its own: a button to where the page does it, named for where
   // it goes (TREE).
   linkRow(r) {
-    const go = r.act === 'cal' ? openCalibration : r.act === 'reset' ? () => liveCtl.askReset() : () => (location.hash = r.go);
+    const go = r.act === 'cal' || r.act === 'ref' ? () => openCalibration(r.act === 'ref') : r.act === 'reset' ? () => liveCtl.askReset() : () => (location.hash = r.go);
     const name = r.name || r.row;
-    return h('div.field.link' + (r.act === 'cal' ? '.calrow' : ''), { 'data-row': r.row, 'data-find': (r.row + ' ' + name + ' ' + r.text).toLowerCase() },
+    return h('div.field.link' + (r.act === 'cal' || r.act === 'ref' ? '.calrow' : ''), { 'data-row': r.row, 'data-find': (r.row + ' ' + name + ' ' + r.text).toLowerCase() },
       h('div.frow', null, h('span.name', { text: name }), h('div.ctl', null, h('button.small', { type: 'button', text: r.btn, title: r.text, onclick: go }))));
   },
   // One part: the rows (keys or links) that exist on this device, or null.

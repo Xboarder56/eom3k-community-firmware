@@ -38,6 +38,7 @@ static bool summary_valid;
 static bool scale_run;
 // Under summary_lock: a client's request, and the state for clients.
 static volatile calibration_request_t request;
+static int request_limit; // of CALIBRATION_REQUEST_APPLY_LIMIT
 static calibration_status_t status;
 
 static unsigned long now_ms(void) {
@@ -64,7 +65,10 @@ static void publish_status(void) {
         // The device's own prompt, so that a client shows the same ("Clench now", "Relax").
         if (scale_run) next.prompt = (int)calibrate_scale_prompt(&cal, now_ms());
     }
-    if (cal.phase == CALIBRATE_RESULT) next.result = cal.result;
+    if (cal.phase == CALIBRATE_RESULT) {
+        next.result = cal.result;
+        next.detector_busy = detector_at_rest > (int)OD_STATE_IDLE;
+    }
     portENTER_CRITICAL(&summary_lock);
     next.applied = cal.phase == CALIBRATE_RESULT && status.applied;
     next.request_pending = request != CALIBRATION_REQUEST_NONE;
@@ -122,28 +126,35 @@ static void settle(void) {
     publish_status();
 }
 
-calibrate_failure_t calibration_blocked(void) {
+// What must hold for a run, besides a motor at `expected`. `strict`: a pressure calibration, or a
+// run a client started: any button must be able to stop it, and nothing else may be written to the
+// card meanwhile.
+static calibrate_failure_t blocked(uint8_t expected, bool strict) {
     if (update_mode_active()) return CALIBRATE_FAIL_UPDATING;
     if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) return CALIBRATE_FAIL_NOT_MANUAL;
-    // During the motor check the motor must be at the speed set here; a different speed means
-    // something else has taken it. At every other time it must be off.
-    uint8_t expected = motor_ours ? motor_speed : 0;
     if (motor_output_speed() != expected) return CALIBRATE_FAIL_MOTOR_ON;
-    // Pressure calibration (the run's mode while measuring, else the setting's): any button must
-    // be able to stop it, and nothing else may be written to the card meanwhile.
-    bool scale = measuring(cal.phase) ? scale_run : Config.cal_enabled;
-    if (scale && control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
-    if (scale && api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
+    if (strict && control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
+    if (strict && api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
     return CALIBRATE_FAIL_NONE;
 }
 
-calibrate_failure_t calibration_scale_blocked(void) {
-    if (update_mode_active()) return CALIBRATE_FAIL_UPDATING;
-    if (orgasm_control_get_output_mode() != OC_MANUAL_CONTROL) return CALIBRATE_FAIL_NOT_MANUAL;
-    if (motor_output_speed() != 0) return CALIBRATE_FAIL_MOTOR_ON;
-    if (control_lock_is_locked()) return CALIBRATE_FAIL_LOCKED;
-    if (api_plugin_install_active()) return CALIBRATE_FAIL_INSTALLING;
-    return CALIBRATE_FAIL_NONE;
+calibrate_failure_t calibration_client_blocked(bool scale) {
+    calibrate_failure_t why = blocked(0, true);
+    if (why == CALIBRATE_FAIL_NONE && !scale && orgasm_control_sensor_fault()) {
+        why = CALIBRATE_FAIL_NO_READINGS;
+    }
+    return why;
+}
+
+calibrate_failure_t calibration_blocked(void) {
+    if (measuring(cal.phase)) {
+        if (cal.params.client_run) return calibration_client_blocked(false);
+        // During the motor check the motor must be at the speed set here; a different speed means
+        // something else has taken it. At every other time it must be off.
+        return blocked(motor_ours ? motor_speed : 0, scale_run);
+    }
+    // No run: what the setting makes of the next one.
+    return blocked(0, Config.cal_enabled);
 }
 
 void calibration_open(void) {
@@ -162,10 +173,11 @@ void calibration_close(void) {
     settle();
 }
 
-void calibration_begin(void) {
+// `client`: a client started it.
+static void begin(bool scale, bool client) {
     if (cal.phase != CALIBRATE_READY) return;
 
-    calibrate_failure_t why = calibration_blocked();
+    calibrate_failure_t why = client ? calibration_client_blocked(scale) : blocked(0, scale);
     if (why == CALIBRATE_FAIL_NONE && buffer == NULL) {
         buffer = malloc(CALIBRATE_SAMPLE_MAX * sizeof(buffer[0]));
         if (buffer == NULL) why = CALIBRATE_FAIL_NO_MEMORY;
@@ -179,7 +191,7 @@ void calibration_begin(void) {
         if (percent < CALIBRATE_PERCENT_MIN) percent = CALIBRATE_PERCENT_MIN;
         if (percent > CALIBRATE_PERCENT_MAX) percent = CALIBRATE_PERCENT_MAX;
         // The mode is fixed for the run: a setting changed meanwhile does not change it.
-        scale_run = Config.cal_enabled;
+        scale_run = scale;
         int ref = Config.cal_ref_clench;
         calibrate_params_t params = {
             .limit_percent = percent,
@@ -187,11 +199,16 @@ void calibration_begin(void) {
             .pressure_max = EOM_HAL_PRESSURE_MAX,
             .scale_mode = scale_run,
             .ref_clench = ref > 0 ? ref : 0,
+            .client_run = client && !scale,
         };
         last_reading_ms = orgasm_control_get_last_update_ms();
         calibrate_begin(&cal, &params, buffer, CALIBRATE_SAMPLE_MAX, now_ms());
     }
     settle();
+}
+
+void calibration_begin(void) {
+    begin(Config.cal_enabled, false);
 }
 
 void calibration_answer_motor(bool run) {
@@ -258,12 +275,9 @@ static bool apply_scale_run(void) {
     return true;
 }
 
-bool calibration_apply(void) {
-    // The guard time is for a button press carried over onto the result screen.
-    if (!calibrate_can_apply(&cal, now_ms())) return false;
-
-    if (scale_run) return apply_scale_run();
-
+// A plain run's result, from the page or a client: the suggested limit becomes the Arousal Limit.
+static bool apply_limit(void) {
+    if (scale_run || cal.phase != CALIBRATE_RESULT) return false;
     int limit = cal.result.suggested;
     ESP_LOGI(
         TAG, "Calibration applied: Arousal Limit %d -> %d", Config.sensitivity_threshold, limit
@@ -273,31 +287,43 @@ bool calibration_apply(void) {
 
     portENTER_CRITICAL(&summary_lock);
     summary.applied = true;
+    status.applied = true;
     portEXIT_CRITICAL(&summary_lock);
     return true;
+}
+
+bool calibration_apply(void) {
+    // The guard time is for a button press carried over onto the result screen.
+    if (!calibrate_can_apply(&cal, now_ms())) return false;
+
+    return scale_run ? apply_scale_run() : apply_limit();
 }
 
 // A client's request, on the main task (calibration.h).
 static void take_request(void) {
     portENTER_CRITICAL(&summary_lock);
     calibration_request_t r = request;
+    int limit = request_limit;
     request = CALIBRATION_REQUEST_NONE;
     portEXIT_CRITICAL(&summary_lock);
 
     switch (r) {
     case CALIBRATION_REQUEST_START:
-        // The client checked calibration_scale_blocked(); a change since then shows as FAILED on
+    case CALIBRATION_REQUEST_START_LIMIT: {
+        // The client checked calibration_client_blocked(); a change since then shows as FAILED on
         // the page, with the reason.
-        if (!Config.cal_enabled || measuring(cal.phase)) break;
+        bool scale = r == CALIBRATION_REQUEST_START;
+        if (Config.cal_enabled != scale || measuring(cal.phase)) break;
         if (cal.phase == CALIBRATE_OFF) {
             ui_open_page(&PAGE_CALIBRATE, NULL); // on_open: calibration_open()
             ui_close_all(); // menus and an open input, which would hide the page
         } else {
             calibration_open();
         }
-        ESP_LOGI(TAG, "Pressure calibration started by a client");
-        calibration_begin();
+        ESP_LOGI(TAG, "%s started by a client", scale ? "Pressure calibration" : "Calibration");
+        begin(scale, true);
         break;
+    }
     case CALIBRATION_REQUEST_ABORT:
         if (measuring(cal.phase)) {
             ESP_LOGI(TAG, "Calibration stopped by a client");
@@ -312,6 +338,14 @@ static void take_request(void) {
             int permille = orgasm_control_get_cal_scale_permille();
             ui_open_page(&PAGE_EDGING_STATS, NULL);
             ui_toast(_("Limit scale set to x%d.%02d."), permille / 1000, permille % 1000 / 10);
+        }
+        break;
+    case CALIBRATION_REQUEST_APPLY_LIMIT:
+        // With Limit Scaling on since the run, the saved limit no longer is in today's counts.
+        if (Config.cal_enabled || control_lock_is_locked() || update_mode_active()) break;
+        if (calibrate_suggests(&cal, limit) && apply_limit()) {
+            ui_open_page(&PAGE_EDGING_STATS, NULL);
+            ui_toast(_("Arousal Limit set to %d."), limit);
         }
         break;
     default: break;
@@ -379,15 +413,24 @@ bool calibration_get_summary(calibration_summary_t* out) {
     return valid;
 }
 
-bool calibration_request(calibration_request_t r) {
+static bool post_request(calibration_request_t r, int limit) {
     portENTER_CRITICAL(&summary_lock);
     bool taken = request == CALIBRATION_REQUEST_NONE;
     if (taken) {
         request = r;
+        request_limit = limit;
         status.request_pending = true;
     }
     portEXIT_CRITICAL(&summary_lock);
     return taken;
+}
+
+bool calibration_request(calibration_request_t r) {
+    return post_request(r, 0);
+}
+
+bool calibration_request_limit(int limit) {
+    return post_request(CALIBRATION_REQUEST_APPLY_LIMIT, limit);
 }
 
 void calibration_get_status(calibration_status_t* out) {
@@ -455,8 +498,8 @@ bool calibration_scale_run(void) {
 }
 
 bool calibration_button_abort(void) {
-    if (!scale_run || !measuring(cal.phase)) return false;
-    ESP_LOGI(TAG, "Pressure calibration stopped by a button");
+    if (!calibrate_any_button_stops(&cal) || !measuring(cal.phase)) return false;
+    ESP_LOGI(TAG, "Calibration stopped by a button");
     calibrate_fail(&cal, CALIBRATE_FAIL_BUTTON);
     settle();
     return true;

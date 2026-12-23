@@ -1,7 +1,7 @@
 // page_live.js: arousal against the limit (the ring, the session's time under it), the motor, the
 // round and the stops, the controls (live_control.js: mode with its state, motor speed, Orgasm),
 // quick settings, the chart of the last minutes with what the detector sees and the pressure in a
-// line under it, Limit Scaling (calibrate.js), the last session, events.
+// line under it, Calibrate Limit (calibrate.js), the last session, events.
 
 const DETECT_NAMES = { IDLE: 'Resting', SUSTAINED: 'Clench', RHYTHMIC: 'Rhythm', DETECTED: 'Orgasm reported' };
 

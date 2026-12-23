@@ -526,6 +526,23 @@ static void add_calibrate_status(cJSON* response) {
         if (st.scale_run) {
             cJSON_AddNumberToObject(result, "scalePermille", r->scale_permille);
             cJSON_AddStringToObject(result, "reject", calibration_reject_name(r->reject));
+        } else {
+            cJSON_AddNumberToObject(result, "suggested", r->suggested);
+            cJSON_AddNumberToObject(result, "limit", orgasm_control_get_arousal_threshold());
+            // The "!" lines of the device's result.
+            cJSON* warnings = cJSON_AddArrayToObject(result, "warnings");
+            const struct {
+                bool on;
+                const char* name;
+            } list[] = {
+                { r->not_counted, "not_counted" },
+                { r->near_ceiling, "near_ceiling" },
+                { r->noise_high, "noise_high" },
+                { st.detector_busy, "detector_busy" },
+            };
+            for (size_t i = 0; warnings != NULL && i < sizeof(list) / sizeof(list[0]); i++) {
+                if (list[i].on) cJSON_AddItemToArray(warnings, cJSON_CreateString(list[i].name));
+            }
         }
         cJSON_AddBoolToObject(result, "applied", st.applied);
     }
@@ -550,6 +567,9 @@ static command_err_t calibrate_refused(cJSON* response, calibrate_failure_t fail
     case CALIBRATE_FAIL_INSTALLING:
         websocket_add_error(response, "A plugin is being installed", "installing");
         break;
+    case CALIBRATE_FAIL_NO_READINGS:
+        websocket_add_error(response, "The pressure sensor gives no readings", "no_readings");
+        break;
     default: websocket_add_error(response, "Cannot calibrate now", "failed"); break;
     }
     return CMD_FAIL;
@@ -557,7 +577,10 @@ static command_err_t calibrate_refused(cJSON* response, calibrate_failure_t fail
 
 /**
  * {"calibrate": {"action": "start" | "abort" | "apply" | "status" | "setReference"}}: the
- * pressure calibration (Limit Scaling, cal_enabled). start, abort and apply are carried out by
+ * pressure calibration (Limit Scaling, cal_enabled). With Limit Scaling off, "start" with
+ * "plain": true runs the plain Calibrate Limit, and "apply" with "limit": N, the suggestion the
+ * client showed, sets it. A client says which one it means, so that a setting changed in between
+ * never makes it start or apply the other. start, abort and apply are carried out by
  * the control loop at its next step (calibration.h); the reply does not wait for that and has the
  * state as it was ("pending": true). A client polls "status" (or getState's calScale).
  */
@@ -585,16 +608,39 @@ static command_err_t cmd_calibrate(cJSON* command, cJSON* response, websocket_cl
         return CMD_OK;
     }
 
-    if (!Config.cal_enabled) {
+    bool start = !strcmp(action, "start");
+    cJSON* limit = !strcmp(action, "apply") ? cJSON_GetObjectItem(command, "limit") : NULL;
+    if (limit != NULL && !cJSON_IsNumber(limit)) return CMD_ARG_ERR;
+    bool plain = limit != NULL || (start && cJSON_IsTrue(cJSON_GetObjectItem(command, "plain")));
+
+    if (plain && Config.cal_enabled) {
+        websocket_add_error(response, "Limit Scaling (cal_enabled) is on", "cal_enabled");
+        return CMD_FAIL;
+    }
+    if (!plain && !Config.cal_enabled) {
         websocket_add_error(response, "Limit Scaling (cal_enabled) is off", "cal_disabled");
         return CMD_FAIL;
     }
 
-    if (!strcmp(action, "start")) {
-        calibrate_failure_t blocked = calibration_scale_blocked();
+    if (start) {
+        calibrate_failure_t blocked = calibration_client_blocked(!plain);
         if (blocked != CALIBRATE_FAIL_NONE) return calibrate_refused(response, blocked);
-        if (measuring || !calibration_request(CALIBRATION_REQUEST_START)) {
+        if (measuring || !calibration_request(
+                             plain ? CALIBRATION_REQUEST_START_LIMIT : CALIBRATION_REQUEST_START
+                         )) {
             websocket_add_error(response, "A calibration is running", "busy");
+            return CMD_FAIL;
+        }
+    } else if (plain) {
+        // As the device's APPLY, which a locked screen does not take.
+        if (control_lock_is_locked()) return calibrate_refused(response, CALIBRATE_FAIL_LOCKED);
+        if (st.phase != CALIBRATE_RESULT || st.scale_run || st.applied ||
+            st.result.suggested != limit->valueint) {
+            websocket_add_error(response, "No such result to apply", "no_result");
+            return CMD_FAIL;
+        }
+        if (!calibration_request_limit(limit->valueint)) {
+            websocket_add_error(response, "An earlier request is still waiting", "busy");
             return CMD_FAIL;
         }
     } else if (!strcmp(action, "apply")) {

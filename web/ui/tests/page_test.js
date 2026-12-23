@@ -653,9 +653,141 @@ test('texts: calibration', async () => {
   await until(async () => (await toasts(page)).length, 4000);
   const t = (await toasts(page)).join(' | ');
   check('texts: after "Use this adjustment" the page says what the limit works as', /^Adjustment in use: your limit works as \d+\.$/.test(t), t);
+});
+
+// ---- Calibrate Limit without Limit Scaling: suggests a limit, and only Apply sets it ----
+
+test('calibrate limit', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_cal_enabled=0&cfg_sensitivity_threshold=160&calrest=1500');
+  const page = await open(dev, { vp: { width: 360, height: 760 }, hash: '#settings' });
+  const card = () => page.locator('#cal-card').innerText();
+  const button = (name) => page.locator('#cal-card button', { hasText: new RegExp('^' + name + '$') });
+  const limit = async () => (await dev.state()).config.sensitivity_threshold;
+  const sent = async (t, action) => (await dev.frames(t)).filter((f) => f.calibrate && f.calibrate.action === action).map((f) => f.calibrate);
+  const result = (n) => page.locator('#cal-card .cal-step', { hasText: '3/3 Result' }).waitFor({ timeout: n || 15000 });
+  const run = async () => {
+    await page.locator('#cal-card button', { hasText: /^(Calibrate|Try again)$/ }).click();
+    await page.locator('#cal-card .cal-step', { hasText: '1/3 Rest' }).waitFor({ timeout: 5000 });
+  };
+  await page.locator('#p-settings .field.link[data-row="Calibrate Limit"] button').click();
+  await sleep(1000);
+  check('calibrate limit: the Settings row opens the card on Live', (await page.evaluate(() => location.hash)) === '#live' && (await button('Calibrate').isEnabled()), await card());
+  check('calibrate limit: the card says what it does and the limit now', /Suggests an Arousal Limit/.test(await card()) && /now 160/.test(await card()) && /8 s/.test(await card()) && !/Limit Scaling/.test(await card()), await card());
+
+  // Stop at rest and while clenching.
+  await run();
+  await button('Stop').click();
+  await until(async () => /Calibration stopped/.test(await card()));
+  await run();
+  await page.locator('#cal-card .cal-step', { hasText: '2/3 Clench' }).waitFor({ timeout: 6000 });
+  check('calibrate limit: while clenching, what to do', /Clench firmly/.test(await card()) && /then let go/.test(await card()), await card());
+  await button('Stop').click();
+  await until(async () => /Calibration stopped/.test(await card()));
+  check('calibrate limit: stopped at each step, the limit is as it was', (await limit()) === 160, await limit());
+
+  // To the result; the limit is changed at the device meanwhile.
+  let t = await dev.now();
+  await run();
+  const starts = await sent(t, 'start');
+  check('calibrate limit: a start says which run it means', starts.length === 1 && starts[0].plain === true, starts);
+  await result();
+  const early = await button('Apply').isDisabled();
+  check('calibrate limit: Apply is not there for a click meant for Stop', early, early);
+  const n = Number((await card()).match(/Suggested limit (\d+)/)[1]);
+  check('calibrate limit: the suggestion and the limit now', n > 160 && /\(now 160\)/.test(await card()), await card());
+  check('calibrate limit: the result alone changes nothing', (await limit()) === 160, await limit());
+  check('calibrate limit: 360 px: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await dev.set('cfg_sensitivity_threshold=200');
+  await until(async () => /now 200/.test(await card()), 4000);
+  check('calibrate limit: a limit changed since is the one shown', /now 200/.test(await card()), await card());
+  await sleep(900);
+  t = await dev.now();
+  await button('Apply').click();
+  await until(async () => (await toasts(page)).length, 5000);
+  check('calibrate limit: Apply sets the suggestion shown', (await limit()) === n && (await sent(t, 'apply')).length === 1 && (await sent(t, 'apply'))[0].limit === n, [await limit(), n, await sent(t, 'apply')]);
+  check('calibrate limit: and says so', (await toasts(page)).join('|').includes('Arousal Limit set to ' + n + '.'), await toasts(page));
+  check('calibrate limit: the motor never ran', (await dev.state()).motor === 0);
+
+  // The same limit again: nothing to apply. A warning of the device's result.
+  await dev.set('calwarn=not_counted,noise_high');
+  await run();
+  await result();
+  const m = Number((await card()).match(/Suggested limit (\d+)/)[1]);
+  check('calibrate limit: a clench that does not count is said', /would never stop/.test(await card()) && /unsteady/.test(await card()), await card());
+  await dev.set('cfg_sensitivity_threshold=' + m);
+  await until(async () => /the same as now/.test(await card()), 4000);
+  check('calibrate limit: the same as now: nothing to apply', (await button('Apply').count()) === 0 && (await button('Close').count()) === 1, await card());
+
+  // Two pages: the other one started again, this one still shows the old suggestion.
+  await dev.set('cfg_sensitivity_threshold=160');
+  await button('Apply').waitFor({ timeout: 4000 });
+  const refused = await page.evaluate(async (v) => {
+    const ws = new WebSocket('ws://' + location.host + '/');
+    await new Promise((ok) => (ws.onopen = ok));
+    const out = [];
+    for (const a of [{ action: 'apply', limit: v + 1 }, { action: 'apply' }, { action: 'start' }]) {
+      const reply = new Promise((ok) => (ws.onmessage = (e) => 'calibrate' in JSON.parse(e.data) && ok(JSON.parse(e.data).calibrate.code)));
+      ws.send(JSON.stringify({ calibrate: a }));
+      out.push(await reply);
+    }
+    ws.close();
+    return out;
+  }, m);
+  check('calibrate limit: another suggestion, and the commands of Limit Scaling, are refused', refused.join() === 'no_result,cal_disabled,cal_disabled' && (await limit()) === 160, refused);
+
+  // Limit Scaling turned on since: the result is of no use, and can be closed.
+  await dev.set('cfg_cal_enabled=1');
+  await until(async () => /turned on since/.test(await card()), 5000);
+  check('calibrate limit: Limit Scaling turned on: no Apply', (await button('Apply').count()) === 0, await card());
+  await button('Close').click();
+  await button('Calibrate').waitFor({ timeout: 5000 });
+  check('calibrate limit: closed: Limit Scaling\'s own view', /Limit Scaling not calibrated/.test(await card()) && /20 s/.test(await card()), await card());
   await dev.set('cfg_cal_enabled=0');
+  await until(async () => /8 s/.test(await card()), 5000);
+
+  // What ends a run, and what keeps one from starting.
+  for (const [hook, back, why] of [['mode=auto', 'mode=manual&motor=0', /left manual mode/], ['lock=1', 'lock=0', /buttons were locked/], ['sensorfault=1', 'sensorfault=0', /no pressure readings/]]) {
+    await run();
+    await dev.set(hook);
+    await until(async () => why.test(await card()), 4000);
+    check('calibrate limit: ended by ' + hook, why.test(await card()), await card());
+    await dev.set(back);
+    await sleep(1500);
+  }
+  await dev.set('calclench=0');
+  await dev.set('sensorfault=1&calopen=0');
+  await until(async () => /check the sensor/.test(await card()), 8000);
+  check('calibrate limit: not started during a sensor fault', (await button('Calibrate').isDisabled()), await card());
+  await dev.set('sensorfault=0');
+  await until(async () => button('Calibrate').isEnabled(), 8000);
+
+  // A run started on the device: its motor check is answered there; Stop works from here.
+  await dev.set('calmotor=ask');
+  await until(async () => /3\/3 Motor check/.test(await card()), 4000);
+  check('calibrate limit: the device\'s motor check: no button here but Stop', (await page.locator('#cal-card button').allInnerTexts()).join() === 'Stop', await page.locator('#cal-card button').allInnerTexts());
+  await button('Stop').click();
+  await until(async () => /Calibration stopped/.test(await card()));
+  check('calibrate limit: Stop ends it', /Calibration stopped/.test(await card()), await card());
+  check('calibrate limit: no page errors', page.errors.length === 0, page.errors);
+
+  // Set Reference belongs to Limit Scaling.
+  await page.evaluate(() => (location.hash = 'settings'));
+  await page.click('#p-settings .levels button:has-text("Advanced")');
+  await page.evaluate(() => document.querySelector('#p-settings .field.link[data-row="Set Reference"] button').click());
+  await sleep(200);
+  check('calibrate limit: Set Reference says that Limit Scaling is off', (await toasts(page)).join('|').includes('Limit Scaling, which is off'), await toasts(page));
+});
+
+test('calibrate limit: firmware that has it only with Limit Scaling', async () => {
+  const dev = await mockDevice();
+  await dev.set('nocalplain=1&cfg_cal_enabled=0');
+  const page = await open(dev);
+  await page.click('#cal-card > summary');
   await sleep(2500);
-  check('texts: Limit Scaling off: where to turn it on', /Limit Scaling on: in Settings, Advanced/.test(await card()), await card());
+  const t = await page.locator('#cal-card').innerText();
+  check('calibrate limit, old firmware: where to turn Limit Scaling on, or to go to the device', /Limit Scaling on: in Settings, Advanced/.test(t) && /calibrate on the device/.test(t), t);
+  check('calibrate limit, old firmware: no start', await page.locator('#cal-card button.primary').isDisabled());
 });
 
 test('texts: a mark, sizes, choices, new firmware', async () => {

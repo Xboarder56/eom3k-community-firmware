@@ -88,6 +88,9 @@ bool calibration_get_summary(calibration_summary_t* out);
  * setting the limit, and only for a result calibrate_judge_scale() accepted. While it measures,
  * any button stops it, and so does locking the controls or starting a plugin install.
  *
+ * With Limit Scaling off a client can run the plain Calibrate Limit: the same steps and result,
+ * without the motor check, and stopped by the same things as a pressure calibration.
+ *
  * Clients (WebSocket "calibrate") never touch the state here: they post a request, which
  * calibration_tick() carries out on the main task, and read calibration_get_status().
  */
@@ -96,18 +99,22 @@ typedef enum {
     CALIBRATION_REQUEST_NONE = 0,
     // Open the page if it is not open, and start measuring (scale mode).
     CALIBRATION_REQUEST_START,
+    // The same, the plain Calibrate Limit without its motor check. Only with Limit Scaling off.
+    CALIBRATION_REQUEST_START_LIMIT,
     // Measuring: stop (FAILED, "Stopped by the app"). Otherwise: close the page.
     CALIBRATION_REQUEST_ABORT,
     // Result of a scale run: as APPLY, then back to the main screen.
     CALIBRATION_REQUEST_APPLY,
+    // Result of a plain run: as APPLY, then back to the main screen (calibration_request_limit).
+    CALIBRATION_REQUEST_APPLY_LIMIT,
 } calibration_request_t;
 
 /** The current (or last) run is a pressure calibration. Main task. */
 bool calibration_scale_run(void);
 
 /**
- * A button went down: a pressure calibration that is measuring stops (FAILED, "Stopped by a
- * button"). True if it did. Main task.
+ * A button went down: a pressure calibration, or a run a client started, that is measuring stops
+ * (FAILED, "Stopped by a button"). True if it did. Main task.
  */
 bool calibration_button_abort(void);
 
@@ -115,10 +122,17 @@ bool calibration_button_abort(void);
 bool calibration_request(calibration_request_t request);
 
 /**
- * Why a pressure calibration cannot start now, for a client: CALIBRATE_FAIL_NONE if it can. Any
- * task; the main task checks again when it takes the request.
+ * Ask for APPLY of a plain run's result. `limit` is the suggestion the client showed: with another
+ * one on the page by the time the main task takes this, nothing changes. Any task, as above.
  */
-calibrate_failure_t calibration_scale_blocked(void);
+bool calibration_request_limit(int limit);
+
+/**
+ * Why a client cannot start a calibration now, or CALIBRATE_FAIL_NONE. `scale`: a pressure
+ * calibration, else the plain one, which is also refused during a sensor fault. Any task; the main
+ * task checks again when it takes the request.
+ */
+calibrate_failure_t calibration_client_blocked(bool scale);
 
 typedef struct {
     calibrate_phase_t phase;
@@ -131,6 +145,7 @@ typedef struct {
     int rise_needed;               // in SQUEEZE: the rise that counts as a squeeze
     int prompt;                    // in SQUEEZE of a scale run: calibrate_prompt_t; else -1
     calibrate_result_t result;     // in RESULT
+    bool detector_busy;            // in RESULT: the orgasm detector was not idle after the rest step
     bool applied;                  // the result was applied
 } calibration_status_t;
 
