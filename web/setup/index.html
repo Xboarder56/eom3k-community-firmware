@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Wi-Fi setup</title>
+<style>
+/* The setup page the device serves on its own network. The look of the web UI
+   (web/ui/src/style.css), cut down to what one small page needs. Built into the firmware by
+   tools/wifi-setup/page.py. */
+:root { --bg: #101112; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3; --ok: #3fcf8e; --warn: #f5b942; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --ok: #1c9a63; --warn: #a86a00; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { flex: 1; margin: 0; font-size: 1.4rem; }
+h2 { margin: 16px 0 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
+p { margin: 12px 0 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button.primary { min-width: 160px; min-height: 52px; background: var(--text); color: var(--bg); font-size: 1.1rem; font-weight: 600; }
+button.small { padding: 4px 12px; }
+button.small[aria-pressed="true"] { background: var(--border); font-weight: 600; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:not(:disabled):active { filter: brightness(0.85); }
+input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 1.05rem; }
+.msg { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-weight: 600; }
+.msg.warn { border-color: var(--warn); font-weight: 400; }
+.msg.ok { border-color: var(--ok); }
+ul { list-style: none; margin: 8px 0 0; padding: 0; border-bottom: 1px solid var(--border); }
+li { border-top: 1px solid var(--border); }
+button.net { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 2px; border: 0; border-radius: 0; background: none; text-align: left; }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind { flex: none; color: var(--muted); font-size: 0.875rem; }
+.other .name { color: var(--muted); }
+.bars { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+.bars i { width: 4px; border-radius: 1px; background: var(--border); }
+.bars i:nth-child(1) { height: 4px; }
+.bars i:nth-child(2) { height: 8px; }
+.bars i:nth-child(3) { height: 12px; }
+.bars i:nth-child(4) { height: 16px; }
+.bars i.on { background: var(--text); }
+label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: 0.875rem; }
+.pass { display: flex; gap: 8px; align-items: center; }
+button.back { padding-left: 0; background: none; color: var(--muted); }
+.addr { font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.wait::before { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.5em; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; vertical-align: -0.08em; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wait::before { animation: none; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<div class="row"><h1>Wi-Fi setup</h1><button class="small" id="cancel" type="button">Cancel</button></div>
+<div class="msg" id="msg" role="status" aria-live="polite" hidden></div>
+<div id="body"><p class="muted wait">Asking the device&hellip;</p></div>
+<noscript><p>This page needs JavaScript. On the device: Networking &gt; WiFi, to type the network by hand.</p></noscript>
+</main>
+<script>
+// The device's setup page. It talks to the device that served it and to nothing
+// else: GET /status once a second, and POST /scan, /join and /end with the token that /status
+// gives (src/util/wifi_setup_http.c). Nothing is read from this page's address, and nothing is
+// kept: no storage, no cookie. The password is sent once, and its box is emptied as it goes.
+'use strict';
+var TEXT = {
+  scanning: 'Looking for networks…',
+  none: 'No network found. Move the device closer to the router, then look again.',
+  noscan: 'The device could not look for networks just now. Look again.',
+  unheard: 'The device has not found any network yet. Go back and look again.',
+  partial: 'More networks here than the device can check: those without a password are not listed and cannot be joined.',
+  band: 'Not listed? The device uses 2.4 GHz only. A hidden network: Other network.',
+  secret: 'Sent to the device over its own setup network. This page does not keep it.',
+  open: 'No password: anyone nearby can join this network, and then open the device’s control page.',
+  old: 'old security',
+  joining: 'This can take half a minute. The device’s screen shows how it ends. This phone may lose the device’s network meanwhile.',
+  lost: 'No answer from the device. Its screen shows how it ended, and what to do next.',
+  ended: 'Wi-Fi setup has ended. The device’s network closes, and this phone goes back to its own Wi-Fi.',
+  next: 'The device’s setup network closes now, and this phone goes back to its own Wi-Fi. Then scan the code on the device’s screen, or open this address:',
+  same: 'The phone must be on the same network as the device.'
+};
+// One network is kept. Said before Join, where a saved one would go.
+function replaces(name) {
+  var old = st && st.saved;
+  return old && old !== name ? h('p.small', { text: 'Replaces “' + old + '”, once joined.' }) : null;
+}
+function failText(reason, name) {
+  var q = '“' + name + '”';
+  return {
+    wrong_password: 'Wrong password? Type it again.',
+    not_found: q + ' was not found. Too far from the router? The device uses 2.4 GHz only.',
+    needs_password: q + ' needs a password.',
+    security: q + ' has no WPA2 or WPA3: the device joins nothing older.'
+  }[reason] || 'Could not join ' + q + '. Try again.';
+}
+
+var $ = function (id) { return document.getElementById(id); };
+// An element: h('button.small', { text: 'Show', onclick: f }, child, ...)
+function h(spec, props) {
+  var parts = spec.split('.');
+  var el = document.createElement(parts[0]);
+  if (parts.length > 1) el.className = parts.slice(1).join(' ');
+  for (var k in props || {}) {
+    if (k === 'text') el.textContent = props[k];
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), props[k]);
+    else if (props[k] !== false && props[k] != null) el.setAttribute(k, props[k] === true ? '' : props[k]);
+  }
+  for (var i = 2; i < arguments.length; i++) {
+    [].concat(arguments[i]).forEach(function (c) { if (c) el.appendChild(c); });
+  }
+  return el;
+}
+
+var st = null;      // the device's last answer
+var view = 'wait';  // wait, list, pass, other, joining, joined, ended
+var pick = null;    // the network chosen: { ssid, sec, other }
+var note = '';      // why the last attempt failed
+var misses = 0;     // answers in a row that did not come
+var sent = 0;       // when a join was sent whose outcome has not been seen yet
+var shownKey = '';
+var last = null;    // the network joined: { ssid, ip }
+
+function ask(path, form) {
+  var ctl = new AbortController();
+  var timer = setTimeout(function () { ctl.abort(); }, 4000);
+  var opt = { cache: 'no-store', signal: ctl.signal };
+  if (form) {
+    var body = 't=' + encodeURIComponent(st ? st.t : '');
+    for (var k in form) body += '&' + k + '=' + encodeURIComponent(form[k]);
+    opt.method = 'POST';
+    opt.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    opt.body = body;
+  }
+  return fetch(path, opt).then(function (r) {
+    clearTimeout(timer);
+    return r.json().then(function (j) { j.status = r.status; return j; });
+  }, function (e) {
+    clearTimeout(timer);
+    throw e;
+  });
+}
+
+// A name is at most 32 bytes; a password 8 to 63 characters, or 64 hex digits.
+function bytes(s) { return new TextEncoder().encode(s).length; }
+function keyOk(k) { return /^[0-9a-fA-F]{64}$/.test(k) || (k.length >= 8 && k.length <= 63 && /^[\x20-\x7e]+$/.test(k)); }
+
+function bars(rssi) {
+  var n = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
+  var el = h('span.bars', { role: 'img', 'aria-label': ['', 'weak signal', 'fair signal', 'good signal', 'strong signal'][n] });
+  for (var i = 1; i <= 4; i++) el.appendChild(h(i <= n ? 'i.on' : 'i'));
+  return el;
+}
+
+function poll() {
+  if (view === 'ended') return;
+  ask('/status').then(function (s) {
+    misses = 0;
+    take(s);
+  }, function () {
+    misses++;
+    render();
+  });
+}
+
+// Where a network's password is typed, or the list if it has none to type.
+function backView() {
+  return !pick ? 'list' : pick.other ? 'other' : pick.sec === 'open' ? 'list' : 'pass';
+}
+
+function take(s) {
+  st = s;
+  // A join that was sent is believed for a few seconds, also while the device still shows what
+  // was before it (the last failure, or the list).
+  var settled = !sent || Date.now() - sent > 5000;
+  if (s.state === 'joined') {
+    last = { ssid: s.ssid, ip: s.ip };
+    view = 'joined';
+    sent = 0;
+  } else if (s.state === 'joining') {
+    view = 'joining';
+    sent = 0;
+  } else if (view === 'wait' || (view === 'joining' && settled)) {
+    if (s.state === 'failed') {
+      // Straight back to where the password is typed, with the reason. Also on a page that was
+      // opened again after this phone had lost the device's network.
+      if (!pick || pick.ssid !== s.ssid) pick = { ssid: s.ssid, sec: 'psk' };
+      note = failText(s.failure, s.ssid);
+      var retype = s.failure === 'wrong_password' || s.failure === 'needs_password' || s.failure === 'failed';
+      if (s.failure === 'needs_password') pick.sec = 'psk';
+      // A network whose name was typed: most likely the name is wrong, so back to it.
+      view = retype || pick.other ? backView() : 'list';
+    } else {
+      if (view === 'joining') note = 'The device did not get that. Try again.';
+      view = view === 'joining' ? backView() : 'list';
+    }
+    sent = 0;
+  }
+  render();
+}
+
+function scan() {
+  if (st) st.scan = 'scanning';
+  render();
+  ask('/scan', {}).then(poll, function () {});
+}
+
+function choose(net) {
+  if (net.sec === 'unsupported') return;
+  pick = { ssid: net.ssid, sec: net.sec };
+  note = '';
+  view = 'pass';
+  render();
+  var box = document.querySelector('#body input');
+  if (box) box.focus();
+}
+
+function join(ssid, key, input) {
+  // The box is emptied before anything else: the password is in this call's argument only.
+  if (input) input.value = '';
+  note = '';
+  pick = { ssid: ssid, sec: pick.sec, other: pick.other };
+  view = 'joining';
+  sent = Date.now();
+  render();
+  ask('/join', { s: ssid, k: key }).then(function (r) {
+    if (r.ok) return;
+    sent = 0;
+    // Not tried: the device heard this name with a password, or with security it does not
+    // join; or it has heard nothing yet, and joins no network without a password unheard.
+    var heard = r.error === 'needs_password' || r.error === 'security';
+    if (r.error === 'needs_password') pick.sec = 'psk';
+    view = backView();
+    note = heard ? failText(r.error, ssid)
+      : r.error === 'not_found' ? TEXT.unheard
+      : r.error === 'bad_name' ? 'That is not a network name the device can use.'
+      : r.error === 'bad_password' ? 'A password has 8 to 63 characters.'
+      : r.error === 'busy' ? 'The device is busy with another attempt.' : 'The device refused: load this page again.';
+    render();
+  }, function () {
+    // No answer: the device may have it all the same. Its next answer says.
+    misses++;
+    render();
+  });
+}
+
+function cancel() {
+  var end = function () {
+    view = 'ended';
+    render();
+  };
+  ask('/end', {}).then(end, end);
+}
+
+// ---- the steps ----
+
+function passBox() {
+  var input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 64, 'aria-label': 'Password' });
+  var show = h('button.small', { type: 'button', text: 'Show', 'aria-pressed': 'false', onclick: function () {
+    var on = input.type === 'password';
+    input.type = on ? 'text' : 'password';
+    show.setAttribute('aria-pressed', String(on));
+    show.textContent = on ? 'Hide' : 'Show';
+  } });
+  return { input: input, row: h('div.pass', null, input, show) };
+}
+
+function listView() {
+  var nets = st.networks || [];
+  var scanning = st.scan === 'scanning';
+  return [
+    h('h2', { text: 'Choose the network' }),
+    scanning ? h('p.muted.wait', { text: TEXT.scanning }) : null,
+    st.scan === 'failed' ? h('p', { text: TEXT.noscan }) : null,
+    !scanning && st.scan !== 'failed' && !nets.length ? h('p', { text: TEXT.none }) : null,
+    h('ul', null, nets.map(function (n) {
+      return h('li', null, h('button.net', { type: 'button', disabled: n.sec === 'unsupported', onclick: function () { choose(n); } },
+        h('span.name', { text: n.ssid }),
+        n.sec === 'psk' ? null : h('span.kind', { text: n.sec === 'open' ? 'open' : TEXT.old }),
+        bars(n.rssi)));
+    }), h('li', null, h('button.net.other', { type: 'button', onclick: function () {
+      pick = { ssid: '', sec: 'psk', other: true };
+      note = '';
+      view = 'other';
+      render();
+    } }, h('span.name', { text: 'Other network…' })))),
+    h('div.row', null, h('button.small', { type: 'button', text: 'Look again', disabled: scanning, onclick: scan })),
+    st.partial ? h('p.small.muted', { text: TEXT.partial }) : null,
+    h('p.small.muted', { text: TEXT.band })
+  ];
+}
+
+function backBtn() {
+  return h('button.small.back', { type: 'button', text: '‹ Networks', onclick: function () {
+    note = '';
+    view = 'list';
+    render();
+  } });
+}
+
+function passView() {
+  var p = pick;
+  if (p.sec === 'open') {
+    return [backBtn(), h('h2', { text: p.ssid }), h('p', { text: TEXT.open }), replaces(p.ssid),
+      h('div.row', null, h('button.primary', { type: 'button', text: 'Join', onclick: function () { join(p.ssid, ''); } }))];
+  }
+  var box = passBox();
+  var btn = h('button.primary', { type: 'button', text: 'Join', disabled: true, onclick: function () { join(p.ssid, box.input.value, box.input); } });
+  box.input.addEventListener('input', function () { btn.disabled = !keyOk(box.input.value); });
+  box.input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !btn.disabled) btn.click(); });
+  return [backBtn(), h('h2', { text: p.ssid }), h('label', { text: 'Password' }), box.row, replaces(p.ssid),
+    h('div.row', null, btn), h('p.small.muted', { text: TEXT.secret })];
+}
+
+function otherView() {
+  var name = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 32, value: pick.ssid || '', 'aria-label': 'Network name' });
+  var box = passBox();
+  var none = h('button.small', { type: 'button', text: 'No password', 'aria-pressed': 'false', onclick: function () {
+    var on = none.getAttribute('aria-pressed') !== 'true';
+    none.setAttribute('aria-pressed', String(on));
+    box.input.disabled = on;
+    if (on) box.input.value = '';
+    check();
+  } });
+  var btn = h('button.primary', { type: 'button', text: 'Join', disabled: true, onclick: function () {
+    var open = none.getAttribute('aria-pressed') === 'true';
+    pick = { ssid: name.value, sec: open ? 'open' : 'psk', other: true };
+    join(name.value, open ? '' : box.input.value, box.input);
+  } });
+  var check = function () {
+    var n = bytes(name.value);
+    btn.disabled = !(n > 0 && n <= 32 && (none.getAttribute('aria-pressed') === 'true' || keyOk(box.input.value)));
+  };
+  name.addEventListener('input', check);
+  box.input.addEventListener('input', check);
+  return [backBtn(), h('h2', { text: 'Other network' }),
+    h('label', { text: 'Network name, exactly as it is written' }), h('div.pass', null, name),
+    h('label', { text: 'Password' }), box.row, h('div.row', null, none), replaces(''),
+    h('div.row', null, btn), h('p.small.muted', { text: TEXT.secret })];
+}
+
+function joinedView() {
+  return [
+    h('p', { text: TEXT.next }),
+    h('p.addr', { text: 'http://' + last.ip }),
+    h('p.small.muted', { text: TEXT.same })
+  ];
+}
+
+function render() {
+  // Three answers in a row that did not come: the device's network has most likely gone, or this
+  // phone has left it. What the page showed last may no longer be true, so it says only that.
+  var lost = misses >= 3 && view !== 'ended';
+  var text = note, cls = note ? 'warn' : '';
+  if (view === 'joining') { text = 'Joining “' + ((st && st.ssid) || (pick && pick.ssid) || '') + '”…'; cls = ''; }
+  if (view === 'joined') { text = 'The device is on “' + last.ssid + '”.'; cls = 'ok'; }
+  if (view === 'ended') { text = TEXT.ended; cls = ''; }
+  if (lost && view !== 'joined') { text = TEXT.lost; cls = 'warn'; }
+  var msg = $('msg');
+  msg.textContent = text;
+  msg.hidden = !text;
+  msg.className = 'msg' + (cls ? ' ' + cls : '');
+  $('cancel').hidden = view === 'ended' || view === 'joined' || lost;
+
+  var key = view + (lost ? ':lost' : '');
+  if (view === 'list') key += JSON.stringify([st.scan, st.partial, st.networks]);
+  if (view === 'pass' || view === 'other') key += ':' + pick.ssid + ':' + pick.sec;
+  if (view === 'joined') key += JSON.stringify(last);
+  if (key === shownKey) return; // what is being typed stays
+  shownKey = key;
+  var body = $('body');
+  while (body.firstChild) body.removeChild(body.firstChild);
+  var parts = view === 'ended' || (lost && view !== 'joined') ? []
+    : view === 'wait' ? [h('p.muted.wait', { text: 'Asking the device…' })]
+    : view === 'list' ? listView()
+    : view === 'pass' ? passView()
+    : view === 'other' ? otherView()
+    : view === 'joining' ? [h('p.small.muted', { text: TEXT.joining })]
+    : joinedView();
+  parts.forEach(function (c) { if (c) body.appendChild(c); });
+}
+
+$('cancel').addEventListener('click', cancel);
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

@@ -36,6 +36,17 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key);
  * (a reconnection by itself included). Does nothing otherwise.
  */
 void wifi_manager_tick(void);
+/**
+ * WiFi Setup (system/wifi_setup_hw.c). While the trial is on, the station is wanted although Wi-Fi
+ * may be off in the settings, and the web server and mDNS are not started for a link that comes up:
+ * they start at the first wifi_manager_tick after it is turned off.
+ */
+void wifi_manager_set_trial(bool on);
+/**
+ * Like wifi_manager_start_connect, without stopping and starting the station: an access point that
+ * is open beside it stays open. The answer is in wifi_manager_get_status / wifi_manager_get_failure.
+ */
+esp_err_t wifi_manager_try_connect(const char* ssid, const char* key);
 void wifi_manager_disconnect(void);
 wifi_manager_status_t wifi_manager_get_status(void);
 /** Why the attempts of the last connect failed; WIFI_JOIN_NO_FAILURE if none has, or once linked. */

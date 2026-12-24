@@ -53,6 +53,9 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
 
 ### New
 - **Firmware updates on the web page** (Device > Firmware): check for a new version, or send a file.
+- **WiFi Setup:** a new device gets its Wi-Fi from any phone or computer, without an app: scan the code on its
+  screen and choose your network. Also in Networking > WiFi Setup, for example when you travel. The device keeps
+  one network. Untested on hardware.
 - **Beta Updates,** a switch in the Update menu and on the web page: also offers versions still being
   tested. Off by default.
 - **Plugins:** Browse plugins on the web page installs and updates this project's plugins, and first shows
@@ -188,6 +191,16 @@ of it with the firmware's own code, and not yet tried on a device.
   releases.
 
 ### Added
+- **WiFi Setup** (Networking menu, and offered once at the first start of a device without a network;
+  [doc/UserGuide.md](doc/UserGuide.md#from-a-phone-or-computer-wifi-setup)). The device opens a WPA2 network of its own with a
+  new random password, shows it as a QR code, and serves one small page that asks for your network.
+  - Nothing is saved before the device has joined. A saved network is named before it is replaced.
+  - Only the setup page can be reached over that network, not the control page or the settings. It closes at every
+    ending: joined, BACK, 5 minutes without a phone, 15 minutes, or a motor that starts.
+  - A network heard with a password is never listed or joined as an open one of the same name.
+  - Not offered when `config.json` names a network, without a card, or when the file cannot be read.
+  - Bluetooth is off during the setup and comes back afterwards.
+  - 85 KB more flash. Only its rules, page and screens have run, on a computer; the part that drives the Wi-Fi has not.
 - **Firmware updates from the web page** (Device > Firmware): **Check for updates** and **Update**, or
   **Install a file** ([doc/WebUI.md](doc/WebUI.md#firmware-updates)).
   - Not while the motor is on, a session or a recording runs, or the controls are locked. Then toys are

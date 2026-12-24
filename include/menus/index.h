@@ -22,6 +22,10 @@ extern const ui_menu_t ACCESSORY_PORT_MENU;
 extern const ui_menu_t BLUETOOTH_SCAN_MENU;
 // Networking > Phone Link (menus/phone_link_menu.c).
 extern const ui_menu_t PHONE_LINK_MENU;
+// Networking > WiFi Setup (menus/wifi_setup_menu.c): begins the setup and opens its page, or says
+// why not. Main task.
+bool wifi_setup_menu_start(void);
+void wifi_setup_menu_on_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg);
 extern const ui_menu_t CONNECTED_ACCESSORIES_MENU;
 extern const ui_menu_t UI_LANGUAGE_MENU;
 extern const ui_menu_t PLUGIN_SETTINGS_MENU;

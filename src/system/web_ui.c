@@ -37,6 +37,7 @@
 #include "system/http_server.h"
 #include "system/motor_output.h"
 #include "system/phone_link.h"
+#include "system/wifi_setup.h"
 #include "update_mode.h"
 #include "util/fs.h"
 #include "util/web_ui_http.h"
@@ -387,6 +388,8 @@ void web_ui_init(void) {
 }
 
 esp_err_t web_ui_send_page(httpd_req_t* req) {
+    // The control page is asked for over Wi-Fi: a WiFi Setup that shows where it is has done its work.
+    wifi_setup_page_opened();
     int64_t start_ms = _now_ms();
     page_load_t load = {
         .req = req,

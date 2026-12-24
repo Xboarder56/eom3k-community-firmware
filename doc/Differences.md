@@ -88,6 +88,8 @@ released, and its items have not been tried on a device yet. Details are in [CHA
   or the restart after an update). Not yet tried with a real Wi-Fi drop.
 * *2.1.2* Motor Min Speed can no longer end up above Motor Max Speed from the menus, and the
   record symbol keeps blinking (both not yet tried on a device).
+* *2.1.3* WiFi Setup: the network's name and password are given from a phone or computer, over a network the device
+  opens for it, instead of in `config.json` on the SD card (not yet tried on a device).
 * *2.1.3* Wi-Fi keeps reconnecting after an outage instead of giving up after five tries, and the
   control page starts whenever the device gets an address. It joins the strongest access point, and
   networks without a password work.

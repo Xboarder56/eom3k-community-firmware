@@ -73,7 +73,8 @@ static const char* state_name = "default";
 #define PROBLEM(...) do { problems++; fprintf(stderr, "ui-render: PROBLEM: "); fprintf(stderr, __VA_ARGS__); fprintf(stderr, "\n"); } while (0)
 
 /* ---- driving the UI ---- */
-static void pass(void) { host_clock_us += 10000; ui_inputs_polled(); ui_tick(); } /* as the main loop */
+extern void wifi_setup_main_tick(void) __attribute__((weak)); /* a tree without WiFi Setup has none */
+static void pass(void) { host_clock_us += 10000; ui_inputs_polled(); if (wifi_setup_main_tick) wifi_setup_main_tick(); ui_tick(); } /* as the main loop */
 static void run_ms(unsigned long t) { for (unsigned long i = 0; i < t; i += 10) pass(); }
 static void click(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(b, EOM_HAL_BUTTON_PRESS); run_ms(60); }
 static void turn(int d) { host_encoder_cb(d); run_ms(40); }
@@ -861,7 +862,8 @@ static void check_connect_message(void) {
         keep_message = true;
         if (!press_row("Connect to HomeNetwork")) PROBLEM("Connect: no such row");
         keep_message = false;
-        char want[80]; snprintf(want, sizeof want, "Failed to connect:\n%s", cases[i].text);
+        /* not found: most likely the device is somewhere else than its network, and the way to another one is said */
+        char want[120]; snprintf(want, sizeof want, "Failed to connect:\n%s%s", cases[i].text, cases[i].failure == WIFI_JOIN_NOT_FOUND ? "\nAway? Use WiFi Setup" : "");
         const char* got = ui_toast_is_active() ? ui_toast_get_str() : "";
         if (strcmp(got, want)) PROBLEM("Connect failing with %d, %d says \"%s\"", cases[i].error, cases[i].failure, got);
         run_ms(100);
@@ -869,6 +871,28 @@ static void check_connect_message(void) {
         dismiss_toast();
     }
     host_wifi_error = host_wifi_failure = 0;
+    reset_device();
+}
+/* What Networking > Connection Status says: with a network saved and no link, where to go for another network. */
+static void check_connection_status(void) {
+    static const struct { const char* state; const char* text; const char* caption; } cases[] = {
+        { "wifi_on=0 wifi_ssid=HomeNetwork", "WiFi Not Enabled", NULL },
+        { "wifi_on=1 wifi_ssid=HomeNetwork host:wifi=1", "WiFi Connected\nIP: 192.168.1.50", NULL },
+        { "wifi_on=1 wifi_ssid=HomeNetwork", "WiFi Not Connected\nAway? Use WiFi Setup", "the saved network is not there" },
+        { "wifi_on=1 wifi_ssid=HomeNetwork bt_on=1", "WiFi Not Connected\nAway? Use WiFi Setup\nBluetooth On", "the saved network is not there, Bluetooth on" },
+        { "wifi_on=1", "WiFi Not Connected\nUse WiFi Setup.", "no network set" },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        reset_device(); apply_state(cases[i].state);
+        keep_message = true;
+        if (!press_row("Connection Status")) PROBLEM("Connection Status: no such row");
+        keep_message = false;
+        const char* got = ui_toast_is_active() ? ui_toast_get_str() : "";
+        if (strcmp(got, cases[i].text)) PROBLEM("Connection Status with %s says \"%s\"", cases[i].state, got);
+        run_ms(100);
+        if (cases[i].caption) shot("connection-status", "Networking", "Connection Status: %s", cases[i].caption);
+        dismiss_toast();
+    }
     reset_device();
 }
 static void hold(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(600); host_button_cb(b, EOM_HAL_BUTTON_HOLD); run_ms(60); }
@@ -1173,6 +1197,357 @@ static void check_menu_ranges(void) {
     reset_device();
 }
 
+
+/* WiFi Setup. The screens are the firmware's (src/menus/wifi_setup_menu.c), and so are the
+ * rules behind them (src/util/wifi_setup_core.c through src/system/wifi_setup.c): only the device they
+ * ask is pretended (stubs/radio.c, host_ws). Each thing the screen shows on the way, every ending and
+ * what it says, BACK from every state, and that the knob sets no motor speed anywhere in it. */
+#if __has_include("system/wifi_setup.h")
+#include "system/wifi_setup.h"
+extern const ui_page_t PAGE_WIFI_SETUP, PAGE_WIFI_SETUP_OFFER;
+static const char* const WS_S = "wifi-setup"; static const char* const WS_T = "WiFi Setup";
+static int ws_state(void) { ws_view_t v; wifi_setup_view(&v); return (int)v.state; }
+static bool ws_page_open(void) { return uitest_current_page() == &PAGE_WIFI_SETUP; }
+static void ws_ask(ws_req_t r, const char* ssid, const char* key) { /* what the phone's page asks for */
+    ws_ask_t a; memset(&a, 0, sizeof a); a.request = r;
+    if (ssid) strlcpy(a.ssid, ssid, sizeof a.ssid);
+    if (key) strlcpy(a.key, key, sizeof a.key);
+    wifi_setup_post(&a); run_ms(30);
+}
+static const char* ws_toast(void) { return ui_toast_is_active() ? ui_toast_get_str() : ""; }
+static void ws_reset(void) { reset_device(); memset(&host_ws, 0, sizeof host_ws); host_free_heap = 1 << 20; }
+/* From the Networking menu. bt: Bluetooth is on; hold: the first look for networks does not report yet. */
+static void ws_open(bool bt, bool hold) {
+    ws_reset(); Config.bt_on = bt; host_ws.bt_running = bt; host_ws.scan_holds = hold;
+    Config.force_bt_coex = false; /* whatever the default: a scene says when Bluetooth With WiFi is on */
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+    if (!press_row("WiFi Setup")) PROBLEM("WiFi Setup: no such row in Networking");
+    run_ms(100);
+}
+/* On to a state, by what a phone would do. */
+static void ws_reach(int state, const char* ssid, int failure) {
+    ws_open(false, state == WS_STARTING);
+    if (state == WS_STARTING || state == WS_WAIT_PHONE) return;
+    host_ws.phones = 1; run_ms(50);
+    if (state == WS_WAIT_PAGE) return;
+    ws_ask(WS_REQ_PAGE, NULL, NULL);
+    if (state == WS_CHOOSE) return;
+    ws_ask(WS_REQ_JOIN, ssid, "walnut-tree-42");
+    if (state == WS_JOINING) return;
+    if (state == WS_FAILED) { host_ws.sta_failure = failure; run_ms(WS_FAILURE_SETTLE_MS + 100); return; }
+    host_ws.sta_up = true; run_ms(50);
+    if (state == WS_JOINED) return;
+    ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+}
+static void ws_ended(const char* how, const char* says, int closes) {
+    run_ms(100);
+    if (ws_page_open() || ws_state() != WS_OFF || strcmp(ws_toast(), says) || host_ws.ap_closes != closes || host_ws.ap_up)
+        PROBLEM("WiFi Setup, %s: page %s, state %d, network closed %d times, it says \"%s\"", how, ws_page_open() ? "open" : "closed", ws_state(), host_ws.ap_closes, ws_toast());
+    if (host_motor && strcmp(how, "the motor starts")) PROBLEM("WiFi Setup, %s: the motor runs", how);
+}
+static const int ws_failures[] = { WS_FAIL_WRONG_PASSWORD, WS_FAIL_NOT_FOUND, WS_FAIL_NEEDS_PASSWORD, WS_FAIL_SECURITY, WS_FAIL_OTHER };
+static const char* const ws_failure_names[] = { "wrong_password", "not_found", "needs_password", "security", "failed" };
+static void check_wifi_setup(void) {
+    /* when the offer is due: a device that never had a network, its settings read from the card (main.c asks once at a start) */
+    ws_reset(); open_main_screen();
+    if (!wifi_setup_offer_due(true, true) || host_ws.offer_spent) PROBLEM("WiFi Setup offer: not due on a new device");
+    apply_state("wifi_on=0 wifi_ssid=HomeNetwork");
+    if (wifi_setup_offer_due(true, true) || !host_ws.offer_spent) PROBLEM("WiFi Setup offer: due although the settings name a network (WiFi off)");
+    Config.wifi_ssid[0] = '\0';
+    if (wifi_setup_offer_due(true, true)) PROBLEM("WiFi Setup offer: back once the network is taken out of the settings");
+    ws_reset();
+    if (wifi_setup_offer_due(false, false) || wifi_setup_offer_due(true, false) || host_ws.offer_spent) PROBLEM("WiFi Setup offer: due, or spent, without a card or with settings that could not be read");
+    /* the offer */
+    ws_reset(); open_main_screen(); ui_open_page(&PAGE_WIFI_SETUP_OFFER, NULL); run_ms(100);
+    shot(WS_S, WS_T, "The offer at the first start");
+    for (int i = 0; i < 40; i++) turn(1);
+    if (host_motor) PROBLEM("WiFi Setup offer: the knob sets the motor");
+    click(EOM_HAL_BUTTON_BACK);
+    if (!host_ws.offer_spent || uitest_current_page() != &PAGE_EDGING_STATS || ws_state() != WS_OFF) PROBLEM("WiFi Setup offer: LATER does not just close it, for good");
+    host_ws.offer_spent = false; ui_open_page(&PAGE_WIFI_SETUP_OFFER, NULL); run_ms(100); click(EOM_HAL_BUTTON_OK); run_ms(100);
+    if (!host_ws.offer_spent || !ws_page_open() || ws_state() != WS_WAIT_PHONE) PROBLEM("WiFi Setup offer: SETUP does not start the setup");
+
+    /* the row begins it whatever the radios do: WiFi on or off, a network saved (and out of reach) or none, Bluetooth on
+     * or off. Until another network has joined, the saved one is the device's: a failed attempt and BACK change nothing,
+     * and the station is given back once, to go on with it. */
+    for (int k = 0; k < 8; k++) {
+        bool wifi = k & 1, bt = k & 2, saved = k & 4;
+        open_main_screen(); /* a setup that still runs ends here, before the counts start */
+        ws_reset(); Config.force_bt_coex = true; Config.wifi_on = wifi; Config.bt_on = bt; host_ws.bt_running = bt;
+        if (saved) { strlcpy(Config.wifi_ssid, "Chestnut", sizeof Config.wifi_ssid); strlcpy(Config.wifi_key, "conker-season-19", sizeof Config.wifi_key); }
+        open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+        if (!press_row("WiFi Setup")) PROBLEM("WiFi Setup: no such row in Networking (case %d)", k);
+        run_ms(100);
+        if (!ws_page_open() || ws_state() != WS_WAIT_PHONE || host_ws.bt_running || host_wifi_connected) { PROBLEM("WiFi Setup does not begin with WiFi %s, Bluetooth %s, %s (state %d)", wifi ? "on" : "off", bt ? "on" : "off", saved ? "a network saved" : "no network", ws_state()); continue; }
+        host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL);
+        if (k == 7) shot(WS_S, WS_T, "The page is open; a network is saved, and the screen says what a join will replace");
+        ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-24"); host_ws.sta_failure = WS_FAIL_WRONG_PASSWORD; run_ms(WS_FAILURE_SETTLE_MS + 100);
+        if (ws_state() != WS_FAILED) PROBLEM("WiFi Setup (case %d): the failed attempt is not shown", k);
+        click(EOM_HAL_BUTTON_BACK);
+        ws_ended("BACK after a failed attempt", "WiFi Setup ended.", 1);
+        if (host_ws.saves || host_ws.restores != 1 || strcmp(Config.wifi_ssid, saved ? "Chestnut" : "") || strcmp(Config.wifi_key, saved ? "conker-season-19" : "") || Config.wifi_on != wifi)
+            PROBLEM("WiFi Setup (case %d), not joined: the network is \"%s\", WiFi %d, saved %d times, station given back %d times", k, Config.wifi_ssid, Config.wifi_on, host_ws.saves, host_ws.restores);
+        if (Config.bt_on != bt || host_ws.bt_running != bt || host_ws.bt_restores != (bt ? 1 : 0)) PROBLEM("WiFi Setup (case %d), not joined: Bluetooth is not as it was before", k);
+        dismiss_toast();
+    }
+    /* the longest saved name */
+    ws_reset(); strlcpy(Config.wifi_ssid, "A network name of 32 bytes, long", sizeof Config.wifi_ssid);
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100); press_row("WiFi Setup"); run_ms(100);
+    host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL);
+    shot(WS_S, WS_T, "The page is open; the saved network has the longest name");
+
+    /* a start that is refused says why, opens nothing and changes nothing */
+    static const struct { int what; const char* text; const char* caption; } refusals[] = {
+        { 0, "Stop the motor or\nsession first.", "the motor runs" },
+        { 1, "WiFi Setup needs the\nSD card: the network\nis saved on it.", "no SD card" },
+        { 2, "WiFi Setup:\nlow memory.\nRemove a plugin.", "low memory" },
+        { 3, "Couldn't turn Bluetooth off. Try again.", NULL },
+    };
+    for (size_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++) {
+        ws_reset();
+        if (refusals[i].what == 0) host_motor = 40;
+        if (refusals[i].what == 1) host_ws.no_card = true;
+        if (refusals[i].what == 2) host_free_heap = 20 * 1024;
+        if (refusals[i].what == 3) { Config.bt_on = true; host_ws.bt_running = host_ws.bt_stays = true; }
+        open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+        keep_message = true; press_row("WiFi Setup"); keep_message = false;
+        if (strcmp(ws_toast(), refusals[i].text) || ws_page_open() || ws_state() != WS_OFF || host_ws.scans || host_ws.ap_up)
+            PROBLEM("WiFi Setup refused (%d): state %d, it says \"%s\"", refusals[i].what, ws_state(), ws_toast());
+        if (refusals[i].what == 3 && !host_ws.bt_running) PROBLEM("WiFi Setup refused: Bluetooth is off all the same");
+        if (refusals[i].caption) shot(WS_S, WS_T, "Not started: %s", refusals[i].caption);
+        dismiss_toast(); host_motor = 0;
+    }
+
+    /* the page, state by state */
+    ws_open(true, true);
+    if (!ws_page_open() || ws_state() != WS_STARTING || host_ws.bt_running) PROBLEM("WiFi Setup: the row does not begin it, with Bluetooth off for it (state %d)", ws_state());
+    shot(WS_S, WS_T, "Begun, Bluetooth was on: looking for networks");
+    host_ws.scan_holds = false; run_ms(50);
+    if (ws_state() != WS_WAIT_PHONE || !host_ws.ap_up) PROBLEM("WiFi Setup: the setup network does not open after the look for networks");
+    shot(WS_S, WS_T, "Waiting for a phone: the code that joins the setup network");
+    for (int i = 0; i < 40; i++) turn(1);
+    if (host_motor) PROBLEM("WiFi Setup: the knob sets the motor");
+    turn(1);
+    shot(WS_S, WS_T, "Waiting, after a turn of the knob: name and password to type");
+    turn(-1);
+    /* nobody presses anything for a long time: the code must stay on the screen */
+    Config.screen_dim_seconds = 2; Config.screen_timeout_seconds = 4; run_ms(9000);
+    ui_redraw_all(); run_ms(20);
+    if (lit() < 1500) PROBLEM("WiFi Setup: the screen goes dark while it waits for a phone");
+    Config.screen_dim_seconds = 0; Config.screen_timeout_seconds = 0;
+    host_ws.phones = 1; run_ms(50);
+    if (ws_state() != WS_WAIT_PAGE) PROBLEM("WiFi Setup: a phone on the setup network is not seen");
+    shot(WS_S, WS_T, "A phone has joined, no page yet: the code that opens the page");
+    turn(1);
+    shot(WS_S, WS_T, "The same after a turn of the knob: the address to type");
+    turn(-1);
+    ws_ask(WS_REQ_PAGE, NULL, NULL);
+    shot(WS_S, WS_T, "The page is open on the phone");
+    ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42");
+    if (ws_state() != WS_JOINING || host_ws.tries != 1) PROBLEM("WiFi Setup: the page's network is not tried");
+    shot(WS_S, WS_T, "Trying the network");
+    for (size_t i = 0; i < sizeof ws_failures / sizeof ws_failures[0]; i++) {
+        if (i) ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42");
+        host_ws.sta_failure = ws_failures[i]; run_ms(WS_FAILURE_SETTLE_MS + 100);
+        if (ws_state() != WS_FAILED || host_ws.saves) PROBLEM("WiFi Setup: a failed attempt (%s) is not shown as one", ws_failure_names[i]);
+        shot(WS_S, WS_T, "It could not join (%s), the phone is still there", ws_failure_names[i]);
+        host_ws.sta_failure = 0;
+    }
+    host_ws.phones = 0; run_ms(WS_PAGE_ALIVE_MS + 100);
+    shot(WS_S, WS_T, "It could not join, and the phone has left: the way back in");
+    turn(1);
+    shot(WS_S, WS_T, "The same after a turn of the knob");
+    turn(-1);
+    host_ws.phones = 1; ws_ask(WS_REQ_PAGE, NULL, NULL);
+    ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+    if (ws_state() != WS_JOINED || host_ws.saves != 1 || strcmp(Config.wifi_ssid, "Hazelnut") || !Config.wifi_on || Config.bt_on) PROBLEM("WiFi Setup: joined, but not saved as it should be");
+    shot(WS_S, WS_T, "Joined and saved; the setup network is still open for the phone to read it");
+    ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+    if (ws_state() != WS_DONE || host_ws.ap_up || host_ws.ap_closes != 1 || !host_wifi_connected) PROBLEM("WiFi Setup: the setup network does not close once the phone has read the result");
+    shot(WS_S, WS_T, "Done: the code that opens the control page, and its address");
+    turn(1);
+    shot(WS_S, WS_T, "Done, after a turn of the knob");
+    wifi_setup_page_opened();
+    ws_ended("the control page is opened", "WiFi is set up.\n192.168.1.20\nBluetooth is off now.", 1);
+    shot(WS_S, WS_T, "The control page was opened over WiFi (Bluetooth had been on, Bluetooth With WiFi is off)");
+    if (host_ws.bt_running || host_ws.bt_restores != 1) PROBLEM("WiFi Setup: Bluetooth With WiFi is off, and Bluetooth is not left off after a join");
+    dismiss_toast();
+    /* Bluetooth With WiFi on: Bluetooth comes back by itself, a moment after the setup network has closed (the web
+     * server starts first), and nothing needs saying */
+    for (int room = 1; room >= 0; room--) {
+        ws_open(true, false); Config.force_bt_coex = true; host_ws.bt_no_room = !room;
+        host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL);
+        ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+        ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+        if (ws_state() != WS_DONE || host_ws.bt_running || host_ws.bt_restores) PROBLEM("WiFi Setup: Bluetooth is asked back before the setup network has closed and the web server had its turn");
+        run_ms(WS_BT_BACK_MS + 100);
+        if (host_ws.bt_restores != 1 || host_ws.bt_running != (bool)room || !Config.bt_on) PROBLEM("WiFi Setup, joined with Bluetooth With WiFi on: Bluetooth %s, asked back %d times", host_ws.bt_running ? "runs" : "is off", host_ws.bt_restores);
+        click(EOM_HAL_BUTTON_OK);
+        ws_ended("DONE", room ? "WiFi is set up.\n192.168.1.20" : "WiFi is set up.\n192.168.1.20\nBluetooth off:\nlow memory.", 1);
+        if (host_ws.bt_restores != 1) PROBLEM("WiFi Setup: Bluetooth is asked back twice");
+        if (!room) shot(WS_S, WS_T, "Joined, and Bluetooth no longer fits beside WiFi");
+        dismiss_toast();
+    }
+    /* left before that moment: asked back at once, so that leaving can say what became of it */
+    ws_open(true, false); Config.force_bt_coex = true; host_ws.bt_no_room = true;
+    host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL);
+    ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+    click(EOM_HAL_BUTTON_BACK);
+    ws_ended("BACK when joined", "WiFi is set up.\n192.168.1.20\nBluetooth off:\nlow memory.", 1);
+    dismiss_toast();
+    /* not joined, and Bluetooth does not start again */
+    ws_open(true, false); host_ws.bt_no_room = true; click(EOM_HAL_BUTTON_BACK);
+    ws_ended("BACK, Bluetooth does not fit", "WiFi Setup ended.\nBluetooth off:\nlow memory.", 1);
+    shot(WS_S, WS_T, "Ended without a join, and Bluetooth does not start again");
+    dismiss_toast();
+    /* the longest name and address */
+    ws_reach(WS_JOINING, "A network name of 32 bytes, long", 0);
+    shot(WS_S, WS_T, "Trying a network with the longest name");
+    host_ws.sta_failure = WS_FAIL_SECURITY; run_ms(WS_FAILURE_SETTLE_MS + 100);
+    shot(WS_S, WS_T, "It could not join, the longest name");
+    host_ws.sta_failure = 0; strlcpy(host_ws.ip, "192.168.100.200", sizeof host_ws.ip);
+    ws_ask(WS_REQ_JOIN, "A network name of 32 bytes, long", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+    ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+    shot(WS_S, WS_T, "Done, the longest address");
+    turn(1);
+    shot(WS_S, WS_T, "Done, the longest name and address as text");
+    click(EOM_HAL_BUTTON_OK);
+    ws_ended("DONE", "WiFi is set up.\n192.168.100.200", 1);
+    dismiss_toast();
+    ws_reach(WS_DONE, "Hazelnut", 0); click(EOM_HAL_BUTTON_MENU);
+    ws_ended("the knob's click when done", "WiFi is set up.\n192.168.1.20", 1);
+    dismiss_toast();
+
+    /* the endings that come by themselves */
+    ws_reach(WS_WAIT_PHONE, NULL, 0); host_clock_us += (int64_t)WS_IDLE_MS * 1000;
+    ws_ended("nobody comes", "WiFi Setup ended:\nnobody came.", 1);
+    shot(WS_S, WS_T, "Ended: nobody came for five minutes");
+    dismiss_toast();
+    ws_reach(WS_CHOOSE, NULL, 0); host_motor = 40;
+    ws_ended("the motor starts", "WiFi Setup ended:\nthe motor started.", 1);
+    host_motor = 0; dismiss_toast();
+    ws_reach(WS_CHOOSE, NULL, 0); host_ws.ap_up = false;
+    ws_ended("its network goes away", "WiFi Setup ended:\nits network failed.", 0);
+    dismiss_toast();
+    ws_reset(); host_ws.ap_fails = true; open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100); keep_message = true; press_row("WiFi Setup"); keep_message = false;
+    ws_ended("its network does not open", "WiFi Setup ended:\nits network failed.", 0);
+    dismiss_toast();
+    ws_reach(WS_CHOOSE, NULL, 0); ws_ask(WS_REQ_END, NULL, NULL);
+    ws_ended("Cancel on the phone", "WiFi Setup ended.", 1);
+    dismiss_toast();
+    /* joined, and the phone never reads it: the setup network closes all the same */
+    ws_reach(WS_JOINED, "Hazelnut", 0); host_ws.phones = 0; run_ms(WS_PAGE_ALIVE_MS + WS_NOBODY_MS + 200);
+    if (ws_state() != WS_DONE || host_ws.ap_up) PROBLEM("WiFi Setup: joined with no phone left, the setup network stays open (state %d)", ws_state());
+
+    /* BACK ends it from every state, and the setup network closes with it; the other buttons do nothing before the end */
+    static const int from[] = { WS_STARTING, WS_WAIT_PHONE, WS_WAIT_PAGE, WS_CHOOSE, WS_JOINING, WS_FAILED, WS_JOINED, WS_DONE };
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; i++) {
+        bool joined = from[i] == WS_JOINED || from[i] == WS_DONE;
+        ws_reach(from[i], "Hazelnut", WS_FAIL_WRONG_PASSWORD);
+        if (ws_state() != from[i]) { PROBLEM("WiFi Setup: state %d not reached (%d)", from[i], ws_state()); continue; }
+        if (from[i] != WS_DONE) { click(EOM_HAL_BUTTON_OK); click(EOM_HAL_BUTTON_MENU); } /* there, both are DONE */
+        for (int t = 0; t < 6; t++) turn(1);
+        if (!ws_page_open() || ws_state() != from[i]) PROBLEM("WiFi Setup, state %d: OK, the knob's click or a turn changes it", from[i]);
+        if (host_motor) PROBLEM("WiFi Setup, state %d: the knob or a button sets the motor", from[i]);
+        click(EOM_HAL_BUTTON_BACK);
+        ws_ended("BACK", joined ? "WiFi is set up.\n192.168.1.20" : "WiFi Setup ended.", from[i] == WS_STARTING ? 0 : 1);
+        if (joined != host_wifi_connected) PROBLEM("WiFi Setup, BACK in state %d: the home network is %s", from[i], host_wifi_connected ? "kept" : "not kept");
+        dismiss_toast();
+    }
+    ws_reset();
+}
+/* The frames the clickable preview shows on the device's screen (tools/wifi-setup/preview.py): with
+ * UIRENDER_WIFI_FRAMES=<folder>, one .pbm for each thing the device shows on the way. */
+static void frame(const char* dir, const char* fmt, ...) {
+    char name[120], path[1400];
+    va_list a; va_start(a, fmt); vsnprintf(name, sizeof name, fmt, a); va_end(a);
+    ui_redraw_all(); run_ms(20);
+    snprintf(path, sizeof path, "%s/%s.pbm", dir, name);
+    write_pbm(path);
+}
+static void dump_wifi_frames(const char* dir) {
+    static const char* const names[] = { "Hazelnut", "Hazelnut-Guest", "FRITZ!Box 7530 QT", "Caf\xc3\xa9 Zo\xc3\xab", "Basement", "" };
+    /* the glyphs of the small font, 32 to 255, for a name typed in the preview */
+    u8g2_ClearBuffer(&host_display); u8g2_SetFont(&host_display, u8g2_font_5x7_tf); u8g2_SetFontPosTop(&host_display); u8g2_SetDrawColor(&host_display, 1);
+    for (int c = 32; c < 256; c++) { if (c >= 127 && c < 160) continue; u8g2_DrawGlyph(&host_display, ((c - 32) % 25) * 5, ((c - 32) / 25) * 7, c); }
+    char path[1400]; snprintf(path, sizeof path, "%s/font.pbm", dir); write_pbm(path);
+
+    ws_reset(); ui_set_icon(UI_ICON_SD, SD_ICON_PRESENT); ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED); ui_set_icon(UI_ICON_BT, -1);
+    open_main_screen(); run_ms(200); frame(dir, "main");
+    ui_set_icon(UI_ICON_BT, BT_ICON_ACTIVE); frame(dir, "main-bt"); ui_set_icon(UI_ICON_BT, -1);
+    ui_open_page(&PAGE_WIFI_SETUP_OFFER, NULL); run_ms(100); frame(dir, "offer");
+    click(EOM_HAL_BUTTON_BACK);
+    open_main_screen(); ui_open_menu(&MAIN_MENU, NULL); run_ms(100); frame(dir, "menu-main");
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+    for (int r = 0; r < 12; r++) { if (row_reads(r, "WiFi Setup")) { cursor_to(r); break; } }
+    run_ms(100); frame(dir, "menu-networking");
+    static const char* const refused[] = { "no-session", "no-card", "no-memory" };
+    for (int i = 0; i < 3; i++) {
+        ws_reset(); ui_set_icon(UI_ICON_SD, i == 1 ? -1 : SD_ICON_PRESENT);
+        if (i == 0) host_motor = 40;
+        if (i == 1) host_ws.no_card = true;
+        if (i == 2) host_free_heap = 20 * 1024;
+        open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+        keep_message = true; press_row("WiFi Setup"); keep_message = false; frame(dir, refused[i]); dismiss_toast(); host_motor = 0;
+    }
+    ui_set_icon(UI_ICON_SD, SD_ICON_PRESENT);
+    ws_open(true, true); frame(dir, "starting-bt");
+    ws_open(false, true); frame(dir, "starting");
+    host_ws.scan_holds = false; run_ms(50); frame(dir, "join-qr"); turn(1); frame(dir, "join-text"); turn(-1);
+    host_ws.phones = 1; run_ms(50); frame(dir, "page-qr"); turn(1); frame(dir, "page-text"); turn(-1);
+    ws_ask(WS_REQ_PAGE, NULL, NULL); frame(dir, "choose");
+    /* away from the saved network: what Connection Status says, and the screen that names what a join will replace */
+    ws_reset(); apply_state("wifi_on=1 wifi_ssid=Chestnut"); ui_set_icon(UI_ICON_SD, SD_ICON_PRESENT); ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
+    keep_message = true; press_row("Connection Status"); keep_message = false; run_ms(100); frame(dir, "status-away"); dismiss_toast();
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(100);
+    for (int r = 0; r < 12; r++) { if (row_reads(r, "WiFi Setup")) { cursor_to(r); break; } }
+    run_ms(100); frame(dir, "menu-networking-saved");
+    press_row("WiFi Setup"); run_ms(100); host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL); frame(dir, "choose-saved");
+    for (size_t n = 0; n < sizeof names / sizeof names[0]; n++) {
+        /* an empty name is not one the rules take: the frame a typed name is put on is drawn with one space */
+        const char* name = names[n][0] ? names[n] : " ";
+        ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
+        ws_reach(WS_JOINING, name, 0); frame(dir, "joining-%d", (int)n);
+        for (size_t f = 0; f < sizeof ws_failures / sizeof ws_failures[0]; f++) {
+            if (f) ws_ask(WS_REQ_JOIN, name, "walnut-tree-42");
+            host_ws.sta_failure = ws_failures[f]; run_ms(WS_FAILURE_SETTLE_MS + 100); frame(dir, "failed-%d-%s", (int)n, ws_failure_names[f]);
+            host_ws.sta_failure = 0;
+            if (n == 0) { /* the phone has left: the same for every name */
+                host_ws.phones = 0; run_ms(WS_PAGE_ALIVE_MS + 100); frame(dir, "gone-qr-%s", ws_failure_names[f]);
+                turn(1); frame(dir, "gone-text-%s", ws_failure_names[f]); turn(-1);
+                host_ws.phones = 1; ws_ask(WS_REQ_PAGE, NULL, NULL);
+            }
+        }
+        ws_ask(WS_REQ_JOIN, name, "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+        ui_set_icon(UI_ICON_WIFI, WIFI_ICON_STRONG_SIGNAL);
+        frame(dir, "joined-%d", (int)n);
+        ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+        if (n == 0) frame(dir, "done-qr");
+        turn(1); frame(dir, "done-text-%d", (int)n);
+    }
+    /* how it ends, as the main screen's message */
+    wifi_setup_page_opened(); run_ms(100); frame(dir, "end-done"); dismiss_toast();
+    open_main_screen(); run_ms(200); frame(dir, "main-wifi");
+    ui_set_icon(UI_ICON_BT, BT_ICON_ACTIVE); frame(dir, "main-wifi-bt"); ui_set_icon(UI_ICON_BT, -1);
+    /* Bluetooth had been on. Bluetooth With WiFi off: it stays off; on, and no room for it: it says so */
+    for (int coex = 0; coex < 2; coex++) {
+        ws_open(true, false); Config.force_bt_coex = coex; host_ws.bt_no_room = true;
+        ui_set_icon(UI_ICON_SD, SD_ICON_PRESENT); ui_set_icon(UI_ICON_WIFI, WIFI_ICON_STRONG_SIGNAL);
+        host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL); ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+        click(EOM_HAL_BUTTON_BACK); run_ms(100); frame(dir, coex ? "end-done-btmem" : "end-done-bt"); dismiss_toast();
+    }
+    ui_set_icon(UI_ICON_WIFI, WIFI_ICON_DISCONNECTED);
+    ws_reach(WS_WAIT_PHONE, NULL, 0); click(EOM_HAL_BUTTON_BACK); run_ms(100); frame(dir, "end-ended"); dismiss_toast();
+    ws_reach(WS_WAIT_PHONE, NULL, 0); host_clock_us += (int64_t)WS_IDLE_MS * 1000; run_ms(100); frame(dir, "end-nobody"); dismiss_toast();
+    ws_reach(WS_CHOOSE, NULL, 0); host_motor = 40; run_ms(100); frame(dir, "end-motor"); host_motor = 0; dismiss_toast();
+    ws_reach(WS_CHOOSE, NULL, 0); host_ws.ap_up = false; run_ms(100); frame(dir, "end-error"); dismiss_toast();
+    for (int i = 0; i < _UI_ICON_MAX; i++) ui_set_icon(i, -1);
+    ws_reset();
+}
+#else
+static void check_wifi_setup(void) {}
+static void dump_wifi_frames(const char* dir) {}
+#endif
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 
 int main(int argc, char** argv) {
@@ -1231,6 +1606,8 @@ int main(int argc, char** argv) {
         check_save_message();
         check_wifi_row();
         check_phone_question();
+        check_wifi_setup();
+        if (getenv("UIRENDER_WIFI_FRAMES")) dump_wifi_frames(getenv("UIRENDER_WIFI_FRAMES"));
         check_port_scan();
         check_update_messages();
         check_beta_updates();
@@ -1241,6 +1618,7 @@ int main(int argc, char** argv) {
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");
         check_connect_message();
+        check_connection_status();
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
 
     printf("ui-render: default state\n");

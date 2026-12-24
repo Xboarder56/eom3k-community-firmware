@@ -36,3 +36,15 @@ extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_er
 extern int host_plugins;       /* pretend plugins loaded (stubs/plugins.c) */
 extern int host_list_error, host_list_updates, host_run_ends, host_loads_fail; /* Update Plugins (stubs/plugins.c) */
 extern size_t host_free_heap;
+/* WiFi Setup's pretended device (stubs/radio.c): what the firmware's rules are told when they ask. */
+typedef struct {
+    bool no_card, bt_running, bt_stays; /* no SD card; Bluetooth runs; it cannot be turned off */
+    bool bt_no_room;                    /* Bluetooth does not fit when it is to come back */
+    bool scan_holds, ap_fails, ap_up;   /* a scan does not report; the setup network does not open; it is open */
+    int phones;                         /* connected to the setup network */
+    bool sta_up; int sta_failure;       /* the home network is joined; why not (WS_FAIL_*) */
+    char ip[20];                        /* the address there, "" for 192.168.1.20 */
+    bool offer_spent;                   /* the offer at the first start was answered, or a network was there */
+    int random_at, scans, tries, saves, ap_closes, restores, bt_restores;
+} host_ws_t;
+extern host_ws_t host_ws;

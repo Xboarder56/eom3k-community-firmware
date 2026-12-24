@@ -268,6 +268,13 @@ jobs:
           node web/ui/tests/ble_page_test.js
           node web/start/test.js
 
+      # WiFi Setup: its page against the firmware's own handlers, sockets and rules, built for
+      # the runner with the address and undefined-behaviour checkers (tools/wifi-setup). Only 127.0.0.1.
+      - name: WiFi Setup, the page against the device's code
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright
+        run: tools/wifi-setup/check.sh
+
   # The replay tool and its web page compile the firmware's control code (src/orgasm_control.c and
   # others): a firmware change that breaks the replay or the page fails here.
   replay:

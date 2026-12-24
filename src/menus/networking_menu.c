@@ -101,8 +101,13 @@ on_connection_status(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
         ui_toast("%s", _("WiFi Not Enabled"));
     } else if (wifi_manager_get_status() == WIFI_MANAGER_CONNECTED) {
         ui_toast("%s\nIP: %s", _("WiFi Connected"), wifi_manager_get_local_ip());
+    } else if (Config.wifi_ssid[0] != '\0') {
+        // The saved network is out of reach (travelling), or its password has changed: the way
+        // to another one, said where somebody would look and nowhere else. No message at a
+        // start. One line: with Bluetooth's two below, the message still shows whole.
+        ui_toast("%s\n%s", _("WiFi Not Connected"), _("Away? Use WiFi Setup"));
     } else {
-        ui_toast("%s", _("WiFi Not Connected"));
+        ui_toast("%s\n%s", _("WiFi Not Connected"), _("Use WiFi Setup."));
     }
 
     if (Config.bt_on) {
@@ -176,7 +181,12 @@ on_wifi_connect(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE
                 errstr = esp_err_to_name(err);
             }
 
-            ui_toast(_("Failed to connect:\n%s"), errstr);
+            if (failure == WIFI_JOIN_NOT_FOUND) {
+                // Most likely somewhere else than the network is: the way to another one.
+                ui_toast(_("Failed to connect:\n%s\n%s"), errstr, _("Away? Use WiFi Setup"));
+            } else {
+                ui_toast(_("Failed to connect:\n%s"), errstr);
+            }
         }
     }
 }
@@ -237,6 +247,11 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 #endif
         }
     }
+
+    // The name and password from a phone or computer, over a network the device opens for it
+    // (menus/wifi_setup_menu.c). Whatever the two switches say: it turns Bluetooth off for the
+    // while, and Wi-Fi on once it has joined.
+    ui_menu_add_item(m, _("WiFi Setup"), wifi_setup_menu_on_select, NULL);
 
     if (Config.bt_on) {
         if (!Config.force_bt_coex && wifi_item != NULL) {

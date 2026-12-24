@@ -67,6 +67,11 @@ static uint32_t s_backoff_logged_ms = 0; // the pause last logged: one line per 
 // The most telling failure of an attempt since a connect was asked for or the link was last up
 // (util/wifi_join.h). Written on the event task, except where a connect clears it.
 static volatile wifi_join_failure_t s_failure = WIFI_JOIN_NO_FAILURE;
+// WiFi Setup has the station (system/wifi_setup_hw.c): it tries a network before anything is
+// saved, so the station is wanted although Wi-Fi may be off in the settings, and the web server
+// and mDNS wait until the setup has closed its own network.
+static volatile bool s_trial = false;
+#define wifi_wanted() (Config.wifi_on || s_trial)
 
 // A password was given for the network asked for: only WPA2 or WPA3 will do then.
 static volatile bool s_has_password = false;
@@ -117,7 +122,7 @@ static void schedule_retry(void) {
 static void on_retry_timer(void* arg) {
     (void)arg;
     // A connect restarting the station (s_restarting) makes its own attempts.
-    if (!s_want_connected || !Config.wifi_on || s_restarting ||
+    if (!s_want_connected || !wifi_wanted() || s_restarting ||
         s_wifi_status == WIFI_MANAGER_CONNECTED || s_wifi_status == WIFI_MANAGER_DISCONNECTING) {
         return;
     }
@@ -162,7 +167,7 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
             wifi_config_t config = { 0 };
             esp_wifi_get_config(WIFI_IF_STA, &config);
 
-            if (config.sta.ssid[0] != '\0' && Config.wifi_on && s_want_connected) {
+            if (config.sta.ssid[0] != '\0' && wifi_wanted() && s_want_connected) {
                 // A name of 32 bytes has no NUL, and the password follows it in the struct.
                 ESP_LOGI(
                     TAG, "Auto-connect WiFi to: %.*s", (int)sizeof(config.sta.ssid),
@@ -197,7 +202,7 @@ event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* ev
                 // Reported by the esp_wifi_stop() of a connect, which starts the station again.
                 return;
             } else if (s_wifi_status == WIFI_MANAGER_DISCONNECTING || !s_want_connected ||
-                       !Config.wifi_on) {
+                       !wifi_wanted()) {
                 s_wifi_status = WIFI_MANAGER_DISCONNECTED;
                 return;
             }
@@ -353,21 +358,18 @@ static void start_services(void) {
     }
 }
 
-void wifi_manager_tick(void) {
-    if (s_services_pending) start_services();
+void wifi_manager_set_trial(bool on) {
+    s_trial = on;
 }
 
-esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (ssid == NULL || ssid[0] == '\0') {
-        ESP_LOGW(TAG, "Connecting to AP requires SSID. Aborting.");
-        return ESP_ERR_INVALID_ARG;
-    }
+void wifi_manager_tick(void) {
+    // Not while WiFi Setup has its own network open: they start when it has closed it.
+    if (s_services_pending && !s_trial) start_services();
+}
 
-    // Without a password: an open network. With one: WPA2 or WPA3, never anything weaker of the
-    // same name (WEP and WPA1 are not supported).
-    bool has_password = key != NULL && key[0] != '\0';
-
+// What the station is given for a network. Without a password: an open network. With one: WPA2
+// or WPA3, never anything weaker of the same name (WEP and WPA1 are not supported).
+static wifi_config_t station_config(const char* ssid, const char* key, bool has_password) {
     wifi_config_t wifi_config = {
         .sta = {
             // Listen on every channel, then join the strongest access point of that name. The
@@ -390,6 +392,18 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
 
     wifi_join_copy(wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid), ssid);
     wifi_join_copy(wifi_config.sta.password, sizeof(wifi_config.sta.password), key);
+    return wifi_config;
+}
+
+esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
+    if (!s_initialized) return ESP_ERR_INVALID_STATE;
+    if (ssid == NULL || ssid[0] == '\0') {
+        ESP_LOGW(TAG, "Connecting to AP requires SSID. Aborting.");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bool has_password = key != NULL && key[0] != '\0';
+    wifi_config_t wifi_config = station_config(ssid, key, has_password);
 
     // A fresh start: no pause running, all quick retries left, no answer from an earlier attempt
     // (the menu's Connect used to see the failure bit of the boot's attempt and give up at once).
@@ -420,6 +434,34 @@ esp_err_t wifi_manager_start_connect(const char* ssid, const char* key) {
 
     ESP_LOGI(TAG, "Connecting to WiFi: \"%s\"", ssid);
     return ESP_OK;
+}
+
+esp_err_t wifi_manager_try_connect(const char* ssid, const char* key) {
+    if (!s_initialized) return ESP_ERR_INVALID_STATE;
+    if (ssid == NULL || ssid[0] == '\0') return ESP_ERR_INVALID_ARG;
+
+    bool has_password = key != NULL && key[0] != '\0';
+    wifi_config_t wifi_config = station_config(ssid, key, has_password);
+
+    // As wifi_manager_start_connect, but the station is not stopped and started: that would take
+    // WiFi Setup's own network down with it, and the phone that is on it.
+    esp_timer_stop(s_retry_timer); // not running is fine
+    s_want_connected = true;
+    s_retry_num = 0;
+    s_backoff_step = 0;
+    s_backoff_logged_ms = 0;
+    s_failure = WIFI_JOIN_NO_FAILURE;
+    s_has_password = has_password;
+    xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
+    s_wifi_status = WIFI_MANAGER_RECONNECTING;
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
+    if (err == ESP_OK) err = esp_wifi_connect();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi attempt not started: %s", esp_err_to_name(err));
+        s_want_connected = false;
+        s_wifi_status = WIFI_MANAGER_DISCONNECTED;
+    }
+    return err;
 }
 
 esp_err_t wifi_manager_connect_to_ap(const char* ssid, const char* key) {

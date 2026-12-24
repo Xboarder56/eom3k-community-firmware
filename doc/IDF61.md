@@ -61,7 +61,7 @@ into `managed_components/`, which git ignores).
   - **A failed assertion prints its address, not its text** (`assert failed: 0x...` and the
     backtrace). `xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf <addresses>` with the ELF of
     the same build gives file and line, so keep the ELF of every image you hand out.
-  - **No IPv6 and no Wi-Fi access point** in this build.
+  - **No IPv6** in this build. The Wi-Fi access point is in, for WiFi Setup only (51 KB of flash with its DHCP server).
   - **lwIP:** `port/lwip/lwipopts.h` changes one option on top of ESP-IDF's, so that a small TCP
     segment waits for its acknowledgement in a buffer of its own size. PlatformIO does not rebuild
     lwIP when only that folder's place in the include path changes; build from scratch then.

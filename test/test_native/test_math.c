@@ -94,6 +94,102 @@ void test_wifi_join_shorter_texts_are_followed_by_zeros(void);
 void test_wifi_join_tells_a_wrong_password_from_a_missing_network(void);
 void test_wifi_join_the_most_telling_failure_stands(void);
 // end of test_wifi_join.c
+// test_wifi_setup.c
+void test_wifi_setup_the_good_way(void);
+void test_wifi_setup_the_last_screen_goes_by_itself(void);
+void test_wifi_setup_does_not_begin_during_a_session(void);
+void test_wifi_setup_memory_counts_what_bluetooth_gives_back(void);
+void test_wifi_setup_remembers_the_least_free_memory(void);
+void test_wifi_setup_bluetooth_that_stays_on_stops_it(void);
+void test_wifi_setup_bluetooth_comes_back_by_the_settings(void);
+void test_wifi_setup_begin_twice_is_once(void);
+void test_wifi_setup_begins_again_from_the_last_screen(void);
+void test_wifi_setup_a_scan_that_never_reports_does_not_hold_it_up(void);
+void test_wifi_setup_a_scan_that_reports_twice_opens_one_network(void);
+void test_wifi_setup_opens_without_a_scan_if_none_can_start(void);
+void test_wifi_setup_look_again_keeps_the_old_list_until_the_new_one(void);
+void test_wifi_setup_a_join_waits_for_a_running_scan(void);
+void test_wifi_setup_a_network_that_cannot_open_ends_it(void);
+void test_wifi_setup_a_page_that_cannot_be_served_closes_the_network(void);
+void test_wifi_setup_a_network_that_goes_away_ends_it(void);
+void test_wifi_setup_ends_when_nobody_comes(void);
+void test_wifi_setup_ends_when_a_phone_joins_and_opens_nothing(void);
+void test_wifi_setup_an_open_page_keeps_it_open_but_not_for_ever(void);
+void test_wifi_setup_a_phone_that_leaves_before_choosing_gets_the_code_again(void);
+void test_wifi_setup_a_page_that_asks_is_a_phone_whatever_the_driver_counts(void);
+void test_wifi_setup_a_second_phone_sees_the_same(void);
+void test_wifi_setup_a_wrong_password_is_tried_again_without_a_new_start(void);
+void test_wifi_setup_an_attempt_without_an_answer_is_given_up(void);
+void test_wifi_setup_an_attempt_the_driver_refuses_fails_at_once(void);
+void test_wifi_setup_a_failure_gives_as_long_to_try_again_as_to_come(void);
+void test_wifi_setup_join_asked_twice_is_tried_once(void);
+void test_wifi_setup_what_is_not_a_name_or_password_never_reaches_the_driver(void);
+void test_wifi_setup_requests_are_nothing_while_it_is_off(void);
+void test_wifi_setup_the_phone_dropped_and_the_network_closes_soon(void);
+void test_wifi_setup_the_phone_stayed_and_never_read_it(void);
+void test_wifi_setup_the_phone_came_back_and_read_it(void);
+void test_wifi_setup_a_session_that_starts_ends_it_from_every_state(void);
+void test_wifi_setup_back_on_the_device_ends_it_from_every_state(void);
+void test_wifi_setup_cancel_on_the_page_ends_it(void);
+void test_wifi_setup_the_clock_may_wrap(void);
+void test_wifi_setup_each_setup_has_its_own_name_and_password(void);
+void test_wifi_setup_random_bytes_that_are_stuck_still_end(void);
+void test_wifi_setup_address_as_qr_text(void);
+void test_wifi_setup_input_is_checked(void);
+void test_wifi_setup_list_is_strongest_first_and_one_per_name(void);
+void test_wifi_setup_list_keeps_the_strongest_when_it_is_full(void);
+void test_wifi_setup_list_an_open_twin_never_stands_for_a_protected_network(void);
+void test_wifi_setup_list_remembers_protected_names_it_has_no_room_for(void);
+void test_wifi_setup_list_with_more_protected_names_than_it_can_remember(void);
+void test_wifi_setup_no_join_without_a_password_where_the_scan_heard_one(void);
+void test_wifi_setup_no_join_without_a_password_for_a_protected_name_without_room_in_the_list(void);
+void test_wifi_setup_a_join_that_waited_for_a_scan_is_checked_against_it(void);
+void test_wifi_setup_http_no_join_without_a_password_where_the_scan_heard_one(void);
+void test_wifi_setup_glue_carries_the_page_requests_to_the_main_task(void);
+void test_wifi_setup_glue_end_and_join_together_end_it(void);
+void test_wifi_setup_glue_forgets_what_an_earlier_setup_left(void);
+void test_wifi_setup_glue_back_on_the_device(void);
+void test_wifi_setup_glue_asks_before_it_begins(void);
+void test_wifi_setup_says_what_became_of_bluetooth(void);
+void test_wifi_setup_asks_again_for_a_scan_that_cannot_start_yet(void);
+void test_wifi_setup_a_scan_whose_result_is_lost_keeps_the_list_and_says_so(void);
+void test_wifi_setup_a_scan_that_did_not_end_well_is_no_result(void);
+void test_wifi_setup_nothing_counts_as_open_before_a_scan_has_brought_a_result(void);
+void test_wifi_setup_a_name_once_heard_with_a_password_stays_so_for_the_whole_setup(void);
+void test_wifi_setup_looks_at_more_than_twenty_access_points(void);
+void test_wifi_setup_with_more_access_points_than_it_reads_none_counts_as_open(void);
+void test_wifi_setup_the_saved_network_stays_until_another_has_joined(void);
+void test_wifi_setup_offer_is_for_a_device_that_never_had_a_network(void);
+void test_wifi_setup_glue_offer_follows_the_settings(void);
+// end of test_wifi_setup.c
+// test_wifi_setup_http.c
+void test_wifi_setup_http_serves_the_page(void);
+void test_wifi_setup_http_status_tells_the_page_how_things_are(void);
+void test_wifi_setup_http_status_after_an_attempt(void);
+void test_wifi_setup_http_names_with_anything_in_them_stay_json(void);
+void test_wifi_setup_http_sends_a_phones_check_to_the_page(void);
+void test_wifi_setup_http_serves_nothing_else(void);
+void test_wifi_setup_http_join_takes_name_and_password(void);
+void test_wifi_setup_http_join_refuses_what_is_not_a_name_or_password(void);
+void test_wifi_setup_http_a_page_from_elsewhere_gets_nothing_done(void);
+void test_wifi_setup_http_scan_and_end(void);
+void test_wifi_setup_http_waits_for_the_whole_request(void);
+void test_wifi_setup_http_refuses_what_is_too_long_or_not_http(void);
+void test_wifi_setup_http_stands_up_to_broken_requests(void);
+void test_wifi_setup_http_only_the_devices_own_network_counts(void);
+// end of test_wifi_setup_http.c
+// test_dns_catch.c
+void test_dns_catch_every_name_is_the_device(void);
+void test_dns_catch_other_questions_get_no_record_and_no_wait(void);
+void test_dns_catch_extras_of_the_question_are_left_out(void);
+void test_dns_catch_what_is_not_a_question_gets_no_answer(void);
+void test_dns_catch_says_so_when_it_cannot_answer(void);
+void test_dns_catch_stands_up_to_anything(void);
+// end of test_dns_catch.c
+// test_qr_small.c
+void test_qr_small_is_the_code_a_second_encoder_makes(void);
+void test_qr_small_takes_the_smallest_size_that_holds_the_text(void);
+// end of test_qr_small.c
 
 // test_wifi_level.c
 void test_wifi_level_four_levels(void);
@@ -595,6 +691,7 @@ void test_migrate_chain_to_6(void);
 void test_migrate_4_carries_the_edge_timing_over(void);
 void test_migrate_4_never_replaces_a_new_setting(void);
 void test_migrate_4_adds_nothing_that_is_not_there(void);
+void test_migrate_keeps_the_network_of_a_file_made_by_hand(void);
 
 // test_ws_backpressure.c
 void test_ws_readings_sent_when_heap_and_socket_allow(void);
@@ -1033,6 +1130,7 @@ int main(void) {
     RUN_TEST(test_migrate_4_carries_the_edge_timing_over);
     RUN_TEST(test_migrate_4_never_replaces_a_new_setting);
     RUN_TEST(test_migrate_4_adds_nothing_that_is_not_there);
+    RUN_TEST(test_migrate_keeps_the_network_of_a_file_made_by_hand);
     // end of test_config_rename.c
     // test_redact.c
     RUN_TEST(test_redact_config_get_prints_stars);
@@ -1499,6 +1597,98 @@ int main(void) {
     RUN_TEST(test_wifi_join_shorter_texts_are_followed_by_zeros);
     RUN_TEST(test_wifi_join_tells_a_wrong_password_from_a_missing_network);
     RUN_TEST(test_wifi_join_the_most_telling_failure_stands);
+    // test_wifi_setup.c
+    RUN_TEST(test_wifi_setup_the_good_way);
+    RUN_TEST(test_wifi_setup_the_last_screen_goes_by_itself);
+    RUN_TEST(test_wifi_setup_does_not_begin_during_a_session);
+    RUN_TEST(test_wifi_setup_memory_counts_what_bluetooth_gives_back);
+    RUN_TEST(test_wifi_setup_remembers_the_least_free_memory);
+    RUN_TEST(test_wifi_setup_bluetooth_that_stays_on_stops_it);
+    RUN_TEST(test_wifi_setup_bluetooth_comes_back_by_the_settings);
+    RUN_TEST(test_wifi_setup_begin_twice_is_once);
+    RUN_TEST(test_wifi_setup_begins_again_from_the_last_screen);
+    RUN_TEST(test_wifi_setup_a_scan_that_never_reports_does_not_hold_it_up);
+    RUN_TEST(test_wifi_setup_a_scan_that_reports_twice_opens_one_network);
+    RUN_TEST(test_wifi_setup_opens_without_a_scan_if_none_can_start);
+    RUN_TEST(test_wifi_setup_look_again_keeps_the_old_list_until_the_new_one);
+    RUN_TEST(test_wifi_setup_a_join_waits_for_a_running_scan);
+    RUN_TEST(test_wifi_setup_a_network_that_cannot_open_ends_it);
+    RUN_TEST(test_wifi_setup_a_page_that_cannot_be_served_closes_the_network);
+    RUN_TEST(test_wifi_setup_a_network_that_goes_away_ends_it);
+    RUN_TEST(test_wifi_setup_ends_when_nobody_comes);
+    RUN_TEST(test_wifi_setup_ends_when_a_phone_joins_and_opens_nothing);
+    RUN_TEST(test_wifi_setup_an_open_page_keeps_it_open_but_not_for_ever);
+    RUN_TEST(test_wifi_setup_a_phone_that_leaves_before_choosing_gets_the_code_again);
+    RUN_TEST(test_wifi_setup_a_page_that_asks_is_a_phone_whatever_the_driver_counts);
+    RUN_TEST(test_wifi_setup_a_second_phone_sees_the_same);
+    RUN_TEST(test_wifi_setup_a_wrong_password_is_tried_again_without_a_new_start);
+    RUN_TEST(test_wifi_setup_an_attempt_without_an_answer_is_given_up);
+    RUN_TEST(test_wifi_setup_an_attempt_the_driver_refuses_fails_at_once);
+    RUN_TEST(test_wifi_setup_a_failure_gives_as_long_to_try_again_as_to_come);
+    RUN_TEST(test_wifi_setup_join_asked_twice_is_tried_once);
+    RUN_TEST(test_wifi_setup_what_is_not_a_name_or_password_never_reaches_the_driver);
+    RUN_TEST(test_wifi_setup_requests_are_nothing_while_it_is_off);
+    RUN_TEST(test_wifi_setup_the_phone_dropped_and_the_network_closes_soon);
+    RUN_TEST(test_wifi_setup_the_phone_stayed_and_never_read_it);
+    RUN_TEST(test_wifi_setup_the_phone_came_back_and_read_it);
+    RUN_TEST(test_wifi_setup_a_session_that_starts_ends_it_from_every_state);
+    RUN_TEST(test_wifi_setup_back_on_the_device_ends_it_from_every_state);
+    RUN_TEST(test_wifi_setup_cancel_on_the_page_ends_it);
+    RUN_TEST(test_wifi_setup_the_clock_may_wrap);
+    RUN_TEST(test_wifi_setup_each_setup_has_its_own_name_and_password);
+    RUN_TEST(test_wifi_setup_random_bytes_that_are_stuck_still_end);
+    RUN_TEST(test_wifi_setup_address_as_qr_text);
+    RUN_TEST(test_wifi_setup_input_is_checked);
+    RUN_TEST(test_wifi_setup_list_is_strongest_first_and_one_per_name);
+    RUN_TEST(test_wifi_setup_list_keeps_the_strongest_when_it_is_full);
+    RUN_TEST(test_wifi_setup_list_an_open_twin_never_stands_for_a_protected_network);
+    RUN_TEST(test_wifi_setup_list_remembers_protected_names_it_has_no_room_for);
+    RUN_TEST(test_wifi_setup_list_with_more_protected_names_than_it_can_remember);
+    RUN_TEST(test_wifi_setup_no_join_without_a_password_where_the_scan_heard_one);
+    RUN_TEST(test_wifi_setup_no_join_without_a_password_for_a_protected_name_without_room_in_the_list);
+    RUN_TEST(test_wifi_setup_a_join_that_waited_for_a_scan_is_checked_against_it);
+    RUN_TEST(test_wifi_setup_http_no_join_without_a_password_where_the_scan_heard_one);
+    RUN_TEST(test_wifi_setup_glue_carries_the_page_requests_to_the_main_task);
+    RUN_TEST(test_wifi_setup_glue_end_and_join_together_end_it);
+    RUN_TEST(test_wifi_setup_glue_forgets_what_an_earlier_setup_left);
+    RUN_TEST(test_wifi_setup_glue_back_on_the_device);
+    RUN_TEST(test_wifi_setup_glue_asks_before_it_begins);
+    RUN_TEST(test_wifi_setup_says_what_became_of_bluetooth);
+    RUN_TEST(test_wifi_setup_asks_again_for_a_scan_that_cannot_start_yet);
+    RUN_TEST(test_wifi_setup_a_scan_whose_result_is_lost_keeps_the_list_and_says_so);
+    RUN_TEST(test_wifi_setup_a_scan_that_did_not_end_well_is_no_result);
+    RUN_TEST(test_wifi_setup_nothing_counts_as_open_before_a_scan_has_brought_a_result);
+    RUN_TEST(test_wifi_setup_a_name_once_heard_with_a_password_stays_so_for_the_whole_setup);
+    RUN_TEST(test_wifi_setup_looks_at_more_than_twenty_access_points);
+    RUN_TEST(test_wifi_setup_with_more_access_points_than_it_reads_none_counts_as_open);
+    RUN_TEST(test_wifi_setup_the_saved_network_stays_until_another_has_joined);
+    RUN_TEST(test_wifi_setup_offer_is_for_a_device_that_never_had_a_network);
+    RUN_TEST(test_wifi_setup_glue_offer_follows_the_settings);
+    // test_wifi_setup_http.c
+    RUN_TEST(test_wifi_setup_http_serves_the_page);
+    RUN_TEST(test_wifi_setup_http_status_tells_the_page_how_things_are);
+    RUN_TEST(test_wifi_setup_http_status_after_an_attempt);
+    RUN_TEST(test_wifi_setup_http_names_with_anything_in_them_stay_json);
+    RUN_TEST(test_wifi_setup_http_sends_a_phones_check_to_the_page);
+    RUN_TEST(test_wifi_setup_http_serves_nothing_else);
+    RUN_TEST(test_wifi_setup_http_join_takes_name_and_password);
+    RUN_TEST(test_wifi_setup_http_join_refuses_what_is_not_a_name_or_password);
+    RUN_TEST(test_wifi_setup_http_a_page_from_elsewhere_gets_nothing_done);
+    RUN_TEST(test_wifi_setup_http_scan_and_end);
+    RUN_TEST(test_wifi_setup_http_waits_for_the_whole_request);
+    RUN_TEST(test_wifi_setup_http_refuses_what_is_too_long_or_not_http);
+    RUN_TEST(test_wifi_setup_http_stands_up_to_broken_requests);
+    RUN_TEST(test_wifi_setup_http_only_the_devices_own_network_counts);
+    // test_dns_catch.c
+    RUN_TEST(test_dns_catch_every_name_is_the_device);
+    RUN_TEST(test_dns_catch_other_questions_get_no_record_and_no_wait);
+    RUN_TEST(test_dns_catch_extras_of_the_question_are_left_out);
+    RUN_TEST(test_dns_catch_what_is_not_a_question_gets_no_answer);
+    RUN_TEST(test_dns_catch_says_so_when_it_cannot_answer);
+    RUN_TEST(test_dns_catch_stands_up_to_anything);
+    // test_qr_small.c
+    RUN_TEST(test_qr_small_is_the_code_a_second_encoder_makes);
+    RUN_TEST(test_qr_small_takes_the_smallest_size_that_holds_the_text);
 
     // test_wifi_level.c
     RUN_TEST(test_wifi_level_four_levels);

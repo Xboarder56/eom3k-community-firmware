@@ -35,8 +35,36 @@ the same settings, so a change in one shows in the other.
 
 ## Getting a new device onto Wi-Fi
 
-The network's name and password cannot be typed on the device; they go into `config.json` on the SD
-card:
+### From a phone or computer: WiFi Setup
+
+Since 2.1.3, and **not yet tried on a real device**. A device that never had a network offers this at its first start,
+once. Later it is Main Menu > Networking > **WiFi Setup**. It needs the SD card, where the network is saved.
+
+1. Choose SETUP. The device opens a Wi-Fi network of its own, for this setup only, and shows a QR code.
+2. Scan the code with the phone's camera and join. Without a camera, or on a computer: turn the knob, and the
+   device shows the network's name and password as text.
+3. The setup page opens by itself on an iPhone. On Android tap **Sign in to network**. If nothing opens, scan the
+   second code the device shows, or open the address below it (with mobile data turned off).
+4. Choose your network, type its password and press **Join**. The device tries it, and its screen shows how that ended.
+   The phone may lose the device's network meanwhile.
+5. Joined: the network is saved, and the device shows the address of the control page and a code that opens it. The phone
+   must be back on your own Wi-Fi for that.
+
+Good to know:
+
+- **One network is kept.** When you travel, run WiFi Setup there and again at home. The setup names the network it
+  replaces, and replaces it only once the new one has joined. After BACK or a failure the old one stays.
+- It does not start while the motor or automatic mode runs, and a motor that starts ends it. It ends by itself after 5
+  minutes without a phone, and after 15 in all.
+- Bluetooth is off during the setup, and toys are disconnected. It comes back afterwards unless there is too little
+  memory, or Bluetooth With WiFi is off.
+- The setup's network shows the setup page only, not the control page or your settings. Whoever can read the device's
+  screen during the setup can join it.
+
+### By hand, in config.json
+
+The network's name and password can also go into `config.json` on the SD card. The device then does not offer
+WiFi Setup.
 
 1. Turn the device off, take the SD card out and open `config.json` on a computer, in a plain text
    editor. (Since 2.1.3 the first start with a card writes the file. If there is none, make one with just
@@ -59,8 +87,11 @@ card:
    Open `http://eom3k.local/` or `http://<that address>/` in a browser on the same network: that is
    the control page. From there you can change the name and password later (Settings > Networking).
 
-The network must be a 2.4 GHz one. Wi-Fi and Bluetooth cannot normally be on together. After this,
-Networking > **Enable WiFi** turns Wi-Fi off and on.
+### Either way
+
+The network must be a 2.4 GHz one. Networking > **Enable WiFi** turns Wi-Fi off and on. Wi-Fi and Bluetooth can be
+on together if there is enough free memory (since 2.1.3 on a new device; on one set up before, turn on Bluetooth With
+WiFi on the control page: Settings > Advanced > Networking).
 
 ## Updates
 
@@ -592,7 +623,8 @@ When Networking > **Connect to ...** fails it says why (since 2.1.3):
 | Network has no WPA2 or WPA3. | A password is set, but the network is open, or uses WEP or WPA1. |
 | No connection yet, still trying. | It took longer than 30 seconds, for instance because the router gave no address. |
 
-After any of these the device goes on trying by itself (next section).
+After any of these the device goes on trying by itself (next section). Somewhere else than your network is? Use
+[WiFi Setup](#from-a-phone-or-computer-wifi-setup).
 
 ## Wi-Fi reconnects by itself
 
@@ -618,8 +650,8 @@ while the link holds, even if another one is stronger by then.
 
 ### Pairing
 
-1. Main Menu > Networking > **Enable Bluetooth**: on. While Enable WiFi is on, Enable Bluetooth
-   cannot be changed (and the other way round): turn Wi-Fi off first.
+1. Main Menu > Networking > **Enable Bluetooth**: on. If the device says "Turn WiFi off first.", Bluetooth With
+   WiFi is off (control page: Settings > Advanced > Networking).
 2. Main Menu > Networking > **Scan for Devices** > **Start Scan...**
 3. Choose your accessory from the list. "Connected!" means it is ready.
 

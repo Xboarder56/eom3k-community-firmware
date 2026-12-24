@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Edge-o-Matic 3000: WiFi Setup from any phone (preview)</title>
+<style>
+/* The preview's own frame (tools/wifi-setup/preview/shell.html). The colours are the page's. */
+:root {
+  --bg: #101112; --surface: #1a1b1d; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3;
+  --ok: #3fcf8e; --warn: #f5b942; --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #ffffff; --surface: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --ok: #1c9a63; --warn: #a86a00; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); }
+header { padding: 14px 24px 2px; max-width: 1320px; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.stage { display: grid; grid-template-columns: 236px 384px minmax(430px, 1fr); gap: 28px; padding: 12px 24px 32px; align-items: start; max-width: 1320px; }
+button { font: inherit; color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button:active { filter: brightness(0.85); }
+[hidden] { display: none !important; }
+
+/* the cases */
+.cases button { display: block; width: 100%; text-align: left; margin: 0 0 6px; background: none; }
+.cases button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.cases .grp { margin: 14px 0 6px; }
+.run, .os { display: flex; gap: 8px; margin: 0 0 10px; }
+.run button, .os button { flex: 1; text-align: center; margin: 0; background: var(--surface-2); }
+.os { margin-bottom: 14px; }
+
+/* the phone: everything inside the bezel that is not the device's page is drawn here, and says so */
+.bezel { width: 384px; padding: 12px; border-radius: 34px; background: #000; border: 1px solid var(--border); }
+.bar { display: flex; justify-content: space-between; gap: 10px; background: #1f2023; color: #e8e8ea; border-radius: 22px 22px 0 0; padding: 8px 14px; font-size: 12.5px; }
+.bar b { font-weight: 600; }
+.screen { position: relative; width: 360px; height: 640px; overflow: hidden; background: #17181a; color: #e8e8ea; border-radius: 0 0 22px 22px; }
+.layer { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.drawn { font-size: 10.5px; letter-spacing: 0.02em; color: #9c9ea3; border: 1px dashed #6b6d72; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.cam { align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.cam canvas { height: 192px; image-rendering: pixelated; border: 2px solid #ffffff55; border-radius: 6px; }
+.cam .find { width: 192px; height: 192px; border: 2px dashed #ffffff44; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #9c9ea3; padding: 16px; }
+.cam .chip { background: #e8e8ea; color: #17181a; border: 0; border-radius: 18px; padding: 8px 16px; font-weight: 600; }
+.cam .alt { background: none; border: 0; color: #9c9ea3; text-decoration: underline; }
+.note { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 4; text-align: left; background: #2c2d31; color: #e8e8ea; border: 1px solid #45474c; border-radius: 14px; padding: 10px 12px; }
+.note b { display: block; font-weight: 600; }
+.note .drawn { float: right; }
+.shade { position: absolute; inset: 0; z-index: 5; background: #0009; display: flex; align-items: center; padding: 0 26px; }
+.sheet { width: 100%; background: #2c2d31; color: #e8e8ea; border: 1px solid #45474c; border-radius: 16px; padding: 16px 18px 12px; }
+.sheet b { display: block; font-size: 16px; font-weight: 600; margin: 6px 0 10px; }
+.sheet p { margin: 0 0 10px; color: #b9bbc0; }
+.sheet input { width: 100%; min-height: 40px; margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; border: 1px solid #45474c; background: #17181a; color: #e8e8ea; font: inherit; }
+.sheet .act { display: flex; justify-content: flex-end; gap: 6px; }
+.sheet .act button { background: none; border: 0; color: #e8e8ea; font-weight: 600; }
+.sheet .act button:disabled { color: #6b6d72; cursor: default; }
+.win { background: #101112; }
+.win .top { display: flex; align-items: center; gap: 8px; background: #1f2023; padding: 4px 10px; min-height: 38px; font-size: 13px; }
+.win .top .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .top .addr { flex: 1; min-width: 0; background: #2c2d31; border-radius: 16px; padding: 5px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .top button { padding: 4px 10px; font-size: 12.5px; background: #2c2d31; border-color: #45474c; color: #e8e8ea; }
+.win iframe { flex: 1; width: 360px; border: 0; background: #101112; }
+.neterr { flex: 1; background: #fff; color: #202124; padding: 70px 28px 0; }
+.neterr b { display: block; font-size: 20px; font-weight: 500; margin: 0 0 12px; }
+.neterr p { color: #5f6368; margin: 0 0 8px; }
+.wlist { padding: 14px 16px; gap: 0; }
+.wlist h3 { font-size: 17px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+.wlist ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #303236; }
+.wlist li { border-bottom: 1px solid #303236; }
+.wlist li button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-radius: 0; color: #e8e8ea; padding: 12px 2px; }
+.wlist li span { color: #9c9ea3; font-size: 13px; }
+.wlist .alt { margin-top: 14px; align-self: flex-start; background: none; border: 0; color: #9c9ea3; text-decoration: underline; padding: 0; }
+
+/* the device */
+.dev { display: inline-block; padding: 18px 20px 16px; border-radius: 18px; background: #1b1c1f; border: 1px solid var(--border); }
+.dev canvas { display: block; width: 384px; height: 192px; background: #000; border: 6px solid #000; border-radius: 6px; box-sizing: content-box; image-rendering: pixelated; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 6px 0; }
+.keys button, .knob button { background: #2a2c30; border-color: #3a3c41; color: #c9cbd0; }
+.keys button { height: 30px; padding: 0; font-size: 11px; }
+.knob { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 0; }
+.knob .turn { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 20px; line-height: 1; }
+.knob .click { width: 64px; height: 64px; border-radius: 50%; font-size: 11px; padding: 0; }
+.flash { outline: 3px solid #f5d657 !important; outline-offset: 2px; }
+.devnote { margin: 8px 0 0; max-width: 430px; }
+
+/* what happens */
+.story { margin: 18px 0 0; max-width: 470px; }
+.story ol { margin: 0; padding-left: 1.5em; }
+.story li { margin: 5px 0; color: var(--muted); }
+.story li.now { color: var(--text); }
+.story li b { font-weight: 600; }
+.story .stuck { color: var(--warn); }
+.cheat { margin: 20px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); max-width: 470px; }
+.cheat table { border-collapse: collapse; }
+.cheat td { padding: 1px 14px 1px 0; vertical-align: top; }
+.cheat td:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.real { margin: 18px 0 0; max-width: 470px; }
+@media (max-width: 1150px) { .stage { grid-template-columns: 384px 1fr; } .cases { grid-column: 1 / -1; } .cases button { display: inline-block; width: auto; margin-right: 6px; } .run, .os { max-width: 300px; } }
+</style>
+</head>
+<body>
+<header>
+<h1>WiFi Setup from any phone &middot; preview</h1>
+<div class="muted">A new Edge-o-Matic 3000, or one away from its network, gets its Wi-Fi network from a phone, over a network the device opens for a few minutes. No app, no Bluetooth, no internet. Pick a phone and a case: it plays by itself. Or stop it and click the phone and the device yourself. Nothing here reaches a device or a network; every name, password and address is made up.</div>
+</header>
+<div class="stage">
+<aside class="cases" aria-label="Cases">
+<div class="os" role="group" aria-label="The phone"><button type="button" id="os-iphone" aria-pressed="false">iPhone</button><button type="button" id="os-android" aria-pressed="true">Android</button></div>
+<div class="run"><button type="button" id="replay">Play again</button><button type="button" id="hand">By hand</button></div>
+<div id="cases"></div>
+</aside>
+
+<section class="phone" aria-label="The phone">
+<div class="bezel">
+<div class="bar"><span id="os-name"></span><span>Wi-Fi: <b id="phone-wifi"></b></span></div>
+<div class="screen" id="screen">
+
+<div class="layer cam" id="cam">
+<span class="drawn">drawn: the phone&rsquo;s camera</span>
+<div id="cam-view"></div>
+<button type="button" class="chip" id="cam-chip" hidden></button>
+<button type="button" class="alt small" id="cam-alt">Wi-Fi settings</button>
+</div>
+
+<div class="layer wlist" id="wlist" hidden>
+<h3>Wi-Fi <span class="drawn">drawn: the phone&rsquo;s settings</span></h3>
+<ul id="wlist-list"></ul>
+<button type="button" class="alt small" id="wlist-back">Back to the camera</button>
+</div>
+
+<div class="layer win" id="win" hidden>
+<div class="top" id="win-portal"><span class="title" id="win-title"></span><span class="drawn">drawn: sign-in window</span><button type="button" id="win-close"></button></div>
+<div class="top" id="win-browser"><span class="addr" id="win-addr"></span><span class="drawn">drawn: browser</span><button type="button" id="win-leave">Close</button></div>
+<iframe id="f-setup" title="The device's setup page"></iframe>
+<iframe id="f-ctl" title="The device's control page" hidden></iframe>
+<div class="neterr" id="neterr" hidden><b>This page can&rsquo;t be opened</b><p><span id="neterr-ip"></span> did not answer.</p><p class="small" id="neterr-why"></p></div>
+</div>
+
+<button type="button" class="note" id="note" hidden><span class="drawn">drawn: a note from the phone</span><b>Sign in to Wi-Fi network</b><span id="note-net"></span></button>
+
+<div class="shade" id="ask" hidden><div class="sheet">
+<span class="drawn">drawn: the phone asks</span>
+<b id="ask-title"></b>
+<p id="ask-text" hidden></p>
+<input id="ask-pass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Password of the setup network" hidden>
+<div class="act"><button type="button" id="ask-cancel">Cancel</button><button type="button" id="ask-ok">Join</button></div>
+</div></div>
+
+</div>
+</div>
+</section>
+
+<section class="device" aria-label="The device">
+<div class="dev">
+<canvas id="oled" width="128" height="64" role="img" aria-label="The device's screen"></canvas>
+<div class="keys"><button type="button" id="k-left" aria-label="Left button"></button><button type="button" id="k-mid" aria-label="Middle button"></button><button type="button" id="k-right" aria-label="Right button"></button></div>
+<div class="knob"><button type="button" class="turn" id="k-ccw" aria-label="Turn the knob left">&lsaquo;</button><button type="button" class="click" id="k-knob">knob<br>click</button><button type="button" class="turn" id="k-cw" aria-label="Turn the knob right">&rsaquo;</button></div>
+</div>
+<div class="devnote small muted">The screen, its three buttons, and the knob. The words above each button say what it does.</div>
+<div class="story"><h2 id="story-title"></h2><ol id="story"></ol></div>
+<div class="cheat small"><h2>Made-up networks, for trying by hand</h2>
+<table>
+<tr><td>EOM-7K4Q (the device&rsquo;s own)</td><td>kmqw-hxtf-cnpa</td></tr>
+<tr><td>Hazelnut (the phone is on it)</td><td>walnut-tree-42</td></tr>
+<tr><td>FRITZ!Box 7530 QT</td><td>quiet-otter-771</td></tr>
+<tr><td>Caf&eacute; Zo&euml;</td><td>creme-brulee-2019</td></tr>
+<tr><td>Hazelnut-Guest</td><td>(none; it keeps its devices apart)</td></tr>
+<tr><td>Basement (hidden)</td><td>under-the-stairs</td></tr>
+<tr><td>Neighbour "Up" (too far)</td><td>far-far-away-9</td></tr>
+</table></div>
+<div class="real small muted">Real here: the setup page (the file the firmware serves), the control page (the project&rsquo;s demo build), and every device screen (drawn by the firmware&rsquo;s screen code, with its rules, on a computer). Pretend: the device behind them (a model in this file; the tests use the firmware&rsquo;s code instead), and everything marked &ldquo;drawn&rdquo;: the phone&rsquo;s camera, settings, questions, sign-in window and browser. How an iPhone behaves rests on Apple&rsquo;s documentation: nobody here has tried one.</div>
+</section>
+</div>
+
+<script>
+const FRAMES = __FRAMES__;
+const SETUP_PAGE = __SETUP_PAGE__;
+const CONTROL_PAGE = __CONTROL_PAGE__;
+</script>
+<script>
+'use strict';
+const $ = (s, r) => (r || document).querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const W = 128;
+const H = 64;
+const AP = { ssid: 'EOM-7K4Q', pass: 'kmqw-hxtf-cnpa', addr: '192.168.71.1' };
+const HOME = 'Hazelnut'; // the phone's own Wi-Fi
+const HAD = 'Chestnut'; // the network a device has that is away from it (the frames were drawn with this name)
+const IP = '192.168.1.20';
+// The names the frames were drawn with (tools/ui-render/render.c, dump_wifi_frames); frame 5 has no
+// name: one typed by hand, or not in this list, is put on it.
+const NAMES = ['Hazelnut', 'Hazelnut-Guest', 'FRITZ!Box 7530 QT', 'Café Zoë', 'Basement'];
+const NETS = [
+  { ssid: 'Hazelnut', key: 'walnut-tree-42', rssi: -48, sec: 'psk' },
+  { ssid: 'Hazelnut-Guest', key: '', rssi: -50, sec: 'open', isolated: true },
+  { ssid: 'FRITZ!Box 7530 QT', key: 'quiet-otter-771', rssi: -63, sec: 'psk' },
+  { ssid: 'Café Zoë', key: 'creme-brulee-2019', rssi: -70, sec: 'psk' },
+  { ssid: 'Old router', rssi: -80, sec: 'unsupported' },
+  { ssid: 'Neighbour "Up"', key: 'far-far-away-9', rssi: -88, sec: 'psk', far: true },
+  { ssid: 'Basement', key: 'under-the-stairs', sec: 'psk', hidden: true },
+];
+
+let speed = 1;
+let run = 0; // the play under way; another number ends it
+// The pretend device's clock: it runs `speed` times as fast as the wall's, stands still while a
+// picture is taken, and starts anew with every case.
+let era = 0;
+let clock = 0;
+let frozen = false;
+let waiting = [];
+function later(ms, fn) {
+  waiting.push({ at: clock + ms, fn, era });
+}
+setInterval(() => {
+  if (frozen) return;
+  clock += 20 * speed;
+  const due = waiting.filter((w) => w.at <= clock);
+  waiting = waiting.filter((w) => w.at > clock);
+  for (const w of due) if (w.era === era) w.fn();
+}, 20);
+
+// ---- the device's screen ----
+
+const bitCache = {};
+function bits(key) {
+  if (!bitCache[key]) {
+    const b = atob(FRAMES[key] || FRAMES.main);
+    const out = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) out[i] = (b.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+    bitCache[key] = out;
+  }
+  return bitCache[key];
+}
+
+// A line of the small font (5 x 7, rows 9 apart from y 10) put onto a frame: only for a network
+// name that no frame was drawn for. The same cut as the firmware's (draw_name).
+function stamp(frame, before, name, row) {
+  const out = frame.slice();
+  const font = bits('font');
+  const room = 25 - before.length;
+  let chars = [...name].filter((c) => {
+    const n = c.codePointAt(0);
+    return n >= 32 && n <= 255 && !(n >= 127 && n < 160);
+  });
+  if (chars.length > room) chars = chars.slice(0, room - 2).concat(['.', '.']);
+  chars.forEach((c, i) => {
+    const n = c.codePointAt(0) - 32;
+    const sx = (n % 25) * 5;
+    const sy = Math.floor(n / 25) * 7;
+    const dx = (before.length + i) * 5;
+    const dy = 10 + row * 9;
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 5; x++) if (font[(sy + y) * W + sx + x]) out[(dy + y) * W + dx + x] = 1;
+  });
+  return out;
+}
+
+const oled = $('#oled').getContext('2d');
+function paint(frame) {
+  const img = oled.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const v = frame[i];
+    img.data[i * 4] = v ? 226 : 0;
+    img.data[i * 4 + 1] = v ? 238 : 0;
+    img.data[i * 4 + 2] = v ? 255 : 0;
+    img.data[i * 4 + 3] = 255;
+  }
+  oled.putImageData(img, 0, 0);
+}
+
+// ---- the pretend device ----
+// The rules of src/util/wifi_setup_core.c, repeated here by hand and with shorter waits, and the
+// answers of src/util/wifi_setup_http.c. A model for looking at: the tests use the real code.
+
+const TIME = { scan: 1300, join: 4000, read: 3000, nobody: 3000, cap: 15000, bt: 1500 };
+const D = {
+  v: { state: 'off' },
+  opt: {},
+  reset(opt) {
+    D.opt = opt || {};
+    // had: the network the device has when the setup begins; saved: the one this setup joined.
+    // bt: Bluetooth is off for the setup; btAfter: why it is not back afterwards ('' if it is).
+    D.v = { state: 'off', result: '', phones: 0, ssid: '', failure: '', ip: '', scan: 'idle', bt: false, had: D.opt.saved || '', saved: '', btAfter: '' };
+    D.apUp = false;
+    D.token = 'q7hd2mxk4wpa';
+    D.attempt = 0;
+  },
+  set(state) {
+    D.v.state = state;
+    onDevice();
+  },
+  begin() {
+    if (D.opt.session) return 'no-session';
+    if (D.opt.noCard) return 'no-card';
+    if (D.opt.lowMemory) return 'no-memory';
+    D.v.bt = !!D.opt.btOn; // Bluetooth off for the while
+    D.v.scan = 'scanning';
+    D.set('starting');
+    later(D.opt.scanMs || TIME.scan, () => {
+      if (D.v.state !== 'starting') return;
+      D.v.scan = 'done';
+      D.apUp = true;
+      D.set('wait_phone');
+    });
+    return '';
+  },
+  phones(n) {
+    if (!D.apUp) return;
+    D.v.phones = n;
+    if (D.v.state === 'wait_phone' && n > 0) D.set('wait_page');
+    else if ((D.v.state === 'wait_page' || D.v.state === 'choose') && n === 0) D.set('wait_phone');
+    else onDevice();
+    if (D.v.state === 'joined' && n === 0) later(TIME.nobody, () => D.v.state === 'joined' && D.v.phones === 0 && D.close());
+  },
+  // One request of the page. Rejects when the phone is not on the device's network.
+  http(path, opt) {
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        if (!D.apUp || P.wifi !== 'setup') return reject(new TypeError('Failed to fetch'));
+        const st = D.v.state;
+        const answer = (status, obj) => resolve({ status, json: () => Promise.resolve(obj) });
+        const form = new URLSearchParams((opt && opt.body) || '');
+        if (st === 'wait_phone' || st === 'wait_page') D.set('choose');
+        if (!opt || !opt.method) {
+          if (st === 'joined' && !D.read) {
+            D.read = true;
+            later(TIME.read, () => D.v.state === 'joined' && D.close());
+          }
+          return answer(200, {
+            state: D.v.state, ap: AP.ssid, t: D.token, phones: D.v.phones, bt: D.v.bt, scan: D.v.scan, seen: 9, partial: false,
+            networks: NETS.filter((n) => !n.hidden).map((n) => ({ ssid: n.ssid, rssi: n.rssi, sec: n.sec })),
+            saved: D.v.had, ssid: D.v.ssid, failure: st === 'failed' ? D.v.failure : '', ip: st === 'joined' ? D.v.ip : '', heap_low_kb: 41,
+          });
+        }
+        if (form.get('t') !== D.token) return answer(403, { ok: false, error: 'forbidden' });
+        if (path === '/scan') {
+          D.v.scan = 'scanning';
+          onDevice();
+          later(TIME.scan, () => {
+            D.v.scan = 'done';
+            onDevice();
+          });
+        } else if (path === '/join') {
+          if (!['choose', 'failed', 'wait_phone', 'wait_page'].includes(st)) return answer(409, { ok: false, error: 'busy' });
+          // No password for a name that was heard with one: not tried (an open network of the
+          // same name is not the one meant).
+          const heard = NETS.find((n) => n.ssid === (form.get('s') || '') && !n.hidden && n.sec !== 'open');
+          if (heard && !form.get('k')) return answer(409, { ok: false, error: heard.sec === 'psk' ? 'needs_password' : 'security' });
+          D.join(form.get('s') || '', form.get('k') || '');
+        } else if (path === '/end') D.end('ended');
+        answer(200, { ok: true });
+      }, 60);
+    });
+  },
+  join(ssid, key) {
+    const my = ++D.attempt;
+    D.v.ssid = ssid;
+    D.v.failure = '';
+    D.read = false;
+    D.set('joining');
+    // The device's network moves to the home router's channel: a phone may lose it for good.
+    if (D.opt.dropOnJoin) later(700, () => P.setWifi('home'));
+    later(TIME.join, () => {
+      if (D.v.state !== 'joining' || my !== D.attempt) return;
+      const net = NETS.find((n) => n.ssid === ssid);
+      const why = !net || net.far ? 'not_found' : net.sec === 'unsupported' ? 'security' : net.sec === 'psk' && !key ? 'needs_password' : net.key !== key ? (net.sec === 'open' ? 'failed' : 'wrong_password') : '';
+      if (why) {
+        D.v.failure = why;
+        return D.set('failed');
+      }
+      // It works: only now is anything saved, and the network the device had is replaced.
+      D.v.ip = IP;
+      D.v.saved = ssid;
+      D.set('joined');
+      if (D.v.phones === 0) later(TIME.nobody, () => D.v.state === 'joined' && D.close());
+      later(TIME.cap, () => D.v.state === 'joined' && D.close());
+    });
+  },
+  // Bluetooth back, if the setup turned it off. On Wi-Fi it runs only with Bluetooth With WiFi on
+  // (the default), and only if its own memory check lets it.
+  btBack(joined) {
+    if (!D.v.bt) return;
+    D.v.bt = false;
+    D.v.btAfter = joined && D.opt.coex === false ? 'rule' : D.opt.btNoRoom ? 'memory' : '';
+  },
+  // Joined: the device's network has done its work. The web server starts; Bluetooth follows.
+  close() {
+    D.apUp = false;
+    D.v.phones = 0;
+    D.set('done');
+    later(TIME.bt, () => {
+      if (D.v.state !== 'done') return;
+      D.btBack(true);
+      onDevice();
+    });
+    P.lostSetup();
+  },
+  end(result) {
+    if (D.v.state === 'off') return;
+    const joined = D.v.state === 'joined' || D.v.state === 'done';
+    D.attempt++;
+    D.apUp = false;
+    D.v.phones = 0;
+    D.btBack(joined);
+    D.v.result = joined ? 'done' : result;
+    D.set('off');
+    P.lostSetup();
+  },
+  controlPage() {
+    if (D.v.state === 'done') D.end('done');
+  },
+};
+
+// ---- the device's screen and buttons ----
+// Which of the firmware's pictures shows when: src/menus/wifi_setup_menu.c, repeated by hand.
+
+const dev = { mode: 'main', toast: '', after: 'main', asText: false, shown: '' };
+
+function nameIndex(ssid) {
+  const n = NAMES.indexOf(ssid);
+  return n < 0 ? 5 : n;
+}
+function devCode() {
+  const v = D.v;
+  if (dev.mode !== 'setup' || dev.asText) return '';
+  if (v.state === 'wait_phone' || (v.state === 'failed' && v.phones === 0)) return 'join';
+  if (v.state === 'wait_page') return 'page';
+  if (v.state === 'done') return 'done';
+  return '';
+}
+function devFrame() {
+  const v = D.v;
+  if (dev.mode === 'toast') return [dev.toast, bits(dev.toast)];
+  if (dev.mode === 'offer') return ['offer', bits('offer')];
+  if (dev.mode === 'menu-main') return ['menu-main', bits('menu-main')];
+  if (dev.mode === 'menu-net') return ['menu-networking', bits(v.had === HAD && !v.saved ? 'menu-networking-saved' : 'menu-networking')];
+  if (dev.mode === 'setup') {
+    const i = nameIndex(v.ssid);
+    const typed = NAMES.indexOf(v.ssid) < 0;
+    const text = dev.asText;
+    if (v.state === 'starting') return ['starting', bits(v.bt ? 'starting-bt' : 'starting')];
+    if (v.state === 'wait_phone') return [text ? 'join-text' : 'join-qr', bits(text ? 'join-text' : 'join-qr')];
+    if (v.state === 'wait_page') return [text ? 'page-text' : 'page-qr', bits(text ? 'page-text' : 'page-qr')];
+    if (v.state === 'choose') return ['choose', bits(v.had === HAD ? 'choose-saved' : 'choose')];
+    if (v.state === 'joining') return ['joining', typed ? stamp(bits('joining-5'), '', v.ssid, 1) : bits('joining-' + i)];
+    if (v.state === 'failed') {
+      const why = FRAMES['failed-0-' + v.failure] ? v.failure : 'failed';
+      if (v.phones === 0) return [text ? 'gone-text' : 'gone-qr', bits((text ? 'gone-text-' : 'gone-qr-') + why)];
+      return ['failed', typed ? stamp(bits('failed-5-' + why), '', v.ssid, 1) : bits('failed-' + i + '-' + why)];
+    }
+    if (v.state === 'joined') return ['joined', typed ? stamp(bits('joined-5'), 'On WiFi: ', v.ssid, 0) : bits('joined-' + i)];
+    if (v.state === 'done') {
+      if (!text) return ['done-qr', bits('done-qr')];
+      return ['done-text', typed ? stamp(bits('done-text-5'), 'On WiFi: ', v.ssid, 0) : bits('done-text-' + i)];
+    }
+  }
+  // Bluetooth's sign: it was on, and is not off for the setup or because of it.
+  const name = (D.v.saved ? 'main-wifi' : 'main') + (D.opt.btOn && !D.v.bt && !D.v.btAfter ? '-bt' : '');
+  return [name, bits(name)];
+}
+
+function devRender() {
+  const [name, frame] = devFrame();
+  paint(frame);
+  dev.shown = name;
+  camRender();
+}
+
+function devToast(name, after) {
+  dev.mode = 'toast';
+  dev.toast = name;
+  dev.after = after || 'main';
+}
+
+function devBegin(from) {
+  const why = D.begin();
+  if (why) devToast(why, from);
+  else {
+    dev.mode = 'setup';
+    dev.asText = false;
+  }
+}
+
+// The device's state has changed.
+function onDevice() {
+  if (D.v.state === 'off' && dev.mode === 'setup') {
+    // Ended by itself, or from the phone.
+    const r = D.v.result;
+    devToast(r === 'done' ? (D.v.btAfter === 'rule' ? 'end-done-bt' : D.v.btAfter === 'memory' ? 'end-done-btmem' : 'end-done') : r === 'timeout' ? 'end-nobody' : r === 'session' ? 'end-motor' : r === 'error' ? 'end-error' : 'end-ended', 'main');
+  }
+  devRender();
+}
+
+function devPress(key) {
+  const st = D.v.state;
+  const turn = key === 'cw' || key === 'ccw';
+  const enter = key === 'right' || key === 'knob';
+  if (dev.mode === 'toast') dev.mode = dev.after;
+  else if (dev.mode === 'offer') {
+    if (key === 'left') dev.mode = 'main';
+    else if (key === 'right') devBegin('main');
+  } else if (dev.mode === 'main') {
+    if (key === 'left') dev.mode = 'menu-main';
+  } else if (dev.mode === 'menu-main') {
+    if (key === 'left') dev.mode = 'main';
+    else if (enter) dev.mode = 'menu-net';
+  } else if (dev.mode === 'menu-net') {
+    if (key === 'left') dev.mode = 'menu-main';
+    else if (enter) devBegin('menu-net');
+  } else if (dev.mode === 'setup') {
+    const both = st === 'wait_phone' || st === 'wait_page' || st === 'done' || (st === 'failed' && D.v.phones === 0);
+    if (turn && both) dev.asText = !dev.asText;
+    else if (key === 'left' || (st === 'done' && enter)) {
+      // BACK (or DONE): the setup ends and its network closes; a network that was joined stays.
+      D.end('ended');
+    }
+  }
+  devRender();
+}
+for (const k of ['left', 'mid', 'right', 'ccw', 'knob', 'cw']) $('#k-' + k).addEventListener('click', () => devPress(k));
+
+// ---- the phone ----
+// Its camera, Wi-Fi settings, questions, sign-in window and browser are drawn here, and marked so.
+
+const fSetup = $('#f-setup');
+const fCtl = $('#f-ctl');
+const P = {
+  os: 'android',
+  wifi: 'home', // home, setup
+  layer: 'cam', // cam, wlist, win
+  win: null, // { kind: 'portal' | 'browser', what: 'setup' | 'control' | 'error', addr }
+  opt: {},
+  knowsSetup: false, // it has joined the device's network before: no password is asked again
+  setWifi(to) {
+    if (P.wifi === to) return;
+    P.wifi = to;
+    if (to === 'setup') {
+      P.knowsSetup = true;
+      D.phones(1);
+    } else D.phones(0);
+    phoneRender();
+  },
+  // The device's network has gone: the phone goes back to its own.
+  lostSetup() {
+    $('#note').hidden = true;
+    if (P.wifi === 'setup') {
+      P.wifi = 'home';
+      phoneRender();
+    }
+  },
+  // Just joined the device's network: the phone finds that it leads nowhere but to one page.
+  joinedSetup() {
+    P.setWifi('setup');
+    if (P.opt.noPortal) return;
+    later(900, () => {
+      if (P.wifi !== 'setup') return;
+      if (P.os === 'iphone') P.openWin('portal', 'setup');
+      else {
+        $('#note-net').textContent = AP.ssid + ' · tap here';
+        $('#note').hidden = false;
+      }
+    });
+  },
+  openWin(kind, what) {
+    $('#note').hidden = true;
+    const viaMobile = kind === 'browser' && what === 'setup' && P.os === 'android' && P.opt.mobileData;
+    const reach = what === 'setup' ? P.wifi === 'setup' && D.apUp && !viaMobile
+      : P.wifi === 'home' && D.v.saved && !(NETS.find((n) => n.ssid === D.v.saved) || {}).isolated;
+    P.win = { kind, what: reach ? what : 'error', addr: what === 'setup' ? AP.addr : IP };
+    $('#neterr-ip').textContent = P.win.addr;
+    $('#neterr-why').textContent = viaMobile ? 'The phone asked over mobile data, because this Wi-Fi has no internet.' : '';
+    if (P.win.what === 'setup') loadSetup();
+    if (P.win.what === 'control') loadControl();
+    P.layer = 'win';
+    phoneRender();
+  },
+  closeWin() {
+    // Closing the sign-in window: an iPhone leaves the network with it (Apple's documentation);
+    // an Android phone stays on it.
+    if (P.win && P.win.kind === 'portal' && P.os === 'iphone') P.setWifi('home');
+    P.win = null;
+    P.layer = 'cam';
+    phoneRender();
+  },
+};
+
+function phoneRender() {
+  $('#os-name').textContent = P.os === 'iphone' ? 'iPhone' : 'Android phone';
+  $('#phone-wifi').textContent = P.wifi === 'setup' ? AP.ssid : HOME;
+  $('#cam').hidden = P.layer !== 'cam';
+  $('#wlist').hidden = P.layer !== 'wlist';
+  $('#win').hidden = P.layer !== 'win';
+  const w = P.win || {};
+  $('#win-portal').hidden = w.kind !== 'portal';
+  $('#win-browser').hidden = w.kind !== 'browser';
+  $('#win-title').textContent = P.os === 'iphone' ? AP.ssid + ' · Log In' : 'Sign in to ' + AP.ssid;
+  $('#win-close').textContent = P.os === 'iphone' ? 'Cancel' : 'Close';
+  $('#win-addr').textContent = w.addr || '';
+  fSetup.hidden = w.what !== 'setup';
+  fCtl.hidden = w.what !== 'control';
+  $('#neterr').hidden = w.what !== 'error';
+  camRender();
+  wlistRender();
+}
+
+// The camera: what the device's screen shows, if that is a code, and what the phone offers for it.
+function camRender() {
+  const code = devCode();
+  const view = $('#cam-view');
+  const chip = $('#cam-chip');
+  chip.hidden = !code;
+  chip.dataset.code = code;
+  chip.textContent = code === 'join' ? (P.os === 'iphone' ? 'Join “' + AP.ssid + '”' : 'Connect to ' + AP.ssid) : code === 'page' ? 'Open ' + AP.addr : code === 'done' ? 'Open ' + IP : '';
+  const key = code + ':' + dev.shown;
+  if (view.dataset.key === key) return;
+  view.dataset.key = key;
+  view.textContent = '';
+  if (!code) {
+    const d = document.createElement('div');
+    d.className = 'find';
+    d.textContent = 'Point it at the code on the device’s screen';
+    view.appendChild(d);
+    return;
+  }
+  // The code as it is on the device's screen: the white box at the right of the frame.
+  const f = devFrame()[1];
+  let x0 = W - 1;
+  while (x0 > 0 && f[x0 - 1]) x0--; // the top row of the box is all white
+  const c = document.createElement('canvas');
+  c.width = W - x0;
+  c.height = H;
+  const g = c.getContext('2d');
+  const img = g.createImageData(c.width, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < c.width; x++) {
+    const v = f[y * W + x0 + x] ? 235 : 12;
+    img.data.set([v, v, v, 255], (y * c.width + x) * 4);
+  }
+  g.putImageData(img, 0, 0);
+  view.appendChild(c);
+}
+$('#cam-chip').addEventListener('click', () => {
+  const code = $('#cam-chip').dataset.code;
+  if (code === 'join') askJoin(false);
+  else if (code === 'page') P.openWin('browser', 'setup');
+  else if (code === 'done') P.openWin('browser', 'control');
+});
+$('#cam-alt').addEventListener('click', () => {
+  P.layer = 'wlist';
+  phoneRender();
+});
+$('#wlist-back').addEventListener('click', () => {
+  P.layer = 'cam';
+  phoneRender();
+});
+$('#note').addEventListener('click', () => P.openWin('portal', 'setup'));
+$('#win-close').addEventListener('click', () => P.closeWin());
+$('#win-leave').addEventListener('click', () => P.closeWin());
+
+// The phone's question before it joins the device's network. From the camera's code the password
+// comes with it; from the Wi-Fi settings it is typed, as the device's screen shows it.
+function askJoin(typed) {
+  const need = typed && !P.knowsSetup;
+  $('#ask-title').textContent = 'Join Wi-Fi network “' + AP.ssid + '”?';
+  $('#ask-text').hidden = !need;
+  $('#ask-text').textContent = 'Password, as on the device’s screen:';
+  const box = $('#ask-pass');
+  box.hidden = !need;
+  box.value = '';
+  $('#ask-ok').disabled = need;
+  $('#ask').hidden = false;
+  if (need) box.focus();
+}
+$('#ask-pass').addEventListener('input', () => {
+  $('#ask-ok').disabled = $('#ask-pass').value !== AP.pass;
+});
+$('#ask-cancel').addEventListener('click', () => {
+  $('#ask').hidden = true;
+});
+$('#ask-ok').addEventListener('click', () => {
+  $('#ask').hidden = true;
+  if (!D.apUp) return;
+  P.joinedSetup();
+});
+
+function wlistRender() {
+  if (P.layer !== 'wlist') return;
+  const list = $('#wlist-list');
+  list.textContent = '';
+  const row = (name, state, fn) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    const n = document.createElement('b');
+    n.textContent = name;
+    const s = document.createElement('span');
+    s.textContent = state;
+    b.append(n, s);
+    if (fn) b.addEventListener('click', fn);
+    li.appendChild(b);
+    list.appendChild(li);
+  };
+  if (D.apUp) {
+    if (P.wifi === 'setup') row(AP.ssid, 'Connected, no internet · Sign in', () => P.openWin('portal', 'setup'));
+    else row(AP.ssid, 'Tap to join', () => askJoin(true));
+  }
+  row(HOME, P.wifi === 'home' ? 'Connected' : 'Saved', () => P.setWifi('home'));
+  row('FRITZ!Box 7530 QT', '');
+  row('Café Zoë', '');
+}
+
+// The device's own page, as the firmware serves it. Its requests go to the pretend device above.
+function loadSetup() {
+  const pre = '<script>window.fetch = function (path, opt) { return parent.__http(path, opt); };' +
+    'var __si = window.setInterval; window.setInterval = function (f, ms) { return __si(f, ms / parent.__speed()); };</' + 'script>\n';
+  fSetup.srcdoc = SETUP_PAGE.replace('<script>', () => pre + '<script>');
+}
+window.__http = (path, opt) => D.http(path, opt);
+window.__speed = () => speed;
+
+// The control page "over Wi-Fi": the page's demo build, with the network that was joined.
+function loadControl() {
+  fCtl.srcdoc = CONTROL_PAGE.replace('<script>', () => '<script>window.BroadcastChannel = undefined;</' + 'script><script>')
+    .split('DemoNet').join(String(D.v.saved).replace(/[\\'"<]/g, ''));
+  fCtl.addEventListener('load', () => {
+    fCtl.contentDocument.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (a && a.getAttribute('href').charAt(0) !== '#') e.preventDefault(); // no link here leads anywhere
+    }, true);
+    D.controlPage(); // the device has sent its page over Wi-Fi: its last screen can go
+  }, { once: true });
+}
+
+// ---- the cases ----
+
+let current = null;
+const story = $('#story');
+class Stopped extends Error {}
+const pageDoc = () => fSetup.contentDocument;
+
+function player(my) {
+  const alive = () => {
+    if (my !== run) throw new Stopped();
+  };
+  const pause = async (ms) => {
+    await sleep(ms / speed);
+    alive();
+  };
+  const p = {
+    async say(who, text, hold) {
+      alive();
+      for (const li of story.children) li.classList.remove('now');
+      const li = document.createElement('li');
+      li.className = 'now';
+      const b = document.createElement('b');
+      b.textContent = who + ': ';
+      li.append(b, text);
+      story.appendChild(li);
+      await pause(hold === undefined ? 1500 : hold);
+    },
+    async until(fn, ms) {
+      const t0 = Date.now();
+      for (;;) {
+        alive();
+        let v = false;
+        try {
+          v = fn();
+        } catch (e) {
+          v = false;
+        }
+        if (v) return v;
+        if (Date.now() - t0 > (ms || 40000)) throw new Error('the preview is stuck here');
+        await sleep(80);
+      }
+    },
+    // A button by its words: in the phone's own questions first, then in what its screen shows.
+    // where 'page': in the device's page only (it has a Cancel, and so has an iPhone's window).
+    find(text, where) {
+      const roots = [];
+      if (where === 'page') roots.push(pageDoc().body);
+      else if (!$('#ask').hidden) roots.push($('#ask'));
+      else {
+        if (!$('#note').hidden) roots.push($('#note'));
+        if (P.layer === 'win') {
+          roots.push($('#win'));
+          if (P.win.what === 'setup' && pageDoc() && pageDoc().body) roots.push(pageDoc().body);
+        } else roots.push($('#' + P.layer));
+      }
+      for (const root of roots) {
+        const all = root.matches && root.matches('button') ? [root] : root.querySelectorAll('button');
+        for (const el of all) {
+          if (el.disabled || !el.getClientRects().length) continue;
+          const name = el.querySelector('.name, b');
+          const t = (name ? name.textContent : el.textContent).trim();
+          if (t === text) return el;
+        }
+      }
+      return null;
+    },
+    async tap(text, why, where) {
+      if (why) await p.say('You', why, 700);
+      const el = await p.until(() => p.find(text, where));
+      el.scrollIntoView({ block: 'nearest' });
+      el.style.outline = '3px solid #f5d657';
+      await pause(650);
+      el.style.outline = '';
+      el.click();
+      await pause(350);
+    },
+    async type(label, text) {
+      const box = await p.until(() => (!$('#ask').hidden ? $('#ask-pass') : pageDoc().querySelector('input[aria-label="' + label + '"]')));
+      box.focus();
+      const Ev = box.ownerDocument.defaultView.Event;
+      for (let i = 1; i <= text.length; i++) {
+        box.value = text.slice(0, i);
+        box.dispatchEvent(new Ev('input', { bubbles: true }));
+        await pause(45);
+      }
+      await pause(300);
+    },
+    async dev(key, why) {
+      if (why) await p.say('You', why, 700);
+      const el = $('#k-' + key);
+      el.classList.add('flash');
+      await pause(650);
+      el.classList.remove('flash');
+      devPress(key);
+      await pause(350);
+    },
+    // A picture for the hand-over (tools/wifi-setup/preview/shots.js listens); else a moment to look.
+    async shot(name, caption) {
+      alive();
+      frozen = true;
+      try {
+        await sleep(200);
+        if (window.__shot) await window.__shot(name, caption || '');
+        else await sleep(500 / speed);
+      } finally {
+        frozen = false;
+      }
+      alive();
+    },
+    pause,
+    text: () => pageDoc().body.innerText,
+    msg: () => pageDoc().getElementById('msg').textContent,
+    state: (s) => p.until(() => D.v.state === s),
+    ios: () => P.os === 'iphone',
+  };
+  return p;
+}
+
+// The parts most cases share.
+async function offer(p) {
+  dev.mode = 'offer';
+  devRender();
+  await p.say('Device', 'First start, no network set: it offers the setup. Once; LATER never asks again.');
+  if (p.full) await p.shot('offer', 'New device, first start: it offers the setup once.');
+  await p.dev('right', 'Press SETUP.');
+  await p.state('wait_phone');
+  await p.say('Device', 'It has looked for networks, and opened one of its own, with a password made for this one setup.');
+}
+async function scan(p) {
+  if (p.full) await p.shot('code', 'The device opens its own network and shows a code. Scan it with the phone’s camera.');
+  await p.tap(p.ios() ? 'Join “' + AP.ssid + '”' : 'Connect to ' + AP.ssid, 'Point the phone’s camera at the code: it offers to join.');
+  if (p.full) await p.shot('ask', 'The phone asks once: Join. The password is in the code.');
+  await p.tap('Join');
+  await p.state('wait_page');
+}
+async function signIn(p) {
+  if (p.ios()) {
+    await p.say('Phone', 'This network leads nowhere but to the device: the iPhone opens its sign-in window by itself.');
+  } else {
+    await p.until(() => !$('#note').hidden);
+    await p.say('Phone', 'This network leads nowhere but to the device: Android says “Sign in to Wi-Fi network”.', 900);
+    if (p.full) await p.shot('note', 'Android: tap the note “Sign in to Wi-Fi network”.');
+    await p.tap('Sign in to Wi-Fi network', 'Tap the note.');
+  }
+  await p.until(() => p.find('Other network…'));
+  await p.say('Phone', 'The page comes from the device itself. It lists the networks the device heard, strongest first.');
+  if (p.full) await p.shot('list', p.ios() ? 'iPhone: the sign-in window opens by itself, with the device’s page. Choose your network.' : 'The device’s own page: choose your network.');
+}
+// From the menu, with Bluetooth on, to the last screen.
+async function btSetup(p) {
+  await p.dev('left', 'Press MENU.');
+  await p.dev('knob', 'Networking.');
+  await p.dev('knob', 'WiFi Setup.');
+  await p.say('Device', 'Bluetooth goes off for the setup: the memory is needed. Toys are disconnected first.');
+  await p.shot('bt', 'Bluetooth was on: it goes off for the setup, and the screen says so.');
+  await p.state('wait_phone');
+  await scan(p);
+  await signIn(p);
+  await join(p, 'Hazelnut', 'walnut-tree-42');
+  await p.state('done');
+}
+async function start(p) {
+  await offer(p);
+  await scan(p);
+  await signIn(p);
+}
+async function join(p, name, key, shots) {
+  await p.tap(name, 'Choose “' + name + '”.');
+  if (key !== null) {
+    await p.type('Password', key);
+    if (shots) await p.shot('password', 'Type the Wi-Fi password, then Join.');
+    await p.tap('Join', 'Type the password, then Join.');
+  }
+}
+async function joined(p, shots) {
+  await p.state('joined');
+  await p.until(() => /is on/.test(p.msg()));
+  if (shots) await p.shot('joined', 'Joined and saved. The phone shows the address; the device’s network closes.');
+  await p.say('Both', 'On the network, and saved. The page says where the control page is; the device’s network closes.', 900);
+  await p.state('done');
+  await p.until(() => P.wifi === 'home');
+  await p.say('Phone', 'The device’s network is gone: the phone is back on its own Wi-Fi.');
+}
+async function finish(p, shots) {
+  await p.tap(p.ios() ? 'Cancel' : 'Close', 'Close the sign-in window.');
+  if (shots) await p.shot('done', 'The device shows a code for its control page. Scan it.');
+  await p.tap('Open ' + IP, 'Scan the code on the device: the control page.');
+  await p.until(() => dev.mode === 'toast' && /Live|Manual|STOP/.test(fCtl.contentDocument.body.innerText));
+  await p.say('Device', 'Its page went out over Wi-Fi: the setup is done.');
+  if (shots) await p.shot('control', 'The control page opens over your Wi-Fi. The device says it is set up.');
+  await p.dev('right', 'Any button.');
+  if (shots) await p.shot('after', 'Afterwards: the main screen, with the Wi-Fi sign.');
+}
+
+const CASES = [
+  { id: 'good', name: 'The good way', group: 'The way', async play(p) {
+    p.full = true; // every step pictured; the other cases picture only what differs
+    await start(p);
+    await join(p, 'Hazelnut', 'walnut-tree-42', true);
+    await p.state('joining');
+    await p.shot('joining', 'The device tries the network. Its screen shows how it ends.');
+    await joined(p, true);
+    await finish(p, true);
+    await p.say('Done', 'From now on: ' + IP + ' in any browser on that network.', 0);
+  } },
+  { id: 'menu', name: 'Later, from the menu', set: { scanMs: 3500 }, async play(p) {
+    await p.say('Device', 'The offer was answered with LATER, or the network has changed.');
+    await p.dev('left', 'Press MENU.');
+    await p.shot('menu-main', 'Later, or again: MENU.');
+    await p.dev('knob', 'Turn to Networking, click.');
+    await p.shot('menu-networking', 'Networking > WiFi Setup.');
+    await p.dev('knob', 'WiFi Setup, click.');
+    await p.shot('starting', 'It looks for networks first, then opens its own.');
+    await p.state('wait_phone');
+    await p.say('Then', 'As in the good way. A network that was set before stays until another is joined.', 0);
+  } },
+  { id: 'away', name: 'Travelling: the saved network is not there', set: { saved: HAD, scanMs: 2500 }, async play(p) {
+    await p.say('Device', 'Away from home. Its network, “' + HAD + '”, is not here; it keeps trying it quietly, and nothing pops up.');
+    await p.dev('left', 'Press MENU.');
+    await p.dev('knob', 'Networking.');
+    devToast('status-away', 'menu-net');
+    devRender();
+    await p.say('Device', 'Connection Status says where to go. So does Connect, after “Network not found.”');
+    await p.shot('away-status', 'Away from the saved network: Connection Status points to WiFi Setup.');
+    await p.dev('right', 'Any button.');
+    await p.dev('knob', 'WiFi Setup, click. No Bluetooth and no app needed.');
+    await p.state('wait_phone');
+    await scan(p);
+    await signIn(p);
+    await p.say('Device', 'One network is kept. The screen says which one a join will replace.');
+    await p.shot('away-choose', 'One network is kept: the device’s screen names the one a join will replace.');
+    await p.tap('Hazelnut', 'Choose the network of this place.');
+    await p.type('Password', 'walnut-tree-42');
+    await p.shot('away-replaces', 'The page says it too, before Join.');
+    await p.tap('Join', 'Join.');
+    await joined(p);
+    await p.say('Both', '“' + HAD + '” was replaced only now. BACK, a wrong password or nobody coming: it stays, and the device goes on trying it.', 0);
+  } },
+  { id: 'wrong', name: 'Wrong password', group: 'What can go wrong', async play(p) {
+    await start(p);
+    await join(p, 'Hazelnut', 'walnut-tree-24');
+    await p.state('failed');
+    await p.until(() => /Wrong password/.test(p.msg()));
+    await p.say('Both', 'Not joined, nothing saved. The phone is still on the device’s network: type it again, no new scan.');
+    await p.shot('wrong', 'Wrong password: both say so. Nothing was saved; type it again, without scanning again.');
+    await p.type('Password', 'walnut-tree-42');
+    await p.tap('Join', 'Type it again, Join.');
+    await joined(p);
+  } },
+  { id: 'drop', name: 'The phone loses the device while it joins', set: { dropOnJoin: true }, async play(p) {
+    await start(p);
+    await join(p, 'Hazelnut', 'walnut-tree-42');
+    await p.say('Device', 'To join, it moves to the router’s channel, and its own network moves with it. Some phones lose it then.');
+    await p.until(() => /No answer/.test(p.msg()));
+    await p.say('Phone', 'The page gets no answer. It promises nothing: it points at the device’s screen.');
+    await p.shot('drop', 'The phone lost the device’s network. The page says only that; the device’s screen has the result.');
+    await p.state('done');
+    await p.say('Device', 'It went on by itself: joined, saved, its network closed. The code leads to the control page.');
+    await p.shot('drop-done', 'The device went on alone: joined, and a code for the control page.');
+    await finish(p);
+  } },
+  { id: 'dropfail', name: '… and the password was wrong', set: { dropOnJoin: true }, async play(p) {
+    await start(p);
+    await join(p, 'Hazelnut', 'walnut-tree-24');
+    await p.until(() => /No answer/.test(p.msg()));
+    await p.state('failed');
+    await p.say('Device', 'Not joined, and no phone on its network: it shows why, and the first code again.');
+    await p.shot('dropfail', 'Not joined, and the phone is gone: the device says why and shows the first code again.');
+    await p.tap(p.ios() ? 'Cancel' : 'Close', 'Close the window, and scan again.');
+    await p.tap(p.ios() ? 'Join “' + AP.ssid + '”' : 'Connect to ' + AP.ssid);
+    await p.tap('Join');
+    if (!p.ios()) await p.tap('Sign in to Wi-Fi network');
+    await p.until(() => /Wrong password/.test(p.msg()));
+    await p.say('Phone', 'The page opens where the password is typed, with the reason.');
+    await p.shot('dropfail-back', 'Scanned again: the page opens at the password, with the reason.');
+  } },
+  { id: 'nopage', name: 'No page opens by itself', set: { noPortal: true, mobileData: true }, async play(p) {
+    await offer(p);
+    await scan(p);
+    await p.say('Phone', 'Joined, but nothing opens: the note was swiped away, or the phone did not look.');
+    await p.say('Device', 'It sees the phone, and no page yet: a second code, for the page itself.');
+    await p.shot('nopage', 'Joined, but no page: the device shows a second code that opens the page.');
+    await p.tap('Open ' + AP.addr, 'Scan the second code.');
+    if (p.ios()) {
+      await p.until(() => p.find('Other network…'));
+      await p.say('Phone', 'The page opens in the browser.');
+      await p.shot('nopage-browser', 'The second code opens the page in the browser.');
+    } else {
+      await p.say('Phone', 'With mobile data on, Chrome may ask the mobile network, which cannot see the device.');
+      await p.shot('nopage-mobile', 'Android with mobile data on: the browser may not find the device this way.');
+      await p.tap('Close', 'Close it. Wi-Fi settings: the network has “Sign in”.');
+      await p.tap('Wi-Fi settings');
+      await p.shot('nopage-settings', 'The sure way on Android: the network’s “Sign in” in the Wi-Fi settings.');
+      await p.tap(AP.ssid, 'Tap ' + AP.ssid + '.');
+      await p.until(() => p.find('Other network…'));
+      await p.say('Phone', 'The sign-in window, with the device’s page.');
+    }
+  } },
+  { id: 'other', name: 'Hidden network', async play(p) {
+    await start(p);
+    await p.tap('Other network…', 'A hidden network is not in the list: Other network.');
+    await p.type('Network name', 'Basement');
+    await p.type('Password', 'under-the-stairs');
+    await p.shot('hidden', 'A hidden network: type its name and password.');
+    await p.tap('Join', 'Type its name and password, Join.');
+    await joined(p);
+  } },
+  { id: 'far', name: 'Network not found (too far, 5 GHz only)', async play(p) {
+    await start(p);
+    await join(p, 'Neighbour "Up"', 'far-far-away-9');
+    await p.state('failed');
+    await p.until(() => /was not found/.test(p.msg()));
+    await p.say('Both', 'Too weak to join. Back at the list: move the device, or choose another.');
+    await p.shot('notfound', 'Too far away, or a 5 GHz-only network: not found. Back at the list.');
+  } },
+  { id: 'guest', name: 'Guest network: the control page does not open', async play(p) {
+    await start(p);
+    await p.tap('Hazelnut-Guest', 'Choose the guest network: it has no password.');
+    await p.shot('open', 'A network without a password: the page warns before it joins.');
+    await p.tap('Join', 'The page warns. Join anyway.');
+    await joined(p);
+    await p.tap(p.ios() ? 'Cancel' : 'Close');
+    await p.tap('Open ' + IP, 'Scan the code on the device.');
+    await p.say('Phone', 'Nothing comes: the phone is on another network, and this guest network keeps its devices apart anyway.');
+    await p.shot('noopen', 'Joined, but the control page does not open: a guest network keeps its devices apart.');
+    await p.say('You', 'Networking > WiFi Setup again, and choose the home network.', 0);
+  } },
+  { id: 'nocam', name: 'No camera, or a computer', async play(p) {
+    await offer(p);
+    await p.dev('cw', 'No camera: turn the knob.');
+    await p.say('Device', 'Name and password as text: small letters and dashes, no letters that look alike.');
+    await p.shot('text', 'No camera, or a computer: turn the knob for the network’s name and password.');
+    await p.tap('Wi-Fi settings', 'Open the Wi-Fi settings.');
+    await p.tap(AP.ssid, 'Choose ' + AP.ssid + '.');
+    await p.type('', AP.pass);
+    await p.shot('typed', 'Type the password as the device shows it.');
+    await p.tap('Join');
+    await p.state('wait_page');
+    await p.shot('address', 'Joined. Should no page open by itself: its address, to type.');
+    if (!p.ios()) await p.tap('Sign in to Wi-Fi network');
+    await p.until(() => p.find('Other network…'));
+    await p.say('Then', 'As in the good way.', 0);
+  } },
+  { id: 'nobody', name: 'Nobody comes', async play(p) {
+    await offer(p);
+    await p.say('Device', '5 minutes pass without a phone.');
+    D.end('timeout');
+    await p.pause(400);
+    await p.say('Device', 'The setup ends and its network closes. Nothing has changed.');
+    await p.shot('nobody', 'No phone within 5 minutes: it ends, its network closes, nothing changed.');
+  } },
+  { id: 'cancel', name: 'Cancel on the phone, BACK on the device', async play(p) {
+    await start(p);
+    await p.tap('Cancel', 'Cancel on the page.', 'page');
+    await p.state('off');
+    await p.say('Both', 'Ended on both, and the device’s network is closed. BACK on the device does the same at any step.');
+    await p.shot('cancel', 'Cancel on the page, or BACK on the device: it ends, and its network closes.');
+  } },
+  { id: 'motor', name: 'The motor starts during it', async play(p) {
+    await start(p);
+    await p.say('Device', 'Something starts the motor (a plugin; no button here can).');
+    D.end('session');
+    await p.until(() => /No answer/.test(p.msg()));
+    await p.say('Device', 'The setup ends at once and its network closes: the radio is the session’s.');
+    await p.shot('motor', 'A motor that starts ends the setup at once.');
+  } },
+  { id: 'session', name: 'During a session', set: { session: true }, group: 'It does not begin', async play(p) {
+    await p.say('Device', 'The motor runs, or automatic mode is on.');
+    await p.dev('left', 'Press MENU.');
+    await p.dev('knob', 'Networking.');
+    await p.dev('knob', 'WiFi Setup.');
+    await p.say('Device', 'It does not begin. The offer never shows during a session either.');
+    await p.shot('session', 'During a session it does not begin.');
+  } },
+  { id: 'nocard', name: 'No SD card', set: { noCard: true }, async play(p) {
+    await p.dev('left', 'Press MENU.');
+    await p.dev('knob', 'Networking.');
+    await p.dev('knob', 'WiFi Setup.');
+    await p.say('Device', 'The network is saved with the settings, on the card: without one it would be gone at the next start.');
+    await p.shot('nocard', 'No SD card: it says so, instead of joining a network it could not keep.');
+  } },
+  { id: 'memory', name: 'Too little memory', set: { lowMemory: true }, async play(p) {
+    await p.dev('left', 'Press MENU.');
+    await p.dev('knob', 'Networking.');
+    await p.dev('knob', 'WiFi Setup.');
+    await p.say('Device', 'Plugins have taken the memory its own network needs. It says so, and what to do.');
+    await p.shot('memory', 'Too little free memory: it says so.');
+  } },
+  { id: 'bt', name: 'Bluetooth was on', set: { btOn: true, scanMs: 3500 }, group: 'Bluetooth', async play(p) {
+    await p.shot('bt-before', 'Bluetooth is on (its sign is in the corner).');
+    await btSetup(p);
+    await p.say('Device', 'On Wi-Fi. Bluetooth With WiFi is on (the default): Bluetooth starts again by itself, after the web server, through its usual memory check.');
+    await p.until(() => !D.v.bt);
+    await p.dev('right', 'DONE.');
+    await p.shot('bt-done', 'Joined. Nothing to say about Bluetooth: it is back.');
+    await p.dev('right', 'Any button.');
+    await p.shot('bt-after', 'Afterwards: Wi-Fi and Bluetooth, both on.');
+  } },
+  { id: 'btoff', name: '… and Bluetooth With WiFi is off', set: { btOn: true, coex: false, scanMs: 3500 }, async play(p) {
+    await btSetup(p);
+    await p.dev('left', 'BACK.');
+    await p.say('Device', 'With that setting off, the settings allow one radio: Wi-Fi was chosen, so Bluetooth stays off, and the device says so. Had it not joined, Bluetooth would be back.');
+    await p.shot('btoff-done', 'Bluetooth With WiFi off: once on Wi-Fi, Bluetooth stays off, and the device says so.');
+  } },
+  { id: 'btmem', name: '… and Bluetooth no longer fits', set: { btOn: true, btNoRoom: true, scanMs: 3500 }, async play(p) {
+    await btSetup(p);
+    await p.dev('left', 'BACK.');
+    await p.say('Device', 'Wi-Fi and the web server came first. Bluetooth’s own check finds too little memory left (plugins): it stays off, with the usual words. The setting stays on, for the next start.');
+    await p.shot('btmem-done', 'Too little memory left for Bluetooth beside Wi-Fi: it stays off, and the device says why.');
+  } },
+];
+
+async function play(c) {
+  const my = ++run;
+  era++;
+  waiting = [];
+  frozen = false;
+  current = c;
+  for (const b of $('#cases').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === c.id));
+  story.textContent = '';
+  $('#story-title').textContent = c.name + (P.os === 'iphone' ? ' · iPhone' : ' · Android');
+  Object.assign(dev, { mode: 'main', toast: '', after: 'main', asText: false });
+  D.reset(c.set);
+  Object.assign(P, { wifi: 'home', layer: 'cam', win: null, opt: c.set || {}, knowsSetup: false });
+  $('#ask').hidden = $('#note').hidden = true;
+  fSetup.removeAttribute('srcdoc');
+  fCtl.removeAttribute('srcdoc');
+  phoneRender();
+  devRender();
+  const p = player(my);
+  try {
+    await c.play(p);
+    for (const li of story.children) li.classList.remove('now');
+  } catch (e) {
+    if (e instanceof Stopped) return;
+    const li = document.createElement('li');
+    li.className = 'stuck';
+    li.textContent = String(e.message || e);
+    story.appendChild(li);
+    throw e;
+  }
+}
+
+let group = '';
+for (const c of CASES) {
+  if (c.group && c.group !== group) {
+    group = c.group;
+    const hd = document.createElement('h2');
+    hd.className = 'grp';
+    hd.textContent = group;
+    $('#cases').appendChild(hd);
+  }
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.id = c.id;
+  b.textContent = c.name;
+  b.addEventListener('click', () => play(c).catch(() => undefined));
+  $('#cases').appendChild(b);
+}
+function setOs(os) {
+  P.os = os;
+  $('#os-iphone').setAttribute('aria-pressed', String(os === 'iphone'));
+  $('#os-android').setAttribute('aria-pressed', String(os === 'android'));
+}
+for (const os of ['iphone', 'android']) {
+  $('#os-' + os).addEventListener('click', () => {
+    setOs(os);
+    play(current || CASES[0]).catch(() => undefined);
+  });
+}
+$('#replay').addEventListener('click', () => play(current || CASES[0]).catch(() => undefined));
+// By hand: the play stops where it is; the phone and the device stay as they are.
+$('#hand').addEventListener('click', () => {
+  run++;
+  frozen = false;
+  for (const li of story.children) li.classList.remove('now');
+});
+
+// For tools/wifi-setup/preview/shots.js.
+window.preview = {
+  cases: () => CASES.map((c) => ({ id: c.id, name: c.name })),
+  play(id, os, fast) {
+    speed = fast || 1;
+    setOs(os || 'android');
+    return play(CASES.find((c) => c.id === id));
+  },
+  device: () => dev.shown,
+};
+
+if (!window.__noAutoplay) play(CASES[0]).catch(() => undefined);
+</script>
+</body>
+</html>

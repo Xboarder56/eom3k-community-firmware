@@ -67,7 +67,7 @@ CFLAGS="-O1 -g -std=gnu11 -w -fcommon
  -I$MTA/include -I$MTAC/include -I$U $CJI -I$H/stubs/fallback"
 export CFLAGS B
 FATAL=$( { ls "$W"/src/ui/*.c | grep -v '/ui\.c$'; ls "$W"/src/menus/*.c; } )
-OPTIONAL=$(ls "$W"/src/pages/*.c "$W"/src/util/*.c "$W"/src/assets/*.c "$W"/src/calibration.c "$W"/src/version.c "$W"/src/config_defs.c "$W"/src/polyfill.c "$W"/src/update_session.c "$SEMVER"/semver.c $CJ 2>/dev/null)
+OPTIONAL=$(ls "$W"/src/pages/*.c "$W"/src/util/*.c "$W"/src/assets/*.c "$W"/src/calibration.c "$W"/src/version.c "$W"/src/config_defs.c "$W"/src/polyfill.c "$W"/src/update_session.c "$W"/src/system/wifi_setup.c "$SEMVER"/semver.c $CJ 2>/dev/null)
 objname() { printf %s "$1" | sed "s|^$W/||; s|^$H/|ui-render/|; s|[/.]|_|g"; }
 LIST="$B/sources.txt"; : >"$LIST"
 for f in $FATAL $OPTIONAL "$H/render.c" "$H/ui_access.c" "$H"/stubs/*.c; do printf '%s %s\n' "$f" "$(objname "$f")" >>"$LIST"; done

@@ -252,3 +252,35 @@ void test_migrate_4_adds_nothing_that_is_not_there(void) {
     TEST_ASSERT_FALSE(cJSON_HasObjectItem(root, "cooldown_delay_ms"));
     cJSON_Delete(root);
 }
+
+// ---- a file made by hand, with nothing but the network in it ----
+
+// config.json written on a computer: two keys, no $version (or the current one, or Wi-Fi off).
+// The conversions that run before the settings are read leave both as they are. So the device
+// has a network at its first start with that card, and WiFi Setup's offer does not come up
+// (util/wifi_setup_core.c, ws_offer; the settings themselves take a missing key's default).
+void test_migrate_keeps_the_network_of_a_file_made_by_hand(void) {
+    static const char* const files[] = {
+        "{\"wifi_ssid\":\"Hazelnut\",\"wifi_key\":\"walnut-tree-42\"}",
+        "{\"wifi_ssid\":\"Hazelnut\",\"wifi_key\":\"walnut-tree-42\",\"wifi_on\":false}",
+        "{\"$version\":6,\"wifi_ssid\":\"Hazelnut\",\"wifi_key\":\"walnut-tree-42\"}",
+    };
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        cJSON* root = cJSON_Parse(files[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(root, files[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, config_rename_old_keys(root), files[i]);
+        // No $version counts as the oldest: every migration runs over the file (the device says
+        // that the file was updated, and writes the version at its next save).
+        migration_result_t want = i == 2 ? MIGRATION_NOT_RUN : MIGRATION_COMPLETE;
+        TEST_ASSERT_EQUAL_MESSAGE(want, config_system_migrate(root), files[i]);
+        const cJSON* ssid = cJSON_GetObjectItem(root, "wifi_ssid");
+        const cJSON* key = cJSON_GetObjectItem(root, "wifi_key");
+        TEST_ASSERT_TRUE_MESSAGE(cJSON_IsString(ssid) && cJSON_IsString(key), files[i]);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("Hazelnut", ssid->valuestring, files[i]);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("walnut-tree-42", key->valuestring, files[i]);
+        // Wi-Fi is not turned on behind the owner's back, nor off.
+        const cJSON* on = cJSON_GetObjectItem(root, "wifi_on");
+        TEST_ASSERT_TRUE_MESSAGE(i == 1 ? cJSON_IsFalse(on) : on == NULL, files[i]);
+        cJSON_Delete(root);
+    }
+}

@@ -32,6 +32,10 @@ tools/ui-render/build.sh --tree ../worktree --deps .   # worktree without submod
 
 You need a C compiler (cc), python3 and sh. No Python packages are needed.
 
+With `UIRENDER_WIFI_FRAMES=DIR` in the environment it also writes the WiFi Setup screens one by one
+to DIR, as PBM files (DIR must exist): the frames of the clickable preview,
+`tools/wifi-setup/preview.py`.
+
 Build files go to `$TMPDIR/ui-render-<n>/`. u8g2 is compiled once per u8g2 version and cached there.
 
 ## What it writes

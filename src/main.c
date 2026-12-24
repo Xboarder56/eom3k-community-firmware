@@ -38,6 +38,7 @@
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
 #include "system/phone_link.h"
+#include "system/wifi_setup.h"
 #include <esp_https_ota.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
@@ -109,6 +110,10 @@ static void print_memory_diagnostics(uint32_t heap_at_start) {
     );
 }
 
+// How the settings came about at this start, for the WiFi Setup offer (wifi_setup_offer_due): a
+// card is in, and its settings file was read or it had none and got a new one.
+static bool s_card_in, s_settings_read;
+
 void storage_init() {
     long long int cardSize = eom_hal_get_sd_size_bytes();
 
@@ -123,7 +128,11 @@ void storage_init() {
     ui_set_icon(UI_ICON_SD, SD_ICON_PRESENT);
     printf("SD Card Size: %llu MB\n", cardSize / 1000000ULL);
 
-    config_init();
+    s_card_in = true;
+    esp_err_t err = config_init();
+    // Not a file that is there and could not be used (not JSON, a card error): it may name a
+    // network that this start does not know of.
+    s_settings_read = err == ESP_OK || err == ESP_ERR_NOT_FOUND;
 }
 
 /**
@@ -344,6 +353,11 @@ static void main_task(void* args) {
     }
 
     ui_open_page(&PAGE_EDGING_STATS, NULL);
+    // A device that never had a network: the setup from a phone is offered, once. Not when
+    // config.json names a network, with or without a card to keep one on (menus/wifi_setup_menu.c).
+    if (wifi_setup_offer_due(s_card_in, s_settings_read)) {
+        ui_open_page(&PAGE_WIFI_SETUP_OFFER, NULL);
+    }
     ui_reset_idle_timer();
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     // The start's colours go on over the main screen, until something else sets the light.
@@ -391,6 +405,8 @@ static void main_task(void* args) {
         was_running = running && !remote_stop;
         // Live readings to a phone, the lock release after a lost link, the status icon.
         phone_link_main_tick();
+        // WiFi Setup: what its page asked for, its time limits, its network closed at every ending.
+        wifi_setup_main_tick();
         // Before the update check: it also ends a motor check when an update starts.
         calibration_tick();
         // A plugin installed over the WebSocket is loaded here, between main-loop passes

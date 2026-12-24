@@ -80,6 +80,8 @@ have not been tried on a device yet. The full list, with every caveat, is in [do
   freezes the device.
 * *2.1.3* **ESP-IDF 6.1.1** instead of the unmaintained 4.4, with a few limits listed in
   [doc/IDF61.md](doc/IDF61.md).
+* *2.1.3* **WiFi Setup:** the device gets its network from any phone or computer, with a QR code and without an app
+  (not yet tried on a device).
 * *2.1.3* **Wi-Fi** comes back by itself after an outage, joins the strongest access point, and also
   works with networks without a password.
 

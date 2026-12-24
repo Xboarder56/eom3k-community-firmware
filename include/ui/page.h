@@ -68,6 +68,9 @@ bool calibrate_page_stop_if_running(eom_hal_button_t button);
 extern const ui_page_t PAGE_APP_RUNNER;
 // Networking > Phone Link > Pair a Phone (menus/phone_link_menu.c).
 extern const ui_page_t PAGE_PAIR_PHONE;
+// Networking > WiFi Setup, and its offer at the first start (menus/wifi_setup_menu.c).
+extern const ui_page_t PAGE_WIFI_SETUP;
+extern const ui_page_t PAGE_WIFI_SETUP_OFFER;
 extern const ui_page_t SPLASH_PAGE;
 
 #ifdef __cplusplus
