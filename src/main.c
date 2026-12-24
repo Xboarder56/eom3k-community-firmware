@@ -57,11 +57,6 @@ static const char* TAG = "main";
 // plugins: the BLE controller + NimBLE host take about 38 KB, and the rest of the system needs
 // roughly 12 KB left over to keep running (web server sessions, plugin requests).
 #define BT_MIN_FREE_HEAP BLUETOOTH_MIN_FREE_HEAP
-// What joining the Wi-Fi network takes after Bluetooth has started, and keeps: mDNS (its task's 4 KB
-// stack and about 2 KB more; 4 to 7 KB on devices), the web server (its task's 6 KB stack and about
-// 2 KB more) and the link itself (address, name server, keys: about 1 KB). But for mDNS these are
-// sums of sizes, not measurements. An HTTPS server takes about 6 KB more: not counted.
-#define BT_BOOT_WIFI_HEAP (16 * 1024)
 
 // The control side has core 1: the main task (the control loop, the buttons and the knob, the screen)
 // and the plugin task, which sends the toys' writes. All that belongs to the radios and the network is
@@ -529,7 +524,7 @@ void app_main() {
         // This used to be asked with the network joined, when there was one. Now the join comes
         // after it, so what the join will take must be free as well: Bluetooth starts on the devices
         // it started on before (and no longer on one that had room only because the network was away).
-        size_t bt_needed = BT_MIN_FREE_HEAP + (wifi_join ? BT_BOOT_WIFI_HEAP : 0);
+        size_t bt_needed = BT_MIN_FREE_HEAP + (wifi_join ? BLUETOOTH_WIFI_JOIN_HEAP : 0);
         ESP_LOGI(
             TAG, "Heap before Bluetooth: free %u, largest block %u, needed %u", bt_free, bt_largest,
             (unsigned)bt_needed

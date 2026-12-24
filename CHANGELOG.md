@@ -77,6 +77,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   page also connects on iPhones when the device's name is long.
 - **Web page:** a calmer look with fewer words, and a better layout on phones.
 - **Recordings hold their settings:** the replay page needs only the recording, no config.json.
+- **Bluetooth and Wi-Fi together** is now the default on a new device. On yours, turn on Bluetooth With WiFi
+  (web page: Settings > Advanced > Networking). Bluetooth itself still starts off.
 - **More free memory:** about 10 KB more than 2.1.2 (calculated); large plugins take up to 24 KB less.
 - **Starts in about 2 seconds** and no longer waits for Wi-Fi: 5 to 8 seconds before, 30 with the router off
   (calculated). The Wi-Fi symbol is a cross until the network is joined.
@@ -262,6 +264,10 @@ of it with the firmware's own code, and not yet tried on a device.
   it leads to phone control and to the replay.
 
 ### Changed
+- **Bluetooth With WiFi (`force_bt_coex`) is on by default:** a new device, or one whose config file does not
+  have the setting, lets both be on. A saved "off" stays. With too little free memory the second one does not
+  start and the device says "low memory"; the Networking menu now checks that before Wi-Fi is turned on beside
+  Bluetooth, and counts the network still to be joined when it turns Bluetooth on, as the start does.
 - **More free memory:** about 10 KB more than 2.1.2, calculated and not measured. Saving a setting takes 3 KB
   for a moment instead of 10, and a web page left open on a sleeping phone holds up to 7 KB instead of 25.
 - **Plugins take less memory:** MagBound Lock 8 KB instead of 32, OpenSmartTimer Lock 8 instead of 25, Coyote

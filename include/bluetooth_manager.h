@@ -50,6 +50,13 @@ typedef void (*bluetooth_manager_scan_callback_t)(peer_t* peer, void* arg);
 
 // NimBLE asserts (halting the CPU) if it cannot allocate its controller and buffer pools.
 #define BLUETOOTH_MIN_FREE_HEAP (50 * 1024)
+// What joining the Wi-Fi network takes after Bluetooth has started, and keeps: mDNS (its task's 4 KB
+// stack and about 2 KB more; 4 to 7 KB on devices), the web server (its task's 6 KB stack and about
+// 2 KB more) and the link itself (address, name server, keys: about 1 KB). But for mDNS these are
+// sums of sizes, not measurements. An HTTPS server takes about 6 KB more: not counted.
+#define BLUETOOTH_WIFI_JOIN_HEAP (16 * 1024)
+// What must stay free beside Bluetooth and the joined network (the 12 KB of src/main.c's figure).
+#define BLUETOOTH_REST_HEAP (12 * 1024)
 
 // init/deinit do nothing when Bluetooth is already running / already stopped. Every start, stop
 // and failed start sets the status-bar Bluetooth icon from the running state (main task only).

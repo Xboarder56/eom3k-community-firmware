@@ -1074,12 +1074,19 @@ static void check_texts(void) {
     if (!it || memchr(it->label, 0, UI_MENU_TITLE_MAX) == NULL) PROBLEM("a long label is stored without its end");
     /* Why a row cannot be chosen; saving Denial Display; no accessories. */
     static const struct { const char* set; const char* row; const char* want; } rows[] = {
-        { "wifi_on=1", "\x04 Enable Bluetooth", "Turn WiFi off first." }, { "bt_on=1", "\x04 Enable WiFi", "Turn Bluetooth off first." } };
+        { "force_bt_coex=0 wifi_on=1", "\x04 Enable Bluetooth", "Turn WiFi off first." }, { "force_bt_coex=0 bt_on=1", "\x04 Enable WiFi", "Turn Bluetooth off first." } };
     for (int i = 0; i < 2; i++) {
         reset_device(); apply_state(rows[i].set); open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(50);
         cursor_to(i); click(EOM_HAL_BUTTON_OK);
         if (strcmp(ui_toast_get_str(), rows[i].want)) PROBLEM("Networking row %d says \"%s\", not \"%s\"", i + 1, ui_toast_get_str(), rows[i].want);
         dismiss_toast();
+    }
+    /* Bluetooth With WiFi is on unless it was turned off: both rows can be chosen beside each other. */
+    static const char* const beside[] = { "wifi_on=1", "bt_on=1" };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); apply_state(beside[i]); open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(50);
+        ui_menu_item_t* other = ui_menu_get_nth_item(&NETWORKING_MENU, i);
+        if (!other || !other->on_select || other->why_disabled) PROBLEM("Networking row %d cannot be chosen with %s", i + 1, beside[i]);
     }
     reset_device(); open_row("Denial Display"); turn(1); click(EOM_HAL_BUTTON_OK);
     if (strcmp(ui_toast_get_str(), "Saved!")) PROBLEM("Denial Display saves without a word");

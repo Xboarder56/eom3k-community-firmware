@@ -664,9 +664,9 @@ static void _validate_config(config_t* cfg) {
     }
     if (cfg == &Config) _want_time_zone(cfg->time_zone);
 
-    // Bluetooth and WiFi cannot operate at the same time.
+    // One of the two at a time, for a device whose owner turned Bluetooth With WiFi off.
     if (cfg->wifi_on && cfg->bt_on && !cfg->force_bt_coex) {
-        ESP_LOGW(TAG, "Not enough memory for WiFi and Bluetooth, disabling BT.");
+        ESP_LOGW(TAG, "force_bt_coex is off: WiFi is on, so Bluetooth stays off.");
         cfg->bt_on = false;
     }
 

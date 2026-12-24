@@ -513,6 +513,10 @@ test('network: Wi-Fi off and Bluetooth on', async () => {
   await page.click('#p-settings details.group > summary:has-text("Networking")');
   const sw = (k) => page.locator('#p-settings [data-key="' + k + '"] input');
   const save = () => page.locator('#savebar button', { hasText: 'Save' }).click();
+  check('network: Bluetooth With WiFi is on from the start', await sw('force_bt_coex').isChecked());
+  await sw('force_bt_coex').click();
+  await save();
+  await sleep(1500);
   await sw('bt_on').click();
   await save();
   await sleep(1500);

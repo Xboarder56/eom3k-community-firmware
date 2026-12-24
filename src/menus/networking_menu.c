@@ -10,6 +10,7 @@
 #include "ui/ui.h"
 #include "util/i18n.h"
 #include "wifi_manager.h"
+#include <esp_heap_caps.h>
 #include <stdio.h>
 #include "util/idf_compat.h"
 
@@ -26,7 +27,12 @@ static void on_wifi_state_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
         // Without waiting (the main task must not block): the device connects in the background
         // and keeps trying; the web server starts once it has an address.
         if (Config.wifi_ssid[0] != '\0') {
-            esp_err_t err = wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key);
+            // Beside Bluetooth the join must leave enough for the rest, as at boot (src/main.c).
+            bool room = !bluetooth_manager_is_running() ||
+                        heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >=
+                            BLUETOOTH_WIFI_JOIN_HEAP + BLUETOOTH_REST_HEAP;
+            esp_err_t err = room ? wifi_manager_start_connect(Config.wifi_ssid, Config.wifi_key)
+                                 : ESP_ERR_NO_MEM;
             if (err == ESP_OK) {
                 connecting = true;
             } else {

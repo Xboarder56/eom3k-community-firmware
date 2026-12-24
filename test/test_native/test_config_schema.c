@@ -600,6 +600,7 @@ void test_schema_restart_flag_only_on_settings_read_at_start_up(void) {
     TEST_ASSERT_FALSE(find("pressure_smoothing")->restart);
     TEST_ASSERT_FALSE(find("remote_update_url")->restart);
     TEST_ASSERT_FALSE(find("force_bt_coex")->restart);
+    TEST_ASSERT_EQUAL(1, find("force_bt_coex")->default_int);
     TEST_ASSERT_FALSE(find("motor_max_speed")->restart);
     TEST_ASSERT_FALSE(find("led_brightness")->restart); // applied by config_defs.c
 

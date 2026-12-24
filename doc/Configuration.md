@@ -635,7 +635,7 @@ click of a session is a mark and not the dismissal of that message.
 | `led_brightness` | 128 | LED Brightness, the knob's light: 0-255. |
 | `denial_count_mode` | 0 | Denial Display, how the main screen writes the denial count: 0 decimal, 1 "8-Bit" (000 to 255, then 000 again), 2 hex (00 to FF, then 00 again). |
 | `reverse_menu_scroll` | false | Reverse Scroll: turn the knob the other way in menus. |
-| `force_bt_coex` | false | Let Bluetooth and Wi-Fi be on at the same time. Without it, Bluetooth is turned off while Wi-Fi is on. There may be too little memory for both: at the start Bluetooth is skipped ("Bluetooth off: low memory") unless 66 KB are free, which leaves room for the network that is joined after it (*2.1.3*; 50 KB with Wi-Fi off, and before 2.1.3 with the network already joined). No menu item. |
+| `force_bt_coex` | true (*2.1.3*; false before, and a saved false stays) | Let Bluetooth and Wi-Fi be on at the same time. Without it, Bluetooth is turned off while Wi-Fi is on. There may be too little memory for both: at the start Bluetooth is skipped ("Bluetooth off: low memory") unless 66 KB are free, which leaves room for the network that is joined after it (*2.1.3*; 50 KB with Wi-Fi off, and before 2.1.3 with the network already joined). The Networking menu asks the same when it turns Bluetooth on, and 28 KB before it turns Wi-Fi on beside Bluetooth. No menu item. |
 | `classic_serial` | false | Send a line of data over the USB serial port at every control step, for other software: the average pressure, arousal, motor speed, limit in use, then the detector's state, mode, baseline, sustained time, contraction count and last interval. The raw pressure, the first column in 0.x, is not sent. No menu item. |
 
 ## Network settings

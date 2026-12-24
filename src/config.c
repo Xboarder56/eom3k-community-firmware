@@ -18,7 +18,7 @@ CONFIG_DEFS {
     // Bluetooth Settings
     CFG_RESTART(CFG_STRING(bt_display_name, "Edge-o-Matic 3000"));
     CFG_RESTART(CFG_BOOL(bt_on, false));
-    CFG_BOOL(force_bt_coex, false);
+    CFG_BOOL(force_bt_coex, true);
     CFG_BOOL(phone_link_on, false);
     CFG_NUMBER(phone_link_lease_ms, 3000);
 

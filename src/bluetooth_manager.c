@@ -19,6 +19,7 @@
 #include "system/phone_link_ble.h"
 #include "util/ble_links.h"
 #include "util/phone_policy.h"
+#include "wifi_manager.h"
 #include <string.h>
 
 static const char* TAG = "bluetooth_manager";
@@ -309,10 +310,13 @@ static void update_icon(void) {
 bool bluetooth_manager_start(void) {
     if (_running) return true;
     size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (free_heap < BLUETOOTH_MIN_FREE_HEAP) {
+    // A network that is still to be joined takes its share after this, as at boot (src/main.c).
+    bool join_to_come = Config.wifi_on && Config.wifi_ssid[0] != '\0' &&
+                        wifi_manager_get_status() != WIFI_MANAGER_CONNECTED;
+    size_t needed = BLUETOOTH_MIN_FREE_HEAP + (join_to_come ? BLUETOOTH_WIFI_JOIN_HEAP : 0);
+    if (free_heap < needed) {
         ESP_LOGE(
-            TAG, "Not enough heap for Bluetooth (%u < %u)", free_heap,
-            (unsigned)BLUETOOTH_MIN_FREE_HEAP
+            TAG, "Not enough heap for Bluetooth (%u < %u)", free_heap, (unsigned)needed
         );
         _start_error = BLUETOOTH_START_LOW_MEMORY;
         update_icon();
