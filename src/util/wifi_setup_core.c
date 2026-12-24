@@ -355,9 +355,19 @@ size_t ws_wifi_qr_text(const ws_view_t* v, char* out, size_t size) {
     return n > 0 && (size_t)n < size ? (size_t)n : 0;
 }
 
+void ws_page_address(char* out, size_t size, const char* ip, bool https, uint16_t port) {
+    const char* scheme = https ? "https://" : "";
+    if (port == (https ? 443 : 80)) {
+        snprintf(out, size, "%s%s", scheme, ip);
+    } else {
+        snprintf(out, size, "%s%s:%u", scheme, ip, (unsigned)port);
+    }
+}
+
 size_t ws_url_qr_text(const char* address, char* out, size_t size) {
     if (address == NULL || address[0] == '\0') return 0;
-    int n = snprintf(out, size, "http://%s", address);
+    const char* scheme = strncmp(address, "https://", 8) == 0 ? "" : "http://";
+    int n = snprintf(out, size, "%s%s", scheme, address);
     return n > 0 && (size_t)n < size ? (size_t)n : 0;
 }
 
@@ -587,7 +597,7 @@ static void scan_ended(ws_t* s, uint32_t now) {
 static void join_tick(ws_t* s, uint32_t now) {
     const ws_port_t* p = s->port;
     if (!s->trying) return; // waits for a scan
-    char ip[20] = "";
+    char ip[WS_ADDRESS_SIZE] = "";
     uint8_t failure = WS_FAIL_NONE;
     if (p->sta_up(ip, &failure)) {
         // It works: only now is anything saved.
@@ -604,7 +614,10 @@ static void join_tick(ws_t* s, uint32_t now) {
     }
     uint32_t took = elapsed(now, s->since);
     // The driver tries a few times; its first reason is not yet the answer.
-    bool told = failure != WS_FAIL_NONE && took >= WS_FAILURE_SETTLE_MS;
+    // A wrong password stays wrong; a network not found may answer the next look for it.
+    bool slow = failure == WS_FAIL_NOT_FOUND || failure == WS_FAIL_OTHER;
+    bool told = failure != WS_FAIL_NONE &&
+                took >= (slow ? WS_FAILURE_SLOW_MS : WS_FAILURE_SETTLE_MS);
     if (told || took >= WS_JOIN_MS) fail(s, failure, now);
 }
 

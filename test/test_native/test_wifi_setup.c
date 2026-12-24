@@ -189,7 +189,7 @@ static bool f_sta_try(const char* ssid, const char* key) {
     snprintf(hw.tried_key, sizeof(hw.tried_key), "%s", key);
     return hw.try_ok;
 }
-static bool f_sta_up(char ip[20], uint8_t* failure) {
+static bool f_sta_up(char ip[WS_ADDRESS_SIZE], uint8_t* failure) {
     *failure = hw.sta_failure;
     if (!hw.sta_up) return false;
     snprintf(ip, 20, "192.168.1.20");
@@ -755,12 +755,12 @@ void test_wifi_setup_no_join_without_a_password_where_the_scan_heard_one(void) {
     TEST_ASSERT_EQUAL(1, hw.tries);
     TEST_ASSERT_EQUAL_STRING("Cafe", hw.tried_ssid);
     hw.sta_failure = WS_FAIL_NOT_FOUND;
-    after(WS_FAILURE_SETTLE_MS);
+    after(WS_FAILURE_SLOW_MS);
     TEST_ASSERT_EQUAL(WS_FAILED, s.view.state);
     // So is one that was not heard at all (a hidden network).
     ws_request(&s, WS_REQ_JOIN, "Basement", "", hw.now);
     TEST_ASSERT_EQUAL(2, hw.tries);
-    after(WS_FAILURE_SETTLE_MS);
+    after(WS_FAILURE_SLOW_MS);
     // And "Home" with its password: the driver then takes nothing below WPA2.
     ws_request(&s, WS_REQ_JOIN, "Home", "correct horse", hw.now);
     TEST_ASSERT_EQUAL(3, hw.tries);
@@ -1284,6 +1284,45 @@ void test_wifi_setup_address_as_qr_text(void) {
     TEST_ASSERT_EQUAL(0, ws_url_qr_text("", text, sizeof(text)));
     TEST_ASSERT_EQUAL(0, ws_url_qr_text(NULL, text, sizeof(text)));
     TEST_ASSERT_EQUAL(0, ws_url_qr_text("192.168.1.20", text, 10));
+    TEST_ASSERT_EQUAL(25, ws_url_qr_text("https://192.168.1.20:8443", text, sizeof(text)));
+    TEST_ASSERT_EQUAL_STRING("https://192.168.1.20:8443", text);
+}
+
+// The web server's port and Use SSL are settings: the last screen must open what is really there.
+void test_wifi_setup_the_control_pages_address(void) {
+    char a[WS_ADDRESS_SIZE];
+    ws_page_address(a, sizeof(a), "192.168.1.20", false, 80);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.20", a);
+    ws_page_address(a, sizeof(a), "192.168.1.20", false, 8080);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.20:8080", a);
+    ws_page_address(a, sizeof(a), "192.168.1.20", true, 443);
+    TEST_ASSERT_EQUAL_STRING("https://192.168.1.20", a);
+    ws_page_address(a, sizeof(a), "192.168.1.20", false, 443);
+    TEST_ASSERT_EQUAL_STRING("192.168.1.20:443", a);
+    ws_page_address(a, sizeof(a), "255.255.255.255", true, 65535);
+    TEST_ASSERT_EQUAL_STRING("https://255.255.255.255:65535", a); // the longest fits
+}
+
+// Not found, or no reason: the driver's next look for the network may still do it.
+void test_wifi_setup_not_found_is_believed_later_than_a_wrong_password(void) {
+    static const uint8_t slow[] = { WS_FAIL_NOT_FOUND, WS_FAIL_OTHER };
+    for (size_t i = 0; i < sizeof(slow); i++) {
+        fresh();
+        joining();
+        hw.sta_failure = slow[i];
+        after(WS_FAILURE_SLOW_MS - 1);
+        TEST_ASSERT_EQUAL(WS_JOINING, s.view.state);
+        after(1);
+        TEST_ASSERT_EQUAL(WS_FAILED, s.view.state);
+        TEST_ASSERT_EQUAL(slow[i], s.view.failure);
+    }
+    fresh();
+    joining();
+    hw.sta_failure = WS_FAIL_NOT_FOUND;
+    after(WS_FAILURE_SETTLE_MS + 1000);
+    hw.sta_up = true; // the second try
+    after(500);
+    TEST_ASSERT_EQUAL(WS_JOINED, s.view.state);
 }
 
 /* ---- what a name and a password may be; the list ---- */

@@ -347,7 +347,7 @@ function otherView() {
 function joinedView() {
   return [
     h('p', { text: TEXT.next }),
-    h('p.addr', { text: 'http://' + last.ip }),
+    h('p.addr', { text: (/^https:/.test(last.ip) ? '' : 'http://') + last.ip }),
     h('p.small.muted', { text: TEXT.same })
   ];
 }

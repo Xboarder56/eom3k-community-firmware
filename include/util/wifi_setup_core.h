@@ -59,6 +59,8 @@
 #define WS_TOTAL_MS (15 * 60 * 1000) // and it never stays open longer than this
 #define WS_JOIN_MS 30000             // one attempt to join
 #define WS_FAILURE_SETTLE_MS 8000    // a failure the driver reports is believed after this long
+#define WS_FAILURE_SLOW_MS 15000     // and "not found" or an unnamed one after this: another try may do it
+#define WS_ADDRESS_SIZE 32           // "https://255.255.255.255:65535"
 // Joined: the device's network stays this long after the page has read the result, at most this
 // long when no page reads it, and this long with no phone connected to read it.
 #define WS_RESULT_READ_MS 3000
@@ -178,7 +180,7 @@ typedef struct {
     char saved[WS_SSID_MAX + 1];  // the network the device had when the setup began, "" if none
     char ssid[WS_SSID_MAX + 1];   // the network tried or joined
     uint8_t failure;              // WS_FAIL_*, with WS_FAILED
-    char ip[20];                  // with WS_JOINED and WS_DONE
+    char ip[WS_ADDRESS_SIZE];     // the control page (ws_page_address), with WS_JOINED and WS_DONE
     uint8_t scan;                 // ws_scan_t
     uint16_t heap_low_kb;         // least free memory seen during this setup, in KB
     ws_list_t list;
@@ -255,8 +257,8 @@ typedef struct {
     void (*sta_idle)(void); // leave the saved network; no attempts by itself
     bool (*sta_try)(const char* ssid, const char* key);
     bool (*sta_up)(
-        char ip[20], uint8_t* failure
-    );                      // joined, with an address; else why not, if known
+        char ip[WS_ADDRESS_SIZE], uint8_t* failure
+    ); // joined, with the control page's address (ws_page_address); else why not, if known
     void (*sta_drop)(void); // give the attempt up
     void (*save)(const char* ssid, const char* key);
     void (*sta_keep)(void);    // joined: the usual web server may start now
@@ -341,7 +343,11 @@ uint8_t ws_pick_channel(const ws_list_t* list);
 
 // Name, password and token of one setup, from random bytes.
 void ws_make_credentials(void (*random)(uint8_t* out, size_t n), ws_view_t* v);
-// What the QR codes say: "WIFI:T:WPA;S:<name>;P:<password>;;" and "http://<address>". Returns the
+// Where the control page is, as it is shown and typed: "192.168.1.20", with ":<port>" if it is not the
+// usual one, and with "https://" before it if Use SSL is on.
+void ws_page_address(char* out, size_t size, const char* ip, bool https, uint16_t port);
+// What the QR codes say: "WIFI:T:WPA;S:<name>;P:<password>;;" and "http://<address>" (an address that
+// begins with "https://" as it is). Returns the
 // length, 0 if it does not fit.
 size_t ws_wifi_qr_text(const ws_view_t* v, char* out, size_t size);
 size_t ws_url_qr_text(const char* address, char* out, size_t size);

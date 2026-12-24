@@ -601,7 +601,7 @@ Since 2.1.3 a recording also holds the settings it was made with, in the same co
   very short recording, or a damaged one.
 - Any later `set:<key>=<value>` is a change: it counts from the control step of its row. One made in
   the first quarter of a second, while the list is written, stands behind the list. If settings
-  change faster than the card takes them, some values in between are left out, never the last.
+  change faster than the card takes them, some values in between are left out, never the last (unless the recording ends at that moment).
 - `plugin:<name>=<version>` for each plugin that is loaded, after the list. Characters other than
   letters, digits and `. + - _` are written as `_`.
 

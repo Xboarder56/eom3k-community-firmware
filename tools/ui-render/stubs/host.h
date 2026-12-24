@@ -43,7 +43,7 @@ typedef struct {
     bool scan_holds, ap_fails, ap_up;   /* a scan does not report; the setup network does not open; it is open */
     int phones;                         /* connected to the setup network */
     bool sta_up; int sta_failure;       /* the home network is joined; why not (WS_FAIL_*) */
-    char ip[20];                        /* the address there, "" for 192.168.1.20 */
+    char ip[32];                        /* the address there, "" for 192.168.1.20 */
     bool offer_spent;                   /* the offer at the first start was answered, or a network was there */
     int random_at, scans, tries, saves, ap_closes, restores, bt_restores;
 } host_ws_t;

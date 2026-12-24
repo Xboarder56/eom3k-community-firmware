@@ -10,6 +10,8 @@ extern "C" {
 #endif
 
 esp_err_t http_server_init(void);
+/** The server runs, also while the Wi-Fi link is lost. Main task only, as connect and disconnect. */
+bool http_server_running(void);
 esp_err_t http_server_connect(void);
 void http_server_disconnect(void);
 /**

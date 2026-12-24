@@ -234,6 +234,10 @@ void http_server_get_address(bool* https, uint16_t* port) {
     *port = _port;
 }
 
+bool http_server_running(void) {
+    return _server != NULL;
+}
+
 esp_err_t http_server_connect(void) {
     if (_server != NULL) return ESP_OK;
     _server = start_webserver();

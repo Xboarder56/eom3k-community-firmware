@@ -180,7 +180,7 @@ static bool p_sta_try(const char* ssid, const char* key) {
     return sim.try_ok;
 }
 
-static bool p_sta_up(char ip[20], uint8_t* failure) {
+static bool p_sta_up(char ip[WS_ADDRESS_SIZE], uint8_t* failure) {
     if (sim.demo && sim.trying && p_now() - sim.try_at >= 2000) {
         bool right = strcmp(sim.tried_key, "correct horse") == 0 || sim.tried_key[0] == '\0';
         sim.sta_up = right;

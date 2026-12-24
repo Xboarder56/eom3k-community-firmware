@@ -198,6 +198,10 @@ static int draw_qr(u8g2_t* d) {
 // An address beside a QR code: on one line if the column holds it, else broken after its second
 // part.
 static void draw_address(u8g2_t* d, int row, const char* ip, int chars) {
+    if (strncmp(ip, "https://", 8) == 0) {
+        draw_line(d, row++, "https://");
+        ip += 8;
+    }
     if ((int)strlen(ip) <= chars) {
         draw_line(d, row, ip);
         return;
@@ -247,7 +251,9 @@ static void render_with_code(u8g2_t* d) {
         draw_lines(d, 0, _("Phone joined.\nNo page yet?\nTap Sign in\non it, or\nscan this."));
         break;
     case CODE_DONE: {
-        int row = draw_lines(d, 0, _("On WiFi.\nScan to open\nthe page, or:"));
+        // An address with https:// takes a line more.
+        bool https = strncmp(v->ip, "https://", 8) == 0;
+        int row = draw_lines(d, 0, https ? _("On WiFi.\nScan, or:") : _("On WiFi.\nScan to open\nthe page, or:"));
         draw_address(d, row, v->ip, (x0 - 1) / CHAR_W);
         break;
     }
@@ -322,7 +328,8 @@ static void setup_on_render(u8g2_t* d, void* arg) {
     case WS_DONE:
         draw_name(d, 0, _("On WiFi: "), v->ssid);
         draw_lines(d, 1, _("Open the control page,\nphone on the same WiFi:"));
-        draw_line(d, 4, v->ip);
+        // With https:// it takes two lines (draw_address), else one.
+        draw_address(d, strncmp(v->ip, "https://", 8) == 0 ? 3 : 4, v->ip, EOM_DISPLAY_WIDTH / CHAR_W);
         break;
     default: break;
     }
@@ -508,8 +515,12 @@ offer_on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg
         return RENDER;
     }
     if (button == EOM_HAL_BUTTON_OK) {
-        wifi_setup_offer_answered();
-        if (!wifi_setup_menu_start()) ui_open_page(&PAGE_EDGING_STATS, NULL);
+        // Answered once the setup has begun: if it cannot now (too little memory), the next start asks again.
+        if (wifi_setup_menu_start()) {
+            wifi_setup_offer_answered();
+        } else {
+            ui_open_page(&PAGE_EDGING_STATS, NULL);
+        }
         return RENDER;
     }
     return NORENDER;

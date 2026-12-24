@@ -425,6 +425,15 @@ function concatBytes(parts) {
 // downloads only run in manual mode with the motor off.
 const LOG_AHEAD = 5;
 
+// Chrome and Edge 80 to 102 have DecompressionStream, but not this format of it.
+const CAN_UNPACK = (() => {
+  try {
+    return !!new DecompressionStream('deflate-raw');
+  } catch (e) {
+    return false;
+  }
+})();
+
 // The bytes of a logGet reply; the browser unpacks them if the device packed them.
 async function unpack(r) {
   if (!r.deflate) return r.bytes || [];
@@ -446,7 +455,7 @@ async function fetchLog(job, progress) {
   let next = job.offset; // the offset the next request asks for
   const ask = (offset) => ({
     offset,
-    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE, binary: true, deflate: !!window.DecompressionStream }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
+    reply: conn.request('logGet', { name: job.name, offset, length: LOG_PIECE, binary: true, deflate: CAN_UNPACK }, { timeout: 6000 }).then((r) => ({ r }), (e) => ({ e })),
   });
   const restart = () => {
     ahead = [];

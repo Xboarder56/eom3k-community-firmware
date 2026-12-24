@@ -110,7 +110,7 @@ CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 CONFIG_LOG_COLORS=n
 # The Wi-Fi access point and its DHCP server are in, for WiFi Setup (system/wifi_setup_hw.c):
 # the device opens a network of its own for a few minutes. Measured on this build: 51.1 KB of flash for
-# these two options, 0.2 KB of RAM that is always taken; what the access point takes from the free
+# these two options, 0.2 KB of RAM that is always taken (and 2.5 KB by the setup itself); what the access point takes from the free
 # memory while it is open has not been measured (no device). WPA2 only: SAE on the access point stays
 # off above. WPA3 as a station is separate and stays on. The ESP-IDF 4.4 build has both options on by
 # its defaults.

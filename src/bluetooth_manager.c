@@ -15,6 +15,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "assets/icons.h"
 #include "ui/graphics.h"
+#include "system/http_server.h"
 #include "system/phone_link.h"
 #include "system/phone_link_ble.h"
 #include "util/ble_links.h"
@@ -310,9 +311,12 @@ static void update_icon(void) {
 bool bluetooth_manager_start(void) {
     if (_running) return true;
     size_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    // A network that is still to be joined takes its share after this, as at boot (src/main.c).
+    // A network that is still to be joined takes its share after this, as at boot (src/main.c). Not
+    // after a link that was only lost: the web server and mDNS go on running then, and what they
+    // take is gone from the free memory already.
     bool join_to_come = Config.wifi_on && Config.wifi_ssid[0] != '\0' &&
-                        wifi_manager_get_status() != WIFI_MANAGER_CONNECTED;
+                        wifi_manager_get_status() != WIFI_MANAGER_CONNECTED &&
+                        !http_server_running();
     size_t needed = BLUETOOTH_MIN_FREE_HEAP + (join_to_come ? BLUETOOTH_WIFI_JOIN_HEAP : 0);
     if (free_heap < needed) {
         ESP_LOGE(

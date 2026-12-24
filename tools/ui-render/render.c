@@ -1234,7 +1234,7 @@ static void ws_reach(int state, const char* ssid, int failure) {
     if (state == WS_CHOOSE) return;
     ws_ask(WS_REQ_JOIN, ssid, "walnut-tree-42");
     if (state == WS_JOINING) return;
-    if (state == WS_FAILED) { host_ws.sta_failure = failure; run_ms(WS_FAILURE_SETTLE_MS + 100); return; }
+    if (state == WS_FAILED) { host_ws.sta_failure = failure; run_ms(WS_FAILURE_SLOW_MS + 100); return; }
     host_ws.sta_up = true; run_ms(50);
     if (state == WS_JOINED) return;
     ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
@@ -1348,7 +1348,7 @@ static void check_wifi_setup(void) {
     shot(WS_S, WS_T, "Trying the network");
     for (size_t i = 0; i < sizeof ws_failures / sizeof ws_failures[0]; i++) {
         if (i) ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42");
-        host_ws.sta_failure = ws_failures[i]; run_ms(WS_FAILURE_SETTLE_MS + 100);
+        host_ws.sta_failure = ws_failures[i]; run_ms(WS_FAILURE_SLOW_MS + 100);
         if (ws_state() != WS_FAILED || host_ws.saves) PROBLEM("WiFi Setup: a failed attempt (%s) is not shown as one", ws_failure_names[i]);
         shot(WS_S, WS_T, "It could not join (%s), the phone is still there", ws_failure_names[i]);
         host_ws.sta_failure = 0;
@@ -1414,6 +1414,19 @@ static void check_wifi_setup(void) {
     click(EOM_HAL_BUTTON_OK);
     ws_ended("DONE", "WiFi is set up.\n192.168.100.200", 1);
     dismiss_toast();
+    /* another port, and Use SSL */
+    static const char* const at[] = { "192.168.100.200:8080", "https://192.168.100.200:8443" };
+    for (int i = 0; i < 2; i++) {
+        ws_open(false, false); strlcpy(host_ws.ip, at[i], sizeof host_ws.ip);
+        host_ws.phones = 1; run_ms(50); ws_ask(WS_REQ_PAGE, NULL, NULL);
+        ws_ask(WS_REQ_JOIN, "Hazelnut", "walnut-tree-42"); host_ws.sta_up = true; run_ms(50);
+        ws_ask(WS_REQ_READ, NULL, NULL); run_ms(WS_RESULT_READ_MS + 100);
+        shot(WS_S, WS_T, i ? "Done, with Use SSL and a port" : "Done, with another port");
+        turn(1);
+        shot(WS_S, WS_T, i ? "Done, with Use SSL and a port, as text" : "Done, with another port, as text");
+        click(EOM_HAL_BUTTON_OK); run_ms(100);
+        dismiss_toast();
+    }
     ws_reach(WS_DONE, "Hazelnut", 0); click(EOM_HAL_BUTTON_MENU);
     ws_ended("the knob's click when done", "WiFi is set up.\n192.168.1.20", 1);
     dismiss_toast();
@@ -1510,7 +1523,7 @@ static void dump_wifi_frames(const char* dir) {
         ws_reach(WS_JOINING, name, 0); frame(dir, "joining-%d", (int)n);
         for (size_t f = 0; f < sizeof ws_failures / sizeof ws_failures[0]; f++) {
             if (f) ws_ask(WS_REQ_JOIN, name, "walnut-tree-42");
-            host_ws.sta_failure = ws_failures[f]; run_ms(WS_FAILURE_SETTLE_MS + 100); frame(dir, "failed-%d-%s", (int)n, ws_failure_names[f]);
+            host_ws.sta_failure = ws_failures[f]; run_ms(WS_FAILURE_SLOW_MS + 100); frame(dir, "failed-%d-%s", (int)n, ws_failure_names[f]);
             host_ws.sta_failure = 0;
             if (n == 0) { /* the phone has left: the same for every name */
                 host_ws.phones = 0; run_ms(WS_PAGE_ALIVE_MS + 100); frame(dir, "gone-qr-%s", ws_failure_names[f]);

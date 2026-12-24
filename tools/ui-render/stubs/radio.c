@@ -76,10 +76,10 @@ static bool ws_serve_start(void) { return true; }
 static void ws_serve_stop(void) {}
 static void ws_sta_idle(void) { host_wifi_connected = false; }
 static bool ws_sta_try(const char* ssid, const char* key) { host_ws.tries++; return true; }
-static bool ws_sta_up(char ip[20], uint8_t* failure) {
+static bool ws_sta_up(char ip[WS_ADDRESS_SIZE], uint8_t* failure) {
     *failure = (uint8_t)host_ws.sta_failure;
     if (!host_ws.sta_up) return false;
-    strlcpy(ip, host_ws.ip[0] ? host_ws.ip : "192.168.1.20", 20);
+    strlcpy(ip, host_ws.ip[0] ? host_ws.ip : "192.168.1.20", WS_ADDRESS_SIZE);
     return true;
 }
 static void ws_sta_drop(void) {}

@@ -474,7 +474,7 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - A lock set while the Update menu prepared an update could not be taken off, and BACK did nothing.
 
 **Plugins**
-- **Times in plugins are exact however long the device has been on.** They got coarser with every hour: the Coyote
+- **Time differences in plugins are exact however long the device has been on.** They got coarser with every hour: the Coyote
   driver sent 7 % fewer frames after a day, 22 % after four, and none at all after 24.8 days until a
   restart. Counted with the firmware's own code on a computer.
 - Changing the settings of a running plugin could crash the device.

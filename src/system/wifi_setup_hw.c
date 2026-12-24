@@ -38,6 +38,7 @@
 #include "system/wifi_setup_net.h"
 #include "ui/control_lock.h"
 #include "update_mode.h"
+#include "util/https_setup.h"
 #include "wifi_manager.h"
 #include <string.h>
 
@@ -89,6 +90,13 @@ static ws_bt_t hw_bt_restore(bool joined) {
     // check below counts what they took, as it does when the Networking menu turns Bluetooth
     // on beside Wi-Fi.
     if (joined) wifi_manager_tick();
+    // The setup's server task was only asked to go (hw_serve_stop): until it has, its stack and
+    // buffers (about 9 KB) would count as taken below. Usually 0.1 to 0.2 s. Not with the motor on.
+    if (motor_output_speed() == 0) {
+        for (int i = 0; i < 30 && _serve_alive; i++)
+            vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(20)); // the idle task frees the stack
+    }
     // The check everybody goes through: BLUETOOTH_MIN_FREE_HEAP free, or it stays off.
     if (bluetooth_manager_start()) return WS_BT_SAME;
     ESP_LOGW(TAG, "Bluetooth did not start again");
@@ -240,6 +248,10 @@ static bool hw_ap_open(const char* ssid, const char* pass, uint8_t channel) {
         esp_wifi_start(); // as wifi_manager_init left it
         return false;
     }
+    // A phone that goes without a word (it followed another network, or lost this one when the channel
+    // moved) is counted as here for 300 s by default, and as long the screen would not show the code
+    // that brings it back. The open page asks every second, so 30 s cut nobody off.
+    esp_wifi_set_inactive_time(WIFI_IF_AP, 30);
     ESP_LOGI(TAG, "Setup network %s open on channel %u", ssid, (unsigned)channel);
     return true;
 }
@@ -309,10 +321,14 @@ static bool hw_sta_try(const char* ssid, const char* key) {
     return wifi_manager_try_connect(ssid, key) == ESP_OK;
 }
 
-static bool hw_sta_up(char ip[20], uint8_t* failure) {
+static bool hw_sta_up(char ip[WS_ADDRESS_SIZE], uint8_t* failure) {
     *failure = (uint8_t)wifi_manager_get_failure();
     if (wifi_manager_get_status() != WIFI_MANAGER_CONNECTED) return false;
-    strlcpy(ip, wifi_manager_get_local_ip(), 20);
+    // The web server does not run yet: its port as http_server.c will choose it.
+    uint16_t port = Config.use_ssl              ? https_setup_port(Config.websocket_port)
+                    : Config.websocket_port > 0 ? Config.websocket_port
+                                                : 80;
+    ws_page_address(ip, WS_ADDRESS_SIZE, wifi_manager_get_local_ip(), Config.use_ssl, port);
     return true;
 }
 

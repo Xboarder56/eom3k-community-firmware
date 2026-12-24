@@ -135,6 +135,8 @@ void test_wifi_setup_the_clock_may_wrap(void);
 void test_wifi_setup_each_setup_has_its_own_name_and_password(void);
 void test_wifi_setup_random_bytes_that_are_stuck_still_end(void);
 void test_wifi_setup_address_as_qr_text(void);
+void test_wifi_setup_the_control_pages_address(void);
+void test_wifi_setup_not_found_is_believed_later_than_a_wrong_password(void);
 void test_wifi_setup_input_is_checked(void);
 void test_wifi_setup_list_is_strongest_first_and_one_per_name(void);
 void test_wifi_setup_list_keeps_the_strongest_when_it_is_full(void);
@@ -1638,6 +1640,8 @@ int main(void) {
     RUN_TEST(test_wifi_setup_each_setup_has_its_own_name_and_password);
     RUN_TEST(test_wifi_setup_random_bytes_that_are_stuck_still_end);
     RUN_TEST(test_wifi_setup_address_as_qr_text);
+    RUN_TEST(test_wifi_setup_the_control_pages_address);
+    RUN_TEST(test_wifi_setup_not_found_is_believed_later_than_a_wrong_password);
     RUN_TEST(test_wifi_setup_input_is_checked);
     RUN_TEST(test_wifi_setup_list_is_strongest_first_and_one_per_name);
     RUN_TEST(test_wifi_setup_list_keeps_the_strongest_when_it_is_full);
