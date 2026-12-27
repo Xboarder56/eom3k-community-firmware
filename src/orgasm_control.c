@@ -616,6 +616,28 @@ static void _take_pressure(uint16_t reading) {
     arousal_state.last_value = p_check;
 }
 
+/**
+ * EVT_ROUND_START is due: automatic mode has started the motor. Set by whatever starts it (any task),
+ * sent by the control step once the motor runs, so that a slow handler does not hold up the start and
+ * no event comes from inside a plugin's handler. Every other change of the mode takes it back.
+ */
+typedef enum { ROUND_NONE, ROUND_FIRST, ROUND_AFTER_PAUSE } round_due_t;
+static uint8_t round_due;
+
+static void _set_round_due(round_due_t due) {
+    __atomic_store_n(&round_due, (uint8_t)due, __ATOMIC_RELAXED);
+}
+
+static void _report_round_if_due(void) {
+    uint8_t due = __atomic_exchange_n(&round_due, ROUND_NONE, __ATOMIC_RELAXED);
+    // A stop or another mode since: no round.
+    if (due == ROUND_NONE || motor_output_stopped() ||
+        output_state.output_mode != OC_AUTOMAITC_CONTROL) {
+        return;
+    }
+    event_manager_dispatch(EVT_ROUND_START, NULL, due == ROUND_AFTER_PAUSE ? 1 : 0);
+}
+
 // A speed that automatic mode has worked out, unless the motor has changed hands since `seen` was
 // read from handovers.
 static void _set_automatic_speed(uint32_t seen, float speed) {
@@ -729,6 +751,7 @@ static void orgasm_control_updateMotorSpeed() {
             output_state.control_state = OC_STATE_RESUMING;
             output_state.resume_start_ms = now_ms;
             speed = controller->start();
+            _set_round_due(ROUND_AFTER_PAUSE);
             ESP_LOGD(TAG, "COOLDOWN -> RESUMING");
         }
         break;
@@ -760,6 +783,7 @@ static void orgasm_control_updateMotorSpeed() {
 
     _set_automatic_speed(seen, speed);
     _drive_motor();
+    _report_round_if_due();
 }
 
 orgasm_output_mode_t orgasm_control_get_output_mode(void) {
@@ -1386,6 +1410,7 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     // A plugin that takes the motor ends the pause after a denial.
     if (mode == OC_PLUGIN_CONTROL) output_state.control_state = OC_STATE_RESUMING;
 
+    if (mode != old) _set_round_due(ROUND_NONE);
     // Entering automatic (from manual or plugin control) restarts the vibration mode, so edging
     // never resumes with a stale cooldown or ramp left over from before a plugin took control.
     // From manual, a pause that is not over yet goes on: the control step starts the vibration mode
@@ -1400,6 +1425,7 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
         if (mode != OC_PLUGIN_CONTROL) _set_automatic_speed(seen, controller->start());
         output_state.control_state = OC_STATE_RESUMING;
         output_state.resume_start_ms = esp_timer_get_time() / 1000UL;
+        if (mode == OC_AUTOMAITC_CONTROL) _set_round_due(ROUND_FIRST);
     } else if (old != OC_MANUAL_CONTROL && mode == OC_MANUAL_CONTROL) {
         const vibration_mode_controller_t* controller = orgasm_control_getVibrationMode();
         controller->stop();

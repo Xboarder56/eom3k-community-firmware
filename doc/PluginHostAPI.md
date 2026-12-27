@@ -171,6 +171,23 @@ A 1 that stays says that the firmware cannot pulse. When automatic mode starts, 
 motor, sets 0 and keeps it (`request_motor_control`, `set_motor_speed(0)`). It must not give it back in
 the same handler: before 2.1.3 the motor then runs on at its old speed.
 
+## `round_start`: automatic mode starts the motor (since 2.1.3)
+
+The event `round_start` comes when automatic mode has started the motor, once for each round:
+
+| Argument | When |
+| --- | --- |
+| `0` | Automatic mode was switched on, by the user, a client or a plugin (`start_automatic_control`) |
+| `1` | The pause after a denial is over and the motor starts again |
+
+- It comes at the control step after the start, with the motor already running, and after `mode_set` 1 (for
+  `ble_driver` plugins the order of the two is not fixed).
+- MANUAL and AUTO during a pause: the pause goes on, and the round then begins with `1`.
+- None if the motor was stopped or taken before that step. None in manual mode or while a plugin has the motor.
+- `ble_driver` plugins get it too. WebSocket clients do not: `readings` has the same in `ctl`.
+- Up to 2.1.3-rc.3 there was no such event: a plugin had to watch `get_motor_speed` for the motor going on.
+- It is not `edge_start`, which says that a squeeze has become a sustained clench.
+
 ## The knob while a plugin has the motor (since 2.1.3)
 
 In plugin mode a turn of the knob on the main screen comes to the plugins as the event `knob_turn`, with the

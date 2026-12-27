@@ -41,7 +41,17 @@ int64_t control_test_time(void) {
 
 static int told;  // speed_change: what the toys have
 static int tells; // how often
+static int rounds, rounds_after_pause; // round_start
+static uint8_t round_out;              // the motor when it came
+static void (*on_round)(void);
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
+    if (event == EVT_ROUND_START) {
+        rounds++;
+        rounds_after_pause += arg;
+        round_out = motor_test_out();
+        if (on_round != NULL) on_round();
+        return;
+    }
     if (event != EVT_SPEED_CHANGE) return;
     told = arg;
     tells++;
@@ -337,6 +347,80 @@ void test_motor_control_a_plugins_stop_in_a_control_step_counts(void) {
             done();
         }
     }
+}
+
+static void check_rounds(int all, int after_pause, const char* when) {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(all, rounds, when);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(after_pause, rounds_after_pause, when);
+}
+// As a denial leaves it.
+static void pause_begins(void) {
+    output_state.control_state = OC_STATE_COOLDOWN;
+    output_state.cooldown_start_ms = motor_test_clock() / 1000;
+    output_state.cooldown_jitter_ms = 0;
+    output_state.motor_speed = 0;
+    motor_output_lock();
+    motor_output_set(0);
+    motor_output_unlock();
+}
+void test_motor_control_round_start(void) {
+    begin();
+    on_round = NULL;
+    rounds = rounds_after_pause = 0;
+    orgasm_control_set_motor_speed(120);
+    steps(10);
+    check_rounds(0, 0, "manual mode");
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    check_rounds(0, 0, "before the control step");
+    steps(1);
+    check_rounds(1, 0, "automatic mode on");
+    TEST_ASSERT_EQUAL_UINT8(200, round_out); // the motor runs when it comes
+    steps(50);
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    steps(5);
+    check_rounds(1, 0, "once, also when automatic mode is set again");
+
+    pause_begins();
+    steps(100); // 2.8 s of 5
+    check_rounds(1, 0, "in the pause");
+    steps(100);
+    check_rounds(2, 1, "the pause is over");
+    TEST_ASSERT_EQUAL_UINT8(200, round_out);
+
+    pause_begins();
+    steps(20);
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    steps(5);
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    steps(20);
+    check_rounds(2, 1, "MANUAL and AUTO in a pause: it goes on");
+    steps(200);
+    check_rounds(3, 2, "and ends");
+
+    // Stopped, or taken by a plugin, before the control step: no round.
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    orgasm_control_stop();
+    steps(5);
+    orgasm_control_user_input(STOP_INPUT_BUTTON, 0);
+    steps(5);
+    check_rounds(3, 2, "a stop before the first step");
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    steps(5);
+    check_rounds(3, 2, "a plugin before the first step");
+    TEST_ASSERT_TRUE(orgasm_control_start_automatic_control());
+    steps(5);
+    check_rounds(4, 2, "a plugin starts automatic mode");
+
+    // A handler that stops, or takes the motor, at once.
+    on_round = orgasm_control_stop;
+    pause_begins();
+    steps(200);
+    check_rounds(5, 3, "a stop in its handler");
+    check_off();
+    on_round = NULL;
+    done();
 }
 
 void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void) {

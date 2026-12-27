@@ -89,6 +89,16 @@ static inline void actions_register_all(void) {
     mta_register_event("orgasm_permit", "arousal:read");
 
     /**
+     * Fires when automatic mode has started the motor: the first round after it was switched on (0), and
+     * each time the pause after a denial is over (1). BLE drivers get it too. Not in manual mode or
+     * while a plugin has the motor. Since 2.1.3 (rc.4).
+     * @event round_start
+     * @module motor
+     * @payload after_pause:int 0 automatic mode was switched on, 1 the motor starts again after a pause
+     */
+    mta_register_event("round_start", NULL);
+
+    /**
      * Fires when orgasm detection starts tracking a sustained clench (detection goes from idle
      * to sustained). Only while orgasm detection is armed.
      * @event edge_start
