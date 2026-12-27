@@ -13,6 +13,7 @@
     X(EVT_CONFIG_CHANGED);                                                                         \
     X(EVT_USER_STOP);                                                                              \
     X(EVT_SENSOR_FAULT);                                                                           \
+    X(EVT_KNOB_TURN);                                                                              \
     X(EVT_TICK);
 
 #endif

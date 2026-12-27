@@ -30,6 +30,8 @@ extern uint32_t host_phone_question; /* the phone that asks "Allow this phone?",
 extern int host_phone_answer;     /* what it was answered: 1 allowed, 0 refused, -1 nothing */
 extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */
+extern int host_knob_events, host_knob_steps; /* turns of the knob sent to the plugins (EVT_KNOB_TURN) */
+extern int host_pulse_bpm;     /* a plugin pulses the motor, 0: none */
 extern bool host_recording;
 extern bool host_wifi_connected;
 extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_err_t), and why (wifi_join_failure_t) */

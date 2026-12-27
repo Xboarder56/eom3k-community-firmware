@@ -155,6 +155,11 @@ static ui_render_flag_t on_loop(void* arg) {
     if (pause != shown_pause) render = RENDER;
     shown_pause = pause;
 
+    static int shown_bpm;
+    int bpm = motor_output_pulse().bpm;
+    if (bpm != shown_bpm) render = RENDER;
+    shown_bpm = bpm;
+
     // Clear notices
     if (state.arousal_change_notice_ms > 0 && millis > state.arousal_change_notice_ms) {
         state.arousal_change_notice_ms = 0;
@@ -225,22 +230,29 @@ static void _draw_inflation(u8g2_t* d, uint8_t title_right) {
 
 static void _draw_status(u8g2_t* d, orgasm_output_mode_t mode) {
     const char* title;
-    char paused[24];
+    char text[24];
     int pause = _pause_seconds();
     if (pause >= 0) {
         // The motor starts again by itself after this.
         if (pause > 0) {
-            snprintf(paused, sizeof(paused), _("Paused %d s"), pause);
+            snprintf(text, sizeof(text), _("Paused %d s"), pause);
         } else {
-            strlcpy(paused, _("Paused"), sizeof(paused));
+            strlcpy(text, _("Paused"), sizeof(text));
         }
-        title = paused;
+        title = text;
     } else if (mode == OC_AUTOMAITC_CONTROL) {
         title = _("Auto Edging");
     } else if (mode == OC_MANUAL_CONTROL) {
         title = _("Manual");
     } else if (mode == OC_PLUGIN_CONTROL) {
-        title = _("Plugin Control");
+        // While it pulses the motor: the rhythm, which the knob may change (EVT_KNOB_TURN).
+        int bpm = motor_output_pulse().bpm;
+        if (bpm > 0) {
+            snprintf(text, sizeof(text), _("Plugin %d BPM"), bpm);
+            title = text;
+        } else {
+            title = _("Plugin Control");
+        }
     } else {
         title = "---";
     }
@@ -489,6 +501,9 @@ static ui_render_flag_t on_encoder(int delta, void* arg) {
         state.arousal_change_notice_ms = millis + CHANGE_NOTICE_DELAY_MS;
         return RENDER;
     }
+
+    // Plugin control: the knob is the plugin's, if it wants it. Nothing here touches the motor.
+    if (mode == OC_PLUGIN_CONTROL && delta != 0) event_manager_dispatch(EVT_KNOB_TURN, NULL, delta);
 
     return NORENDER;
 }

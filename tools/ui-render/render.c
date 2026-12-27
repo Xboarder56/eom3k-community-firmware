@@ -343,7 +343,7 @@ bool _config_defs(enum _config_def_operation op, cJSON* root, config_t* cfg, con
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config); Config.remote_update_url = (char*)REMOTE_UPDATE_URL; host_config_full = false;
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1;
+    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1; host_pulse_bpm = 0;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -624,6 +624,29 @@ static void check_right_label(void) {
         if (host_mode != 0) PROBLEM("the right button does not switch from mode %d to manual", m);
     }
     if (memcmp(label[0], label[1], sizeof label[0])) PROBLEM("plugin control: the right button does the same as in automatic mode but reads differently");
+    reset_device();
+}
+
+/* Plugin control: the knob goes to the plugins and changes nothing by itself; the title is the rhythm of the
+ * plugin's pulses. In the other modes, in a menu and while locked the plugins do not hear of it. */
+static void check_plugin_knob(void) {
+    uint8_t plain[1024], rhythm[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    for (int m = 0; m <= 2; m++) {
+        reset_device(); open_main_screen(); host_mode = m; host_motor = 100; int limit = Config.sensitivity_threshold; host_knob_events = host_knob_steps = 0;
+        turn(3); turn(-1);
+        if (m < 2 && host_knob_events) PROBLEM("mode %d: a turn of the knob is sent to the plugins", m);
+        if (m == 2 && (host_knob_events != 2 || host_knob_steps != 2)) PROBLEM("plugin control: 2 turns of the knob came as %d events, %d steps", host_knob_events, host_knob_steps);
+        if (m == 2 && (host_motor != 100 || Config.sensitivity_threshold != limit || host_mode != 2)) PROBLEM("plugin control: the knob changes the motor, the limit or the mode by itself");
+    }
+    host_knob_events = 0; control_lock_engage("test"); turn(2); control_lock_release(); if (host_knob_events) PROBLEM("locked: a turn of the knob is sent to the plugins");
+    ui_toast("%s", "Message"); turn(2); if (host_knob_events) PROBLEM("a message is open: a turn of the knob is sent to the plugins"); dismiss_toast();
+    click(EOM_HAL_BUTTON_BACK); turn(2); if (host_knob_events) PROBLEM("a menu is open: a turn of the knob is sent to the plugins");
+    reset_device(); open_main_screen(); host_mode = 2; host_motor = 255; host_arousal_still = true; run_ms(15000); ui_redraw_all(); run_ms(100); memcpy(plain, buf, sizeof plain);
+    host_pulse_bpm = 120; run_ms(100); memcpy(rhythm, buf, sizeof rhythm); shot("main-screen", "Main screen", "Main screen  a plugin pulses the motor");
+    if (!memcmp(plain, rhythm, sizeof plain)) PROBLEM("plugin control: the rhythm is not shown");
+    host_pulse_bpm = 121; run_ms(100); if (!memcmp(rhythm, buf, sizeof rhythm)) PROBLEM("plugin control: another rhythm is not shown");
+    host_pulse_bpm = 1000; check_drawn("the fastest rhythm");
+    host_pulse_bpm = 0; run_ms(100); if (memcmp(plain, buf, sizeof plain)) PROBLEM("plugin control: the rhythm stays after the pulses");
     reset_device();
 }
 
@@ -1607,6 +1630,7 @@ int main(int argc, char** argv) {
         check_idle_screen();
         check_sensor_fault();
         check_right_label();
+        check_plugin_knob();
         check_bars();
         check_pause();
         check_hold();

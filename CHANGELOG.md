@@ -65,7 +65,8 @@ Edge-o-Matic 3000 firmware. Please report problems on this repository, not to Ma
   Ramp/Stop.
 - **Calibrate Limit on the web page** (Live page), also without Limit Scaling.
 - **Pulses for a valve on the motor output,** up to 1000 beats a minute. Only if a plugin asks for them
-  (SeriousKit Pulse). Untested on hardware.
+  (SeriousKit Pulse; from its version 0.3.1 the knob sets the rhythm in manual mode). One user has run it in
+  automatic mode; manual mode is untested on hardware.
 - **Phone Link, experimental:** control over Bluetooth, without Wi-Fi, from Chrome on an Android phone, or
   Chrome or Edge on a computer. Not on iPhones. Off by default (Networking > Phone Link, with Bluetooth on).
   - The page: <https://xboarder56.github.io/eom3k-community-firmware/start/> (release candidates:
@@ -270,6 +271,9 @@ of it with the firmware's own code, and not yet tried on a device.
   - They end with the motor off: with every stop, and when their plugin is turned off, removed or keeps
     failing, or another one takes the motor. Only the plugin itself can go over to a steady motor.
   - Toys and wired accessories get the average speed, not the beats.
+  - In plugin control the screen's title is the rhythm ("Plugin 120 BPM").
+- **The knob works in plugin control,** if the plugin wants it: SeriousKit Pulse 0.3.1 changes its rhythm with
+  it. Before, it did nothing there. New in rc.4.
 - **Wi-Fi networks without a password:** leave the password empty, or press "No password" at WiFi Password on
   the web page. **Anyone nearby can then open the control page and run the motor.** With a password set, the
   device never joins an open or weaker network of the same name.
@@ -518,6 +522,7 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - **New:** `set_motor_pulse` switches the motor output on and off, 20 to 1000 beats a minute, and
   `get_motor_pulse` reads it. **`end_motor_pulse` leaves the motor steadily on:** for a valve end the session
   instead.
+- **New:** the event `knob_turn`, with the steps turned, while a plugin has the motor.
 - **New:** `set_motor_scale` (0 to 100 %) lowers automatic mode's speed for the rest of a session,
   `get_motor_scale` reads it. It can only lower; the limit and every stop work as before.
 - **Toy plugins get `mode_set` and `user_stop`,** so that one with a pattern of its own can end it on STOP.

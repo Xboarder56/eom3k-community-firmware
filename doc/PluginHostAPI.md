@@ -149,10 +149,13 @@ speed times `duty`): a toy cannot follow the beats, and at the full speed it wou
 the motor does. `speed_change` comes when the average changes, not with the beats. A recording names
 the rhythm in its `events` column ([Configuration.md](Configuration.md)).
 
+The device's main screen has the rhythm as its title in plugin mode ("Plugin 120 BPM").
+
 If the machine moves the sensor with every beat, the device can take beats for squeezes. Nobody has
 measured this yet.
 
-Not yet tried on a device. Older firmware does not have these functions: calling one there is an
+One user has run a valve with it in automatic mode, on 2.1.3-rc.3, and says it works as expected;
+nobody has measured it. Older firmware does not have these functions: calling one there is an
 error, which ends the handler and leaves the motor running steadily. A plugin for a valve has to find
 out before a session, once, for example in `tick`:
 
@@ -167,6 +170,27 @@ end
 A 1 that stays says that the firmware cannot pulse. When automatic mode starts, the plugin then takes the
 motor, sets 0 and keeps it (`request_motor_control`, `set_motor_speed(0)`). It must not give it back in
 the same handler: before 2.1.3 the motor then runs on at its old speed.
+
+## The knob while a plugin has the motor (since 2.1.3)
+
+In plugin mode a turn of the knob on the main screen comes to the plugins as the event `knob_turn`, with the
+steps turned: above 0 clockwise, below 0 the other way. The firmware itself does nothing with it then. (Up to
+2.1.3-rc.3 the knob did nothing at all in plugin mode.)
+
+- Every feature plugin gets it, not only the one that has the motor. One that does not drive the motor at that
+  moment must leave it alone. `ble_driver` plugins do not get it.
+- Not in manual mode (the knob sets the speed) or automatic mode (it sets the Arousal Limit), nor while the
+  controls are locked, or a menu or a message is open. A message that a plugin shows (`notify`) takes the knob too.
+- Let a turn down to nothing switch the motor off, as in manual mode, and never let a turn start a motor that
+  something else has stopped.
+
+```json
+"events": {
+  "knob_turn": {"args": ["steps"], "actions": [{"log": "$steps"}]}
+}
+```
+
+Older firmware never sends it, and loads a plugin that has a handler for it.
 
 ## Losing the motor (since 2.1.3)
 

@@ -1,6 +1,7 @@
 /* The EOM HAL calls the UI makes: a 128x64 u8g2 frame buffer, the button and knob handlers, and
  * a few readings. Anything else in eom-hal.h is auto-stubbed (returns 0) if something calls it. */
 #include "host.h"
+#include "system/motor_output.h"
 #include <time.h>
 int64_t host_clock_us = 5000000;
 u8g2_t host_display;
@@ -23,6 +24,8 @@ uint8_t host_buttons;
 WEAK uint8_t eom_hal_get_button_state(void) { return host_buttons; }
 WEAK const char* eom_hal_get_device_serial_const(void) { return "HOST-RENDER"; }
 WEAK uint8_t motor_output_speed(void) { return host_motor; } /* system/motor_output.h: what the screens show */
+int host_pulse_bpm;
+WEAK motor_output_pulse_t motor_output_pulse(void) { return (motor_output_pulse_t){ .bpm = (uint16_t)host_pulse_bpm, .duty = host_pulse_bpm ? 50 : 0 }; }
 WEAK void eom_hal_set_motor_speed(uint8_t s) { host_motor = s; }
 int host_sensitivity = -1, host_led_brightness = -1;
 WEAK void eom_hal_set_sensor_sensitivity(uint8_t s) { host_sensitivity = s; }

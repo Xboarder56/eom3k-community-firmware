@@ -132,6 +132,17 @@ static inline void actions_register_all(void) {
      */
     mta_register_event("sensor_fault", NULL);
 
+    /**
+     * Fires when the knob is turned on the main screen while a plugin has the motor (plugin mode).
+     * Every plugin gets it: one that does not have the motor leaves it alone. Not in manual or
+     * automatic mode, where the knob sets the speed or the limit, nor while the controls are locked
+     * or a menu or message is open. Not sent to BLE drivers. Since 2.1.3 (rc.4).
+     * @event knob_turn
+     * @module system
+     * @payload steps:int How far, clockwise above 0, counter-clockwise below 0
+     */
+    mta_register_event("knob_turn", NULL);
+
     // BLE driver events (emitted directly by plugin_driver.c)
 
     /**

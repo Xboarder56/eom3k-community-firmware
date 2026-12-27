@@ -20,7 +20,8 @@ On the main screen (the one with the arousal bar):
   STOP to stop it. (A motor that a plugin switches on and off in pulses goes off, since 2.1.3.) If you
   go back to AUTO before the pause after a stop is over, the motor stays off for the rest of it.
 - **Turning the knob** sets the motor speed in manual mode, and the Arousal Limit in automatic
-  mode.
+  mode. In plugin control it belongs to the plugin: SeriousKit Pulse changes its rhythm with it, others
+  may do nothing. While a plugin pulses the motor, the title is the rhythm ("Plugin 120 BPM").
 
 After automatic mode has stopped the motor at the limit, the title reads **"Paused 3 s"**: the motor
 starts again by itself when the time is up (Cooldown Delay plus Cooldown Jitter; a squeeze that takes arousal
