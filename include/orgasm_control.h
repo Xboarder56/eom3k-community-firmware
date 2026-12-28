@@ -177,6 +177,13 @@ void orgasm_control_resume_control(void);
 
 orgasm_output_mode_t orgasm_control_get_output_mode(void);
 void orgasm_control_set_output_mode(orgasm_output_mode_t mode);
+/**
+ * A person starts automatic mode: the device's AUTO button, or a client's setMode (the web page, an
+ * app, a phone; `client`). As orgasm_control_set_output_mode, and plugins are told that it was a
+ * person (EVT_SESSION_START), if automatic mode was off and is on now. Never for a plugin: that is
+ * orgasm_control_start_automatic_control(). Any task.
+ */
+void orgasm_control_start_session(bool client);
 /** Set the knob LED to the colour of the current mode again, after something else has used it. */
 void orgasm_control_refresh_led(void);
 const char* orgasm_control_get_output_mode_str(void);

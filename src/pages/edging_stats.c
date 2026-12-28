@@ -467,7 +467,7 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
         orgasm_output_mode_t mode = orgasm_control_get_output_mode();
 
         if (mode == OC_MANUAL_CONTROL) {
-            orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+            orgasm_control_start_session(false);
             // The control loop stops it again at its next step (orgasm_control.c,
             // _sensor_fault_step) and only logs that: say why, or the button seems dead.
             if (orgasm_control_sensor_fault()) {

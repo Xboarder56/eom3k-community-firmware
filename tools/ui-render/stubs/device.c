@@ -13,6 +13,7 @@ void host_wait(void) { host_waits++; snprintf(host_wait_text, sizeof host_wait_t
 WEAK void orgasm_control_stop_before_wait(void) { host_motor = 0; host_mode = 0; host_toy = 0; }
 WEAK OC orgasm_control_get_output_mode(void) { return host_mode; }
 WEAK void orgasm_control_set_output_mode(OC m) { host_mode = m; }
+WEAK void orgasm_control_start_session(bool client) { (void)client; host_mode = 1; }
 WEAK bool orgasm_control_session_running(void) { return host_mode != 0 || host_motor > 0; }
 WEAK uint16_t orgasm_control_get_last_pressure(void) { return host_pressure; }
 WEAK uint16_t orgasm_control_get_average_pressure(void) { return host_pressure; }

@@ -522,8 +522,9 @@ What is told in the past tense went wrong up to 2.1.2 and is fixed.
 - **New:** `set_motor_pulse` switches the motor output on and off, 20 to 1000 beats a minute, and
   `get_motor_pulse` reads it. **`end_motor_pulse` leaves the motor steadily on:** for a valve end the session
   instead.
-- **New:** the event `round_start` when automatic mode starts the motor: 0 when it is switched on, 1 after each
-  pause. The event `knob_turn`, with the steps turned, while a plugin has the motor. Both from rc.4 on.
+- **New events:** `session_start` when a person starts automatic mode, not when a plugin does; `round_start` when
+  automatic mode starts the motor, 0 when it is switched on, 1 after each pause; `knob_turn`, with the steps
+  turned, while a plugin has the motor. From rc.4 on.
 - **New:** `set_motor_scale` (0 to 100 %) lowers automatic mode's speed for the rest of a session,
   `get_motor_scale` reads it. It can only lower; the limit and every stop work as before.
 - **Toy plugins get `mode_set` and `user_stop`,** so that one with a pattern of its own can end it on STOP.

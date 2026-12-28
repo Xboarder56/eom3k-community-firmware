@@ -58,7 +58,11 @@ cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client)
         if (_stopped_by_phone(response, client)) return CMD_FAIL;
         // Automatic or plugin control ends a stop (doc: "stop"); manual keeps it.
         orgasm_control_user_input(STOP_INPUT_SET_MODE, mode);
-        orgasm_control_set_output_mode(mode);
+        if (mode == OC_AUTOMAITC_CONTROL) {
+            orgasm_control_start_session(true);
+        } else {
+            orgasm_control_set_output_mode(mode);
+        }
         // Phone Link: another client's mode ends "the phone drives" (doc/BLE.md 10).
         phone_link_mode_command(client, mode == OC_MANUAL_CONTROL);
         _stop_wins(stops);

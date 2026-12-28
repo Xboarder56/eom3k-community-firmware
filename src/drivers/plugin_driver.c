@@ -399,6 +399,8 @@ static void plugin_driver_dispatch_event(const char* event, int event_arg_int) {
         plugin_event = "edge_start";
     } else if (strcmp(event, "EVT_ROUND_START") == 0) {
         plugin_event = "round_start";
+    } else if (strcmp(event, "EVT_SESSION_START") == 0) {
+        plugin_event = "session_start";
     }
 
     if (!plugin_event) return;
@@ -477,6 +479,7 @@ void plugin_driver_init(void) {
     event_manager_register_handler(EVT_ORGASM_START, plugin_driver_event_handler, NULL);
     event_manager_register_handler(EVT_EDGE_START, plugin_driver_event_handler, NULL);
     event_manager_register_handler(EVT_ROUND_START, plugin_driver_event_handler, NULL);
+    event_manager_register_handler(EVT_SESSION_START, plugin_driver_event_handler, NULL);
 }
 
 static bool try_claim(peer_t* peer) {

@@ -171,6 +171,18 @@ A 1 that stays says that the firmware cannot pulse. When automatic mode starts, 
 motor, sets 0 and keeps it (`request_motor_control`, `set_motor_speed(0)`). It must not give it back in
 the same handler: before 2.1.3 the motor then runs on at its old speed.
 
+## `session_start`: a person starts automatic mode (since 2.1.3)
+
+`mode_set` 1 does not say who switched automatic mode on: a plugin that starts it again after a rest of its own
+(`start_automatic_control`) sends it too. `session_start` comes only when a person did it: argument `0` for the
+device's AUTO button, `1` for the web page, an app or a phone. It comes after `mode_set` 1.
+
+- Begin with it whatever belongs to a new session: a game, a lock, a count, a time limit. With `mode_set` 1 such a
+  thing begins again after every rest of another plugin.
+- None if automatic mode was on already, or could not be started (a firmware update is running).
+- `ble_driver` plugins get it too. WebSocket clients do not.
+- Older firmware, 2.1.3-rc.3 included, never sends it.
+
 ## `round_start`: automatic mode starts the motor (since 2.1.3)
 
 The event `round_start` comes when automatic mode has started the motor, once for each round:

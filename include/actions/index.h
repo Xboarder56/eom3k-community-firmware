@@ -89,6 +89,17 @@ static inline void actions_register_all(void) {
     mta_register_event("orgasm_permit", "arousal:read");
 
     /**
+     * Fires when a person starts automatic mode: with the device's AUTO button (0), or from the web
+     * page, an app or a phone (1). It comes after mode_set 1. Not when a plugin starts it
+     * (start_automatic_control), which sends mode_set 1 only, nor when it was on already. BLE drivers get
+     * it too. Since 2.1.3 (rc.4).
+     * @event session_start
+     * @module system
+     * @payload client:int 0 the device's button, 1 the web page, an app or a phone
+     */
+    mta_register_event("session_start", NULL);
+
+    /**
      * Fires when automatic mode has started the motor: the first round after it was switched on (0), and
      * each time the pause after a denial is over (1). BLE drivers get it too. Not in manual mode or
      * while a plugin has the motor. Since 2.1.3 (rc.4).

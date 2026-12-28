@@ -1330,6 +1330,14 @@ void orgasm_control_set_output_mode(orgasm_output_mode_t mode) {
     _change_mode(mode, NULL, NULL);
 }
 
+void orgasm_control_start_session(bool client) {
+    bool was_on = output_state.output_mode == OC_AUTOMAITC_CONTROL;
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    // Not started: a firmware update runs. After EVT_MODE_SET, which the line above sends.
+    if (was_on || output_state.output_mode != OC_AUTOMAITC_CONTROL) return;
+    event_manager_dispatch(EVT_SESSION_START, NULL, client ? 1 : 0);
+}
+
 /**
  * The pause after a denial goes on in manual mode, by the clock: whether some of it is left when
  * automatic mode starts again (MANUAL or STOP, then AUTO). As up to 1.2.0, but with the motor off.

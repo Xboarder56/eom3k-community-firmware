@@ -41,10 +41,16 @@ int64_t control_test_time(void) {
 
 static int told;  // speed_change: what the toys have
 static int tells; // how often
+static int sessions, last_session = -1; // session_start
 static int rounds, rounds_after_pause; // round_start
 static uint8_t round_out;              // the motor when it came
 static void (*on_round)(void);
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
+    if (event == EVT_SESSION_START) {
+        sessions++;
+        last_session = arg;
+        return;
+    }
     if (event == EVT_ROUND_START) {
         rounds++;
         rounds_after_pause += arg;
@@ -347,6 +353,35 @@ void test_motor_control_a_plugins_stop_in_a_control_step_counts(void) {
             done();
         }
     }
+}
+
+void test_motor_control_session_start(void) {
+    begin();
+    sessions = 0;
+    orgasm_control_start_session(false);
+    TEST_ASSERT_EQUAL_INT(OC_AUTOMAITC_CONTROL, orgasm_control_get_output_mode());
+    TEST_ASSERT_EQUAL_INT(1, sessions);
+    TEST_ASSERT_EQUAL_INT(0, last_session);
+    steps(5);
+    orgasm_control_start_session(true);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, sessions, "on already");
+
+    // A plugin's rest and its own start: no session of a person's.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    steps(2);
+    TEST_ASSERT_TRUE(orgasm_control_start_automatic_control());
+    steps(2);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, sessions, "a plugin starts automatic mode");
+
+    // From a plugin's turn, by a person.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    orgasm_control_start_session(true);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, sessions, "a person ends a plugin's turn with AUTO");
+    TEST_ASSERT_EQUAL_INT(1, last_session);
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    TEST_ASSERT_TRUE(orgasm_control_start_automatic_control());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, sessions, "a plugin starts it from manual mode");
+    done();
 }
 
 static void check_rounds(int all, int after_pause, const char* when) {
