@@ -64,6 +64,8 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 - Plugins on the web page: install them, update them, change their settings.
 - WiFi Setup: scan the code on the device's screen with a phone and choose your network. (not tried on a
   device)
+- For apps: search for and connect Bluetooth toys and wired accessories over the WebSocket. (not tried on a
+  device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Phone Link: control from a phone over Bluetooth, without Wi-Fi. Chrome on Android, not iPhones.
   [How to use it](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md#phone-link-experimental). (experimental, off by default)
