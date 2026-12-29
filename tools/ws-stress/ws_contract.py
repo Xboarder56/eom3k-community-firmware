@@ -65,6 +65,11 @@ restarts the device or touches files (the feature checks below say where they do
   values, also asked from three connections at once. Read-only, unless --reset-gap: then it
   also checks resetControlGap, which starts the longest-control-gap figure afresh.
     python ws_contract.py <device-ip> --diag [--reset-gap]
+  Accessories check (firmware with "bluetoothScan" and "accessoryPort"): the shapes, what is
+  refused, and one Bluetooth search of a few seconds, which it stops. It connects and disconnects
+  nothing and does not search the accessory port, so it needs neither a toy nor an accessory. With
+  the motor on or a session running it only checks that the device refuses, and changes nothing.
+    python ws_contract.py <device-ip> --accessories
 """
 
 import argparse
@@ -1284,6 +1289,77 @@ async def clients(url):
     return check.ok
 
 
+def accessory_scan_problem(reply):
+    """What is wrong with a bluetoothScan or accessoryScan status, or ''."""
+    if set(reply) - {"nonce"} != {"scanning", "ended", "devices", "connection"}:
+        return f"members {sorted(reply)}"
+    if not isinstance(reply["scanning"], bool) or (reply["scanning"] and reply["ended"] is not None):
+        return "scanning, ended"
+    devices = reply["devices"]
+    if len(devices) > 16 or len({d.get("address") for d in devices}) != len(devices):
+        return "more than 16 devices, or one twice"
+    if not all(isinstance(d.get("name"), str) and isinstance(d.get("address"), str) for d in devices):
+        return "a device without name or address"
+    c = reply["connection"]
+    if c is not None and not all(isinstance(c.get(k), str) for k in ("name", "address", "state")):
+        return "connection"
+    return ""
+
+
+async def accessories(url):
+    check = Checks()
+    async with websockets.connect(url, open_timeout=5, max_size=2**20) as ws:
+        features = (await ask(ws, "info")).get("features", [])
+        if not check("info.features has bluetoothScan and accessoryPort",
+                     "bluetoothScan" in features and "accessoryPort" in features, features):
+            return False
+
+        # Names and addresses are not printed: they are those of devices nearby.
+        for scan in ("bluetoothScan", "accessoryScan"):
+            problem = accessory_scan_problem(await ask(ws, scan, {"action": "status"}))
+            check(f"{scan} status", not problem, problem)
+            for bad in (None, {"action": "begin"}, {"action": 1}):
+                code = (await ask(ws, scan, bad)).get("code")
+                check(f"{scan} {json.dumps(bad)} is refused", code == "invalid_argument", code)
+        for command in ("bluetoothConnect", "bluetoothDisconnect", "accessoryConnect"):
+            code = (await ask(ws, command, {"address": 7})).get("code")
+            check(f"{command} without a text is refused", code == "invalid_argument", code)
+        code = (await ask(ws, "bluetoothDisconnect", {"address": "00:00:00:00:00:00"})).get("code")
+        check("bluetoothDisconnect of nothing: not_found", code == "not_found", code)
+        listed = (await ask(ws, "accessoryList")).get("devices")
+        check("accessoryList: name, address and answers",
+              isinstance(listed, list) and all(set(d) == {"name", "address", "answers"} for d in listed),
+              f"{len(listed or [])} registered")
+        bound = (await ask(ws, "getDevices")).get("devices", [])
+        check("getDevices has addresses", all({"name", "plugin", "address"} <= set(d) for d in bound),
+              f"{len(bound)} connected")
+
+        state = await ask(ws, "getState")
+        why = ("locked" if state["lock"]["locked"] else
+               "session_active" if state["mode"] != 0 or state["motor"] > 0 else
+               "" if state.get("btRunning") else "bluetooth_off")
+        code = (await ask(ws, "bluetoothConnect", {"address": "00:00:00:00:00:00"})).get("code")
+        check("bluetoothConnect of what was not found is refused",
+              code == why if why else code in ("not_found", "busy", "phone_slot"), code)
+        if (await ask(ws, "bluetoothScan", {"action": "status"}))["scanning"]:
+            print("  another client's search is running: not touched")
+            return check.ok
+        reply = await ask(ws, "bluetoothScan", {"action": "start"})
+        if why or reply.get("code"):
+            check("a search is refused now", reply.get("code") == (why or "busy"), reply.get("code"))
+            return check.ok
+        check("a search starts", reply.get("scanning") is True and reply.get("devices") == [], "")
+        await asyncio.sleep(3)
+        reply = await ask(ws, "bluetoothScan", {"action": "status"})
+        check("it runs", reply["scanning"] and not accessory_scan_problem(reply),
+              f"{len(reply['devices'])} found, ended {reply['ended']}")
+        t0 = time.monotonic()
+        reply = await ask(ws, "bluetoothScan", {"action": "stop"})
+        check("it stops", reply["scanning"] is False and reply["ended"] == "stopped",
+              f"{(time.monotonic() - t0) * 1000:.0f} ms")
+    return check.ok
+
+
 async def system_cmds(url, do_restart):
     import datetime
     import re
@@ -1482,6 +1558,7 @@ def main():
     g.add_argument("--clients", action="store_true")
     g.add_argument("--system", action="store_true")
     g.add_argument("--diag", action="store_true")
+    g.add_argument("--accessories", action="store_true")
     ap.add_argument("--restart", action="store_true", help="with --system: restart the device")
     ap.add_argument("--reset-gap", action="store_true",
                     help="with --diag: also check getState resetControlGap (clears the figure)")
@@ -1510,6 +1587,8 @@ def main():
         sys.exit(0 if asyncio.run(clients(url)) else 1)
     if a.diag:
         sys.exit(0 if asyncio.run(diag(url, a.reset_gap)) else 1)
+    if a.accessories:
+        sys.exit(0 if asyncio.run(accessories(url)) else 1)
     if a.system:
         sys.exit(0 if asyncio.run(system_cmds(url, a.restart)) else 1)
 

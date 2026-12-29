@@ -82,6 +82,10 @@ each answering JSON:
                                      device's own update finds; empty: nothing newer), fwbad=1 (the
                                      next new firmware does not start: the old one runs), fwback=1
                                      (it starts, but the old one is back before it kept itself)
+                                     accresult=<state> (how the next bluetoothConnect or
+                                     accessoryConnect ends: no_driver, failed, ...),
+                                     accwait=ms (connecting, or searching the port, takes that
+                                     long; default 1000)
     /_mock/drop                      close every WebSocket at once (as a Wi-Fi drop)
     /_mock/down?s=5                  drop them and refuse new ones for s seconds
     /_mock/log                       commands received, by name, and the last frames (_t: when
@@ -120,7 +124,7 @@ FEATURES = [
     "pluginRemove", "setTime", "configSave", "timeQuery", "restartReply", "configRestart", "stop",
     "calibrate", "inflation", "knobLight", "statePlugins", "pluginConfig",
     "configResult", "firmwareUpdate", "motorPulse", "logGetBinary",
-    "calibrateLimit",
+    "calibrateLimit", "bluetoothScan", "accessoryPort",
 ]
 CSV_HEADER = ("millis,pressure,avg_pressure,arousal,motor_speed,sensitivity_threshold,detect_state,"
               "detect_mode_used,baseline,sustained_ms,peak_count,last_interval_ms,events\n")
@@ -330,7 +334,10 @@ class Device:
                       "fail_next": None, "synced": False, "slowlog": 0, "nostop": False, "nostateplugins": False, "nopluginconfig": False, "btfail": False, "cores": "1,1,0", "cpu": "12,20,34,41,28,33,4,9", "plugingap": "30", "nosensorfault": False, "rtt": 0, "noload": None, "loadms": 0,
                       "calrest": 0, "calwarn": "", "nocalplain": False, "calfast": False, "calreject": "", "calclench": True, "savefail": False, "noconfigresult": False, "calnomem": False,
                       "failreads": 0, "toperror": "", "nofirmware": False, "fwpiece": 4, "fwprep": 300, "fwtrial": 30000,
-                      "fwend": "", "fwonline": "", "fwbad": False, "fwback": False}
+                      "fwend": "", "fwonline": "", "fwbad": False, "fwback": False, "accresult": "", "accwait": 1000}
+        # Accessories (bluetoothScan, accessoryScan): both searches, the connections, what is connected.
+        self.links = {w: {"since": None, "ended": None, "found": [], "connection": None, "due": 0.0} for w in ("bt", "port")}
+        self.toys, self.wired = [], []
         self.fwjob = None  # the firmware update under way (firmwareUpload, firmwareOnline)
         self.fwresult = None
         self.partition = "app0"
@@ -1076,11 +1083,127 @@ class Device:
             self.emit_event("mode_set", m, runMode=MODES[m])
             self.mark_row(["mode_manual", "mode_auto", "mode_plugin"][m])
 
+    # ---- accessories: as src/system/accessory_link.c ----
+    NEARBY = {"bt": [("LVS-Hush", "c0:11:22:33:44:5e"), ("47L121000", "c0:11:22:33:44:5f")],
+              "port": [("Mercury 1000", "50"), ("<Unknown 0x3C - 0>", "3c")]}
+    SEARCH_S = 30
+
+    def link_step(self):
+        """Brings searches and connections up to now."""
+        now, wait = time.monotonic(), self.hooks["accwait"] / 1000
+        for which, k in self.links.items():
+            if k["since"] is not None:
+                shown = int((now - k["since"]) / 0.4) if which == "bt" else 2 * (now - k["since"] >= wait)
+                k["found"] = self.NEARBY[which][:shown]
+                over = now - k["since"] >= (self.SEARCH_S if which == "bt" else wait)
+                why = "done" if over else "session_active" if self.session_active() and which == "bt" else None
+                if which == "bt" and not self.bt_running():
+                    why = "bluetooth_off"
+                if why:
+                    k["since"], k["ended"] = None, why
+            con = k["connection"]
+            if con and con["state"] == "connecting" and now >= k["due"]:
+                con["state"], self.hooks["accresult"] = self.hooks["accresult"] or "connected", ""
+                if con["state"] == "connected":
+                    self.link_connected(which, con)
+
+    def link_connected(self, which, con):
+        dev = {"name": con["name"], "address": con["address"]}
+        if which == "bt":
+            self.toys.append(dict(dev, plugin="lovense-driver"))
+            self.emit_event("device_connect", 0, device=con["name"], plugin="lovense-driver")
+        elif not any(w["address"] == con["address"] for w in self.wired):
+            self.wired.append(dict(dev, answers=True))
+
+    def bt_running(self):
+        return bool(self.config.get("bt_on")) and not self.hooks["btfail"]
+
+    def link_waits(self):
+        """The main task is held up: nothing starts, and what needs it is refused."""
+        self.link_step()
+        return self.links["port"]["since"] is not None or any(
+            k["connection"] and k["connection"]["state"] == "connecting" for k in self.links.values())
+
+    def link_guard(self):
+        if self.link_waits():
+            raise Refused("busy", "The device is connecting or searching for an accessory: try again shortly")
+
+    def link_refused(self, which):
+        if self.lock_state["locked"]:
+            raise Refused("locked", "The controls are locked")
+        if self.session_active():
+            raise Refused("session_active", "Not while automatic or plugin mode is running or the motor is on")
+        if which == "bt" and not self.bt_running():
+            raise Refused("bluetooth_off", "Bluetooth is off")
+        if self.link_waits() or self.upload:
+            raise Refused("busy", "The device is busy with an accessory, a plugin or a calibration")
+
+    def link_scan(self, which, arg):
+        action = arg.get("action") if isinstance(arg, dict) else None
+        if action not in (("start", "stop", "status") if which == "bt" else ("start", "status")):
+            raise Refused("invalid_argument", "action must be start, stop or status")
+        self.link_step()
+        k = self.links[which]
+        if action == "start" and k["since"] is None:
+            self.link_refused(which)
+            k.update(since=time.monotonic(), ended=None, found=[])
+        elif action == "stop" and k["since"] is not None:
+            k.update(since=None, ended="stopped")
+        return {"scanning": k["since"] is not None, "ended": k["ended"],
+                "devices": [{"name": n, "address": a} for n, a in k["found"]],
+                "connection": dict(k["connection"]) if k["connection"] else None}
+
+    def link_connect(self, which, arg):
+        address = arg.get("address") if isinstance(arg, dict) else None
+        if not isinstance(address, str):
+            raise Refused("invalid_argument", "address must be a text")
+        self.link_refused(which)
+        k = self.links[which]
+        name = next((n for n, a in k["found"] if a == address.lower()), None)
+        if name is None:
+            raise Refused("not_found", "The last search did not find this address")
+        if which == "bt" and k["since"] is not None:
+            k.update(since=None, ended="connecting")
+        k["connection"] = {"name": name, "address": address.lower(), "state": "connecting"}
+        k["due"] = time.monotonic() + self.hooks["accwait"] / 1000
+        if which == "bt" and any(t["address"] == address.lower() for t in self.toys):
+            self.hooks["accresult"] = "already_connected"
+        return {"connecting": True}
+
+    def cmd_bluetoothScan(self, arg, c):
+        return self.link_scan("bt", arg)
+
+    def cmd_bluetoothConnect(self, arg, c):
+        return self.link_connect("bt", arg)
+
+    def cmd_bluetoothDisconnect(self, arg, c):
+        address = arg.get("address") if isinstance(arg, dict) else None
+        if not isinstance(address, str):
+            raise Refused("invalid_argument", "address must be a text")
+        self.link_step()
+        toy = next((t for t in self.toys if t["address"] == address.lower()), None)
+        if toy is None:
+            raise Refused("not_found", "No connected device has this address")
+        self.toys.remove(toy)
+        self.emit_event("device_disconnect", 0, device=toy["name"], plugin=toy["plugin"])
+        return {"disconnecting": True}
+
+    def cmd_accessoryScan(self, arg, c):
+        return self.link_scan("port", arg)
+
+    def cmd_accessoryConnect(self, arg, c):
+        return self.link_connect("port", arg)
+
+    def cmd_accessoryList(self, arg, c):
+        self.link_step()
+        return {"devices": [dict(w) for w in self.wired]}
+
     def cmd_setMode(self, arg, c):
         names = {"manual": 0, "automatic": 1, "manual_control": 0, "automaitc_control": 1, "plugin_control": 2}
         if not isinstance(arg, str) or arg.lower() not in names:
             raise Refused("invalid_argument", errno=1)
         if names[arg.lower()] != 0:
+            self.link_guard()
             self.stop_latched = False  # automatic or plugin control ends a stop's hold
         self.set_mode(names[arg.lower()])
         return {"mode": MODES[self.mode]}
@@ -1090,6 +1213,7 @@ class Device:
             raise Refused("invalid_argument", errno=1)
         speed = max(0, min(255, int(arg)))
         if speed > 0:
+            self.link_guard()
             self.stop_latched = False  # a speed ends a stop's hold; 0 keeps it
         out = {}
         was = self.mode
@@ -1185,6 +1309,7 @@ class Device:
         return {"id": mid, "recording": rec}
 
     async def cmd_recordingStart(self, arg, c):
+        self.link_guard()
         if not self.hooks["sd"]:
             raise Refused("no_sd")
         if time.monotonic() < self.saving_until:
@@ -1200,6 +1325,7 @@ class Device:
         return {"recording": True, "name": name}
 
     async def cmd_recordingStop(self, arg, c):
+        self.link_guard()
         if not self.recording:
             return {"recording": False}
         r = self.recording
@@ -1305,6 +1431,7 @@ class Device:
             raise Refused("invalid_argument", "name must be a plugin's name")
         if name not in self.plugin_settings:
             raise Refused("not_found", "No plugin of this name is loaded", name=name)
+        self.link_guard()
         return name, self.plugin_settings[name]
 
     def cmd_pluginConfig(self, arg, c):
@@ -1358,6 +1485,7 @@ class Device:
             raise Refused("no_sd")
         if self.session_active():
             raise Refused("session_active")
+        self.link_guard()
 
     async def cmd_pluginInstall(self, arg, c):
         if not isinstance(arg, dict) or not isinstance(arg.get("name"), str) or not re.match(r"^[A-Za-z0-9_-]{1,32}$", arg["name"]):
@@ -1538,6 +1666,7 @@ class Device:
             raise Refused("recording_active")
         if self.upload:
             raise Refused("busy", "A plugin is being installed")
+        self.link_guard()
         if time.monotonic() < self.trial_until:
             raise Refused("not_confirmed")
 
@@ -1685,7 +1814,8 @@ class Device:
         client.queue.put_nowait({"firmwareUpload": r})
 
     def cmd_getDevices(self, arg, c):
-        return {"devices": []}
+        self.link_step()
+        return {"devices": [dict(t) for t in self.toys]}
 
     def cmd_serialCmd(self, arg, c):
         # The page must never send this; /_mock/log shows if it did.
@@ -1776,12 +1906,12 @@ def mock_hook(path, q):
                 d.cal.update(phase="ready" if v == "1" else "off", scaleRun=False)
             elif k == "calmotor":
                 d.cal.update(phase="motorAsk" if v == "ask" else "motorRun", scaleRun=False)
-            elif k in ("calreject", "calwarn", "toperror", "fwend", "fwonline", "cores", "cpu", "plugingap"):
+            elif k in ("calreject", "calwarn", "toperror", "fwend", "fwonline", "cores", "cpu", "plugingap", "accresult"):
                 d.hooks[k] = v
             elif k == "endreadings":
                 for c in d.clients:
                     c.readings_ms = 0
-            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest", "failreads", "fwpiece", "fwprep", "fwtrial"):
+            elif k in ("corrupt", "slowlog", "offset", "rtt", "loadms", "calrest", "failreads", "fwpiece", "fwprep", "fwtrial", "accwait"):
                 d.hooks[k] = int(v)
             elif k == "manylogs":
                 # So many small recordings, one a day, in no particular order on the card.
