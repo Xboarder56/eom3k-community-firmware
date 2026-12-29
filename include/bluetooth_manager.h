@@ -129,7 +129,8 @@ bool bluetooth_manager_disconnect_all(void);
 
 void bluetooth_manager_start_advertising(void);
 void bluetooth_manager_stop_advertising(void);
-void bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, void* arg);
+// 0 if the search has begun, else NimBLE's error. One at a time: system/accessory_link.h.
+int bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, void* arg);
 int bluetooth_manager_stop_scan(void);
 int bluetooth_manager_connect(peer_t* peer);
 int bluetooth_manager_disconnect(peer_t* peer);

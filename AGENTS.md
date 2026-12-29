@@ -17,6 +17,7 @@ less certain is wrong, even when every test passes.
 | `src/main.c` | Start-up, the `MAIN` task (control step, screen, buttons) and the `PLUGIN` task |
 | `src/api/`, `src/system/websocket_handler.c`, `src/system/http_server.c` | The WebSocket commands, and the one server task that runs them |
 | `src/system/phone_link.c`, `src/bluetooth_manager.c`, `src/drivers/plugin_driver.c` | Bluetooth: a phone that controls the device, and toys the device controls |
+| `src/system/accessory_link.c` | Searching for and connecting toys and wired accessories, for the menus and the WebSocket. It blocks the main task and holds the motor off meanwhile |
 | `src/actions/`, `src/system/action_manager.c`, `lib/mt-actions` | Plugins: host functions, loading, the runtime (a submodule) |
 | `src/menus/`, `src/pages/`, `src/ui/` | The device's screen, buttons and knob |
 | `src/config.c`, `src/config_defs.c`, `include/assets/config_help.h` | Settings: the list with defaults, ranges and migrations, help texts |

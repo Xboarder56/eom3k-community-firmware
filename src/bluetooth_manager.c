@@ -966,7 +966,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
     }
 }
 
-void bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, void* arg) {
+int bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, void* arg) {
     uint8_t own_addr_type;
     struct ble_gap_disc_params disc_params;
     int rc;
@@ -985,7 +985,7 @@ void bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, v
 
     if (rc != 0) {
         ESP_LOGI(TAG, "TAG determining address type; rc=%d", rc);
-        return;
+        return rc;
     }
 
     /* Tell the controller to filter duplicates; we don't want to process
@@ -1010,6 +1010,7 @@ void bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, v
     if (rc != 0) {
         ESP_LOGI(TAG, "ERROR initiating GAP discovery procedure; rc=%d", rc);
     }
+    return rc;
 }
 
 int bluetooth_manager_stop_scan(void) {

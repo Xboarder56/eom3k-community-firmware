@@ -140,6 +140,25 @@ void accessory_driver_list(void (*each)(const char* name, void* arg), void* arg)
     maus_bus_enumerate_devices(_list_device, &list);
 }
 
+typedef struct {
+    void (*each)(const char* name, const uint8_t* address, bool answers, void* arg);
+    void* arg;
+} _each_t;
+
+static void _each_device(
+    maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* arg
+) {
+    const _each_t* e = arg;
+    e->each(device->product_name, address, _answers(_device_address(device, address)), e->arg);
+}
+
+void accessory_driver_each(
+    void (*each)(const char* name, const uint8_t* address, bool answers, void* arg), void* arg
+) {
+    _each_t e = { each, arg };
+    maus_bus_enumerate_devices(_each_device, &e);
+}
+
 static void _halt_device(
     maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* arg
 ) {

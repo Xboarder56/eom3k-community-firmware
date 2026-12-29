@@ -1,8 +1,8 @@
-#include "actions/http.h"
 #include "bluetooth_manager.h"
 #include "drivers/plugin_driver.h"
 #include "esp_log.h"
 #include "menus/common.h"
+#include "system/accessory_link.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -16,56 +16,26 @@ static const char* TAG = "bluetooth_scan_menu";
 
 static void update_scan_item(const ui_menu_t* m);
 
-typedef struct {
-    const ble_addr_t* addr;
-    bool found;
-} bound_find_t;
-
-// Called within the driver instance walk, which pins the peer.
-static void find_bound_cb(peer_t* peer, void* arg) {
-    bound_find_t* f = (bound_find_t*)arg;
-    if (ble_addr_cmp(&peer->addr, f->addr) == 0) f->found = true;
-}
-
-// Whether a driver plugin holds a live connection to this address.
-static bool is_bound(const ble_addr_t* addr) {
-    bound_find_t f = { .addr = addr, .found = false };
-    plugin_driver_enumerate(find_bound_cb, &f);
-    return f.found;
-}
-
-static void toast_phone_slot(void) {
-    // Phone Link keeps one link free for the phone (doc/BLE.md 13.5).
-    ui_toast("%s", _("Phone Link keeps a\nlink free: two toys\nat most."));
-}
-
 static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     if (m == NULL || item == NULL || item->arg == NULL) return;
     const peer_t* listed = (const peer_t*)item->arg;
 
     // Refused at once: no reason to stop the motor for it.
     if (bluetooth_manager_phone_slot_only()) {
-        toast_phone_slot();
+        accessory_link_pair_toast(ACCESSORY_PHONE_SLOT, 0);
         return;
     }
 
     // Each attempt connects a fresh peer; the item keeps its own copy, which only the menu frees
     // (item->freer). The attempt's peer must outlive the menu: NimBLE stores it as the GAP
-    // callback arg, and the driver instance references it via ble_conn_ctx_t. Once handed to
-    // bluetooth_manager_connect() it is freed below, or on the plugin task once its link has
-    // ended, or (no result from the stack) by bluetooth_manager. The item never points at it, so
-    // selecting the item again after any outcome only reads the menu's copy.
-    peer_t* peer = (peer_t*)calloc(1, sizeof(peer_t));
+    // callback arg, and the driver instance references it via ble_conn_ctx_t. The item never points at
+    // it, so selecting the item again after any outcome only reads the menu's copy.
+    peer_t* peer = accessory_link_peer(&listed->addr, listed->name);
     if (peer == NULL) {
-        ESP_LOGE(TAG, "No memory for a connection attempt");
-        ui_toast("%s", _("Failed to connect."));
+        accessory_link_pair_toast(ACCESSORY_FAILED, 0);
         return;
     }
-    peer->addr = listed->addr;
-    memcpy(peer->name, listed->name, sizeof(peer->name));
-    peer->conn_handle = BLE_HS_CONN_HANDLE_NONE;
 
-    int rc;
     // Connecting blocks this task (up to HTTP_REQUEST_MAX_MS for an HTTPS request, then about 30 s
     // for the link and its services).
     menu_stop_before_wait();
@@ -76,62 +46,11 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     update_scan_item(m);
     ui_menu_unlock();
 
-    // Connecting and discovering services need memory; an HTTPS request can take most of it.
-    // Keep new HTTPS requests from starting and let a running one finish first.
-    action_http_hold_tls(true);
-    if (!action_http_wait_tls_idle(HTTP_REQUEST_MAX_MS)) {
-        ESP_LOGW(TAG, "HTTPS request still running; connecting anyway");
-    }
-
-    // The link can drop as soon as it is up; keep the plugin task from freeing peer until the
-    // claim is done. Ended on every path below before peer is freed or let go.
-    plugin_driver_claim_begin(peer);
-    rc = bluetooth_manager_connect(peer);
-
-    if (rc == BLE_HS_EDONE) {
-        // NimBLE still has a link to this address: either a driver has it, or it is a link that
-        // is being dropped (e.g. no driver matched it a moment ago).
-        plugin_driver_claim_end();
-        bool bound = is_bound(&peer->addr);
-        free(peer); // No GAP events — we must free
-        if (bound) {
-            ui_toast("%s", _("Already connected."));
-        } else {
-            ui_toast("%s", _("Still disconnecting. Try again."));
-        }
-    } else if (rc == BLUETOOTH_CONNECT_NO_RESULT) {
-        // NimBLE never reported the outcome and may still reference peer: bluetooth_manager owns
-        // it now and frees it when the result arrives or Bluetooth stops.
-        plugin_driver_claim_end();
-        ESP_LOGE(TAG, "Failed to connect: no result from the Bluetooth stack");
-        ui_toast("%s", _("Failed to connect."));
-    } else if (rc == BLUETOOTH_CONNECT_PHONE_SLOT) {
-        plugin_driver_claim_end();
-        free(peer); // Not connected, no GAP events — we must free
-        toast_phone_slot();
-    } else if (rc != 0) {
-        plugin_driver_claim_end();
-        ESP_LOGE(TAG, "Failed to connect: %d", rc);
-        free(peer); // Connect failed, no GAP events — we must free
-        ui_toast(_("Failed to connect: %d"), rc);
-    } else {
-        bool claimed = plugin_driver_try_claim(peer);
-        plugin_driver_claim_end(); // peer may be freed from here on
-        action_http_hold_tls(false);
-
-        if (!claimed) {
-            // try_claim has already dropped the link; the peer is freed once it is down.
-            ui_toast("%s", _("Unable to find suitable driver."));
-            return;
-        }
-
-        ui_toast("%s", _("Connected!"));
-        ui_close_menu();
-        // TODO: open bt devices menu
-        return;
-    }
-
-    action_http_hold_tls(false);
+    int error;
+    accessory_code_t result = accessory_link_pair(peer, &error);
+    accessory_link_pair_toast(result, error);
+    // TODO: open bt devices menu
+    if (result == ACCESSORY_CONNECTED) ui_close_menu();
 }
 
 // Whether the list has a row for this address already. Under ui_menu_lock().
@@ -176,7 +95,7 @@ static void on_scan_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
     ui_menu_clear(m);
     update_scan_item(m);
     ui_menu_unlock();
-    bluetooth_manager_start_scan(on_scan_result, (void*)m);
+    accessory_link_menu_search(on_scan_result, (void*)m);
 }
 
 static void on_scan_stop(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
@@ -184,7 +103,7 @@ static void on_scan_stop(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU
     _scanning = false;
     update_scan_item(m);
     ui_menu_unlock();
-    bluetooth_manager_stop_scan();
+    accessory_link_menu_search_stop();
 }
 
 static const ui_menu_item_t scan_start_item = {
@@ -215,7 +134,7 @@ static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_lock();
     _scanning = false;
     ui_menu_unlock();
-    bluetooth_manager_stop_scan();
+    accessory_link_menu_search_stop();
     bluetooth_manager_stop_advertising();
 }
 

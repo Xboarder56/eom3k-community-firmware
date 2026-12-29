@@ -17,7 +17,8 @@ arguments to that command. Responses streamed from the device should be handled 
 |---|---|
 | Rules for every client: replies, errors, limits, what changed for old clients | [Compatibility, errors and limits](#compatibility-errors-and-limits) |
 | Stop, motor, mode and lock | [`stop`](#stop), [`setMotor`](#setmotor), [`setMode`](#setmode), [`setLock`](#setlock), [`resetDenials`](#resetdenials) |
-| State, readings and events | [`getState`](#getstate), [`streamReadings`](#streamreadings), [`streamEvents`](#streamevents), [`info`](#info), [`clientList`](#clientlist), [`getDevices`](#getdevices) |
+| State, readings and events | [`getState`](#getstate), [`streamReadings`](#streamreadings), [`streamEvents`](#streamevents), [`info`](#info), [`clientList`](#clientlist) |
+| Bluetooth toys and wired accessories | [`getDevices`](#getdevices), [`bluetoothScan`](#bluetoothscan), [`bluetoothConnect`](#bluetoothconnect), [`bluetoothDisconnect`](#bluetoothdisconnect), [`accessoryScan`](#accessoryscan), [`accessoryConnect`](#accessoryconnect), [`accessoryList`](#accessorylist) |
 | Settings | [`configSet`](#configset), [`configList`](#configlist), [`configSave`](#configsave), [`configSchema`](#configschema) |
 | Calibration and recordings | [`calibrate`](#calibrate), [`mark`](#mark), [`recordingStart` and `recordingStop`](#recordingstart-and-recordingstop), [`logList`](#loglist), [`logGet`](#logget) |
 | Plugins | [`pluginList`](#pluginlist), [`pluginEvent`](#pluginevent), [`pluginInstall`](#plugininstall), [`pluginRemove`](#pluginremove), [`pluginConfig`](#pluginconfig), [`pluginConfigSet`](#pluginconfigset) |
@@ -94,7 +95,8 @@ build supports (since 2.1.1):
                  "clientList", "pluginRemove", "setTime", "configSave",
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
-                 "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary", "calibrateLimit"],
+                 "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary", "calibrateLimit",
+                 "bluetoothScan", "accessoryPort"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -120,8 +122,8 @@ but `stop`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` and unlocking (`s
 list, comes only if the update starts while the command is already being handled.
 Commands add codes of their own, listed with each command. The control lock (`setLock`, or a plugin's
 `lock_controls`) locks the device's buttons and knob; over the WebSocket only `pluginConfigSet`
-(except turning a plugin off), starting `calibrate` and its `apply` with a `limit` are refused with `locked`
-while it holds.
+(except turning a plugin off), starting `calibrate` and its `apply` with a `limit`, firmware updates, and searching for
+or connecting accessories are refused with `locked` while it holds.
 
 **Frame size.** Inbound frames larger than `maxFrame` bytes (4096) are answered with
 `{"error": "Frame too large", "code": "frame_too_large"}` and the connection is closed. A full
@@ -622,7 +624,7 @@ anything is stopped:
 |`locked`|The controls are locked|
 |`session_active`|Automatic or plugin mode is running, or the motor is on|
 |`recording_active`|A recording is running or still being saved|
-|`busy`|A plugin is being installed|
+|`busy`|A plugin is being installed, or the device is connecting or searching for an accessory|
 |`not_confirmed`|The firmware that runs is itself new and has not kept itself yet (30 seconds after its first start)|
 
 `result` can be any of these (it came up while the device prepared), or:
@@ -821,7 +823,8 @@ pulses it (`motorPulse` in `getState`).
 
 The value is the bare string. The reply has `mode`: the run mode now, as a run-mode name. Any other
 value fails with `invalid_argument`. Automatic or plugin control ends a `stop` (see there); manual
-does not.
+does not. Since 2.1.3 automatic and plugin control are refused with `busy` while the device connects a toy or
+searches the accessory port ([`bluetoothConnect`](#bluetoothconnect)).
 
 **Example:**
 ```json
@@ -844,7 +847,8 @@ Sets vibration speed. Will enter manual mode.
 
 The reply has `speed` (the speed set) and, if the device was not in manual mode, `mode`
 (`MANUAL_CONTROL`). A value that is not a number fails with `invalid_argument`. A speed above 0
-ends a `stop` (see there); 0 does not.
+ends a `stop` (see there); 0 does not. Since 2.1.3 a speed above 0 is refused with `busy` while the device
+connects a toy or searches the accessory port ([`bluetoothConnect`](#bluetoothconnect)); 0 always works.
 
 `setMotor` 0 is not a complete stop: it runs on the server task, so a step of automatic mode
 already under way can set its own speed just after it, and a plugin can take the motor back at
@@ -1233,7 +1237,8 @@ Refused with `code`: `no_sd` (no SD card), `open_failed` (the file could not be 
 last recording is still being saved; try again shortly), `timeout` (the control loop did not get
 to it within 3 seconds, or a firmware update is starting; the request is withdrawn and not carried
 out later, unless the loop had already begun it, so read `getState` before asking again), `busy`
-(firmware update).
+(firmware update; since 2.1.3 also while the device connects a toy or searches the accessory port: try again
+when it is done. A recording that runs goes on).
 ```json
 "recordingStart": { "nonce": 3 }
 ```
@@ -1399,7 +1404,7 @@ Refused with `code`:
 |`write_failed`|The card could not be written, or did not hold what was sent. The upload has ended.|
 |`failed`|At the begin: the plugin is loaded from a file whose name does not end in `.json`, which cannot be replaced this way.|
 |`no_memory`|The device ran short of memory. An upload being begun has ended.|
-|`busy`|A plugin is still being loaded after a reply that said `loadError` `pending`. Try again shortly. (Also for `pluginRemove`.)|
+|`busy`|A plugin is still being loaded after a reply that said `loadError` `pending`. Try again shortly. Or the device is connecting or searching for an accessory. (Both also for `pluginRemove`.)|
 
 Installing over a plugin that was removed (`pluginRemove`) and then installed again deletes the old
 `plugin.off`. After an error that ends the upload the plugin that was installed before is still in place.
@@ -1537,7 +1542,7 @@ exact name), `duplicate_key` (the same key twice), `wrong_type`, `out_of_range` 
 the `min` and `max` that apply), `too_long`, `locked`, `updating` (a firmware update is running),
 `no_sd` (no SD card: the change would be lost at the next restart), `save_failed` (the save could
 not be queued, the card writer being full or out of memory: the settings were put back),
-`no_memory`, `busy` (the device's main task did not get to the request within 0.5 s, or one of
+`no_memory`, `busy` (the device is connecting or searching for an accessory, its main task did not get to the request within 0.5 s, or one of
 the plugin's handlers kept running for more than 0.1 s: it is not carried out), `timeout` (it got
 to it but did not finish within 0.5 s more, which should not happen: read the settings to see).
 ```json
@@ -1618,9 +1623,161 @@ plain `.csv` name, or a bad offset or length; for a bad offset or length the rep
 
 ### `getDevices`
 Since 2.1.0-rc.5. Bluetooth devices currently bound to a driver plugin:
-`{"devices": [{"name": "LVS-Hush", "plugin": "lovense-driver"}]}`.
+`{"devices": [{"name": "LVS-Hush", "plugin": "lovense-driver", "address": "c0:11:22:33:44:5e"}]}`.
+`address` since 2.1.3 (feature `bluetoothScan`), for `bluetoothDisconnect`.
 ```json
 "getDevices": {}
+```
+
+### `bluetoothScan`
+Since 2.1.3 (`info.features` has `bluetoothScan`; not over Phone Link, nor are the five commands below). Searches
+for Bluetooth toys, as Scan for Devices does on the device. Not yet tried on a device.
+
+|Argument|Type|Description|
+|---|---|---|
+|action|String|`start`: begin a search. It ends by itself after 30 seconds. If one that a client began is running already, it goes on unchanged, and you see its results. `stop`: end it, whoever began it. `status`: change nothing|
+
+Every action has the same reply, at once: how it stands. Ask with `status` about once a second.
+
+|Key|Type|Description|
+|---|---|---|
+|scanning|Boolean|A search that a client began is running, or begins in a moment|
+|ended|String or null|Why the last one ended, see below; `null` while one runs and before the first|
+|devices|Array|What the last search found, each with `name` and `address`: only toys that a loaded driver plugin can take, each once, 16 at most. Kept for 5 minutes after the search|
+|connection|Object or null|The last `bluetoothConnect`: `name`, `address` and `state`, see there|
+
+|`ended`|Why|
+|---|---|
+|`done`|The 30 seconds are over|
+|`stopped`|`stop`|
+|`connecting`|A connection began, from a client or at the device|
+|`device_menu`|Somebody began a search in the device's menu. There is one at a time, and the device's goes first|
+|`session_active`|Automatic or plugin mode, or the motor, was started. The search ends, not the session|
+|`bluetooth_off`, `updating`|Bluetooth was turned off, or a firmware or plugin update began|
+|`busy`, `locked`, `failed`|It was accepted, but never began: the device was held up for more than 3 seconds, the controls were locked meanwhile, or the Bluetooth stack refused it|
+
+A client that goes away changes nothing: the search ends after its 30 seconds.
+
+`start` is refused with `code`, and `bluetoothConnect` and the accessory port's two commands in the same way:
+
+|Code|When|
+|---|---|
+|`updating`|A firmware update is running (`busy` if it began before the command)|
+|`locked`|The controls are locked|
+|`session_active`|Automatic or plugin mode is running, or the motor is on. Set manual mode and motor speed 0 first|
+|`bluetooth_off`|Bluetooth is not running (`getState` `btRunning`). Not for the accessory port|
+|`busy`|The device is connecting or searching the accessory port, a search runs in its Bluetooth menu (not for the accessory port), a plugin is being installed, or a calibration is measuring|
+|`invalid_argument`|A missing or unknown `action`, or an `address` that is no text|
+|`no_memory`|No memory for the list|
+
+```json
+"bluetoothScan": {"action": "start"}
+```
+**Reply** to a later `{"action": "status"}`:
+```json
+"bluetoothScan": {"scanning": true, "ended": null,
+                  "devices": [{"name": "LVS-Hush", "address": "c0:11:22:33:44:5e"}], "connection": null}
+```
+
+### `bluetoothConnect`
+Since 2.1.3 (feature `bluetoothScan`). Connects a toy that the last `bluetoothScan` found. `{"address"}`: as in its
+`devices` (any letter case). Any other is refused with `not_found`. The reply, `connecting` `true`, says that it was
+accepted; a running search ends. `connection` in `bluetoothScan` says how it goes on:
+
+|`state`|Meaning|
+|---|---|
+|`connecting`|Not done yet|
+|`connected`|Connected, and its plugin has it. It stays so here when the toy is gone later: `getDevices` has what is connected now|
+|`no_driver`|Connected and dropped again: no driver plugin could take it|
+|`already_connected`|It was connected before|
+|`still_disconnecting`|Its last connection is not over yet: try again in a moment|
+|`phone_slot`|Phone Link is on and keeps the last connection free for the phone: two toys at most. Mostly said at once, as an error code|
+|`failed`|No connection|
+|`session_active`, `locked`, `bluetooth_off`, `updating`, `busy`, `no_memory`|It was accepted, but not begun: this came up before the device got to it|
+
+**What the device does meanwhile.** Connecting takes up to about 30 seconds, and up to 12 more if a plugin's HTTPS
+request has to end first. As with a connection from the device's menu, its main task waits for it: the
+control loop, the screen, the buttons and the knob stand still, the device's STOP button too. So it never
+begins during a session, and the device looks again right before it begins. From then until the toy is there
+nothing can start the motor:
+- `setMotor` above 0 and `setMode` to automatic or plugin control are refused with `busy`, and plugins that ask for the
+  motor do not get it. Nothing of it is kept for afterwards. The same while somebody connects a toy or
+  searches the port in the device's menu.
+- `stop`, `setMotor` 0 and manual mode work and are answered at once. The motor is off already; the `stop` holds
+  afterwards as always.
+- `recordingStart`, `recordingStop`, `pluginInstall`, `pluginRemove`, `pluginConfig`, `pluginConfigSet` and firmware updates would have to
+  wait for the main task, and every client's `stop` behind them: they are refused with `busy`.
+- A running recording has a gap, and `getState` `controlGapMaxMs` shows the pause.
+
+Once the toy is connected, its plugin may take the motor, as with one connected at the device.
+
+Refused with `code`: as `bluetoothScan`, and with `not_found` and `phone_slot`.
+```json
+"bluetoothConnect": {"address": "c0:11:22:33:44:5e"}
+```
+**Reply:**
+```json
+"bluetoothConnect": {"connecting": true}
+```
+
+### `bluetoothDisconnect`
+Since 2.1.3 (feature `bluetoothScan`). Disconnects a toy. `{"address"}`: as in `getDevices`; another is refused with
+`not_found`. At any time, also in a session, with the controls locked and while another toy is being connected. The
+reply, `disconnecting` `true`, comes at once; the event `device_disconnect` and `getDevices` show when the toy is gone.
+What becomes of its motor then is up to the toy: send `stop` first. If its plugin has the device's motor, that stops.
+```json
+"bluetoothDisconnect": {"address": "c0:11:22:33:44:5e"}
+```
+**Reply:**
+```json
+"bluetoothDisconnect": {"disconnecting": true}
+```
+
+### `accessoryScan`
+Since 2.1.3 (`info.features` has `accessoryPort`). Searches the accessory port, as Accessory Port does on the
+device. Not yet tried on a device. `{"action"}`: `start` or `status`; both reply like `bluetoothScan`, with `scanning`, `ended`,
+`devices` and `connection` (of `accessoryConnect`). `address` is the one on the port's bus, such as `"50"`. The list is not
+filtered: a chip that is no accessory shows as `<Unknown 0x3C - 0>`.
+
+The search is normally over in a moment, and takes about 6 seconds if the bus hangs. It holds the device up like a
+connection, and all that [`bluetoothConnect`](#bluetoothconnect) says of that goes for it too. It cannot be stopped.
+`ended` is `done`, or why it did not begin; `device_menu` with an empty list means that somebody searched in the
+device's menu since: search again. Refused with `code` as `bluetoothScan`.
+```json
+"accessoryScan": {"action": "start"}
+```
+**Reply** to a later `{"action": "status"}`:
+```json
+"accessoryScan": {"scanning": false, "ended": "done",
+                  "devices": [{"name": "Mercury 1000", "address": "50"}], "connection": null}
+```
+
+### `accessoryConnect`
+Since 2.1.3 (feature `accessoryPort`). Takes a wired accessory that the last `accessoryScan` found into use. `{"address"}`: as in its
+`devices`; another is refused with `not_found`. The reply is `connecting` `true`, and `connection` in `accessoryScan` has the `state`:
+`connecting`, `connected`, `unsupported` (nothing here can drive it), `failed`, or why it did not begin. Refused with
+`code` as `bluetoothScan`.
+
+There is no command to disconnect one: unplug it. **An accessory may run on without the cable: `stop` first.**
+```json
+"accessoryConnect": {"address": "50"}
+```
+**Reply:**
+```json
+"accessoryConnect": {"connecting": true}
+```
+
+### `accessoryList`
+Since 2.1.3 (feature `accessoryPort`). The wired accessories in use, 8 at most: `devices`, each with `name`, `address` and `answers`: whether
+it answered when it was last asked. One that was unplugged stays in the list, and works again when it is plugged
+back in. Each `accessoryList` has the device ask them again a moment later, every 2 seconds at most and not during a
+session, for the **next** reply. Takes `{}`.
+```json
+"accessoryList": {}
+```
+**Reply:**
+```json
+"accessoryList": {"devices": [{"name": "Mercury 1000", "address": "50", "answers": true}]}
 ```
 
 ## Server Responses

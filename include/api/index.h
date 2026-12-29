@@ -19,6 +19,7 @@ void api_register_state(void);
 void api_register_plugins(void);
 void api_register_serial(void);
 void api_register_firmware(void);
+void api_register_accessories(void);
 
 void api_broadcast_events_init(void);
 
@@ -64,6 +65,7 @@ static inline void api_register_all(void) {
     api_register_plugins();
     api_register_serial();
     api_register_firmware();
+    api_register_accessories();
     api_broadcast_events_init();
 }
 

@@ -145,6 +145,20 @@ void plugin_driver_bluetooth_stopped(void);
  */
 void plugin_driver_disconnect_peer(peer_t* peer);
 
+/** "aa:bb:cc:dd:ee:ff" and its end. */
+#define PLUGIN_DRIVER_ADDRESS_LEN 18
+void plugin_driver_address(char out[PLUGIN_DRIVER_ADDRESS_LEN], const ble_addr_t* addr);
+
+/**
+ * @brief Have the plugin task disconnect the bound device with this address, at its next tick.
+ *
+ * Any task; waits for nothing but the device table (a copy at most). Works while the main task is
+ * held up.
+ *
+ * @return false if no bound device has the address
+ */
+bool plugin_driver_request_disconnect(const char* address);
+
 /**
  * @brief Tick all active plugin connections.
  *
@@ -179,7 +193,7 @@ typedef void (*plugin_driver_enum_cb_t)(peer_t* peer, void* arg);
 void plugin_driver_enumerate(plugin_driver_enum_cb_t cb, void* arg);
 
 /**
- * @brief Append one object per bound BLE device ({"name", "plugin"}) to a cJSON array.
+ * @brief Append one object per bound BLE device ({"name", "plugin", "address"}) to a cJSON array.
  *
  * Safe to call from any task: reads a small table kept by try_claim / release_peer rather
  * than walking live driver instances.

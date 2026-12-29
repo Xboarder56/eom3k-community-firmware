@@ -30,6 +30,13 @@ accessory_halt_t accessory_driver_halt(void);
  * is left out; it stays registered, so it works again when it is plugged back in.
  */
 void accessory_driver_list(void (*each)(const char* name, void* arg), void* arg);
+/**
+ * Call `each` with every registered wired accessory: its name, its address on the bus (bytes, ended by
+ * a 0) and whether it answers now. Main task.
+ */
+void accessory_driver_each(
+    void (*each)(const char* name, const uint8_t* address, bool answers, void* arg), void* arg
+);
 
 #ifdef __cplusplus
 }
