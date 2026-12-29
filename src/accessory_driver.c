@@ -2,14 +2,18 @@
 #include "drivers/sc16is740.h"
 #include "eom-hal.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "maus_bus.h"
+#include "orgasm_control.h"
 #include "system/event_manager.h"
 #include "tscode.h"
+#include "util/accessory_alive.h"
 #include <string.h>
 
 static const char* TAG = "accessory_driver";
 static uint8_t last_speed;
 static accessory_halt_state_t halt_state;
+static bool alive_due; // the next speed takes a sign of life with it
 
 static maus_bus_err_t
 _accessory_read(uint8_t address, uint8_t subaddress, uint8_t* data, size_t len) {
@@ -31,6 +35,10 @@ static maus_bus_err_t _accessory_probe(uint8_t address) {
     return err;
 }
 
+static bool _watches_link(const maus_bus_device_t* device) {
+    return device->features.tscode && (device->feature_flags & ACCESSORY_WATCHES_LINK);
+}
+
 static void _device_speed_cb(
     maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* ptr
 ) {
@@ -46,12 +54,39 @@ static void _device_speed_cb(
             ESP_LOGD(TAG, " -> TSCODE Device: %s", device->product_name);
 
             char buffer[120] = "";
-            tscode_serialize_command(buffer, &cmd, 120);
+            // In one message: two right behind each other can run together at the other end.
+            if (speed > 0 && alive_due && _watches_link(device)) strcpy(buffer, ACCESSORY_ALIVE_MESSAGE);
+            size_t used = strlen(buffer);
+            tscode_serialize_command(buffer + used, &cmd, sizeof(buffer) - used);
+            // Behind the stop, never in front of it.
+            if (speed == 0 && _watches_link(device) &&
+                orgasm_control_get_output_mode() == OC_MANUAL_CONTROL) {
+                strcat(buffer, ACCESSORY_RELEASE_MESSAGE);
+            }
 
             ESP_LOGD(TAG, "    -> Serialized: %s", buffer);
             driver->uart->transmit((uint8_t*)buffer, strlen(buffer));
         }
     }
+}
+
+static void _device_alive_cb(
+    maus_bus_driver_t* driver, maus_bus_device_t* device, maus_bus_address_t address, void* ptr
+) {
+    if (!_watches_link(device)) return;
+    if (driver->uart == NULL || driver->uart->transmit == NULL) return;
+    uint8_t message[] = ACCESSORY_ALIVE_MESSAGE;
+    driver->uart->transmit(message, sizeof(message) - 1);
+}
+
+void accessory_driver_alive(uint8_t speed, uint32_t now_ms) {
+    static accessory_alive_t alive;
+    alive_due = accessory_alive_due(&alive, speed, now_ms);
+    if (!alive_due || speed != last_speed) return; // a new speed is reported next, and takes it
+    alive_due = false;
+    int64_t start_us = esp_timer_get_time();
+    maus_bus_enumerate_devices(_device_alive_cb, NULL);
+    accessory_alive_took(&alive, (uint32_t)((esp_timer_get_time() - start_us) / 1000));
 }
 
 static void _evt_speed_change(
@@ -67,6 +102,7 @@ static void _evt_speed_change(
     ESP_LOGD(TAG, "_evt_speed_change(%d);", speed);
 
     maus_bus_enumerate_devices(_device_speed_cb, &last_speed);
+    alive_due = false;
 }
 
 // The address a registered device is spoken to at.

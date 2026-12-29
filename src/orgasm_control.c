@@ -339,6 +339,8 @@ static void _drive_motor(void) {
     motor_output_poll();
     uint8_t told = motor_output_told_speed();
     motor_output_unlock();
+    // Before the speed: the watch is on when the motor starts.
+    accessory_driver_alive(told, (uint32_t)(arousal_state.last_update_us / 1000));
     _report_speed_if_due(told);
 }
 

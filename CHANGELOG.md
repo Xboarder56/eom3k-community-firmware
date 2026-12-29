@@ -57,6 +57,9 @@ Maus-Tec support.
 ### New
 - Safety: the motor stops by itself if the pressure sensor gives no reading, if the device is held up for 5
   seconds, or if the plugin that runs the motor is gone. The screen says why. Nothing restarts by itself.
+- Safety: a Mercury 1000 on the RJ45 cable stops by itself, 4 to 5 seconds after the cable comes out. **Only
+  with a newer Mercury community firmware, which is not released yet. With any other it runs on: press STOP
+  before you pull the cable.** (not tried on a device)
 - Firmware updates on the web page (Device > Firmware).
 - Plugins on the web page: install them, update them, change their settings.
 - WiFi Setup: scan the code on the device's screen with a phone and choose your network. (not tried on a

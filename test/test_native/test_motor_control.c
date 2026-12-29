@@ -45,6 +45,8 @@ static int sessions, last_session = -1; // session_start
 static int rounds, rounds_after_pause; // round_start
 static uint8_t round_out;              // the motor when it came
 static void (*on_round)(void);
+static int alive_calls, alive_speed, alive_tells; // accessory_driver_alive: the last one's speed, and tells then
+static uint32_t alive_ms;
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
     if (event == EVT_SESSION_START) {
         sessions++;
@@ -61,6 +63,13 @@ void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) 
     if (event != EVT_SPEED_CHANGE) return;
     told = arg;
     tells++;
+}
+
+void accessory_driver_alive(uint8_t speed, uint32_t now_ms) {
+    alive_calls++;
+    alive_speed = speed;
+    alive_ms = now_ms;
+    alive_tells = tells;
 }
 
 // Not under test here.
@@ -381,6 +390,44 @@ void test_motor_control_session_start(void) {
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     TEST_ASSERT_TRUE(orgasm_control_start_automatic_control());
     TEST_ASSERT_EQUAL_INT_MESSAGE(2, sessions, "a plugin starts it from manual mode");
+    done();
+}
+
+// Signs of life to a wired accessory come from every control step, in each mode, with the speed that is
+// reported, and before it: the accessory's watch is on when its motor starts.
+void test_motor_control_accessory_alive(void) {
+    begin();
+    uint32_t before_ms = alive_ms;
+    int calls = alive_calls, reports = tells;
+    orgasm_control_set_motor_speed(90);
+    steps(1);
+    TEST_ASSERT_EQUAL_INT(calls + 1, alive_calls);
+    TEST_ASSERT_EQUAL_INT(90, alive_speed);
+    TEST_ASSERT_EQUAL_INT(reports + 1, tells);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(reports, alive_tells, "before the speed");
+    TEST_ASSERT_EQUAL_UINT32(before_ms + 28, alive_ms);
+    steps(100); // nothing new to report
+    TEST_ASSERT_EQUAL_INT(calls + 101, alive_calls);
+    TEST_ASSERT_EQUAL_INT(90, alive_speed);
+
+    orgasm_control_stop();
+    steps(1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, alive_speed, "STOP");
+    orgasm_control_user_input(STOP_INPUT_BUTTON, 0);
+
+    orgasm_control_start_session(false);
+    calls = alive_calls;
+    steps(50);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(calls + 50, alive_calls, "automatic mode");
+    TEST_ASSERT_EQUAL_INT(told, alive_speed);
+    TEST_ASSERT_TRUE(told > 0);
+
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_OK, orgasm_control_set_motor_speed_direct(&a, 70));
+    calls = alive_calls;
+    steps(50);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(calls + 50, alive_calls, "a plugin has the motor");
+    TEST_ASSERT_EQUAL_INT(70, alive_speed);
     done();
 }
 

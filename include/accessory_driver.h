@@ -10,6 +10,13 @@ extern "C" {
 #include <stdint.h>
 
 void accessory_driver_init(void);
+/**
+ * A wired accessory that can watch the cable (the Mercury 1000's community firmware) is told once a
+ * second, while the speed is above 0, to stop if it hears nothing for 5 s. Only for the control step,
+ * with the speed it is about to report (EVT_SPEED_CHANGE, if it is a new one): a step that hangs has
+ * to fall silent.
+ */
+void accessory_driver_alive(uint8_t speed, uint32_t now_ms);
 /** Halt every wired accessory, before an update. */
 accessory_halt_t accessory_driver_halt(void);
 /**

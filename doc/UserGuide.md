@@ -671,6 +671,13 @@ reconnecting by itself stops nothing.
 To disconnect one: Main Menu > Networking > **Accessories**, choose it (DISC). A wired accessory is listed
 there too; unplug it to disconnect it.
 
+**A wired accessory keeps its last speed when the cable comes out: press STOP first.** Only a Mercury 1000
+with community firmware that watches the cable stops by itself, 4 to 5 seconds later (since
+2.1.3; untested on hardware). No such Mercury firmware is released yet. The scan shows a Mercury with community
+firmware as "Mercury 1000", but the first one with that name does not have the stop, so try it once with nothing
+attached. After such a stop, plug
+the cable in again, press STOP on this device, and start again.
+
 ### Turning Bluetooth off, and Check for Updates
 
 (Update Plugins does the same as Check for Updates here.)
@@ -782,7 +789,8 @@ way STOP does. The message appears once the device runs again.
 
 - Nothing restarts by itself. Start again as after STOP.
 - Only the device's own motor can be stopped while it is held up. A Bluetooth toy or a wired
-  accessory keeps its speed until the device runs again, and is then stopped too. If it takes long,
+  accessory keeps its speed until the device runs again, and is then stopped too (a Mercury 1000 that watches
+  its cable stops by itself after 5 seconds). If it takes long,
   switch the toy off by hand.
 - A Wi-Fi drop or reconnect does not cause this.
 - If it keeps happening, remove the plugin you added last, or try another SD card, and report it.
