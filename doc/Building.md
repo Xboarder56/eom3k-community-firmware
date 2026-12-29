@@ -31,7 +31,7 @@ These are addresses for the device, not pages to visit: what is there is a few l
 **The old addresses end at 2.1.3.** Firmware up to 2.1.3-rc.4 asks `https://xboarder56.github.io/eom3k-community-firmware`
 and its `/test`. Both offer 2.1.3 for good (`BRIDGE` in `tools/make_feed.py`), and 2.1.3 asks the new address from its
 first start on. So **the 2.1.3 release and its image must never be deleted,** and every later version has to move
-the address too. A browser that opens the old address goes on to the project's start page.
+the address too. A browser that opens the old address goes on to the project's home page.
 
 ## The project's web pages
 
@@ -39,7 +39,7 @@ Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
 
 | Page | What it is | Published by |
 |---|---|---|
-| [`/start/`](https://xboarder56.github.io/eom3k-community-firmware/start/) | The start page (`web/start/index.html`): leads to the other two | a final release |
+| [`/start/`](https://xboarder56.github.io/eom3k-community-firmware/start/) | The home page (`web/start/`): what the firmware is, how to install it, and the way to the other two | a final release |
 | [`/phone/`](https://xboarder56.github.io/eom3k-community-firmware/phone/) | Phone Link: the control page over Bluetooth ([WebUI.md](WebUI.md#phone-link)) | a final release |
 | `/phone/test/` | The same for the newest release candidate; its top line says "test version" | a release candidate |
 | [`/replay/`](https://xboarder56.github.io/eom3k-community-firmware/replay/), `/replay/test/` | The replay of recordings ([Replay.md](Replay.md#on-github-pages)) | a final release; a test build or release candidate |
@@ -48,19 +48,30 @@ Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
   publishes `/phone/` and then `/start/`; tagging `vX.Y.Z-rc.N` publishes `/phone/test/` only and
   leaves the other two alone (`release.yml`, job `site-pages`). Test builds do not publish a phone page. The
   phone page's start screen names its firmware version.
-- **By hand,** for a wrong text on the start page or a page that failed to publish: Actions, "Phone page
-  and start page", "Run workflow", choose the page, tick "publish". Build `/phone/` from the tag of the latest
+- **By hand,** for a wrong text on the home page or a page that failed to publish: Actions, "Phone page
+  and home page", "Run workflow", choose the page, tick "publish". Build `/phone/` from the tag of the latest
   final release. Unticked, the run only builds and tests, and keeps the pages as a file to download.
+- **The bar at the top** of the three pages comes from one place, `web/site/` (`sitebar.py`, which the three
+  builders use). Phone control shows it on its start screen only, never next to STOP. The device's own page has none of
+  it. Its font, Instrument Sans, is inside each page (licence: `web/site/OFL.txt`).
+- **The versions on the home page.** `web/start/build.py` writes them into the page, so that it is right without
+  script: the stable one is the release being published or, if that is newer, the one in the site's stable feed; the
+  beta comes from the beta feed (`firmware/beta/version.txt`) and is shown only while it is newer. Built by hand from
+  any other commit, the feeds alone count. In the browser the page reads the two feeds again. "Not released yet" marks (`data-since="2.1.3"`
+  in `web/start/index.html`) go by themselves once that version is the stable one. The pictures
+  (`web/start/pictures/`) show the development mock device, never a real session.
 - **They cannot change the update channels.** `tools/publish_site_page.sh` (and
   `tools/publish_replay_page.sh` for the replay) writes one `index.html` and compares every other
   file of the site before and after; if one differs it publishes nothing. It takes a test version only for
-  `/phone/test/`, and a released one only for `/phone/`. `python3 tools/test_site_pages.py` tests this against a
+  `/phone/test/`, and a released one only for `/phone/`, and refuses a home page that would load anything from
+  another host (`tools/start_page_check.py`). `python3 tools/test_site_pages.py` tests this against a
   stand-in repository.
 - **The plugin list** that the web page's Browse plugins reads is not on this site: the plugin
   repository publishes it on its own ([WebUI.md](WebUI.md#browse-plugins)). Its address is built into the
   firmware (`STORE_URL` in `web/ui/src/js/plugin_store.js`, `PLUGIN_UPDATE_SITE` in
   `include/system/plugin_update.h`), so it must stay.
-- To look at them on your computer: `tools/build_site_pages.sh 2.1.3 site`, then
+- To look at them on your computer: `tools/build_site_pages.sh 2.1.3 site` (the version must be a final release,
+  or give a checkout of `gh-pages` as a third argument), then
   `python3 -m http.server --directory site` and `http://localhost:8000/start/`. Bluetooth works there
   too (Chrome). `node web/start/test.js` tests the pages together.
 

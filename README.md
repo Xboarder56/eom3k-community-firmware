@@ -25,7 +25,7 @@ Compared with Maus-Tec's last official firmware ("stock"). The full list, with e
 - **A control page in your browser:** open `http://<device address>/` on a phone or computer on the same
   network ([doc/WebUI.md](doc/WebUI.md)).
 - **Safer stops:** STOP on the main screen works even while a message is showing, and a crash no longer
-  leaves the motor running (tried on a bench unit).
+  leaves the motor running (tried on a bench unit with the ESP-IDF 6.1 build, not with the 2.1.2 image).
 - **Updates that go back on their own** when they fail ([with one exception](#install)). The motor stays
   stopped during an update.
 - **Fewer freezes,** and much more free memory.
@@ -70,10 +70,10 @@ Compared with Maus-Tec's last official firmware ("stock"). The full list, with e
 
 If it goes wrong:
 
-- **A new version freezes or keeps restarting in its first 30 seconds:** unplug the device and plug it back
-  in. It goes back to the version it had before
+- **A new version freezes or keeps restarting in its first 30 seconds:** unplug the device, wait 10
+  seconds and plug it back in. It goes back to the version it had before
   ([automatic rollback](doc/UserGuide.md#automatic-rollback)).
-- **Exception:** a device last flashed over USB with stock 2.0.0 or older does not go back by itself. Keep
+- **Exception:** a device last flashed over USB (or at the factory) with stock 2.0.0 or older does not go back by itself. Keep
   the firmware file of the version you have on the SD card before you update.
 - **Going back by hand:** install the older file from the SD card like any update. Before you go back from
   2.1.3 to 2.0.x or stock, install 2.1.2 and let it start once
@@ -92,8 +92,8 @@ Test versions come over the beta channel and may have problems
 - **[All documents](doc/README.md):** which one is for whom.
 - **[Replay page](https://xboarder56.github.io/eom3k-community-firmware/replay/):** try other settings on a
   recording in your browser. No device needed.
-- **[Start page](https://xboarder56.github.io/eom3k-community-firmware/start/):** leads to phone control
-  and to the replay. It opens once 2.1.3 is released.
+- **[Home page](https://xboarder56.github.io/eom3k-community-firmware/start/):** what this firmware is, how to
+  install it, and the way to phone control and the replay. It opens once 2.1.3 is released.
 - **A problem?** [Report it here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support. Say which version you run, what you did
   and what happened. Never post your Wi-Fi password, or a `config.json` that still has it.
 
@@ -117,7 +117,9 @@ Test versions come over the beta channel and may have problems
 
 ## License
 
-MIT License: see [LICENSE](LICENSE) and [RELICENSING.md](RELICENSING.md).
+MIT License: see [LICENSE](LICENSE) and [RELICENSING.md](RELICENSING.md). The font of the project's web pages,
+Instrument Sans, is under the SIL Open Font License 1.1 ([web/site/OFL.txt](web/site/OFL.txt)); it is not in the
+firmware.
 
 ---
 

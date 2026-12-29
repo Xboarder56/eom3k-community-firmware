@@ -335,8 +335,12 @@ has run normally for 30 seconds it keeps the new version. If it is switched off,
 restarts, before then, it goes back to the version it had before. You can then simply install the
 update again.
 
-A device that came with 2.0.0 or older, and was never flashed over USB since, does not go back by itself.
-Keep the firmware file of the version you have on the SD card before you update.
+**The screen is frozen?** Unplug the device, wait 10 seconds and plug it back in. It then starts the version it
+had before.
+
+**Exception:** a device last flashed over USB (or at the factory) with stock 2.0.0 or older does not go back by
+itself. Only a flash over USB writes the part that goes back (the bootloader); updates from the menu or the SD
+card do not change it. Keep the firmware file of the version you have on the SD card before you update.
 
 <a name="update-channels-joining-or-leaving-the-test-channel"></a>
 
