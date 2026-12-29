@@ -1,8 +1,8 @@
 # EOM3000 Community Firmware
 
-Community firmware for the Maus-Tec Edge-o-Matic 3000 (EOM3000), an automated edging device. Maus-Tec's
-firmware no longer accepts contributions. This project carries it on: it fixes bugs, makes stops safer, and
-adds a control page in your browser.
+Community firmware for the Maus-Tec Edge-o-Matic 3000 (EOM3000), an automated edging device. It is built
+on Maus-Tec's firmware and adds our own improvements and tweaks: a control page in your browser, extra safety
+stops, more plugins, and regular updates.
 
 **Not an official Maus-Tec release.** The project is not affiliated with or endorsed by Maus-Tec. Report
 problems [on this repository](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
@@ -17,18 +17,18 @@ channel. What each version brought is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What this firmware adds
 
-Compared with Maus-Tec's last official firmware ("stock"). The full list, with every caveat, is in
+On top of Maus-Tec's firmware ("stock"). The full list, with every caveat, is in
 [doc/Differences.md](doc/Differences.md).
 
 **Up to 2.1.2**
 
 - **A control page in your browser:** open `http://<device address>/` on a phone or computer on the same
   network ([doc/WebUI.md](doc/WebUI.md)).
-- **Safer stops:** STOP on the main screen works even while a message is showing, and a crash no longer
-  leaves the motor running (tried on a bench unit with the ESP-IDF 6.1 build, not with the 2.1.2 image).
+- **Extra safety stops:** STOP on the main screen works even while a message is showing, and the motor turns
+  off if the firmware crashes (tried on a bench unit with the ESP-IDF 6.1 build, not with the 2.1.2 image).
 - **Updates that go back on their own** when they fail ([with one exception](#install)). The motor stays
   stopped during an update.
-- **Fewer freezes,** and much more free memory.
+- **Stability fixes,** and more free memory.
 - **Recordings:** every automatic session can be recorded by itself. The control page shows them as charts,
   and a [replay](doc/Replay.md) shows what other settings would have done.
 - **Calibrate Limit** measures your squeezes and suggests an Arousal Limit (tried on a device).
