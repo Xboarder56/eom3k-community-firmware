@@ -272,7 +272,7 @@ Bluetooth. How the list is made: the plugin repository's README.
 Device > Firmware (since 2.1.3; not over Bluetooth). Two ways:
 
 - **Check for updates** asks the update address the device uses (its setting `remote_update_url`, so the
-  test channel or a server of your own too) for the newest version. Your browser asks, only when you tap
+  beta channel or a server of your own too) for the newest version. Your browser asks, only when you tap
   it; the device does nothing for it. If there is a newer one, **Update** has the device update itself, as Update via
   Internet in its Update menu does: it asks the same address again, decides itself and downloads. If the browser
   cannot read the address (no internet here, or a server that does not allow it: it must send
@@ -285,7 +285,7 @@ Device > Firmware (since 2.1.3; not over Bluetooth). Two ways:
   3000; nothing is erased for that. Keep the page open until the device restarts.
 
 **Beta updates** (off by default) is the same switch as Update > Beta Updates on the device: it sets
-`remote_update_url` to the project's test channel or back to its stable one
+`remote_update_url` to the project's beta channel or back to its stable one
 ([UserGuide.md](UserGuide.md#update-channels-joining-or-leaving-the-test-channel)). With an address of your own, or
 none, it cannot be changed and says why. Settings > Update has a button that leads there.
 

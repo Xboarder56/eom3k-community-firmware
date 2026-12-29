@@ -120,7 +120,8 @@ void test_rename_ignores_anything_but_an_object(void) {
 
 // ---- migrations of remote_update_url ----
 
-#define NEW_URL "https://xboarder56.github.io/eom3k-community-firmware"
+#define SITE "https://xboarder56.github.io/eom3k-community-firmware"
+#define NEW_URL SITE "/firmware"
 #define OLD_URL "https://xboarder56.github.io/edge-o-matic-3000"
 #define MAUSTEC_URL "http://us-central1-maustec-io.cloudfunctions.net/gh-release-embedded-bridge"
 
@@ -147,13 +148,13 @@ void test_migrate_6_moves_the_former_feed_addresses(void) {
     TEST_ASSERT_EQUAL_INT(6, SYSTEM_CONFIG_FILE_VERSION);
     expect_url(OLD_URL, NEW_URL);
     expect_url(OLD_URL "/", NEW_URL);
-    expect_url(OLD_URL "/test", NEW_URL "/test");
-    expect_url(OLD_URL "/test/", NEW_URL "/test");
+    expect_url(OLD_URL "/test", NEW_URL "/beta");
+    expect_url(OLD_URL "/test/", NEW_URL "/beta");
 }
 
 void test_migrate_6_leaves_other_values_alone(void) {
     const char* keep[] = {
-        "", NEW_URL, NEW_URL "/test", MAUSTEC_URL, "https://example.org/feed",
+        "", NEW_URL, NEW_URL "/beta", MAUSTEC_URL, "https://example.org/feed",
         OLD_URL "//", OLD_URL "/test//", OLD_URL "/beta", "http://xboarder56.github.io/edge-o-matic-3000",
         "https://Xboarder56.github.io/edge-o-matic-3000", OLD_URL " ", " " OLD_URL,
     };
@@ -166,6 +167,37 @@ void test_migrate_6_leaves_other_values_alone(void) {
     cJSON_Delete(root);
     root = cJSON_Parse("{\"sensitivity_threshold\":600}");
     TEST_ASSERT_EQUAL(MIGRATION_COMPLETE, migrate_to_6(root));
+    TEST_ASSERT_FALSE(cJSON_HasObjectItem(root, "remote_update_url"));
+    cJSON_Delete(root);
+}
+
+// The address up to 2.1.3-rc.4, in a file of any version.
+void test_the_feeds_address_moves_at_every_load(void) {
+    static const struct {
+        const char* from;
+        const char* want; // NULL: left alone
+    } map[] = {
+        { SITE, NEW_URL }, { SITE "/", NEW_URL }, { SITE "/test", NEW_URL "/beta" }, { SITE "/test/", NEW_URL "/beta" },
+        { NEW_URL, NULL }, { NEW_URL "/beta", NULL }, { NEW_URL "/", NULL }, { "", NULL }, { "https://example.org/feed", NULL },
+        { SITE "//", NULL }, { SITE "/replay", NULL }, { SITE "x", NULL }, { "https://xboarder56.github.io", NULL }, { OLD_URL, NULL },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        cJSON* root = cJSON_Parse("{\"$version\":6,\"sensitivity_threshold\":180}");
+        cJSON_AddItemToObject(root, "remote_update_url", cJSON_CreateString(map[i].from));
+        TEST_ASSERT_EQUAL_MESSAGE(map[i].want != NULL, config_move_update_address(root), map[i].from);
+        const char* want = map[i].want != NULL ? map[i].want : map[i].from;
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(want, cJSON_GetObjectItem(root, "remote_update_url")->valuestring, map[i].from);
+        TEST_ASSERT_FALSE_MESSAGE(config_move_update_address(root), "once is enough");
+        // The file's version stays: 2.1.2 calls a newer one unusable.
+        TEST_ASSERT_EQUAL_INT(6, cJSON_GetObjectItem(root, "$version")->valueint);
+        TEST_ASSERT_EQUAL_INT(180, cJSON_GetObjectItem(root, "sensitivity_threshold")->valueint);
+        cJSON_Delete(root);
+    }
+    cJSON* root = cJSON_Parse("{\"remote_update_url\":5}");
+    TEST_ASSERT_FALSE(config_move_update_address(root));
+    cJSON_Delete(root);
+    root = cJSON_Parse("{}");
+    TEST_ASSERT_FALSE(config_move_update_address(root));
     TEST_ASSERT_FALSE(cJSON_HasObjectItem(root, "remote_update_url"));
     cJSON_Delete(root);
 }
@@ -184,7 +216,7 @@ static void expect_chain(const char* json, migration_result_t want_res, const ch
 void test_migrate_chain_to_6(void) {
     // A 2.1.0 file (version 5) on either channel.
     expect_chain("{\"$version\":5,\"sensitivity_threshold\":600,\"remote_update_url\":\"" OLD_URL "\"}", MIGRATION_COMPLETE, NEW_URL);
-    expect_chain("{\"$version\":5,\"sensitivity_threshold\":600,\"remote_update_url\":\"" OLD_URL "/test\"}", MIGRATION_COMPLETE, NEW_URL "/test");
+    expect_chain("{\"$version\":5,\"sensitivity_threshold\":600,\"remote_update_url\":\"" OLD_URL "/test\"}", MIGRATION_COMPLETE, NEW_URL "/beta");
     // Older files: 5 then 6; an old file with the former address skips 5 and is moved by 6.
     expect_chain("{\"$version\":4,\"sensitivity_threshold\":600,\"remote_update_url\":\"" MAUSTEC_URL "\"}", MIGRATION_COMPLETE, NEW_URL);
     expect_chain("{\"$version\":2,\"sensitivity_threshold\":600,\"remote_update_url\":\"" OLD_URL "/\"}", MIGRATION_COMPLETE, NEW_URL);

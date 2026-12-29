@@ -22,6 +22,7 @@
 
 #include "config.h"
 #include "config_defs.h"
+#include "util/update_feed.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -98,33 +99,45 @@ migration_result_t migrate_to_5(cJSON* root) {
 }
 
 /**
+ * remote_update_url `from` and its "/test" become REMOTE_UPDATE_URL and its beta channel. Only those
+ * two exact strings, with or without one trailing slash. True if it was replaced.
+ */
+static bool _move_address(cJSON* root, const char* from) {
+    static const struct {
+        const char* old;
+        const char* suffix;
+    } ends[] = { { "", "" }, { "/", "" }, { "/test", UPDATE_BETA_SUFFIX }, { "/test/", UPDATE_BETA_SUFFIX } };
+    cJSON* url = cJSON_GetObjectItem(root, "remote_update_url");
+    size_t len = strlen(from);
+
+    if (!cJSON_IsString(url) || url->valuestring == NULL) return false;
+    if (strncmp(url->valuestring, from, len) != 0) return false;
+    for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
+        if (strcmp(url->valuestring + len, ends[i].old) != 0) continue;
+        char next[128];
+        snprintf(next, sizeof(next), "%s%s", REMOTE_UPDATE_URL, ends[i].suffix);
+        cJSON* item = cJSON_CreateString(next);
+        if (item == NULL) return false; // no memory: the old address still works
+        cJSON_ReplaceItemInObject(root, "remote_update_url", item);
+        return true;
+    }
+    return false;
+}
+
+/**
  * Point devices at this fork's feed under its new address: the repository was renamed, and GitHub
  * Pages does not redirect, so 2.1.0's default (and its test channel) no longer serve updates.
  * Only those two exact strings are replaced, with or without one trailing slash; any other value,
  * an empty one (update checks off) included, is left alone.
  */
 migration_result_t migrate_to_6(cJSON* root) {
-    static const struct {
-        const char* from;
-        const char* suffix;
-    } map[] = {
-        { FORMER_REMOTE_UPDATE_URL, "" },
-        { FORMER_REMOTE_UPDATE_URL "/", "" },
-        { FORMER_REMOTE_UPDATE_URL "/test", "/test" },
-        { FORMER_REMOTE_UPDATE_URL "/test/", "/test" },
-    };
-    cJSON* url = cJSON_GetObjectItem(root, "remote_update_url");
-
-    if (!cJSON_IsString(url) || url->valuestring == NULL) return MIGRATION_COMPLETE;
-    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
-        if (strcmp(url->valuestring, map[i].from) != 0) continue;
-        char next[128];
-        snprintf(next, sizeof(next), "%s%s", REMOTE_UPDATE_URL, map[i].suffix);
-        cJSON_ReplaceItemInObject(root, "remote_update_url", cJSON_CreateString(next));
-        break;
-    }
+    _move_address(root, FORMER_REMOTE_UPDATE_URL);
 
     return MIGRATION_COMPLETE;
+}
+
+bool config_move_update_address(cJSON* root) {
+    return _move_address(root, REMOTE_UPDATE_SITE);
 }
 
 migration_result_t config_system_migrate(cJSON* root) {

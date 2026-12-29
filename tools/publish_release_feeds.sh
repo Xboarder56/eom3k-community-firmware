@@ -3,9 +3,9 @@
 #
 # Usage (CI): GH_TOKEN=... tools/publish_release_feeds.sh <tag> <owner/repo>
 #
-# A final release (v2.1.3) goes to both channels: stable (the site root) and test, so testers move
+# A final release (v2.1.3) goes to both channels: stable (firmware/) and beta (firmware/beta/), so testers move
 # to it too. A prerelease (any tag with a "-", such as v2.1.3-rc.1; the same test as the release
-# job's --prerelease) goes to the test channel only: stable devices never get a release candidate.
+# job's --prerelease) goes to the beta channel only: stable devices never get a release candidate.
 # The image is the release asset eom3k-firmware-<version>.bin (the name the release job gives it).
 #
 # Exit 3 from tools/publish_pages.sh means that channel already offers this or a newer version (a
@@ -27,8 +27,8 @@ image="eom3k-firmware-${version}.bin"
 url="https://github.com/${repository}/releases/download/${tag}/${image}"
 
 case "$tag" in
-    *-*) channels="test" ;;
-    *) channels="stable test" ;;
+    *-*) channels="beta" ;;
+    *) channels="stable beta" ;;
 esac
 
 for channel in $channels; do
@@ -42,5 +42,5 @@ for channel in $channels; do
     fi
 done
 case "$channels" in
-    test) echo "Prerelease ${tag}: test channel only; the stable feed was not touched." ;;
+    beta) echo "Prerelease ${tag}: beta channel only; the stable feed was not touched." ;;
 esac

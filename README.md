@@ -79,8 +79,8 @@ If it goes wrong:
   2.1.3 to 2.0.x or stock, install 2.1.2 and let it start once
   ([more](doc/Differences.md#compatibility-with-stock)).
 
-Test versions come over the test channel and may have problems
-([joining and leaving it](doc/UserGuide.md#update-channels-joining-or-leaving-the-test-channel)).
+Test versions come over the beta channel and may have problems
+([joining and leaving it](doc/UserGuide.md#update-channels-joining-or-leaving-the-beta-channel)).
 
 <a name="pages-online"></a><a name="trying-settings-on-a-recording"></a>
 

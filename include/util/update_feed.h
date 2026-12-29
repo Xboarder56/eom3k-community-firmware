@@ -46,10 +46,13 @@ const char* update_feed_version(char* text);
  */
 const char* update_feed_image_url(const cJSON* feed);
 
+// Behind the project's address: release candidates and test builds too (Beta Updates).
+#define UPDATE_BETA_SUFFIX "/beta"
+
 typedef enum {
     UPDATE_CHANNEL_OFF,    // no address: no online updates
     UPDATE_CHANNEL_STABLE, // the project's address: final releases
-    UPDATE_CHANNEL_BETA,   // its "/test": release candidates and test builds too
+    UPDATE_CHANNEL_BETA,   // its "/beta": release candidates and test builds too
     UPDATE_CHANNEL_OWN,    // any other address, set by the user
 } update_channel_t;
 

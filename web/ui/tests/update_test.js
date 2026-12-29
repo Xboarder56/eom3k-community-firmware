@@ -8,7 +8,7 @@
 const path = require('path');
 const { UI, sleep, check, mockDevice, launch, dropFiles, stays, run } = require('./lib');
 
-const FEED = 'https://xboarder56.github.io/eom3k-community-firmware';
+const FEED = 'https://xboarder56.github.io/eom3k-community-firmware/firmware';
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 let browser = null;
@@ -121,14 +121,14 @@ test('check: asked for only on a tap, newer, same, unreadable', async () => {
     await says(page, /Up to date/);
   }
   // Another address, and none.
-  await dev.set('cfg_remote_update_url=' + encodeURIComponent(FEED + '/test'));
+  await dev.set('cfg_remote_update_url=' + encodeURIComponent(FEED + '/beta'));
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#stop').dataset.state === 'ready');
   await sleep(800);
   page.asked = [];
   page.feed = '2.1.4-rc.1';
   await button(page, 'Check for updates').click();
-  check('check: the test channel is asked when the device is on it', /2\.1\.4-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /test/version.txt', page.asked);
+  check('check: the beta channel is asked when the device is on it', /2\.1\.4-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /beta/version.txt', page.asked);
   check('check: nothing else was asked, nothing sent to the device', !page.other.length && !(await sent(dev)).length, page.other);
   check('check: no page errors', !page.errors.length, page.errors);
 });
@@ -146,13 +146,13 @@ test('beta updates: the switch is the update address', async () => {
   await button(page, 'Check for updates').click();
   await says(page, /2\.1\.4 is available/);
   await sw.click();
-  check('beta: on: the device has the test address', await until(async () => (await url()) === FEED + '/test'), await url());
+  check('beta: on: the device has the beta address', await until(async () => (await url()) === FEED + '/beta'), await url());
   check('beta: on: said', await until(async () => /Beta updates are on\./.test(await toasts(page))), await toasts(page));
   check('beta: what the other address offered is gone', !(await button(page, 'Update').isVisible()) && !(await box(page).locator('p').first().isVisible()));
   page.asked = [];
   page.feed = '2.1.5-rc.1';
   await button(page, 'Check for updates').click();
-  check('beta: on: the check asks there', /2\.1\.5-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /test/version.txt', page.asked);
+  check('beta: on: the check asks there', /2\.1\.5-rc\.1 is available/.test(await says(page, /available/)) && page.asked.join() === 'GET /beta/version.txt', page.asked);
   await shot(page, 'beta-on');
   await button(page, 'Update').click();
   check('beta: on: no warning about a foreign address', !/does not come from/.test(await modal(page).innerText()));
@@ -163,7 +163,7 @@ test('beta updates: the switch is the update address', async () => {
   await sw.click();
   check('beta: off again: the project\'s address', await until(async () => (await url()) === FEED), await url());
   // Changed elsewhere (the device's menu, another page), and the forms with a slash at the end.
-  for (const [u, on, can, why] of [['/test', true, true, /still being tested/], ['/', false, true, /still being tested/], ['/test/', true, true, /still being tested/], [null, false, false, /turned off/], ['https://elsewhere.example/feed', false, false, /an address of your own/]]) {
+  for (const [u, on, can, why] of [['/beta', true, true, /still being tested/], ['/', false, true, /still being tested/], ['/beta/', true, true, /still being tested/], [null, false, false, /turned off/], ['https://elsewhere.example/feed', false, false, /an address of your own/]]) {
     const v = u === null ? '' : u[0] === '/' ? FEED + u : u;
     await dev.set('cfg_remote_update_url=' + encodeURIComponent(v));
     await page.reload();

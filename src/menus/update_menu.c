@@ -108,7 +108,7 @@ static bool beta_updates;
 static void on_beta_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
     if (!final) return;
     char url[128];
-    snprintf(url, sizeof(url), "%s%s", REMOTE_UPDATE_URL, value ? "/test" : "");
+    snprintf(url, sizeof(url), "%s%s", REMOTE_UPDATE_URL, value ? UPDATE_BETA_SUFFIX : "");
     set_config_value("remote_update_url", url, NULL);
     beta_updates = update_feed_channel(Config.remote_update_url, REMOTE_UPDATE_URL) == UPDATE_CHANNEL_BETA;
     if (beta_updates != (value != 0)) {

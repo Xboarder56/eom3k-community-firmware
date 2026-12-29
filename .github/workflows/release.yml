@@ -163,9 +163,10 @@ jobs:
 
   update-feed:
     # Publish the device update feeds on GitHub Pages (tools/publish_release_feeds.sh, make_feed.py):
-    #   <pages>/       stable channel: JSON {"version","date","assets":[{"role":"image","url":...}]}
-    #                  final releases (vX.Y.Z) only; a prerelease tag (vX.Y.Z-rc.N) never moves it
-    #   <pages>/test/  test channel: every release, prereleases included, so testers get it too
+    #   <pages>/firmware/       stable channel: JSON {"version","date","assets":[{"role":"image","url":...}]}
+    #                           final releases (vX.Y.Z) only; a prerelease tag (vX.Y.Z-rc.N) never moves it
+    #   <pages>/firmware/beta/  beta channel: every release, prereleases included, so testers get it too
+    # Up to 2.1.3 also at the old addresses, <pages>/ and <pages>/test/ (BRIDGE in make_feed.py).
     needs: release
     runs-on: ubuntu-latest
     permissions:

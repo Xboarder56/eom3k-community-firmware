@@ -2,8 +2,14 @@
 """Write a device update feed into a copy of the gh-pages site.
 
 Two channels share the site:
-  stable  <pages>/             version.txt + index.html; changed only by releases
-  test    <pages>/test/        version.txt + index.html (+ the test image); test builds and releases
+  stable  <pages>/firmware/        version.txt + index.html; changed only by releases
+  beta    <pages>/firmware/beta/   version.txt + index.html (+ the test image); test builds and releases
+
+The old addresses, <pages>/ and <pages>/test/, are what firmware up to 2.1.3-rc.4 asks. They end at BRIDGE:
+that version is offered there for good, so that an old device installs it, and it asks the new address from
+then on (config_move_update_address in the firmware). No later version is written there. So the BRIDGE
+release and its image must stay on GitHub. If it ever turns out to be bad, raise BRIDGE to a newer version
+that also moves the address, and publish that.
 
 The feed is the JSON the device's remote_update_url points at:
   {"version", "date", "assets": [{"role": "image", "name", "url"}]}
@@ -18,7 +24,7 @@ older version on purpose (a rollback).
 
 Usage:
   make_feed.py <pages-dir> stable <version> <image-url>
-  make_feed.py <pages-dir> test   <version> <image-url> [<image-file-to-host>]
+  make_feed.py <pages-dir> beta   <version> <image-url> [<image-file-to-host>]
 """
 import datetime
 import json
@@ -28,6 +34,10 @@ import shutil
 import sys
 
 NOT_NEWER = 3
+BRIDGE = "2.1.3"
+# In the feed at the site's root: a browser that opens it goes on to the project's page. Devices read
+# "version" and "assets" and skip the rest.
+ROOT_PAGE = "<title>EOM3000 community firmware</title><meta http-equiv=refresh content=0;url=start/>"
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -76,9 +86,10 @@ def published_version(directory):
     return current or None
 
 
-def write_feed(directory, version, name, url):
+def write_feed(directory, version, name, url, page=None):
     os.makedirs(directory, exist_ok=True)
-    feed = {
+    feed = {"page": page} if page else {}
+    feed |= {
         "version": version,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "assets": [{"role": "image", "name": name, "url": url}],
@@ -90,15 +101,17 @@ def write_feed(directory, version, name, url):
 
 
 def main():
-    if len(sys.argv) not in (5, 6) or sys.argv[2] not in ("stable", "test"):
+    if len(sys.argv) not in (5, 6) or sys.argv[2] not in ("stable", "beta"):
         sys.exit(__doc__)
     pages, channel, version, url = sys.argv[1:5]
     image = sys.argv[5] if len(sys.argv) == 6 else None
     name = url.rsplit("/", 1)[-1]
     _key(version)  # reject a malformed version before touching anything
 
-    channel_dir = pages if channel == "stable" else os.path.join(pages, "test")
-    current = published_version(channel_dir)
+    new = os.path.join(pages, "firmware") if channel == "stable" else os.path.join(pages, "firmware", "beta")
+    old = pages if channel == "stable" else os.path.join(pages, "test")
+    # The first time after the move there is only the old one.
+    current = published_version(new) or published_version(old)
     if current and compare(version, current) <= 0 and os.environ.get("FEED_FORCE") != "1":
         print(
             "%s feed already has %s; %s is not newer, so nothing was published "
@@ -110,15 +123,17 @@ def main():
     if channel == "stable":
         if image:
             sys.exit("stable images are release assets; pass only their URL")
-        write_feed(pages, version, name, url)
     else:
-        test_dir = os.path.join(pages, "test")
         # Keep only the current test image so the site does not grow with every build.
-        shutil.rmtree(test_dir, ignore_errors=True)
-        os.makedirs(test_dir)
+        shutil.rmtree(new, ignore_errors=True)
+        os.makedirs(new)
         if image:
-            shutil.copyfile(image, os.path.join(test_dir, name))
-        write_feed(test_dir, version, name, url)
+            shutil.copyfile(image, os.path.join(new, name))
+    write_feed(new, version, name, url)
+    if compare(version, BRIDGE) <= 0:
+        if channel == "beta":
+            shutil.rmtree(old, ignore_errors=True)
+        write_feed(old, version, name, url, ROOT_PAGE if channel == "stable" else None)
 
     open(os.path.join(pages, ".nojekyll"), "a").close()
     print("%s feed: %s -> %s" % (channel, version, url))

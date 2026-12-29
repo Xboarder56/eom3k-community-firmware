@@ -150,6 +150,10 @@ else that takes a device's address or a serial port.
 - **The plugin runtime (`lib/mt-actions`):** push its commit to its own repository before the
   firmware commit that points to it, and check after a merge that the pointer did not move back.
   The plugin repository's `tools/plugin_memory/build.sh` names the same commit and `MTA_` switches.
+- **The update address:** `REMOTE_UPDATE_SITE` and `REMOTE_UPDATE_URL` (`include/config.h`), `tools/make_feed.py` with
+  `BRIDGE`, `examples/config.json`, `doc/Building.md`, `doc/UserGuide.md` and the fixture above. Devices up to
+  2.1.3-rc.4 ask the old address, which offers the 2.1.3 release for good: never delete that release, and keep
+  `config_move_update_address()` in every later version.
 - **The HAL for ESP-IDF 6.1:** `[idf61] hal` (a commit) and `hal_tag` in `platformio.ini`, together.
   CI compares them with the HAL's repository (`tools/hal_tag_check.sh`, which needs the network).
 - **Every change a user can notice:** an entry in the details page of the version in preparation
@@ -161,8 +165,8 @@ else that takes a device's address or a serial port.
 
 - Agents commit locally. Do not push, tag or open a pull request unless the owner asks.
 - **A push to a `feature/**` branch publishes a test build** (`.github/workflows/test-build.yml`):
-  devices on the test update channel are offered it. Use another branch prefix for unfinished work.
-- **A `v*` tag publishes a release** (`release.yml`): `-rc.N` to the test channel, a final version
+  devices on the beta channel are offered it. Use another branch prefix for unfinished work.
+- **A `v*` tag publishes a release** (`release.yml`): `-rc.N` to the beta channel, a final version
   to both channels and the web pages. Its text is the block between the `<!-- release-notes -->`
   marks in `CHANGELOG.md` ([doc/ReleaseTemplate.md](doc/ReleaseTemplate.md)): write it before the tag.
 - Releases are few. Finished work goes into the version in preparation, not into a new one.

@@ -86,7 +86,7 @@ const fwUpdate = {
     const own = ((store.schema || {}).remote_update_url || {}).default;
     if (!own || !store.config || store.config.remote_update_url === undefined) return '';
     const url = (store.config.remote_update_url || '').replace(/\/$/, '');
-    return !url ? 'off' : url === own ? 'stable' : url === own + '/test' ? 'beta' : 'own';
+    return !url ? 'off' : url === own ? 'stable' : url === own + '/beta' ? 'beta' : 'own';
   },
   showBeta() {
     const c = this.channel();
@@ -108,7 +108,7 @@ const fwUpdate = {
     this.showBeta();
     try {
       if (isLocked()) throw new Error(LOCKED_TEXT);
-      const r = await conn.request('configSet', { remote_update_url: store.schema.remote_update_url.default + (on ? '/test' : '') });
+      const r = await conn.request('configSet', { remote_update_url: store.schema.remote_update_url.default + (on ? '/beta' : '') });
       if (r.notSaved) setNotSaved(r.notSaved);
       ingestConfig(await conn.request('configList'));
       if ((this.channel() === 'beta') !== on) throw new Error('The device did not take it.');
@@ -151,7 +151,7 @@ const fwUpdate = {
     [{ label: 'Cancel', value: false }, { label: ok, value: true, kind: old ? 'danger' : 'primary' }]);
   },
   async online() {
-    // Every client can change that setting: say so when it is not the project's (its test channel is).
+    // Every client can change that setting: say so when it is not the project's (its beta channel is).
     const c = this.channel();
     if (await this.ask('Update to ' + (this.found || 'the newest version') + '?', 'Update', 'The device downloads the update by itself.', false, c !== 'stable' && c !== 'beta' && store.config.remote_update_url)) await this.start({ cmd: 'firmwareOnline', to: this.found }, {});
   },

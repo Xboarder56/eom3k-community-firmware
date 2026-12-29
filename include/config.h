@@ -28,7 +28,13 @@ static const char* CONFIG_FILENAME = "/config.json";
 // Online update feed: <url>/version.txt (latest version) and <url> (JSON with an "image" asset).
 // Published by this fork's release workflow; set "remote_update_url" in config.json to use
 // another feed, or to "" to disable online update checks.
-static const char* REMOTE_UPDATE_URL = "https://xboarder56.github.io/eom3k-community-firmware";
+#define REMOTE_UPDATE_SITE "https://xboarder56.github.io/eom3k-community-firmware"
+static const char* REMOTE_UPDATE_URL = REMOTE_UPDATE_SITE "/firmware";
+
+// Up to 2.1.3-rc.4 the feed's address was the site's own (REMOTE_UPDATE_SITE, and "/test" there). It offers
+// 2.1.3 for good (tools/make_feed.py), so every later version has to move the address too. A config with
+// the old one gets the new one each time it is read (config_move_update_address), and not by a migration
+// with a new file version: 2.1.2 calls a file with a newer version unusable, and people go back to it.
 
 // Previous (upstream Maus-Tec) default, rewritten to REMOTE_UPDATE_URL by config migration 5.
 static const char* LEGACY_REMOTE_UPDATE_URL =
@@ -36,7 +42,7 @@ static const char* LEGACY_REMOTE_UPDATE_URL =
 
 // This fork's feed before the repository was renamed (2.1.0's default, and its test channel).
 // GitHub Pages does not redirect after a rename, so config migration 6 rewrites them to
-// REMOTE_UPDATE_URL and REMOTE_UPDATE_URL "/test".
+// REMOTE_UPDATE_URL and its beta channel.
 #define FORMER_REMOTE_UPDATE_URL "https://xboarder56.github.io/edge-o-matic-3000"
 
 // Vibration Modes

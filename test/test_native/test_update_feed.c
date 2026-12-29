@@ -108,9 +108,9 @@ void test_update_feed_channel(void) {
     TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_OFF, update_feed_channel("", p));
     TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_STABLE, update_feed_channel("https://example.org/fw", p));
     TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_STABLE, update_feed_channel("https://example.org/fw/", p));
-    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/test", p));
-    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/test/", p));
-    static const char* const own[] = { "https://example.org/f", "https://example.org/fw2", "https://example.org/fw/test2",
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/beta", p));
+    TEST_ASSERT_EQUAL_INT(UPDATE_CHANNEL_BETA, update_feed_channel("https://example.org/fw/beta/", p));
+    static const char* const own[] = { "https://example.org/f", "https://example.org/fw2", "https://example.org/fw/beta2",
                                        "https://example.org/fwtest", "http://example.org/fw", "https://other.example/fw/test", "x" };
     for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++) {
         TEST_ASSERT_EQUAL_INT_MESSAGE(UPDATE_CHANNEL_OWN, update_feed_channel(own[i], p), own[i]);

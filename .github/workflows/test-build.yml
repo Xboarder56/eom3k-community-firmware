@@ -1,9 +1,9 @@
 name: Test build
 
-# Builds a numbered test version and publishes it to the test update channel:
-#   https://<owner>.github.io/<repo>/test
+# Builds a numbered test version and publishes it to the beta update channel:
+#   https://<owner>.github.io/<repo>/firmware/beta
 # Devices get these builds only when their remote_update_url points at that address; the stable
-# channel (the site root) is changed only by releases. See doc/Building.md, "Update channels and test builds".
+# channel (firmware/) is changed only by releases. See doc/Building.md, "Update channels and test builds".
 #
 # Version: 2.1.0-rc.6.dev.<run> after an rc tag, 2.1.1-dev.<run> after a final tag
 # (tools/dev_version.py), so each build is offered to devices on the test channel.
@@ -135,7 +135,7 @@ jobs:
             .pio/build/eom3k-idf61/firmware.elf
           if-no-files-found: error
 
-      - name: Publish to the test channel
+      - name: Publish to the beta channel
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
@@ -143,14 +143,14 @@ jobs:
         run: |
           image="eom3k-firmware-${EOM_VERSION%%+*}.bin"
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
-          url="https://${owner}.github.io/${REPO}/test/${image}"
+          url="https://${owner}.github.io/${REPO}/firmware/beta/${image}"
           status=0
           tools/publish_pages.sh "Test build: ${EOM_VERSION} (${GITHUB_REF_NAME})" \
-            test "$EOM_VERSION" "$url" .pio/build/eom3k-idf61/firmware.bin || status=$?
+            beta "$EOM_VERSION" "$url" .pio/build/eom3k-idf61/firmware.bin || status=$?
           if [ "$status" -eq 3 ]; then
             # A re-run of an older build, or a branch behind the newest tag: devices are never
             # offered an older build. Push a new commit or merge the latest tag to publish.
-            echo "::error::The test channel already offers a newer version than ${EOM_VERSION}; not published."
+            echo "::error::The beta channel already offers a newer version than ${EOM_VERSION}; not published."
           fi
           exit "$status"
 

@@ -5,7 +5,7 @@ name: Replay page
 #   https://<owner>.github.io/<repo>/replay/
 #
 # The update feeds are not this workflow's business and it cannot change them: they are the site's
-# root and /test/ (release.yml, test-build.yml, tools/make_feed.py). The publish job below runs
+# root, /test/ and /firmware/ (release.yml, test-build.yml, tools/make_feed.py). The publish job below runs
 # tools/publish_replay_page.sh, which replaces the replay/ folder only, compares every other file
 # of the site before and after, and publishes nothing if one of them differs.
 #

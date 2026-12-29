@@ -61,7 +61,7 @@ update_channel_t update_feed_channel(const char* url, const char* project) {
     if (strncmp(url, project, len) != 0) return UPDATE_CHANNEL_OWN;
     const char* rest = url + len;
     if (strcmp(rest, "") == 0 || strcmp(rest, "/") == 0) return UPDATE_CHANNEL_STABLE;
-    if (strcmp(rest, "/test") == 0 || strcmp(rest, "/test/") == 0) return UPDATE_CHANNEL_BETA;
+    if (strcmp(rest, UPDATE_BETA_SUFFIX) == 0 || strcmp(rest, UPDATE_BETA_SUFFIX "/") == 0) return UPDATE_CHANNEL_BETA;
     return UPDATE_CHANNEL_OWN;
 }
 

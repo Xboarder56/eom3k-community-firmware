@@ -8,10 +8,10 @@ Devices check the address in `remote_update_url` (in `config.json`) for updates:
 
 | Channel | `remote_update_url` | What it offers |
 |---|---|---|
-| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware` | Final releases (`vX.Y.Z` tags) only |
-| Test | `https://xboarder56.github.io/eom3k-community-firmware/test` | Every test build and every release, release candidates (`vX.Y.Z-rc.N`) included |
+| Stable (default) | `https://xboarder56.github.io/eom3k-community-firmware/firmware` | Final releases (`vX.Y.Z` tags) only |
+| Beta | `https://xboarder56.github.io/eom3k-community-firmware/firmware/beta` | Every test build and every release, release candidates (`vX.Y.Z-rc.N`) included |
 
-A release candidate goes to the test channel only (and is a GitHub prerelease); a final release
+A release candidate goes to the beta channel only (and is a GitHub prerelease); a final release
 goes to both. Test builds come from the `Test build` workflow: on every push to a `feature/**`
 branch, or on demand from the Actions tab. Each is numbered by its workflow run and sorts after the
 release it was built on (`tools/dev_version.py`):
@@ -27,6 +27,11 @@ stable release when switched back to the stable channel; it moves on at the next
 a release over USB).
 
 These are addresses for the device, not pages to visit: what is there is a few lines of data.
+
+**The old addresses end at 2.1.3.** Firmware up to 2.1.3-rc.4 asks `https://xboarder56.github.io/eom3k-community-firmware`
+and its `/test`. Both offer 2.1.3 for good (`BRIDGE` in `tools/make_feed.py`), and 2.1.3 asks the new address from its
+first start on. So **the 2.1.3 release and its image must never be deleted,** and every later version has to move
+the address too. A browser that opens the old address goes on to the project's start page.
 
 ## The project's web pages
 

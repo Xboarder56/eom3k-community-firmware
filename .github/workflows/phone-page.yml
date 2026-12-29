@@ -10,7 +10,7 @@ name: Phone page and start page
 # text on the start page (doc/Building.md, "The project's web pages").
 #
 # The update feeds are not this workflow's business and it cannot change them: they are the site's
-# root and /test/ (release.yml, test-build.yml, tools/make_feed.py). The publish job below runs
+# root, /test/ and /firmware/ (release.yml, test-build.yml, tools/make_feed.py). The publish job below runs
 # tools/publish_site_page.sh, which replaces that one page only, compares every other file of
 # the site before and after, and publishes nothing if one of them differs.
 #

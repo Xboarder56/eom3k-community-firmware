@@ -338,16 +338,18 @@ update again.
 A device that came with 2.0.0 or older, and was never flashed over USB since, does not go back by itself.
 Keep the firmware file of the version you have on the SD card before you update.
 
-### Update channels: joining or leaving the test channel
+<a name="update-channels-joining-or-leaving-the-test-channel"></a>
 
-**Beta Updates** joins and leaves the test channel (since 2.1.3): Main Menu > Update > Beta Updates on the
+### Update channels: joining or leaving the beta channel
+
+**Beta Updates** joins and leaves the beta channel (since 2.1.3): Main Menu > Update > Beta Updates on the
 device, or Device > Firmware > Beta updates on the control page. Both are the same switch, and it is off
 unless you turn it on. Then use Check for Updates as usual.
 
 There are two channels:
 
 - **Stable** (the default): releases only.
-- **Test**: every test build, release candidate and release. Test builds are for trying out new features
+- **Beta** (up to 2.1.3-rc.4 called the test channel): every test build, release candidate and release. Test builds are for trying out new features
   before a release; they may have problems.
 
 Behind the switch is the `remote_update_url` setting. With an address of your own there, or an empty one
@@ -355,14 +357,15 @@ Behind the switch is the `remote_update_url` setting. With an address of your ow
 change the address itself, or the channel before 2.1.3, edit `config.json` on the SD card and restart the
 device, or use the control page: Settings > Advanced > Update > Update Channel URL:
 
-- Join the test channel:
-  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/test"`
+- Join the beta channel:
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/firmware/beta"`
 - Go back to stable:
-  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware"`, or remove the line.
+  `"remote_update_url": "https://xboarder56.github.io/eom3k-community-firmware/firmware"`, or remove the line.
 
-Before 2.1.1 the address was `https://xboarder56.github.io/edge-o-matic-3000` (and `.../test`). The
-firmware changes a `config.json` that still holds either to the new address, on the same channel,
-when it first starts.
+Up to 2.1.3-rc.4 the address was `https://xboarder56.github.io/eom3k-community-firmware` (and `.../test`), and
+before 2.1.1 `https://xboarder56.github.io/edge-o-matic-3000`. The firmware changes a `config.json` that still
+holds one of them to the new address by itself, on the same channel. A device with older firmware finds
+2.1.3 at the old address, installs it, and gets everything after it from the new one.
 
 A device that is running a test build is not offered an
 older stable release after going back to the stable channel; it is offered the next release when

@@ -689,6 +689,7 @@ static void _save_converted(void) {
 static bool _migrate_config(cJSON* root) {
     // Before the versioned migrations, so it applies whatever the file version.
     config_rename_old_keys(root);
+    config_move_update_address(root);
 
     migration_result_t ret = config_system_migrate(root);
     ESP_LOGI(TAG, "Config migrated with status: %d", ret);

@@ -317,6 +317,8 @@ size_t config_schema_count(void);
  */
 bool config_schema_get(size_t index, const config_t* cfg, config_schema_item_t* item);
 migration_result_t config_system_migrate(cJSON* root);
+/** The feed's address up to 2.1.3-rc.4 becomes the present one, whatever the file's version. True if so. */
+bool config_move_update_address(cJSON* root);
 
 #ifdef __cplusplus
 }

@@ -40,7 +40,7 @@ class PagesTest(unittest.TestCase):
 
     def feed(self, channel, version):
         args = [FEED, "feed %s %s" % (channel, version), channel, version, "https://example.invalid/fw-%s.bin" % version]
-        if channel == "test":
+        if channel == "beta":
             args.append(self.image)
         done = subprocess.run(args, env=self.env, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -66,13 +66,14 @@ class PagesTest(unittest.TestCase):
 
     def test_the_page_lands_next_to_the_feeds_and_changes_none_of_them(self):
         self.feed("stable", "2.1.0")
-        self.feed("test", "2.1.1-dev.3")
+        self.feed("beta", "2.1.1-dev.3")
         before, _ = self.site()
-        self.assertEqual(sorted(before), [".nojekyll", "index.html", "test/fw-2.1.1-dev.3.bin", "test/index.html",
-                                          "test/version.txt", "version.txt"])
+        self.assertEqual(sorted(before), sorted([".nojekyll", "firmware/index.html", "firmware/beta/fw-2.1.1-dev.3.bin",
+                                          "firmware/beta/index.html", "firmware/beta/version.txt", "firmware/version.txt",
+                                          "index.html", "test/index.html", "test/version.txt", "version.txt"]))
         done = self.publish(self.page)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("6 other file(s) unchanged", done.stdout)
+        self.assertIn("10 other file(s) unchanged", done.stdout)
         after, commits = self.site()
         self.assertEqual(commits, 1)  # still one commit, as the feed publisher keeps it
         self.assertEqual(after.pop("replay/index.html").decode().strip()[-8:], "page one")
@@ -81,8 +82,8 @@ class PagesTest(unittest.TestCase):
     def test_later_feeds_keep_the_page(self):
         self.feed("stable", "2.1.0")
         self.assertEqual(self.publish(self.page).returncode, 0)
-        self.feed("test", "2.1.1-dev.4")
-        self.feed("test", "2.1.1-dev.5")
+        self.feed("beta", "2.1.1-dev.4")
+        self.feed("beta", "2.1.1-dev.5")
         self.feed("stable", "2.1.1")
         files, commits = self.site()
         self.assertEqual(commits, 1)
@@ -104,11 +105,11 @@ class PagesTest(unittest.TestCase):
         files, commits = self.site()
         self.assertEqual(commits, 1)
         self.assertIn(b"page two", files["replay/index.html"])
-        self.assertEqual(sorted(files), [".nojekyll", "index.html", "replay/index.html", "version.txt"])
+        self.assertEqual(sorted(files), sorted([".nojekyll", "firmware/index.html", "firmware/version.txt", "index.html", "replay/index.html", "version.txt"]))
 
     def test_the_release_page_and_the_test_page_live_side_by_side(self):
         self.feed("stable", "2.1.0")
-        self.feed("test", "2.1.1-dev.3")
+        self.feed("beta", "2.1.1-dev.3")
         self.assertEqual(self.publish(self.page, "replay").returncode, 0)
         test_page = self.write("test-page.html", "<!DOCTYPE html><meta content=\"connect-src 'none'\">test page\n")
         done = self.publish(test_page, "replay/test")
@@ -119,7 +120,7 @@ class PagesTest(unittest.TestCase):
         # A new release page keeps the test page, and the other way round; feeds keep both.
         newer = self.write("newer.html", "<!DOCTYPE html><meta content=\"connect-src 'none'\">page two\n")
         self.assertEqual(self.publish(newer, "replay").returncode, 0)
-        self.feed("test", "2.1.1-dev.4")
+        self.feed("beta", "2.1.1-dev.4")
         self.feed("stable", "2.1.1")
         files, _ = self.site()
         self.assertIn(b"page two", files["replay/index.html"])
@@ -133,7 +134,7 @@ class PagesTest(unittest.TestCase):
 
     def test_it_refuses_what_could_touch_a_feed(self):
         self.feed("stable", "2.1.0")
-        self.feed("test", "2.1.1-dev.3")
+        self.feed("beta", "2.1.1-dev.3")
         before, _ = self.site()
         for folder in ("test", "", ".", "..", "../x", "a/b/c", "/replay", "replay/", "replay//test", "replay/.git",
                        "replay/../test", "test/replay", "Replay", ".git"):

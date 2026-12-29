@@ -37,7 +37,7 @@ extern "C" {
 #define SSL_CACERT_PATH_HELP _HELPSTR("Certificate file on the SD card for Use SSL. If not set: cert.pem. Without it the server does not start.")
 #define SSL_PRVTKEY_PATH_HELP _HELPSTR("Private key file on the SD card for Use SSL. If not set: key.pem. Without it the server does not start.")
 #define LANGUAGE_FILE_NAME_HELP _HELPSTR("Language file on the SD card for the device's screen. Empty is English.")
-#define REMOTE_UPDATE_URL_HELP _HELPSTR("Address Check for Updates looks at. Add /test to the standard one for test builds. Empty turns update checks off.")
+#define REMOTE_UPDATE_URL_HELP _HELPSTR("Address Check for Updates looks at. Add /beta to the standard one for test builds. Empty turns update checks off.")
 #define TIME_ZONE_HELP _HELPSTR("Time zone of the clock that names recordings, as a POSIX TZ string such as PST8PDT,M3.2.0,M11.1.0 (US Pacific) or CET-1CEST,M3.5.0,M10.5.0/3 (Central Europe). UTC0 is UTC.")
 #define REMOTE_CONSOLE_ENABLED_HELP _HELPSTR("Lets a program on your network run read-only console commands (serialCmd): list and read SD card files, show settings and tasks. It cannot change anything or read the WiFi password. Turn it on here or in config.json only.")
 #define MOTOR_MAX_SPEED_HELP _HELPSTR("Maximum speed for the motor in auto-ramp mode.")

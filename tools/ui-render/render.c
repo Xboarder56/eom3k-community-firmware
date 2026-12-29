@@ -748,7 +748,7 @@ static void check_notice_ends(void) {
 }
 /* Beta Updates: shows and changes which of the project's two addresses is set, and leaves any other alone. */
 static void check_beta_updates(void) {
-    static const struct { const char* suffix; bool on; } two[] = { { "", false }, { "/test", true }, { "/", false }, { "/test/", true } };
+    static const struct { const char* suffix; bool on; } two[] = { { "", false }, { "/beta", true }, { "/", false }, { "/beta/", true } };
     char url[200];
     for (int i = 0; i < 4; i++) for (int full = 0; full < 2; full++) {
         snprintf(url, sizeof url, "%s%s", REMOTE_UPDATE_URL, two[i].suffix);
@@ -766,7 +766,7 @@ static void check_beta_updates(void) {
         const char* want = full ? "Not changed:\nlow memory." : "Saved!";
         if (strcmp(ui_toast_get_str(), want)) PROBLEM("Beta Updates from \"%s\" says \"%s\", not \"%s\"", two[i].suffix, ui_toast_get_str(), want);
         dismiss_toast(); run_ms(50);
-        if (!full) snprintf(url, sizeof url, "%s%s", REMOTE_UPDATE_URL, two[i].on ? "" : "/test");
+        if (!full) snprintf(url, sizeof url, "%s%s", REMOTE_UPDATE_URL, two[i].on ? "" : "/beta");
         if (strcmp(Config.remote_update_url, url)) PROBLEM("Beta Updates from \"%s\" sets \"%s\"", two[i].suffix, Config.remote_update_url);
         click(EOM_HAL_BUTTON_BACK); run_ms(50);
         ui_close_all(); ui_open_menu(&UPDATE_MENU, NULL); run_ms(50);
