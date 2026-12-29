@@ -10,7 +10,7 @@ Calls use the usual mt-actions forms: `{"fn": arg}` or `{"fn": [arg1, arg2]}`, w
 `$_` or captured with `"to": "$var"`. Functions without arguments are called as `{"fn": []}`.
 Byte arrays are declared as plugin variables, e.g. `"variables": {"frame[32]": 0}`.
 
-Values, since 2.1.3 (before, each of these went wrong, see the 2.1.3 section of CHANGELOG.md):
+Values, since 2.1.3 (before, each of these went wrong, see [changes/2.1.3.md](changes/2.1.3.md#for-plugin-authors)):
 
 * `true` is 1 and `false` is 0, as `get_config` gives a switch.
 * An event handler or a function can have byte arrays of its own (`"vars": {"buf[16]": 0}`), new and

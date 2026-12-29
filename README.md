@@ -35,7 +35,7 @@ it buildable, fixes its bugs and keeps adding to it. **Status:** maintained. The
 
 Each item starts with the version that brought it; *2.1.3* is not released yet, and its items
 have not been tried on a device yet. The full list, with every caveat, is in [doc/Differences.md](doc/Differences.md); every change is in
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md) and the pages it links to.
 
 * *2.1.1* **A control page served by the device:** the Live page (arousal against the limit, a
   chart, Manual / Automatic, motor speed, an Orgasm button), every setting in the device's menu

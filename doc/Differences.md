@@ -4,7 +4,8 @@ Back to the [README](../README.md).
 
 "Stock" is Maus-Tec's last official firmware; this fork started from its 2.1.0-rc.1. Each item
 starts with the version that brought it. 2.1.0, 2.1.1 and 2.1.2 are released; *2.1.3* is not yet
-released, and its items have not been tried on a device yet. Details are in [CHANGELOG.md](../CHANGELOG.md).
+released, and its items have not been tried on a device yet. Details are in [CHANGELOG.md](../CHANGELOG.md)
+and, for 2.1.3, in [changes/2.1.3.md](changes/2.1.3.md).
 
 **Features**
 

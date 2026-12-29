@@ -152,8 +152,10 @@ else that takes a device's address or a serial port.
   The plugin repository's `tools/plugin_memory/build.sh` names the same commit and `MTA_` switches.
 - **The HAL for ESP-IDF 6.1:** `[idf61] hal` (a commit) and `hal_tag` in `platformio.ini`, together.
   CI compares them with the HAL's repository (`tools/hal_tag_check.sh`, which needs the network).
-- **Every change a user can notice:** an entry in the top section of `CHANGELOG.md`, and the docs
-  that describe it. A doc that says more than the code does is a bug.
+- **Every change a user can notice:** an entry in the details page of the version in preparation
+  (`doc/changes/<version>.md`; the top section of `CHANGELOG.md` links to it), and the docs that
+  describe it. What a user must do or check also goes into the short page in `CHANGELOG.md`
+  ([doc/ReleaseTemplate.md](doc/ReleaseTemplate.md)). A doc that says more than the code does is a bug.
 
 ## What a push publishes
 
