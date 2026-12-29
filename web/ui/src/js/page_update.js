@@ -38,14 +38,15 @@ const fwUpdate = {
   build() {
     this.line = h('p.small', { role: 'status', hidden: true });
     this.bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Update' });
-    this.file = h('input', { type: 'file', hidden: true, 'aria-label': 'Firmware file', onchange: () => busy(this.pick, () => this.open(), 'Install a file') });
+    this.drop = dropBox('Firmware file', null, () => busy(this.file, () => this.open(), 'Install a file').then(() => this.drop.show()));
+    this.file = this.drop.input;
     this.check = h('button', { type: 'button', text: 'Check for updates', onclick: (e) => busy(e.currentTarget, () => this.look(), 'Check for updates') });
     this.go = h('button.primary', { type: 'button', text: 'Update', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.online(), 'Update') });
-    this.pick = h('button', { type: 'button', text: 'Install a file', onclick: () => this.file.click() });
+    this.pick = h('div', null, h('h3', { text: 'Install a file' }), this.drop.el);
     this.stop = h('button', { type: 'button', text: 'Cancel', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.cancel(), 'Cancel') });
     this.beta = h('input.switch', { type: 'checkbox', role: 'switch', id: 'fw-beta', onchange: () => this.setBeta(this.beta.checked).catch((e) => toastError(e, 'Beta updates')) });
     this.betaRow = h('div.field', { hidden: true }, h('div.frow', null, h('label.name', { for: 'fw-beta', text: 'Beta updates' }), h('div.ctl', null, this.beta)), (this.betaText = h('p.small.muted')));
-    this.box = h('div', { id: 'fw-update', hidden: true }, this.line, this.bar, h('div.row', null, this.go, this.check, this.pick, this.stop, this.file), this.betaRow);
+    this.box = h('div', { id: 'fw-update', hidden: true }, this.line, this.bar, h('div.row', null, this.go, this.check, this.stop), this.betaRow, this.pick);
     store.on('config', () => this.showBeta());
     store.on('schema', () => this.showBeta());
     // Opened from a file it never gets a connection that could say so.

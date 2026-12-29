@@ -81,6 +81,67 @@ async function busy(btn, fn, what) {
   }
 }
 
+// ---- choosing a file ----
+
+/*
+ * A box to drop a file on, or to tap for the browser's own picker: { el, input, show(), clear() }. The
+ * input holds the file either way, over the whole box but unseen, so that the keyboard and screen
+ * readers have it. picked: called after each choice; nothing else happens to the file here.
+ */
+function dropBox(label, attrs, picked) {
+  const text = h('span');
+  const input = h('input', Object.assign({ type: 'file', 'aria-label': label }, attrs));
+  const box = {
+    input,
+    el: h('label.drop', null, input, h('span.drop-in', null, text)),
+    show() {
+      const f = input.files[0];
+      clear(text, f ? [h('b', { text: f.name }), ' ' + fmtBytes(f.size) + ' ', h('u', { text: 'change' })]
+        : [h('span.fine', { text: 'Drop a file here or tap to choose' }), h('span.coarse', { text: 'Tap to choose a file' })]);
+    },
+    clear() {
+      input.value = '';
+      box.show();
+    },
+  };
+  const chosen = () => {
+    box.show();
+    if (picked) picked();
+  };
+  input.addEventListener('change', chosen);
+  box.el.take = (files) => {
+    if (files.length > 1) return toast('Only one file at a time. None was taken.', 'error');
+    if (!files.length) return undefined;
+    input.files = files;
+    return chosen();
+  };
+  box.show();
+  return box;
+}
+
+// Files dragged over the page, all of it: dropped beside a box, the browser would open the file in
+// place of the page, and STOP would be gone. A box that is off (locked, not connected) takes none.
+function bindDrop() {
+  let over = null;
+  const mark = (el) => {
+    if (over) over.classList.remove('over');
+    over = el;
+    if (over) over.classList.add('over');
+  };
+  const on = (e) => {
+    if (!e.dataTransfer || [...e.dataTransfer.types].indexOf('Files') < 0) return;
+    e.preventDefault();
+    const at = e.target.closest ? e.target.closest('.drop') : null;
+    const el = at && !at.querySelector('input').matches(':disabled') ? at : null;
+    e.dataTransfer.dropEffect = el ? 'copy' : 'none';
+    mark(e.type === 'drop' ? null : el);
+    if (e.type === 'drop' && el) el.take(e.dataTransfer.files);
+  };
+  for (const t of ['dragenter', 'dragover', 'drop']) window.addEventListener(t, on);
+  // Out of the window, or given up.
+  window.addEventListener('dragleave', (e) => e.relatedTarget || mark(null));
+}
+
 // ---- pages and navigation ----
 
 function buildPages() {

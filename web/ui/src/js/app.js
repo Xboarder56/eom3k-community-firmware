@@ -356,6 +356,7 @@ function init() {
   buildPages();
   bindStop();
   bindTheme();
+  bindDrop();
   conn.on('state', renderConn);
   conn.on('open', onOpen);
   conn.on('close', (closed) => {

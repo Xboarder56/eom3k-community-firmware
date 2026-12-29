@@ -14,7 +14,8 @@ const pagePlugins = {
   build(fs, free) {
     this.list = h('div', null, h('p.muted', { text: '-' }));
     this.skipped = h('div');
-    this.file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Plugin file' });
+    this.drop = dropBox('Plugin file', { accept: '.json,application/json' });
+    this.file = this.drop.input;
     this.upCard = h('div.card', { hidden: true });
     this.refresh = h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.load(), 'Plugins').then(() => pluginCfg.sync()) });
     this.note = h('details.fhelp', { hidden: true }, h('summary', { text: 'Plugin settings are saved to the SD card.' }),
@@ -32,7 +33,8 @@ const pagePlugins = {
       // @ws-end
       h('div.card', null,
         h('h2', { text: 'Install a file' }),
-        h('div.row', null, this.file, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') })),
+        this.drop.el,
+        h('div.row', null, h('button.primary', { type: 'button', text: 'Install', onclick: (e) => busy(e.currentTarget, () => this.install(), 'Install') })),
         h('details.fhelp', null, h('summary', { text: 'A plugin .json file, 48 KB at most.' }),
           h('p', { text: 'Needs manual mode with the motor off. It is put on the SD card and loaded at once if the device can, otherwise at the next restart. The device checks only that it can read the file, not what the plugin does.' }))));
     add(free, this.upCard);
@@ -113,7 +115,7 @@ const pagePlugins = {
     } finally {
       this.uploading = false;
     }
-    this.file.value = '';
+    this.drop.clear();
     await this.load();
     return r;
   },

@@ -365,6 +365,7 @@ of it with the firmware's own code, and not yet tried on a device.
 - **Web page, new look:** flat, with colour only for data and warnings, and far fewer words. A setting's help
   is behind a "?". On a phone, dialogs and the recordings and plugins lists fit the screen, and STOP stays
   whole when the phone is held sideways. No control does anything else than before.
+- **Web page, Install a file** (Plugins, and Device > Firmware): a box to drop the file on, or to tap to choose one.
 - **The page says when a setting is in use but not saved,** and which values the device did not take.
 - **Update via Internet** refuses firmware of another project, or more than fits, before it erases anything,
   gives up when the server is silent for 20 seconds, and checks that the server's certificate is for its own
