@@ -6,7 +6,7 @@
 'use strict';
 
 const path = require('path');
-const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
+const { UI, sleep, check, mockDevice, launch, dropFiles, stays, run } = require('./lib');
 
 const FEED = 'https://xboarder56.github.io/eom3k-community-firmware';
 const tests = [];
@@ -69,6 +69,7 @@ async function open(dev, feed, vp) {
 const box = (page) => page.locator('#fw-update');
 const line = (page) => page.locator('#fw-update > p').textContent();
 const button = (page, text) => box(page).locator('button', { hasText: new RegExp('^' + text + '$') });
+const drop = (page) => box(page).locator('.drop');
 const modal = (page) => page.locator('.modal');
 const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
 async function until(fn, ms) {
@@ -211,7 +212,7 @@ test('online: from the tap to the new version', async () => {
   await button(page, 'Update').click();
   await modal(page).locator('button', { hasText: 'Update' }).click();
   check('online: progress', /^The device downloads: \d+ %\. Do not switch it off\.$/.test(await says(page, /downloads: [1-9]/)), await line(page));
-  check('online: a bar that moves, Cancel, and no other button', await page.locator('#fw-update progress').evaluate((e) => !e.hidden && e.value > 0) && await button(page, 'Cancel').isVisible() && !(await button(page, 'Install a file').isVisible()));
+  check('online: a bar that moves, Cancel, and no other button', await page.locator('#fw-update progress').evaluate((e) => !e.hidden && e.value > 0) && await button(page, 'Cancel').isVisible() && !(await drop(page).isVisible()));
   await shot(page, 'progress');
   check('online: the page says that the device restarts, before the connection goes', /Installed\. The device restarts/.test(await says(page, /Installed/, 8000)), await line(page));
   check('online: it says so while there is no connection', /restarts\. This page connects again by itself/.test(await says(page, /by itself/, 5000)), await line(page));
@@ -247,7 +248,7 @@ test('online: the old version again, and what goes wrong', async () => {
     await go();
     const t = await says(page, re);
     check('fails: ' + code, re.test(t) && /^Not updated\..* Nothing was changed\.$/.test(t), t);
-    check('fails: the buttons are back', await button(page, 'Install a file').isVisible() && !(await button(page, 'Cancel').isVisible()));
+    check('fails: the buttons are back', await drop(page).isVisible() && !(await button(page, 'Cancel').isVisible()));
   }
   await dev.set('fwonline=2.1.4');
   await go();
@@ -402,7 +403,7 @@ test('own page: other names, a port forward, proxies, the demo, a file', async (
     ['a proxy that sends X-Forwarded-Host', await proxy(dev, (h) => replaced(h) + '\r\nX-Forwarded-Host: ' + /^Host: (.*)$/im.exec(h)[1] + ', inner.lan')]]) {
     await page.goto(base + '/#device');
     await box(page).waitFor({ timeout: 8000 });
-    check('own page: ' + what + ': updates work', await button(page, 'Install a file').isVisible() && !(await box(page).locator('a').count()), await box(page).innerText());
+    check('own page: ' + what + ': updates work', await drop(page).isVisible() && !(await box(page).locator('a').count()), await box(page).innerText());
   }
   await page.goto(await proxy(dev, replaced) + '/#device');
   await box(page).waitFor({ timeout: 8000 });
@@ -446,6 +447,48 @@ test('own page: other names, a port forward, proxies, the demo, a file', async (
     await box(page).waitFor({ timeout: 8000 });
     check('own page: ' + what + ': says that it cannot', (await box(page).innerText()).trim() === "This page cannot update a device. For that, open the page at the device's own address.", await box(page).innerText());
   }
+});
+
+test('box: dropped, the picker, two files, beside it, locked', async () => {
+  const dev = await mockDevice();
+  await dev.set('fwtrial=1000');
+  const page = await open(dev, '');
+  const fs = require('fs');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'eom-update-'));
+  const good = path.join(dir, 'eom3k-firmware-2.1.4.bin');
+  const photo = path.join(dir, 'photo.jpg');
+  fs.writeFileSync(good, firmware('2.1.4'));
+  fs.writeFileSync(photo, Buffer.alloc(5000, 3));
+  const empty = async () => (await drop(page).innerText()) === 'Drop a file here or tap to choose';
+  const clean = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
+  check('box: empty', await empty(), await drop(page).innerText());
+  await dropFiles(page, drop(page), [good, photo]);
+  check('box: two files: said, none taken', /Only one file at a time/.test(await toasts(page)) && !(await modal(page).count()) && await empty(), await toasts(page));
+  await clean();
+  await dropFiles(page, { x: 200, y: 500 }, [good]);
+  check('box: beside it: the page stays, nothing asked', stays(page, dev.base + '/#device') && !(await modal(page).count()), page.url());
+  await dropFiles(page, drop(page), [photo]);
+  check('box: the wrong kind: refused, and empty again', await until(async () => /not a firmware file/.test(await toasts(page))) && await until(empty), await toasts(page));
+  await clean();
+  await dev.set('lock=1');
+  await dropFiles(page, drop(page), [good]);
+  check('box: locked: refused as before', await until(async () => /controls are locked\. Unlock them first/.test(await toasts(page))) && !(await modal(page).count()), await toasts(page));
+  await dev.set('lock=0');
+  const picker = page.waitForEvent('filechooser', { timeout: 4000 });
+  await drop(page).click();
+  await (await picker).setFiles(good);
+  await modal(page).waitFor();
+  check('box: the picker: asked first, the file named in the box', /Install 2\.1\.4\?/.test(await modal(page).innerText()) && /^eom3k-firmware-2\.1\.4\.bin/.test(await drop(page).innerText()), await drop(page).innerText());
+  await dropFiles(page, { x: 200, y: 500 }, [photo]);
+  check('box: a drop over the question: nothing', /Install 2\.1\.4\?/.test(await modal(page).innerText()) && stays(page, dev.base + '/#device'));
+  await modal(page).locator('button', { hasText: 'Cancel' }).click();
+  check('box: Cancel: empty, nothing started', await until(empty) && !(await sent(dev)).length);
+  await dropFiles(page, drop(page), [good]);
+  await modal(page).locator('button', { hasText: 'Install' }).click();
+  await says(page, /device/);
+  check('box: gone while it is sent', !(await drop(page).isVisible()));
+  check('box: a dropped file is installed', /^Updated: version 2\.1\.4 runs/.test(await says(page, /^Updated/, 20000)) && await drop(page).isVisible() && await empty(), await line(page));
+  check('box: no page errors', !page.errors.length, page.errors);
 });
 
 test('phone: fits', async () => {

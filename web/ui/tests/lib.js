@@ -69,6 +69,26 @@ async function mockDevice() {
 
 const launch = () => chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
+// Files dragged from the computer to a point of the page and dropped there, as the browser itself does it
+// (so it opens them in place of the page if nothing stops it). files: paths; at: { x, y } or a locator.
+async function dropFiles(page, at, files, during) {
+  if (at.boundingBox) {
+    await at.scrollIntoViewIfNeeded();
+    const r = await at.boundingBox();
+    at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type) => cdp.send('Input.dispatchDragEvent', { type, x: at.x, y: at.y, data: { items: [], files, dragOperationsMask: 1 } });
+  await send('dragEnter');
+  await send('dragOver');
+  if (during) await during();
+  await send('drop');
+  await sleep(300);
+}
+
+// Is the page still there, and no other opened (a browser opens a dropped file in its place or in a new tab)?
+const stays = (page, url) => page.url() === url && page.context().pages().length === 1;
+
 // Runs the test; exit status 1 if a check failed or it threw.
 function run(main) {
   main().catch((e) => {
@@ -81,4 +101,4 @@ function run(main) {
   });
 }
 
-module.exports = { UI, sleep, check, mockDevice, launch, run };
+module.exports = { UI, sleep, check, mockDevice, launch, dropFiles, stays, run };

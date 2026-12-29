@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { UI, sleep, check, mockDevice, launch, run } = require('./lib');
+const { UI, sleep, check, mockDevice, launch, dropFiles, stays, run } = require('./lib');
 
 const SITE = 'https://xboarder56.github.io/eom3k-community-plugins/';
 const SOURCE = 'https://github.com/Xboarder56/eom3k-community-plugins/tree/main/';
@@ -404,6 +404,61 @@ test('install: short of memory: loaded at the restart, and said', async () => {
   await until(async () => /Installed late/.test(await up(page).innerText()));
   check('memory: loaded at the next restart, with the reason', /It is loaded at the next restart \(the device is short of memory now\)/.test(await up(page).innerText()), await up(page).innerText());
   check('memory: the banner offers the restart', /Restart to apply: plugin late/.test(await page.locator('#banners').innerText()));
+});
+
+// ---- the box for a file ----
+
+test('file: chosen, dropped, refused, beside the box, locked', async () => {
+  const dev = await mockDevice();
+  const page = await open(dev, {});
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'store_test-'));
+  const file = (name, data) => {
+    fs.writeFileSync(path.join(dir, name), data);
+    return path.join(dir, name);
+  };
+  const one = file('one.json', plugin('one').data);
+  const two = file('two.json', plugin('two').data);
+  const photo = file('photo.jpg', Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]));
+  const drop = page.locator('#p-plugins .drop');
+  const text = () => drop.innerText();
+  const install = () => page.locator('#p-plugins button', { hasText: /^Install$/ }).click();
+  const over = () => drop.evaluate((e) => e.classList.contains('over'));
+  const t = await dev.now();
+  check('file: the empty box says what it takes', (await text()) === 'Drop a file here or tap to choose', await text());
+  const picker = page.waitForEvent('filechooser', { timeout: 4000 });
+  await drop.click();
+  await (await picker).setFiles(one);
+  check('file: a click opens the picker; name, size and change', /^one\.json \d+ B change$/.test(await text()), await text());
+  await page.locator('#p-plugins input[type=file]').focus();
+  const keys = page.waitForEvent('filechooser', { timeout: 4000 });
+  await page.keyboard.press('Enter');
+  await (await keys).setFiles(two);
+  check('file: the keyboard opens it too', /^two\.json/.test(await text()), await text());
+  let lit = false;
+  await dropFiles(page, drop, [one], async () => (lit = await over()));
+  check('file: dropped: taken, and the box showed it', lit && !(await over()) && /^one\.json/.test(await text()), [lit, await text()]);
+  await dropFiles(page, drop, [one, two]);
+  check('file: two at once: said, none taken', /Only one file at a time\. None was taken\./.test(await toasts(page)) && /^one\.json/.test(await text()), [await toasts(page), await text()]);
+  for (const at of [{ x: 5, y: 300 }, page.locator('#stop'), page.locator('#p-plugins h2').first()]) await dropFiles(page, at, [two]);
+  check('file: dropped beside the box: the page stays, nothing taken', stays(page, dev.base + '/#plugins') && await page.locator('#stop').isVisible() && /^one\.json/.test(await text()), page.url());
+  check('file: choosing sends nothing', (await installs(dev, t)).length === 0);
+  await clearToasts(page);
+  await dropFiles(page, drop, [photo]);
+  await install();
+  check('file: the wrong kind is refused as before', /not a valid plugin/.test(await said(page, /valid plugin/)) && (await installs(dev, t)).length === 0, await toasts(page));
+  await dev.set('lock=1');
+  await until(() => page.locator('#p-plugins input[type=file]').isDisabled());
+  lit = false;
+  await dropFiles(page, drop, [one], async () => (lit = await over()));
+  check('file: locked: the box takes none, the page stays', !lit && /^photo\.jpg/.test(await text()) && stays(page, dev.base + '/#plugins'), await text());
+  await dev.set('lock=0');
+  await until(() => page.locator('#p-plugins input[type=file]').isEnabled());
+  await dropFiles(page, drop, [one]);
+  await install();
+  await until(async () => /Installed one/.test(await up(page).innerText()));
+  check('file: a dropped file is installed, whole', (await installs(dev, t))[0].crc32 === crc32(plugin('one').data) && /Installed one/.test(await up(page).innerText()), await up(page).innerText());
+  check('file: then the box is empty again', (await text()) === 'Drop a file here or tap to choose', await text());
+  check('file: no page errors', page.errors.length === 0, page.errors);
 });
 
 // ---- what comes back from GitHub ----
