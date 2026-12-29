@@ -33,6 +33,11 @@ const PAGE = fs.readFileSync(path.join(UI, 'dist', 'phone', 'index.html'));
 // The same page with short time limits for connecting, at /fast.
 const FAST = PAGE.toString('utf8').replace(/(BLE_CONNECT_MS\s*=\s*)\d+/, '$11500').replace(/(BLE_DISCOVER_MS\s*=\s*)\d+/, '$11500');
 if (!/BLE_CONNECT_MS\s*=\s*1500/.test(FAST) || !/BLE_DISCOVER_MS\s*=\s*1500/.test(FAST)) throw new Error('the time limits are not in the page');
+// The same page where the project's site has it, and its test version: there it has the site's bar.
+const TEST_OUT = path.join(require('os').tmpdir(), 'ble-page-test-' + process.pid + '.html');
+execFileSync('python3', [path.join(UI, 'build_page.py'), '--pages', '--test', '--version', '2.1.3-rc.1', '--quiet', '--out', TEST_OUT]);
+const ON_SITE = { '/x/phone/': PAGE, '/x/phone/test/': fs.readFileSync(TEST_OUT) };
+fs.unlinkSync(TEST_OUT);
 const FIXTURE = fs.readFileSync(path.join(UI, 'dev', 'fixtures', 'device.json'), 'utf8');
 const FAKE = 'window.DEMO_FIXTURE = ' + FIXTURE + ';\nwindow.DEMO_NO_AUTOSTART = true;\n' +
   fs.readFileSync(path.join(UI, 'dev', 'demo_device.js'), 'utf8') + '\n' +
@@ -46,6 +51,9 @@ const server = http.createServer((req, res) => {
   } else if (req.url === '/fast') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(FAST);
+  } else if (ON_SITE[req.url]) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(ON_SITE[req.url]);
   } else {
     res.writeHead(404);
     res.end();
@@ -118,7 +126,6 @@ async function main() {
     check('start: no sideways scroll at 390 px', r[0] <= r[1], r);
     const bh = await page.locator('button.ble-connect').boundingBox();
     check('start: Connect is a large tap target', bh && bh.height >= 44, bh);
-    if (shots) await page.screenshot({ path: path.join(shots, 'phone-link-start.png') });
     await page.click('button.ble-connect');
     const knob = await waitFor(async () => /Click the knob on the device/.test(await text(page, '.ble-msg')), 5000);
     check('pairing: asks for the knob (link state 1)', knob, await text(page, '.ble-msg'));
@@ -532,6 +539,79 @@ async function main() {
     await sleep(3000);
     check('after both: the link stays', await isOpen());
     await ctx.close();
+  }
+
+  // ---- the bar of the project's site: on the start screen only, never next to STOP ----
+  for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['narrow phone', { width: 320, height: 568 }], ['phone held sideways', { width: 844, height: 390 }], ['desktop', { width: 1280, height: 800 }]]) {
+    const HIDE = (hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    // What there is of the bar and of the page's own top line, where STOP is, and every link that leads away.
+    const look = (p) => p.evaluate(() => {
+      const box = (e) => (e && e.getClientRects().length ? [e.getBoundingClientRect()].map((r) => [r.x, r.y, r.width, r.height].join())[0] : 'none');
+      return { bar: box(document.querySelector('.sitebar')) !== 'none', top: box(document.querySelector('header.top')), stop: box(document.querySelector('#stop')), away: [...document.links].filter((a) => a.getClientRects().length && a.getAttribute('href')[0] !== '#').map((a) => a.getAttribute('href')) };
+    });
+    // The states one after the other: on the site, and in a copy opened from elsewhere, which has no bar.
+    const walk = async (at) => {
+      const o = await open({ path: at, viewport, set: { knobMs: 200 } });
+      const p = o.page;
+      const seen = {};
+      await p.waitForSelector('#ble-start');
+      seen.start = await look(p);
+      if (at && shots && name === 'phone') await p.screenshot({ path: path.join(shots, 'phone-link-start.png') });
+      if (at) {
+        await p.click('.sitebar-menu summary, .sitebar-name', { trial: true });
+        await p.evaluate(() => {
+          document.querySelector('.sitebar-menu').open = true;
+        });
+      }
+      await p.click('button.ble-connect', { force: true });
+      await connected(p);
+      await sleep(1200);
+      seen.connected = await look(p);
+      for (const hash of ['settings', 'device', 'live']) {
+        await p.evaluate((h) => {
+          location.hash = h;
+        }, hash);
+        await sleep(300);
+        seen[hash] = await look(p);
+      }
+      await fake(p, 'set({ inRange: false })');
+      await fake(p, 'dropLink()');
+      await waitFor(async () => /Bluetooth link lost/.test(await text(p, '#banners')), 3000);
+      seen.lost = await look(p);
+      await sleep(2500);
+      seen.trying = await look(p);
+      await fake(p, 'set({ inRange: true })');
+      await waitFor(async () => (await fake(p, 'state()')).connected && !/Bluetooth link lost/.test(await text(p, '#banners')), 12000);
+      await sleep(500);
+      seen.again = await look(p);
+      await p.evaluate(() => {
+        location.hash = 'device';
+      });
+      await p.locator('#phone-link button', { hasText: 'Disconnect' }).click();
+      await waitFor(() => visible(p, '#ble-start'), 3000);
+      seen.disconnected = await look(p);
+      // Away and back: it connects by itself, as before. Until then the start screen stays.
+      await p.evaluate(HIDE, true);
+      await p.evaluate(HIDE, false);
+      await connected(p);
+      await sleep(500);
+      seen.back = await look(p);
+      await o.ctx.close();
+      return seen;
+    };
+    const site = await walk('x/phone/' + (name === 'desktop' ? 'test/' : ''));
+    const plain = await walk('');
+    const states = ['connected', 'settings', 'device', 'live', 'lost', 'trying', 'again', 'back'];
+    check('site bar: ' + name + ': there on the start screen, in place of the top line', site.start.bar && site.start.top === 'none' && site.start.stop === 'none', site.start);
+    check('site bar: ' + name + ': gone when connected, on every page', states.slice(0, 4).every((s) => !site[s].bar && site[s].top !== 'none'), site);
+    check('site bar: ' + name + ': still gone when the link is lost, taken up again, and back', states.slice(4).every((s) => !site[s].bar && site[s].top !== 'none'), site);
+    check('site bar: ' + name + ': back after Disconnect, and STOP is not next to it', site.disconnected.bar && site.disconnected.top === 'none' && site.disconnected.stop === 'none', site.disconnected);
+    check('site bar: ' + name + ': STOP at the same place and size as without a bar, in every state', states.every((s) => site[s].stop !== 'none' && site[s].stop === plain[s].stop && site[s].top === plain[s].top), states.map((s) => [s, site[s].stop, plain[s].stop, site[s].top, plain[s].top]));
+    check('site bar: ' + name + ': no way off the page while there is a device', states.every((s) => site[s].away.length === 0), states.map((s) => site[s].away));
+    check('site bar: ' + name + ': a copy opened from elsewhere never has one', Object.values(plain).every((s) => !s.bar && s.top !== 'none'), plain);
   }
 
   // ---- a wide screen ----

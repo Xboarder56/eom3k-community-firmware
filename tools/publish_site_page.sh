@@ -1,5 +1,5 @@
 #!/bin/sh
-# Put the phone page (Phone Link: web/ui/build_page.py --pages) or the start page (web/start) on
+# Put the phone page (Phone Link: web/ui/build_page.py --pages) or the home page (web/start/build.py) on
 # gh-pages in its own folder, next to the update feeds and the replay page, which are left exactly as
 # they are. doc/Building.md, "The project's web pages".
 #
@@ -9,7 +9,7 @@
 # The folder says which page it must be:
 #   phone        the phone page of the latest final release
 #   phone/test   the phone page of a release candidate (web/ui/build_page.py --pages --test)
-#   start        the start page
+#   start        the home page
 # Only <folder>/index.html is written, so publishing phone/ keeps phone/test/ and the other way round.
 #
 # The update feeds are the site's root (version.txt, index.html) and test/ (tools/make_feed.py);
@@ -18,8 +18,8 @@
 #   - no other folder is taken;
 #   - the page must be the one that belongs there: the phone page has no network access
 #     (connect-src 'none'), the Bluetooth connection (BleConn) and no WebSocket connection to a device
-#     ("new Conn("), and a test version goes to phone/test only; the start page says that it is one
-#     and has no script;
+#     ("new Conn("), and a test version goes to phone/test only; the home page says that it is one
+#     and loads nothing from another host (tools/start_page_check.py);
 #   - every other file of the site is compared before and after, and nothing is published if any
 #     of them differs;
 #   - gh-pages must exist already: the first feed creates the site, not this script.
@@ -48,8 +48,8 @@ case "$folder" in
         { echo "$page is not the phone page of a release (web/ui/build_page.py --pages)." >&2; exit 1; } ;;
     phone/test) is_phone_page && has 'data-channel="test"' ||
         { echo "$page is not a test version of the phone page (web/ui/build_page.py --pages --test)." >&2; exit 1; } ;;
-    start) has '<meta name="eom-page" content="start">' && has "default-src 'none'" && ! has "<script" ||
-        { echo "$page is not the start page (web/start/index.html)." >&2; exit 1; } ;;
+    start) python3 "$(dirname "$0")/start_page_check.py" "$page" ||
+        { echo "$page is not the home page as web/start/build.py makes it." >&2; exit 1; } ;;
     *)
         echo "Folder \"$folder\": phone, phone/test or start only." >&2
         exit 1

@@ -3,96 +3,384 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Nothing is loaded and nothing leaves this page: no script, no picture, no address but the links. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<!-- The project's home page, put together by web/start/build.py. Pictures and the font are inside this file. The only thing it asks for is this site's own
+     update feed (../firmware/version.txt and ../firmware/beta/version.txt), to show the present versions. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <meta name="eom-page" content="start">
-<meta name="description" content="Unofficial community firmware for the Edge-o-Matic 3000: phone control over Bluetooth, and the replay of recordings.">
+<meta name="description" content="Unofficial community firmware for the Edge-o-Matic 3000: phone control over Bluetooth, the replay of recordings, what the firmware adds, and how to install it.">
 <link rel="icon" href="data:,">
 <title>Edge-o-Matic 3000 community firmware</title>
+<!--@theme-->
 <style>
-/* The colours, type and gaps of the device's own page (web/ui/src/style.css). */
+/*@font*/
+/* The colours of the device's own page (web/ui/src/style.css), the same on all three pages of the site. */
 :root {
-  --bg: #101112; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3; --warn: #f5b942;
+  --bg: #101112; --surface: #1a1b1d; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3;
+  --accent: #4cc2ff; --warn: #f5b942; --tint: rgba(76, 194, 255, .10); --shade: rgba(0, 0, 0, .5);
+  --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --gutter: 32px; --wide: 1240px;
 }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --warn: #8a5700; }
+  :root:not([data-theme="dark"]) {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268;
+    --accent: #0a7fc2; --warn: #8a5700; --tint: rgba(10, 127, 194, .09); --shade: rgba(23, 24, 26, .16);
+  }
+  :root:not([data-theme]) .only-dark { display: none; }
 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .only-light { display: none; } }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268;
+  --accent: #0a7fc2; --warn: #8a5700; --tint: rgba(10, 127, 194, .09); --shade: rgba(23, 24, 26, .16);
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] .only-light, :root[data-theme="light"] .only-dark { display: none; }
+
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main, header { max-width: 880px; margin: 0 auto; padding: 0 16px; }
-header { padding-top: 24px; padding-bottom: 24px; }
-h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
-h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
-h3 { font-size: 0.875rem; font-weight: 600; color: var(--muted); margin: 16px 0 4px; }
-p { margin: 4px 0; }
-ul { margin: 0; padding-left: 1.2em; }
-li { margin: 4px 0; }
-a { color: inherit; text-underline-offset: 3px; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: calc(var(--wide) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--text); color: var(--bg); padding: 8px 12px; border-radius: 8px; z-index: 40; }
+.skip:focus { left: 8px; }
+p { margin: 0 0 .8em; }
+ul, ol { margin: 0; padding-left: 1.15em; }
+li { margin: .35em 0; }
+h1, h2, h3 { margin: 0; font-weight: 600; text-wrap: balance; }
+h1 { font-size: clamp(2.05rem, 4.1vw, 3.4rem); line-height: 1.03; letter-spacing: -.035em; }
+h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.03em; }
+h3 { font-size: 1.125rem; line-height: 1.3; letter-spacing: -.01em; }
+code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .muted { color: var(--muted); }
-.kind { font-size: 0.875rem; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
-.kind .exp { color: var(--warn); }
-section { border-top: 1px solid var(--border); padding: 24px 0; }
-.choice { display: flex; flex-direction: column; }
-.open {
-  display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 24px; padding: 8px 16px;
-  border-radius: 8px; background: var(--text); color: var(--bg); font-weight: 600; text-decoration: none; text-align: center;
+.small { font-size: .9rem; }
+
+/*@bar-css*/
+
+/* first screen */
+.hero { position: relative; padding: 72px 0 96px; overflow: clip; }
+.hero::before { content: ""; position: absolute; right: -6%; top: -25%; width: 86%; height: 130%; background: radial-gradient(closest-side, var(--tint), transparent); pointer-events: none; }
+.hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 13fr); gap: 56px; align-items: start; }
+.kicker { margin: 0 0 18px; font-size: .9375rem; font-weight: 600; }
+.lede { font-size: 1.2rem; line-height: 1.45; margin: 20px 0 32px; max-width: 30em; color: var(--muted); }
+.entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.entry { display: flex; flex-direction: column; padding: 18px 18px 20px; border: 1px solid var(--border); border-radius: 16px; }
+/* What is boxed: a light veil of the text colour over the page, with a fine edge at the top. */
+.entry, .panel { background: var(--surface-2); }
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  .entry, .panel { background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent); }
 }
-.open:hover { opacity: 0.88; }
-a:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
-.links { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 0; list-style: none; }
-.links a { display: inline-block; padding: 10px 0; }
-@media (min-width: 760px) {
-  header { padding-top: 40px; }
-  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
-  .open { margin-top: auto; }
-  .choice ul { margin-bottom: 24px; }
+.entry h2 { font-size: 1.1875rem; letter-spacing: -.015em; line-height: 1.3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.entry p { margin: 8px 0 0; font-size: .9375rem; line-height: 1.45; }
+.entry .need { color: var(--muted); }
+.entry .bt { color: var(--warn); font-weight: 500; }
+.entry .bt[hidden] { display: none; }
+.entry .btn { margin-top: auto; }
+.entry .gap { height: 18px; flex: none; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 600; text-decoration: none; text-align: center; }
+.btn:hover { opacity: .88; }
+.btn.quiet { background: none; color: var(--text); border: 1px solid var(--border); }
+.btn.quiet:hover { opacity: 1; background: var(--surface-2); }
+.third { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 22px 0 0; font-size: .9375rem; }
+.third .go { font-weight: 600; }
+.vers { display: inline-flex; flex-wrap: wrap; gap: 2px 16px; }
+.vers span { white-space: nowrap; }
+.home { margin: 10px 0 0; font-size: .875rem; line-height: 1.45; max-width: 36em; }
+.tag { display: inline-block; font-size: .75rem; font-weight: 600; letter-spacing: 0; line-height: 1.5; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); white-space: nowrap; vertical-align: .12em; }
+.tag.exp { color: var(--warn); border-color: currentColor; }
+
+/* a picture in its frame */
+.frame { position: relative; margin: 0; padding: 8px; border-radius: 20px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 5%, transparent); box-shadow: 0 40px 80px -40px var(--shade); }
+.frame img { border-radius: 12px; width: 100%; }
+.narrow-only { display: none; }
+
+/* sections */
+.part { padding: 104px 0; border-top: 1px solid var(--border); }
+.part-head { max-width: 44em; margin-bottom: 48px; }
+.part-head p { margin: 14px 0 0; font-size: 1.15rem; line-height: 1.45; color: var(--muted); }
+.why { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); gap: 64px; align-items: stretch; }
+.why .frame { align-self: start; }
+.points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 0 48px; list-style: none; padding: 0; }
+.points li { margin: 0; padding: 22px 0 24px; border-top: 1px solid var(--border); }
+.points h3 { margin-bottom: 6px; }
+.points p { margin: 0; color: var(--muted); }
+.points .tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.why .frame { border-radius: 30px; }
+.why .frame img { border-radius: 22px; }
+figcaption { font-size: .8125rem; color: var(--muted); margin: 12px 8px 4px; }
+.after { margin: 18px 0 0; }
+.after a { font-weight: 600; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 64px; align-items: start; }
+.steps { list-style: none; padding: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: baseline; padding: 14px 0; border-top: 1px solid var(--border); margin: 0; }
+.steps li::before { content: counter(s); font-weight: 600; color: var(--muted); }
+.steps li:last-child { border-bottom: 1px solid var(--border); }
+.panel { padding: 24px; border: 1px solid var(--border); border-radius: 16px; }
+.panel h3 { margin-bottom: 10px; }
+.panel > :last-child { margin-bottom: 0; }
+.version { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 28px; }
+.version p { margin: 0; }
+.version b { font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; }
+.version b a { text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.version .testing { flex-basis: 100%; }
+.foot { list-style: none; padding: 0 0 32px; margin: 0 0 32px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 64px; }
+.foot li { margin: 0; }
+.foot a { display: inline-block; font-size: 1.0625rem; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+.foot span { display: block; margin-top: 4px; }
+footer { border-top: 1px solid var(--border); padding: 48px 0 72px; font-size: .9rem; color: var(--muted); }
+footer p { max-width: 46em; }
+footer strong { color: var(--text); }
+
+/* A gentle fade as a part comes into view; nothing moves for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero .frame { animation: fade .7s ease-out both; }
+  @supports (animation-timeline: view()) {
+    .fade { animation: fade linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  }
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 1020px) {
+  .hero { padding: 48px 0 72px; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .why { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .why .frame { max-width: 320px; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  :root { --gutter: 16px; }
+  body { font-size: 1rem; }
+  .hero { padding: 22px 0 56px; }
+  .hero::before { display: none; }
+  .kicker { margin-bottom: 10px; font-size: .875rem; }
+  .lede { font-size: 1rem; margin: 10px 0 16px; }
+  .entries { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .entry { padding: 14px 16px 16px; border-radius: 14px; }
+  .entry h2 { font-size: 1.125rem; }
+  .entry p { margin-top: 4px; font-size: .875rem; line-height: 1.4; }
+  .entry .gap { height: 12px; }
+  .third { margin-top: 14px; }
+  .part { padding: 64px 0; }
+  .part-head { margin-bottom: 28px; }
+  .part-head p { font-size: 1.05rem; }
+  .points, .foot { grid-template-columns: minmax(0, 1fr); }
+  .points { grid-auto-rows: auto; }
+  .narrow-only { display: block; }
+  .wide-only { display: none; }
+  .frame { border-radius: 16px; padding: 6px; }
+  .frame img { border-radius: 10px; }
 }
 </style>
 </head>
 <body>
-<header>
-  <h1>Edge-o-Matic 3000 community firmware</h1>
-  <p class="muted">Unofficial firmware for the Edge-o-Matic 3000, made by users and not by Maus-Tec.</p>
-</header>
-<main>
-  <div class="choices">
-    <section class="choice" id="phone" aria-labelledby="phone-title">
-      <p class="kind">With your device, over Bluetooth. <span class="exp">Experimental</span></p>
-      <h2 id="phone-title">Control your device from a phone</h2>
-      <p>Motor, settings and STOP, without Wi-Fi.</p>
-      <h3>You need</h3>
-      <ul>
-        <li>On the device: firmware 2.1.3 or later, with Phone Link turned on (Networking &gt; Phone Link)</li>
-        <li>Chrome on an Android phone or on a computer. iPhones and iPads cannot do this.</li>
-      </ul>
-      <a class="open" href="../phone/">Open phone control</a>
-    </section>
-    <section class="choice" id="replay" aria-labelledby="replay-title">
-      <p class="kind">No device needed</p>
-      <h2 id="replay-title">Try settings on a recording</h2>
-      <p>See where the device would have stopped with other settings.</p>
-      <h3>You need</h3>
-      <ul>
-        <li>A recording from the device's SD card, or the example on the page</li>
-        <li>Any current browser. Your files stay in it: nothing is uploaded.</li>
-      </ul>
-      <a class="open" href="../replay/">Open the replay</a>
-    </section>
+<a class="skip" href="#main">Skip to the content</a>
+<!--@bar-->
+
+<main id="main">
+<div class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker">Not an official Maus-Tec release.</p>
+      <h1>Community firmware for the Edge&#8209;o&#8209;Matic&nbsp;3000</h1>
+      <p class="lede">A control page in your browser, extra safety stops, more plugins, and regular updates.</p>
+      <div class="entries">
+        <section class="entry" aria-labelledby="e-phone">
+          <h2 id="e-phone">Phone control <span class="tag exp">experimental</span></h2>
+          <p>Control the motor, change settings and press STOP over Bluetooth, without Wi&#8209;Fi.</p>
+          <p class="need">Works in Chrome on Android or a computer, not on iPhone. Needs firmware 2.1.3 or later<span data-since="2.1.3"> (not released yet)</span> with Phone Link turned on.</p>
+          <p class="bt" id="bt-no" hidden>This browser does not support Bluetooth. Use Chrome on Android or a computer.</p>
+          <div class="gap"></div>
+          <a class="btn" href="../phone/">Open phone control</a>
+        </section>
+        <section class="entry" aria-labelledby="e-replay">
+          <h2 id="e-replay">Replay</h2>
+          <p>Load a CSV recording from the device's SD card, change the settings, and see where the device would have stopped.</p>
+          <p class="need">No device needed. Your file stays in your browser.</p>
+          <div class="gap"></div>
+          <a class="btn" href="../replay/">Open the replay</a>
+        </section>
+      </div>
+      <p class="third"><a class="go" href="#install">Install the firmware</a> <span class="vers muted"><span>Stable version: <a data-version="stable" href="https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v{{stable}}">{{stable}}</a></span> <span data-testing>Beta: <a data-version="beta" href="https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v{{beta}}">{{beta}}</a></span></span></p>
+      <p class="home muted">On your home network, use the device's own control page instead. The device shows its address under Networking &gt; Connection Status.</p>
+    </div>
+    <figure class="frame wide-only">
+      <img class="only-dark" src="pictures/live-tall-desk-dark.webp" alt="The control page that the device serves, during an automatic session: arousal against the limit 600, the motor&#x27;s speed, four denials, charts of arousal, motor and pressure over the last two minutes, and a red STOP button" width="960" height="750">
+      <img class="only-light" src="pictures/live-tall-desk-light.webp" alt="The control page that the device serves, during an automatic session: arousal against the limit 600, the motor&#x27;s speed, four denials, charts of arousal, motor and pressure over the last two minutes, and a red STOP button" width="960" height="750">
+      <figcaption>The control page on a computer. This is a simulated session, not a real one.</figcaption>
+    </figure>
   </div>
-  <section aria-labelledby="home-title">
-    <h2 id="home-title">At home, use the device's own page</h2>
-    <p>On your home network that is the usual way to control it, from any phone or computer. Open the address the device shows under Networking &gt; Connection Status.</p>
-  </section>
-  <section aria-label="Links">
-    <ul class="links">
-      <li><a href="https://github.com/Xboarder56/eom3k-community-firmware">Firmware</a></li>
-      <li><a href="https://github.com/Xboarder56/eom3k-community-plugins">Plugins</a></li>
-      <li><a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md">User guide</a></li>
-    </ul>
-  </section>
+</div>
+
+<section class="part" id="why" aria-labelledby="h-why">
+  <div class="wrap">
+    <div class="part-head">
+      <h2 id="h-why">What it adds</h2>
+      <p>Built on Maus-Tec's firmware, with our own improvements and tweaks. Your settings, apps and plugins keep working, with <a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/Differences.md#compatibility-with-stock">a few exceptions</a>.</p>
+    </div>
+    <div class="why">
+      <ul class="points">
+        <li class="fade">
+          <h3>A control page in your browser</h3>
+          <p>The page comes from the device itself. Open it on any phone or computer on your network, with no app and no internet connection.</p>
+        </li>
+        <li class="fade">
+          <h3>Extra safety stops</h3>
+          <p>STOP works even while a message is on the screen. The motor also turns off if the firmware crashes and, from version 2.1.3 on, if the pressure sensor stops responding.</p>
+          <p class="tags" data-since="2.1.3"><span class="tag">2.1.3: not released yet</span></p>
+        </li>
+        <li class="fade">
+          <h3>CSV recordings and replay</h3>
+          <p>The device can record every automatic session to its SD card. The replay then shows where it would have stopped with other settings.</p>
+        </li>
+        <li class="fade">
+          <h3>Plugins for toys, locks and session ideas</h3>
+          <p>Connect Bluetooth toys and lock timers, or add new kinds of sessions. You can install plugins over your network, without a restart.</p>
+        </li>
+        <li class="fade">
+          <h3>Control from an Android phone without Wi-Fi</h3>
+          <p>Phone Link connects your phone over Bluetooth, for use close to the device.</p>
+          <p class="tags"><span class="tag" data-since="2.1.3">2.1.3: not released yet</span> <span class="tag exp">experimental</span></p>
+        </li>
+        <li class="fade">
+          <h3>Calibrate Limit</h3>
+          <p>The device measures your squeezes and suggests an Arousal Limit that fits you.</p>
+        </li>
+      </ul>
+      <figure class="frame fade">
+        <img class="only-dark" src="pictures/live-phone-dark.webp" alt="The control page on a phone during an automatic session: the arousal ring against the limit, motor, round and denials, Manual and Automatic, the chart and a wide STOP button" width="390" height="780">
+        <img class="only-light" src="pictures/live-phone-light.webp" alt="The control page on a phone during an automatic session: the arousal ring against the limit, motor, round and denials, Manual and Automatic, the chart and a wide STOP button" width="390" height="780">
+        <figcaption>The same control page on a phone, also simulated.</figcaption>
+      </figure>
+    </div>
+
+    <p class="after"><a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/Differences.md">Everything we changed</a></p>
+  </div>
+</section>
+
+<section class="part" id="install" aria-labelledby="h-install">
+  <div class="wrap">
+    <div class="part-head">
+      <h2 id="h-install">Install</h2>
+      <p>Every release page starts with instructions for the version you have now: from the Update menu, from the SD card or over USB.</p>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="version">
+          <p><span class="muted small">Stable version</span><br><b><a data-version="stable" href="https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v{{stable}}">{{stable}}</a></b></p>
+          <a class="btn" data-version-link="stable" href="https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v{{stable}}"><span>Get version <span data-version="stable">{{stable}}</span></span></a>
+          <p class="testing muted small" data-testing>Beta: <a data-version="beta" href="https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v{{beta}}">{{beta}}</a></p>
+        </div>
+        <ol class="steps">
+          <li><span>Keep the firmware file of your current version on the SD card. It is your way back.</span></li>
+          <li><span>Download the new release and follow the steps at the top of its page.</span></li>
+          <li><span>After the first start, leave the device on for at least 30 seconds. Then it keeps the new version.</span></li>
+        </ol>
+        <p class="small muted" style="margin-top:16px"><span data-since="2.1.3">Version 2.1.3 is not finished yet, and most of it has only been tested on a computer. </span>Beta versions are for testing and may have problems. <a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md#update-channels-joining-or-leaving-the-beta-channel">How to get beta versions</a></p>
+        <div class="panel" style="margin-top:28px">
+          <h3>Before you install</h3>
+          <ul>
+            <li><strong>The control page has no password.</strong> Anyone on your network can open it and run the device.</li>
+            <li><strong>Not everything has been tried on a real device.</strong> The release notes say what has.</li>
+            <li><strong>New to the device?</strong> For the hardware and the first setup, see Maus-Tec's guide at <a href="https://maustec.io/eom">maustec.io/eom</a>. It describes Maus-Tec's firmware.</li>
+          </ul>
+        </div>
+      </div>
+      <div>
+        <div class="panel">
+          <h3>If an update fails</h3>
+          <ul>
+            <li><strong>The device recovers by itself.</strong> If the new version crashes in its first 30 seconds, the device restarts with your previous version.</li>
+            <li><strong>Screen frozen?</strong> Unplug the device, wait 10 seconds, and plug it back in. It starts your previous version.</li>
+            <li><strong>Some older devices cannot do this</strong> (<a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md#automatic-rollback">which ones</a>). On those, install the file from the SD card or over USB.</li>
+          </ul>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <h3>Go back to an older version</h3>
+          <ul>
+            <li>Put the older firmware file on the SD card and install it from the Update menu, like any update.</li>
+            <li><strong>From 2.1.3 or later to 2.0.x or Maus-Tec's firmware:</strong> install 2.1.2 first and let it start once.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 </main>
+
+<footer>
+  <div class="wrap">
+    <ul class="foot">
+      <li><a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md">User guide</a><span>Menus, settings, updates, Wi-Fi and plugins.</span></li>
+      <li><a href="https://github.com/Xboarder56/eom3k-community-firmware/issues">Report a problem</a><span>On GitHub, not to Maus-Tec. Never post your Wi-Fi password.</span></li>
+      <li><a href="https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/README.md#for-developers">For developers</a><span>The WebSocket API, writing plugins, and building the firmware.</span></li>
+    </ul>
+    <p><strong>Not an official Maus-Tec release.</strong> This project is based on Maus-Tec's firmware, but not affiliated with or endorsed by Maus-Tec.</p>
+    <p><strong>Edge-o-Matic</strong> is a registered trademark of Maus-Tec LLC.</p>
+    <p>The Bluetooth® word mark and logos are registered trademarks owned by Bluetooth SIG, Inc. and any use of such marks by Maus-Tec LLC is under license.</p>
+    <p>The source code is on GitHub under the MIT License. This page loads nothing from other websites and does not track you.</p>
+  </div>
+</footer>
+
+<script>
+/*@bar-js*/
+(function () {
+  // Phone control needs Web Bluetooth: say so before the tap when this browser cannot do it.
+  if (!navigator.bluetooth) {
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    var no = document.getElementById('bt-no');
+    if (ios) no.textContent = 'Phone control does not work on iPhone or iPad.';
+    no.hidden = false;
+  }
+
+  // The versions. The page is built with the ones of its release; here they are read again from this
+  // site's own update feed, so that the page stays right between releases. Anything that does not look
+  // like a version, or a request that fails, leaves the page as it is. Text only, never HTML.
+  var REL = 'https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v';
+  var VER = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-rc\.\d{1,4})?([.-]dev\.\d{1,6})?$/;
+  function each(sel, f) { [].forEach.call(document.querySelectorAll(sel), f); }
+  // SemVer order: 2.1.3 is newer than 2.1.3-rc.4, and 2.1.3-rc.4.dev.7 is newer than 2.1.3-rc.4.
+  function newer(a, b) {
+    var x = /^(\d+)\.(\d+)\.(\d+)(?:-(.*))?$/.exec(a), y = /^(\d+)\.(\d+)\.(\d+)(?:-(.*))?$/.exec(b), i;
+    for (i = 1; i < 4; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i];
+    if ((x[4] || '') === (y[4] || '')) return false;
+    if (!x[4]) return true;
+    if (!y[4]) return false;
+    var p = x[4].split('.'), q = y[4].split('.');
+    for (i = 0; i < p.length; i++) {
+      if (q[i] === undefined) return true;
+      if (p[i] !== q[i]) { var n = /^\d+$/.test(p[i]), k = /^\d+$/.test(q[i]); return n && k ? +p[i] > +q[i] : n !== k ? k : p[i] > q[i]; }
+    }
+    return false;
+  }
+  function versions(stable, beta) {
+    each('[data-version="stable"]', function (el) { el.textContent = stable; if (el.hasAttribute('href')) el.href = REL + stable; });
+    each('[data-version-link="stable"]', function (el) { el.href = REL + stable; });
+    // "not released yet" marks carry the version they wait for, and go when it is the stable one.
+    each('[data-since]', function (el) { el.hidden = !newer(el.getAttribute('data-since'), stable); });
+    var testing = !!beta && newer(beta, stable);
+    each('[data-testing]', function (el) { el.hidden = !testing; });
+    if (testing) each('[data-version="beta"]', function (el) {
+      el.textContent = beta;
+      if (/dev/.test(beta)) el.removeAttribute('href'); else el.href = REL + beta;  // a test build has no release
+    });
+  }
+  function read(path) {
+    return fetch(path, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { t = t.slice(0, 40).trim(); return VER.test(t) ? t : ''; }).catch(function () { return ''; });
+  }
+  if (window.fetch && /^https?:$/.test(location.protocol)) {
+    var built = { stable: document.querySelector('[data-version="stable"]').textContent, beta: document.querySelector('[data-version="beta"]').textContent };
+    Promise.all([read('../firmware/version.txt'), read('../firmware/beta/version.txt')]).then(function (v) {
+      var stable = v[0] || built.stable, beta = v[1] || (v[0] ? '' : built.beta);
+      if (stable !== built.stable || beta !== built.beta) versions(stable, beta);
+    });
+  }
+})();
+</script>
 </body>
 </html>

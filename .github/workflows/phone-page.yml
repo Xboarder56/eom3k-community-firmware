@@ -1,20 +1,20 @@
-name: Phone page and start page
+name: Phone page and home page
 
 # Builds and tests the phone page (Phone Link: the control page over Web Bluetooth, doc/WebUI.md and
-# doc/BLE.md) and the start page (web/start) and, only when asked, puts one of them on GitHub Pages in
+# doc/BLE.md) and the home page (web/start) and, only when asked, puts one of them on GitHub Pages in
 # its own folder, next to the firmware update feeds and the replay page:
 #   https://<owner>.github.io/<repo>/start/, .../phone/ and .../phone/test/
 #
 # A release does this by itself (release.yml, job site-pages): a final release publishes /phone/ and
 # /start/, a release candidate /phone/test/. This workflow is the fallback, by hand, for example for a
-# text on the start page (doc/Building.md, "The project's web pages").
+# text on the home page (doc/Building.md, "The project's web pages").
 #
 # The update feeds are not this workflow's business and it cannot change them: they are the site's
 # root, /test/ and /firmware/ (release.yml, test-build.yml, tools/make_feed.py). The publish job below runs
 # tools/publish_site_page.sh, which replaces that one page only, compares every other file of
 # the site before and after, and publishes nothing if one of them differs.
 #
-# It runs only by hand: Actions > Phone page and start page > Run workflow, on the branch or tag the
+# It runs only by hand: Actions > Phone page and home page > Run workflow, on the branch or tag the
 # page should be built from: for /phone/ the tag of the latest final release, so that the page matches
 # the firmware people have. With "publish" unticked it builds and tests, and the pages are an artifact
 # of the run to download and look at.
@@ -80,11 +80,22 @@ jobs:
       - name: Tests of the publishing script (the feeds and the replay page stay as they are)
         run: python3 tools/test_site_pages.py
 
+      # Which versions are out: the home page is built with them (web/start/build.py).
+      - name: The website as it is now (its update feeds)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: site-now
+          sparse-checkout: |
+            firmware
+            test
+
       - name: Build the pages
         run: |
           version=$(git describe --tags --always)
-          tools/build_site_pages.sh "${version#v}" "$RUNNER_TEMP/site"
-          echo "Phone page and start page built from $GITHUB_REF_NAME ($version)" >> "$GITHUB_STEP_SUMMARY"
+          tools/build_site_pages.sh "${version#v}" "$RUNNER_TEMP/site" site-now
+          echo "Phone page and home page built from $GITHUB_REF_NAME ($version)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the pages
         uses: actions/upload-artifact@v7

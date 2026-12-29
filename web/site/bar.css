@@ -1,0 +1,53 @@
+/* The bar at the top of the project's web pages: the same on the home page, phone control and the replay
+   (web/site/sitebar.py puts it in). The colours are the page's own variables, which have the same names
+   everywhere. Phone control's builder removes the spaces around ":": never write ".sitebar :hover", but
+   ".sitebar *:hover". */
+.sitebar {
+  position: sticky; top: 0; z-index: 30; font: 500 .9375rem/1.2 "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text);
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sitebar { background: color-mix(in srgb, var(--bg) 74%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px); }
+}
+@media (prefers-reduced-transparency: reduce) { .sitebar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.sitebar * { box-sizing: border-box; }
+.sitebar-in { display: flex; align-items: center; gap: 8px; min-height: 52px; max-width: 1304px; margin: 0 auto; padding: 0 32px; }
+.sitebar-name { font-weight: 600; letter-spacing: -.01em; white-space: nowrap; color: inherit; text-decoration: none; }
+/* On phone control and the replay the page's name stands beside the short name. */
+.sitebar-here { white-space: nowrap; font-weight: 400; margin-left: 4px; padding-left: 12px; border-left: 1px solid var(--border); line-height: 1.6; }
+.sitebar-here[hidden] { display: none; }
+.sitebar-gap { flex: 1; }
+.sitebar[hidden] { display: none; }
+.sitebar-links { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.sitebar-links li { margin: 0; }
+/* All words on the bar are in the text colour: the page scrolls under it, so a muted colour could lose its contrast. */
+.sitebar-links a { display: flex; align-items: center; height: 52px; padding: 0 12px; color: var(--text); font-weight: 400; text-decoration: none; position: relative; }
+/* The part of the home page one is in: a fine line under its word, nothing else changes. */
+.sitebar-links a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--text); opacity: 0; }
+.sitebar-links a:hover::after { opacity: .4; }
+.sitebar-links a[aria-current]::after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .sitebar-links a::after { transition: opacity .2s; } }
+.sitebar-theme { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: 4px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.sitebar-theme:hover { background: var(--surface-2); }
+.sitebar-theme[hidden] { display: none; }
+.sitebar-menu { display: none; position: relative; }
+.sitebar-menu summary { display: flex; align-items: center; height: 40px; padding: 0 12px; color: var(--text); font: inherit; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; list-style: none; }
+.sitebar-menu summary::-webkit-details-marker { display: none; }
+.sitebar-menu ul {
+  position: absolute; right: 0; top: 48px; min-width: 220px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .45);
+}
+.sitebar-menu li { margin: 0; }
+.sitebar-menu a { display: flex; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.sitebar-menu a[aria-current] { background: var(--surface-2); }
+.sitebar *:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 8px; }
+@media (max-width: 880px) {
+  .sitebar-links { display: none; }
+  .sitebar-menu { display: block; }
+}
+@media (max-width: 760px) { .sitebar-in { padding: 0 16px; } }
+/* The narrowest phones: the short name only, and closer together. */
+@media (max-width: 350px) {
+  .sitebar-in { gap: 4px; padding: 0 12px; }
+  .sitebar-long { display: none; }
+}

@@ -48,6 +48,14 @@ for (const [kind, call] of [['device', 'b.build(MINIFY)[0]'], ['phone', 'b.build
   check('demo: its script means the same minified', tree(small) === tree(plain) && small.length < plain.length * 0.8);
 }
 
+{
+  // The project site's bar and its font are in the phone page only: the device's flash and its page have no room for them.
+  const has = (call) => python('sys.stdout.buffer.write(' + call + ')').match(/sitebar|siteBar|Instrument|font-face|font-src/g) || [];
+  check('the site\'s bar: in the phone page, not in the device\'s, the development or the demo page', has('b.build_pages()[0]').length > 10 && ['b.build()[0]', 'b.build(dev=True)[0]', 'b.build_demo()'].every((c) => has(c).length === 0));
+  const refused = python('b.site_bar().bar = lambda *a: sys.argv[2]\ntry:\n  b.build_pages()\nexcept b.BuildError as e:\n  print(e)', '<header class="sitebar"><script src="https://example.invalid/x.js"></script></header>');
+  check('the site\'s bar: refused with anything that loads or runs', /links and its own button only/.test(refused), refused);
+}
+
 // Lines that a minifier gets wrong easily.
 const TRICKY = [
   "const a = b / c / d; // it's a comment",

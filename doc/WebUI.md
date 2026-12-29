@@ -335,12 +335,14 @@ this project's website:
 https://xboarder56.github.io/eom3k-community-firmware/phone/
 ```
 
-The [start page](https://xboarder56.github.io/eom3k-community-firmware/start/) of the project's website leads there, and to the
+The [home page](https://xboarder56.github.io/eom3k-community-firmware/start/) of the project's website leads there, and to the
 replay. Each final release publishes the page that matches it; before the first release with Phone Link
 the address says "404". Release candidates have theirs at `/phone/test/`
-([Building.md](Building.md#the-projects-web-pages)). The top line says which page you are on; its link
-back to the start page goes away while a device is connected, so that a slip of the finger does not
-take you away from STOP.
+([Building.md](Building.md#the-projects-web-pages)). The start screen has the bar of the
+project's website at the top, with the page's name and the way to the other pages. The bar is gone while a
+device is connected, and while a lost link is being taken up again, so that a slip of the finger does not take you
+away from STOP; the page's own top line stands there instead. It is back after Disconnect. A copy of the page
+opened from anywhere else has no bar.
 
 That copy talks Bluetooth only: it never connects to a network address, and nothing in it reaches
 the device's own page, which stays as it is (built without any of the Bluetooth code) and keeps
@@ -572,12 +574,13 @@ python3 web/ui/build_page.py --pages         # the Bluetooth page (Phone Link), 
 **The Bluetooth build** (`--pages`) adds `js/ble_proto.js` (the frames and binary readings of
 [BLE.md](BLE.md)), `js/ble_conn.js` (`BleConn`, the connection, with the same interface as the
 WebSocket's `Conn`) and `js/ble_ui.js` (start screen, pairing, the Phone Link card, Wi-Fi-only
-notes), and `style_ble.css`. In the shared files the WebSocket connection is kept between
+notes), `style_ble.css`, and the bar of the project's website with its font (`web/site/`, shown by `bleTop`
+in `ble_ui.js`). In the shared files the WebSocket connection is kept between
 `// @ws-begin` and `// @ws-end`, which only the Bluetooth build removes, and that build's own
 connection between `// @pages-begin` and `// @pages-end`, which every other build removes. The
 device's build fails if any of the Bluetooth code reaches it (`DEVICE_FORBIDDEN`), so the firmware's
 page is byte for byte what it was. The Bluetooth page has no size budget (it is not in the firmware;
-about 65 KB gzipped). Its tests, without a device or a phone:
+about 105 KB gzipped, 30 of them the font of the bar). Its tests, without a device or a phone:
 
 ```
 node web/ui/tests/ble_proto_test.js          # the page's codec and the fake device against test/ble_vectors

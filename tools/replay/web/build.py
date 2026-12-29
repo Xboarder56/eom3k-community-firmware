@@ -33,6 +33,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
 sys.path.insert(0, TOOL)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(TOOL)), "web", "site"))
+import sitebar  # noqa: E402  (the bar of the project's website)
 import replay  # noqa: E402  (the lists of firmware files, and the native build for the example)
 
 ROOT = replay.ROOT
@@ -184,7 +186,7 @@ def build_page(wasm_path, out_dir, with_example=True, quiet=False):
         "controlKeys": control_keys(),
     }
     page = _read(os.path.join(SRC, "index.html"))
-    script = "\n".join(_read(os.path.join(SRC, name)) for name in JS_FILES)
+    script = "\n".join([sitebar.js()] + [_read(os.path.join(SRC, name)) for name in JS_FILES])
     for bad in ("</script", "<!--"):
         if bad in script:
             raise BuildError("the scripts contain \"%s\", which would end the <script> early" % bad)
@@ -194,6 +196,11 @@ def build_page(wasm_path, out_dir, with_example=True, quiet=False):
             print("Making the example recording...", file=sys.stderr)
         example = json.dumps(_b64(gzip.compress(example_file(), 9, mtime=0)))
     parts = {
+        # The site's bar, shown only on the project's site (ui.js, onSite).
+        "<!--@theme-->": sitebar.THEME_SCRIPT,
+        "<!--@bar-->": sitebar.bar("Replay"),
+        "/*@font*/": sitebar.font_css(),
+        "/*@bar-style*/": sitebar.css(),
         "/*@style*/": _read(os.path.join(SRC, "style.css")),
         "/*@script*/": script,
         # "<" is written as an escape, so that no text inside can end the <script> it sits in.

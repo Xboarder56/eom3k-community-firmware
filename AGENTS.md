@@ -23,6 +23,7 @@ less certain is wrong, even when every test passes.
 | `src/config.c`, `src/config_defs.c`, `include/assets/config_help.h` | Settings: the list with defaults, ranges and migrations, help texts |
 | `src/util/`, `include/util/` | Logic with no device in it. Put rules here: it is what the host tests can reach |
 | `web/ui/` | The device's web page (`src/`), its builder, a mock device (`dev/`) and tests |
+| `web/start/`, `web/site/` | The project's home page, and the bar it shares with phone control and the replay (never in the device's page) |
 | `tools/` | The checks CI runs, `replay/`, `ui-render/`, publishing scripts, bench tools that need a device |
 | `test/test_native/`, `test/ble_vectors/` | Host tests (Unity), and the Bluetooth protocol's test vectors |
 

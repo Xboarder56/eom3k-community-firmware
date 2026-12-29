@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of tools/publish_site_page.sh: the phone page and the start page go into their own folders of
+"""Tests of tools/publish_site_page.sh: the phone page and the home page go into their own folders of
 the GitHub Pages branch, and the firmware update feeds and the replay page stay as they are.
 
     python3 tools/test_site_pages.py
@@ -12,18 +12,29 @@ Nothing is published anywhere.
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPLAY = os.path.join(ROOT, "tools", "publish_replay_page.sh")
 FEED = os.path.join(ROOT, "tools", "publish_pages.sh")
-START = os.path.join(ROOT, "web", "start", "index.html")
+BUILD_START = os.path.join(ROOT, "web", "start", "build.py")
 PAGE = os.path.join(ROOT, "tools", "publish_site_page.sh")
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git and sh are needed")
 class PagesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.built = tempfile.mkdtemp(prefix="home-page-test-")
+        cls.start = os.path.join(cls.built, "index.html")
+        subprocess.run([sys.executable, BUILD_START, "--version", "2.1.0", "--out", cls.start], check=True, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.built, ignore_errors=True)
+
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="phone-pages-test-")
         self.remote = os.path.join(self.dir, "site.git")
@@ -160,27 +171,64 @@ class PagesTest(unittest.TestCase):
         self.feed("stable", "2.1.0")
         before, _ = self.site()
         test_page = self.write("test-page.html", "<!DOCTYPE html><html data-channel=\"test\"><meta content=\"connect-src 'none'\"><script>const conn = new BleConn();</script>\n")
-        with open(START, encoding="utf-8") as handle:
-            script = self.write("script.html", handle.read().replace("</body>", "<script>1</script></body>"))
         for page, folder in ((test_page, "phone"), (self.page, "phone/test"), (self.page, "start"), (test_page, "start"),
-                             (START, "phone"), (START, "phone/test"), (script, "start")):
+                             (self.start, "phone"), (self.start, "phone/test")):
             done = self.publish(page, folder)
             self.assertEqual(done.returncode, 1, (page, folder))
             self.assertIn(" is not ", done.stderr)
         self.assertEqual(self.site()[0], before)
 
-    def test_the_start_page_lands_next_to_the_others(self):
+    def test_a_home_page_that_loads_from_elsewhere_is_refused(self):
+        self.feed("stable", "2.1.0")
+        before, _ = self.site()
+        with open(self.start, encoding="utf-8") as handle:
+            good = handle.read()
+        policy = "connect-src 'self'"
+        for name, old, new, why in (
+            ("script", "</body>", '<script src="https://example.invalid/x.js"></script></body>', "<script src="),
+            ("script in capitals, over lines", "</body>", "<SCRIPT\n  SRC = 'x.js'></SCRIPT></body>", "<script src="),
+            ("script as data", "</body>", '<script src="data:text/javascript,1"></script></body>', "<script src="),
+            ("picture", "</body>", '<img src="https://example.invalid/x.png" alt=""></body>', "<img src="),
+            ("picture without a protocol", "</body>", '<img srcset="//example.invalid/x.png" alt=""></body>', "<img srcset="),
+            ("style sheet", "</head>", '<link rel="stylesheet" href="//example.invalid/x.css"></head>', "<link href="),
+            ("font", "</style>", "@font-face { src: url(https://example.invalid/x.woff2) }</style>", "in a style"),
+            ("import", "</style>", '@import "https://example.invalid/x.css";</style>', "@import"),
+            ("frame", "</body>", "<iframe></iframe></body>", "<iframe>"),
+            ("base", "<title>", '<base href="https://example.invalid/"><title>', "<base>"),
+            ("a page that leads on", "<title>", '<meta http-equiv="Refresh" content="0;url=https://example.invalid/"><title>', "leads on"),
+            ("link that runs a script", "</body>", '<a href="javascript:alert(1)">x</a></body>', "a link to"),
+            ("any connection", policy, "connect-src *", "policy: connect-src"),
+            ("one more host", policy, policy + " https://example.invalid", "policy: connect-src"),
+            ("no rule for connections", policy + "; ", "", "policy: connect-src"),
+            ("scripts of a host", "script-src 'unsafe-inline'", "script-src 'unsafe-inline' https:", "policy: script-src"),
+            ("no policy", "Content-Security-Policy", "X-Policy", "policies"),
+            ("a script before the policy", '<meta charset="utf-8">', '<meta charset="utf-8"><script>1</script>', "before the policy"),
+            ("another page", '<meta name="eom-page" content="start">', "", "eom-page"),
+            ("no way to phone control", "../phone/", "../fone/", "no link to ../phone/"),
+            ("a version not filled in", "2.1.0</a>", "{{stable}}</a>", "did not fill in"),
+        ):
+            self.assertIn(old, good, name)
+            done = self.publish(self.write("bad.html", good.replace(old, new)), "start")
+            self.assertEqual(done.returncode, 1, name)
+            self.assertIn(why, done.stderr, name)
+            self.assertIn("is not the home page", done.stderr, name)
+        source = os.path.join(ROOT, "web", "start", "index.html")  # not built
+        self.assertEqual(self.publish(source, "start").returncode, 1)
+        self.assertEqual(self.site()[0], before)
+
+    def test_the_home_page_lands_next_to_the_others(self):
         self.feed("stable", "2.1.0")
         self.feed("beta", "2.1.1-dev.3")
         self.assertEqual(self.publish(self.page, "phone").returncode, 0)
         before, _ = self.site()
-        done = self.publish(START, "start")
+        done = self.publish(self.start, "start")
         self.assertEqual(done.returncode, 0, done.stderr)
         after, commits = self.site()
         self.assertEqual(commits, 1)
-        with open(START, "rb") as handle:
+        with open(self.start, "rb") as handle:
             self.assertEqual(after.pop("start/index.html"), handle.read())
         self.assertEqual(after, before)  # the root is still the feed the devices read
+        self.assertIn(b"url=start/", after["index.html"])  # and leads a browser on to the page
         self.feed("stable", "2.1.1")
         self.assertIn("start/index.html", self.site()[0])
 

@@ -36,8 +36,9 @@ const check = function (good, what) {
 (async function () {
     let browser;
     try {
-        // REPLAY_BROWSER=webkit or firefox tries another engine, if Playwright has it.
-        browser = await playwright[process.env.REPLAY_BROWSER || "chromium"].launch();
+        // REPLAY_BROWSER=webkit or firefox tries another engine, if Playwright has it (or its program
+        // is given as REPLAY_BROWSER_PATH).
+        browser = await playwright[process.env.REPLAY_BROWSER || "chromium"].launch(process.env.REPLAY_BROWSER_PATH ? { executablePath: process.env.REPLAY_BROWSER_PATH } : {});
     } catch (error) {
         console.log(JSON.stringify({ skipped: "no browser for Playwright (" + String(error.message).split("\n")[0] + ")" }));
         return;
@@ -67,7 +68,8 @@ const check = function (good, what) {
     await page.goto(pageUrl);
     await page.waitForFunction(() => document.body.dataset.ready === "1");
     check(await page.locator("#work").isHidden(), "the working area shows before a file is opened");
-    check(await page.locator("#back").isHidden(), "a page opened from the disk links to a start page it does not have");
+    check(await page.locator(".sitebar").isHidden() && await page.locator("#other-tool").isHidden(), "a page opened from the disk shows the bar of a site that is not next to it");
+    check((await page.locator(".lede").innerText()).indexOf("Open a CSV recording from the device's SD card.") === 0, "the first sentence does not say which file to open");
 
     // A recording, from the disk. It is all the page takes.
     check((await page.locator("input[type=file]").count()) === 1, "the page has more than one file to choose");
@@ -81,6 +83,8 @@ const check = function (good, what) {
         "unchanged replay: expected " + expect.stops + " stops, the page says: " + (await summary()).split("\n")[0]);
     check((await page.locator("#changed").innerText()).indexOf("No setting changed") >= 0, "the page reports a change before any was made");
     check((await page.locator("#stops tbody tr").count()) === expect.stops, "the table of stops has another number of rows");
+    // (The chart is painted with the next frame, which WebKit has a moment after the run.)
+    await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
     const painted = await page.evaluate(function () {
         const canvas = document.getElementById("chart");
         const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;

@@ -137,17 +137,22 @@
         return out;
     }
 
-    // The page's name in the top line leads back to the project's start page, where there is one: the
-    // site has this page at .../replay/ and .../replay/test/, next to .../start/.
-    function linkBack() {
-        var at = /^(.*)\/replay\/(test\/)?(index\.html)?$/.exec(location.pathname);
-        if (!at || location.protocol === "file:") return;
-        $("back").href = at[1] + "/start/";
-        $("back").hidden = false;
+    // The project's site has this page at .../replay/ and .../replay/test/, next to its home page and
+    // phone control: there the site's bar (web/site) is the first line. A copy opened from anywhere
+    // else has no bar, as those pages are not next to it.
+    function onSite() {
+        if (siteBar.site === null) return;
+        siteBar.show(true);
+        $("other-tool").hidden = false;
+        // The bar's button changes the theme: the chart is a picture, so it is painted again.
+        var set = siteBar.setTheme;
+        siteBar.setTheme = function (theme) {
+            set(theme);
+            chart.request();
+        };
     }
 
     function start() {
-        linkBack();
         state.meta = JSON.parse($("replay-meta").textContent);
         $("version").textContent = "Built from firmware " + state.meta.firmware + " (" + state.meta.commit + ").";
         $("built-from").textContent = state.meta.firmware + " (" + state.meta.commit + ")";
@@ -155,6 +160,7 @@
         $("open-loop").textContent = L.OPEN_LOOP;
         $("not-advice").textContent = L.NOT_ADVICE;
         chart = new ReplayChart($("chart"), readout);
+        onSite();
         // On a narrow screen the legend starts folded, to leave the room to the charts, and it
         // folds again whenever the screen becomes narrow.
         if (window.matchMedia) {

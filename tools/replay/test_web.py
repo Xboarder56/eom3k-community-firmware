@@ -419,13 +419,22 @@ class WebTest(unittest.TestCase):
         with open(self.page(), encoding="utf-8") as handle:
             text = handle.read()
         self.assertEqual(os.listdir(os.path.dirname(self.page())), ["index.html"])
+        # The bar of the project's site (web/site): its links, which nothing loads by itself, its font, which is
+        # inside the page, and the theme, the one thing kept in the browser. Each is there once, as it is known.
+        bar = web_build.sitebar.bar("Replay")
+        self.assertFalse(any(word in bar for word in (" src=", "<script", "<img", "<link", "style=", " on")))
+        for known in (bar, web_build.sitebar.font_css(), web_build.sitebar.THEME_SCRIPT,
+                      "localStorage.setItem('eom.theme', JSON.stringify(t));"):
+            self.assertEqual(text.count(known), 1, known[:80])
+            text = text.replace(known, "")
         for word in ("http://", "https://", "//cdn", "fetch(", "XMLHttpRequest", "WebSocket(", "sendBeacon",
                      "EventSource", "localStorage", "sessionStorage", "indexedDB", "document.cookie", "<link", "<img",
                      "<iframe", "@import", "url("):
             self.assertFalse(word in text, "the page contains " + word)
         self.assertTrue("connect-src 'none'" in text)
         self.assertTrue("default-src 'none'" in text)
-        self.assertEqual(text.count("<script"), 4)  # three pieces of data, one program
+        self.assertTrue("font-src data:;" in text)
+        self.assertEqual(text.count("<script"), 4)  # three pieces of data, one program (and the theme's line)
         self.assertFalse(" src=" in text)
         self.assertFalse(self.dir in text)
         self.assertFalse(os.path.expanduser("~") in text)

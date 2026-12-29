@@ -289,10 +289,10 @@ jobs:
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "Published: https://${owner}.github.io/${REPO}/${folder}/" >> "$GITHUB_STEP_SUMMARY"
 
-  # The phone page (Phone Link) of this same commit, and with a final release the project's start page:
+  # The phone page (Phone Link) of this same commit, and with a final release the project's home page:
   # the page a visitor finds is the one that matches the released firmware (doc/Building.md, "The
   # project's web pages"). After the feed, as the replay page: neither can hold it up or change it. If
-  # it fails, "Phone page and start page" (phone-page.yml, by hand) is the fallback.
+  # it fails, "Phone page and home page" (phone-page.yml, by hand) is the fallback.
   site-pages:
     needs: update-feed
     runs-on: ubuntu-latest
@@ -324,8 +324,20 @@ jobs:
           node web/start/test.js
           python3 tools/test_site_pages.py
 
+      # Which versions are out: the home page is built with them (web/start/build.py). Read after the feed of
+      # this release is published.
+      - name: The website as it is now (its update feeds)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: site-now
+          sparse-checkout: |
+            firmware
+            test
+
       - name: Build the pages
-        run: tools/build_site_pages.sh "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/site"
+        run: tools/build_site_pages.sh "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/site" site-now
 
       - name: Upload the pages
         uses: actions/upload-artifact@v7

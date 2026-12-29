@@ -470,8 +470,9 @@ page on the same site, next to each feed, built from the same commit as that fee
   Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
   "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
   of the run that you can download.
-- On that site the page's top line links to the project's start page, `/start/`
-  ([Building.md](Building.md#the-projects-web-pages)); a copy opened from a disk has no such link.
+- On that site the page has the bar of the project's website at the top, which leads to the home page, `/start/`
+  ([Building.md](Building.md#the-projects-web-pages)), and has the button for light and dark; the choice is kept in
+  the browser, for all pages of the site. A copy opened from a disk has no bar and follows the system.
 - It cannot change the update feeds. `tools/publish_replay_page.sh` writes `replay/index.html`
   or `replay/test/index.html` of the `gh-pages` branch and nothing else; it compares every other
   file of the site before and after and publishes nothing if one differs. Feeds published later

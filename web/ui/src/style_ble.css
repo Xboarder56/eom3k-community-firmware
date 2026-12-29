@@ -19,6 +19,3 @@ button.ble-connect { min-width: 160px; min-height: 52px; font-size: 1.1rem; }
 .ble-need li { margin: 4px 0; }
 .ble-need li.yes::marker { content: "\2713\00a0\00a0"; color: var(--ok); }
 .ble-need li.no::marker { content: "\2717\00a0\00a0"; color: var(--danger-ink); }
-
-/* The way back to the site's start page, in the top bar. */
-.ble-back { display: inline-flex; align-items: center; min-height: var(--tap); white-space: nowrap; font-size: var(--fs-small); color: var(--muted); }
