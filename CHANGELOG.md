@@ -29,8 +29,8 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 ## 2.1.3 (unreleased): safer stops, updates and plugins on the web page, a faster start
 
 <!-- release-notes -->
-**Community firmware, not an official Maus-Tec release.** Please report problems on this repository, not to
-Maus-Tec support.
+**Community firmware, not an official Maus-Tec release.** Please report problems
+[here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
 **Most of this version was tested on a computer only. Nobody has used it in a session yet.**
 

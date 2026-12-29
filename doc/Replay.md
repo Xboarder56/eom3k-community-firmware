@@ -12,7 +12,125 @@ that it reproduces what your device recorded, row by row.
 Read [What a replay cannot tell you](#what-a-replay-cannot-tell-you) before you change a setting
 because of it.
 
-## What you need
+## Two ways to use it
+
+| Way | For whom | Read |
+|---|---|---|
+| **In a browser.** Open the page, choose your recording, move a slider. Nothing to install. | Everybody | [In a browser](#in-a-browser-change-a-setting-and-watch) |
+| **On the command line.** The same replay, with a check, tables over many values and a report file. Needs macOS or Linux and a C compiler. | Who wants more than the page gives | [On the command line](#on-the-command-line) |
+
+Both run the same control code and give the same rows. What neither can tell you:
+[What a replay cannot tell you](#what-a-replay-cannot-tell-you).
+
+<a name="the-web-page"></a>
+
+## In a browser: change a setting and watch
+
+The same replay as a web page: open your recording, move a slider, and the
+charts and the list of stops follow at once. It is the same control code, compiled for the browser
+(WebAssembly) from the same files as the command line tool, and it gives the same rows: the tests
+compare the two byte for byte.
+
+The project publishes the page: [the replay page](https://xboarder56.github.io/eom3k-community-firmware/replay/)
+matches the stable release, and the same address with `test/` at its end the newest test build
+([On GitHub Pages](#on-github-pages)). You can also build it yourself and open it from your disk:
+[Building the page yourself](#building-the-page-yourself).
+
+**Your files stay in the browser.** The page reads the recording you choose from your disk and
+never sends it anywhere: it has no server, and its first lines tell the browser to refuse every
+network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
+tab forgets everything. You can check this: your browser's developer tools show no request after
+the page itself, and the page works with the network switched off. The file holds no recording
+except a made-up example ("Load example", about nine minutes of automatic mode with six stops, one limit change and the contractions at the end; the page marks it "Example data" while it is open). The example is `tools/replay/web/example/log-example.csv`, made by `make_fixture.py --variant example` with a fixed seed; `python3 tools/replay/web/build.py --make-example` makes it again, and `test_web.py` fails if the checked-in file differs from a fresh making.
+
+What is on the page, from top to bottom:
+
+- **Recording:** before a file is open, the three steps (open a recording, check the replay, try
+  other settings) and one picker, for the recording. You can also drop it anywhere on the page. Once
+  open, the card lists its length, modes, recorded events, and the settings that changed while it ran.
+  A recording made before 2.1.3 does not hold its settings: it opens with this firmware's defaults, a
+  note says so, and you can set the sliders as your device was set. The check then fails unless your
+  device had the defaults; `replay.py` can take the `config.json`. For a recording in an older format the page asks for
+  the mode. A damaged recording is read with repairs, as `replay.py run` reads it (see
+  [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
+  lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
+  a damaged file the same way; `replay.py check` refuses it.
+- **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
+  with the recorded limit, or FAIL with the usual causes, each with a sentence on what it means.
+  "What was compared" lists the same lines `replay.py check` prints. The check is always of the
+  recording as it is, whatever you change further down. "Settings changed during the recording"
+  (only for a recording that does not hold all its settings) takes what `--at` takes, one
+  `seconds:setting=value` a line; these describe the recording, so the check uses them too.
+- **Counts and chart:** above the chart, the stops and orgasm reports of the replay (in colour)
+  next to the recording's (grey), marked when they differ, and how long the motor ran in automatic
+  mode. The chart has the pressure (with the detector's resting baseline), arousal against the
+  limit, and the motor; the replay in colour over the recording in grey. Above them a lane of
+  events: stops (S), orgasm reports (O), clench starts and your marks, the replay's on the upper
+  line and the recording's on the lower. "What the chart shows" is the legend. Drag across to zoom
+  in, double-click for the whole recording; on a touch screen use two fingers; with the chart
+  focused, the arrow keys, + and -, and 0. The line under the chart gives the values at the
+  pointer. On a phone the counts and the chart stay at the top while the settings scroll under
+  them.
+- **Try other settings:** sliders and switches for the settings the control code reads, under
+  their menu names with a line of help and the setting's name, in groups (arousal and the
+  limit, Limit Scaling, the orgasm detector, motor and cooldown, motor speed). Every change
+  replays the whole recording.
+  - A setting is shown only while it can change the replay: Boost Amount with Clench Boost on,
+    the calibration values with Limit Scaling on, the rhythm settings outside sustained mode, the
+    sustained fallback in auto and sustained mode or with Clench Boost on, the series settings in series mode, Relax Gate
+    Level with Relax Gate on (or in series mode), Pressure Smoothing with averaged pressure on,
+    the Limit Floor while the limit is taken from the recording. A setting changed on the page
+    stays shown.
+  - Motor Max Speed, Min Speed and Ramp Time sit apart: with the recorded pressure, they change
+    only the motor line, not when the device stops or reports an orgasm (unless Max Speed is 0:
+    the motor then never runs and nothing is stopped).
+  - Drift follow and Auto Re-zero have a lowest value other than 0 on the device (5 s; 30000 ms, or more with Re-zero
+    before an orgasm and a long Sustained Fallback). The replay takes a lower one as typed, and the page
+    says what the device would use.
+  - `update_frequency_hz` (the replay steps once per recorded row) and
+    `inflation_target_percent` (the inflation check on the screen) are not offered. A changed setting is marked and shows a button that puts it back;
+  "Undo all changes" puts back all of them. The box above the groups lists what is changed.
+  - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
+    is not the one its settings give (a plugin's offset, or the knob before 2.1.3); turn it off to try one limit for the
+    whole recording.
+  - "Automatic mode for the whole recording" is `--all-auto`.
+- **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
+  button to save the replayed rows as a CSV file (made in the page; it contains your recording).
+
+The page has no `sweep`; use the command line for a table over many values. A made-up recording
+of five hours was tried on a computer, where each change replays it in under a second; a
+recording that long may be too much for a phone's memory. Everything under
+[What a replay cannot tell you](#what-a-replay-cannot-tell-you) applies to the page as it does
+to the command line: it shows what these settings do with one recording, and is not advice on
+what anybody's settings should be.
+
+A page is built for one firmware version, named at its top and bottom (the version and the control
+code id, as `replay.py version` prints them). For another version, build the page from that
+version's source.
+
+### Building the page yourself
+
+```
+python3 tools/replay/web/build.py
+```
+
+writes one file, `tools/replay/build/web/index.html`. Building it needs, besides [what the command line needs](#what-you-need), LLVM's
+`clang` and its linker `wasm-ld` (Debian or Ubuntu: `sudo apt install clang lld`; macOS:
+`brew install llvm lld`), and no other tools or downloads. Using it needs only a browser from the
+last few years.
+
+To use it, either
+
+- open `index.html` from your disk (double-click it), or
+- serve the folder with any web server, for instance to use it from a phone on your own network:
+  `python3 -m http.server --directory tools/replay/build/web 8000`, then open
+  `http://<that computer>:8000/`. The folder is plain static files: copy `index.html` to any web
+  space you have and it works there too. Whoever opens it there still only reads their own files
+  in their own browser.
+
+## On the command line
+
+### What you need
 
 - macOS or Linux, Python 3.8 or later, and a C compiler (`cc`).
   - macOS: `xcode-select --install`
@@ -29,7 +147,7 @@ Nothing leaves your computer: the tool opens no network connection and writes on
 ask for. A `config.json` holds your Wi-Fi password (a recording never does); the tool does not use or
 print it, but mind who you give the file to.
 
-## Try it first on a made-up recording
+### Try it first on a made-up recording
 
 ```
 python3 tools/replay/make_fixture.py demo.csv
@@ -40,7 +158,7 @@ The first command writes a synthetic recording (single squeezes, two holds, a tr
 squeezes and a series of contractions; no person's data), with its settings in it. The first run of
 `replay.py` compiles the control code, which takes a few seconds.
 
-## 1. Check: does the replay reproduce your recording?
+### 1. Check: does the replay reproduce your recording?
 
 ```
 python3 tools/replay/replay.py check log-20270101-203000.csv
@@ -121,7 +239,7 @@ the first row, until it has decayed (30 seconds at most). The check says how lon
 leaves those rows out. A recording that Auto CSV Record started with the session has no such
 stretch.
 
-## 2. Run: what would the device have done?
+### 2. Run: what would the device have done?
 
 ```
 python3 tools/replay/replay.py run demo.csv --limit 350 --gate 30
@@ -179,7 +297,7 @@ Other options:
 Values are used as you give them. The device refuses or adjusts some values that are out of
 range (Configuration.md says which); the replay only checks that a value fits its setting.
 
-## 3. Sweep: try a range of values
+### 3. Sweep: try a range of values
 
 ```
 python3 tools/replay/replay.py sweep demo.csv --vary sensitivity_threshold=300:700:100
@@ -203,7 +321,7 @@ stopped. Below the summary, each value gets the table of its stops as in `run` (
 leaves those out), and `--csv FILE` writes every stop and orgasm report of every run to a file.
 `--set` and the short forms fix a setting for all runs.
 
-## A page with charts
+### A page with charts
 
 ```
 python3 tools/replay/replay.py report demo.csv --limit 350 -o report.html
@@ -214,135 +332,38 @@ motor over the whole recording, the replay in colour and the recording in grey, 
 reports and marks drawn through all three, and the table of stops. Without a what-if option it
 shows the check instead. The page contains your recording; keep it as private as the recording.
 
-## In a browser: change a setting and watch
+## What a replay cannot tell you
 
-The same replay as a web page: open your recording, move a slider, and the
-charts and the list of stops follow at once. It is the same control code, compiled for the browser
-(WebAssembly) from the same files as the command line tool, and it gives the same rows: the tests
-compare the two byte for byte.
-
-```
-python3 tools/replay/web/build.py
-```
-
-writes one file, `tools/replay/build/web/index.html`. Building it needs, besides the above, LLVM's
-`clang` and its linker `wasm-ld` (Debian or Ubuntu: `sudo apt install clang lld`; macOS:
-`brew install llvm lld`), and no other tools or downloads. Using it needs only a browser from the
-last few years.
-
-**Your files stay in the browser.** The page reads the recording you choose from your disk and
-never sends it anywhere: it has no server, and its first lines tell the browser to refuse every
-network connection the page might try (`connect-src 'none'`). It stores nothing, so closing the
-tab forgets everything. You can check this: your browser's developer tools show no request after
-the page itself, and the page works with the network switched off. The file holds no recording
-except a made-up example ("Load example", about nine minutes of automatic mode with six stops, one limit change and the contractions at the end; the page marks it "Example data" while it is open). The example is `tools/replay/web/example/log-example.csv`, made by `make_fixture.py --variant example` with a fixed seed; `python3 tools/replay/web/build.py --make-example` makes it again, and `test_web.py` fails if the checked-in file differs from a fresh making.
-
-To use it, either
-
-- open `index.html` from your disk (double-click it), or
-- serve the folder with any web server, for instance to use it from a phone on your own network:
-  `python3 -m http.server --directory tools/replay/build/web 8000`, then open
-  `http://<that computer>:8000/`. The folder is plain static files: copy `index.html` to any web
-  space you have and it works there too. Whoever opens it there still only reads their own files
-  in their own browser.
-
-What is on the page, from top to bottom:
-
-- **Recording:** before a file is open, the three steps (open a recording, check the replay, try
-  other settings) and one picker, for the recording. You can also drop it anywhere on the page. Once
-  open, the card lists its length, modes, recorded events, and the settings that changed while it ran.
-  A recording made before 2.1.3 does not hold its settings: it opens with this firmware's defaults, a
-  note says so, and you can set the sliders as your device was set. The check then fails unless your
-  device had the defaults; `replay.py` can take the `config.json`. For a recording in an older format the page asks for
-  the mode. A damaged recording is read with repairs, as `replay.py run` reads it (see
-  [Damaged recordings](#damaged-recordings)): a banner says what was skipped or repaired, "Details"
-  lists it, and it can be dismissed. Breaks are hatched on the charts. The check on the page reads
-  a damaged file the same way; `replay.py check` refuses it.
-- **The check,** as in [step 1](#1-check-does-the-replay-reproduce-your-recording): PASS, PASS
-  with the recorded limit, or FAIL with the usual causes, each with a sentence on what it means.
-  "What was compared" lists the same lines `replay.py check` prints. The check is always of the
-  recording as it is, whatever you change further down. "Settings changed during the recording"
-  (only for a recording that does not hold all its settings) takes what `--at` takes, one
-  `seconds:setting=value` a line; these describe the recording, so the check uses them too.
-- **Counts and chart:** above the chart, the stops and orgasm reports of the replay (in colour)
-  next to the recording's (grey), marked when they differ, and how long the motor ran in automatic
-  mode. The chart has the pressure (with the detector's resting baseline), arousal against the
-  limit, and the motor; the replay in colour over the recording in grey. Above them a lane of
-  events: stops (S), orgasm reports (O), clench starts and your marks, the replay's on the upper
-  line and the recording's on the lower. "What the chart shows" is the legend. Drag across to zoom
-  in, double-click for the whole recording; on a touch screen use two fingers; with the chart
-  focused, the arrow keys, + and -, and 0. The line under the chart gives the values at the
-  pointer. On a phone the counts and the chart stay at the top while the settings scroll under
-  them.
-- **Try other settings:** sliders and switches for the settings the control code reads, under
-  their menu names with a line of help and the setting's name, in groups (arousal and the
-  limit, Limit Scaling, the orgasm detector, motor and cooldown, motor speed). Every change
-  replays the whole recording.
-  - A setting is shown only while it can change the replay: Boost Amount with Clench Boost on,
-    the calibration values with Limit Scaling on, the rhythm settings outside sustained mode, the
-    sustained fallback in auto and sustained mode or with Clench Boost on, the series settings in series mode, Relax Gate
-    Level with Relax Gate on (or in series mode), Pressure Smoothing with averaged pressure on,
-    the Limit Floor while the limit is taken from the recording. A setting changed on the page
-    stays shown.
-  - Motor Max Speed, Min Speed and Ramp Time sit apart: with the recorded pressure, they change
-    only the motor line, not when the device stops or reports an orgasm (unless Max Speed is 0:
-    the motor then never runs and nothing is stopped).
-  - Drift follow and Auto Re-zero have a lowest value other than 0 on the device (5 s; 30000 ms, or more with Re-zero
-    before an orgasm and a long Sustained Fallback). The replay takes a lower one as typed, and the page
-    says what the device would use.
-  - `update_frequency_hz` (the replay steps once per recorded row) and
-    `inflation_target_percent` (the inflation check on the screen) are not offered. A changed setting is marked and shows a button that puts it back;
-  "Undo all changes" puts back all of them. The box above the groups lists what is changed.
-  - "Take the limit from the recording" is `--follow-limit`. It is on when the recording's limit
-    is not the one its settings give (a plugin's offset, or the knob before 2.1.3); turn it off to try one limit for the
-    whole recording.
-  - "Automatic mode for the whole recording" is `--all-auto`.
-- **What the replay did:** the numbers and the table of stops that `replay.py run` prints, and a
-  button to save the replayed rows as a CSV file (made in the page; it contains your recording).
-
-The page has no `sweep`; use the command line for a table over many values. A made-up recording
-of five hours was tried on a computer, where each change replays it in under a second; a
-recording that long may be too much for a phone's memory. Everything under
-[What a replay cannot tell you](#what-a-replay-cannot-tell-you) applies to the page as it does
-to the command line: it shows what these settings do with one recording, and is not advice on
-what anybody's settings should be.
-
-A page is built for one firmware version, named at its top and bottom (the version and the control
-code id, as `replay.py version` prints them). For another version, build the page from that
-version's source.
-
-### On GitHub Pages
-
-A fork that publishes update feeds on GitHub Pages (see [Building.md](Building.md#update-channels-and-test-builds)) carries the
-page on the same site, next to each feed, built from the same commit as that feed's firmware:
-
-| Page | Matches | Published by |
-|---|---|---|
-| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest final release tag | `release.yml`, after the feeds |
-| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build or release candidate | `test-build.yml` after the test feed, or `release.yml` for a release candidate |
-
-- Each is a job of its own that runs after the feed is published, so it never holds up or changes
-  the feed: if it fails, the feed is published all the same. It runs the replay's tests first.
-  The build and tests (with npm and Playwright, pinned to one version) run with read access only;
-  a second job, the only one with write access, downloads the page they built and runs
-  `tools/publish_replay_page.sh` on it and nothing else. No checkout keeps the token on disk.
-- The workflow **Replay page** (`.github/workflows/replay-page.yml`) is the fallback, by hand:
-  Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
-  "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
-  of the run that you can download.
-- On that site the page's top line links to the project's start page, `/start/`
-  ([Building.md](Building.md#the-projects-web-pages)); a copy opened from a disk has no such link.
-- It cannot change the update feeds. `tools/publish_replay_page.sh` writes `replay/index.html`
-  or `replay/test/index.html` of the `gh-pages` branch and nothing else; it compares every other
-  file of the site before and after and publishes nothing if one differs. Feeds published later
-  keep both pages, and each page keeps the other. `python3 tools/replay/test_pages.py` tests this
-  against a stand-in repository.
-- Every push to `main` and every pull request also runs the replay's and the page's tests
-  (`build.yml`), so a firmware change that breaks them fails there.
-- To take a page away, delete its `index.html` from the `gh-pages` branch.
-- For visitors nothing changes about their files: they are read in the browser and go nowhere.
-  As with any web page, GitHub's servers see that the page was fetched. To avoid that as well,
-  save the page once (or build it) and open it from your disk.
+- **It is open loop.** The pressure is the recorded one. If the replay stops the motor where your
+  device did not, your body would have answered differently from then on, and the rest of the
+  replay shows what the device would have done with the old pressure, not what would have
+  happened. The first stop that differs is the most meaningful one.
+- **Cooldowns have a random part** (`cooldown_random_ms`) that nobody can replay for a stop the
+  device did not make. The replay uses half of it and tells you when the shortest or longest
+  would change the number of stops; the times of later stops can still move.
+- **The motor's effect is not simulated.** The replay cannot say how a motor setting (speed, ramp,
+  vibration mode) would have felt, or how fast arousal would have come back after a stop. Nor does
+  it add the motor's own vibration to the pressure, which fast-changing modes (Heartbeat, Surge)
+  would on a device. Surge's random times come from a fixed sequence of the replay's own, not
+  from the device's.
+- **It is one recording.** One person, one day, one position and one inflation. A setting that
+  looks right on one recording can be wrong on the next. Nothing this tool prints is advice on
+  what the settings should be, and one person's recordings are no basis for anybody's defaults.
+- **Plugins are not run.** A plugin's effect on the limit is in the recording (`--follow-limit`);
+  what a plugin would have done with other settings is not known. In plugin control mode the
+  motor is taken from the recording.
+- **A followed limit is taken as a changed Arousal Limit.** Since 2.1.3 a recording names a limit
+  changed with the knob, the menu or an app, and needs no `--follow-limit` for it; what is left is a
+  plugin's session offset (`set_arousal_threshold_offset`). Older ones cannot tell the two apart. `--follow-limit` replays every recorded limit
+  as a changed Arousal Limit (with Limit Scaling on, a few counts left over by the rounding go
+  into the offset; with Limit Floor at or near 100 % as well, the gates can then be a count or
+  two lower than on the device). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
+  limit but not an offset that raises it, so for a recording in which a plugin raised the limit
+  the gates are replayed too high, and the replay can miss orgasm reports the device made. A
+  plugin offset that lowered the limit replays as on the device.
+- **The start of a recording** that began in the middle of things is not checked (see above).
+- **Events the device recorded are its own.** An `orgasm` in the `events` column is what the
+  detector reported, not what happened. Your marks are the only record of that.
 
 ## Which firmware it matches
 
@@ -356,7 +377,7 @@ firmware <version> (<commit>)". The published pages are rebuilt with each feed (
 [On GitHub Pages](#on-github-pages)): `/replay/` matches the stable release, `/replay/test/` the
 newest test build. For any other version, build the page from that version's source.
 
-Recordings from 2.1.1-dev.17 on name the firmware that made them, in their first row
+Recordings from 2.1.1 on name the firmware that made them, in their first row
 (`recording_start=<version>` in the events column; it is not an event and is never replayed). A
 plugin's pulses (`pulse=<beats>/<percent>`, since 2.1.3) are not replayed either: the motor column has
 the speed of their time on. The settings (`settings=`, `set:`) are used as said above; the plugins
@@ -428,40 +449,42 @@ text; a CSV from the monitor or an app that lacks the recording's column names (
 the missing ones; the tool does not guess other names); a file in which fewer than two rows can be
 read. A file without damage reads exactly as with `--strict`.
 
-## What a replay cannot tell you
+## For developers
 
-- **It is open loop.** The pressure is the recorded one. If the replay stops the motor where your
-  device did not, your body would have answered differently from then on, and the rest of the
-  replay shows what the device would have done with the old pressure, not what would have
-  happened. The first stop that differs is the most meaningful one.
-- **Cooldowns have a random part** (`cooldown_random_ms`) that nobody can replay for a stop the
-  device did not make. The replay uses half of it and tells you when the shortest or longest
-  would change the number of stops; the times of later stops can still move.
-- **The motor's effect is not simulated.** The replay cannot say how a motor setting (speed, ramp,
-  vibration mode) would have felt, or how fast arousal would have come back after a stop. Nor does
-  it add the motor's own vibration to the pressure, which fast-changing modes (Heartbeat, Surge)
-  would on a device. Surge's random times come from a fixed sequence of the replay's own, not
-  from the device's.
-- **It is one recording.** One person, one day, one position and one inflation. A setting that
-  looks right on one recording can be wrong on the next. Nothing this tool prints is advice on
-  what the settings should be, and one person's recordings are no basis for anybody's defaults.
-- **Plugins are not run.** A plugin's effect on the limit is in the recording (`--follow-limit`);
-  what a plugin would have done with other settings is not known. In plugin control mode the
-  motor is taken from the recording.
-- **A followed limit is taken as a changed Arousal Limit.** Since 2.1.3 a recording names a limit
-  changed with the knob, the menu or an app, and needs no `--follow-limit` for it; what is left is a
-  plugin's session offset (`set_arousal_threshold_offset`). Older ones cannot tell the two apart. `--follow-limit` replays every recorded limit
-  as a changed Arousal Limit (with Limit Scaling on, a few counts left over by the rounding go
-  into the offset; with Limit Floor at or near 100 % as well, the gates can then be a count or
-  two lower than on the device). The detector's arousal gates (`od_arousal_gate_percent`) follow a changed
-  limit but not an offset that raises it, so for a recording in which a plugin raised the limit
-  the gates are replayed too high, and the replay can miss orgasm reports the device made. A
-  plugin offset that lowered the limit replays as on the device.
-- **The start of a recording** that began in the middle of things is not checked (see above).
-- **Events the device recorded are its own.** An `orgasm` in the `events` column is what the
-  detector reported, not what happened. Your marks are the only record of that.
+### On GitHub Pages
 
-## Tests
+A fork that publishes update feeds on GitHub Pages (see [Building.md](Building.md#update-channels-and-test-builds)) carries the
+page on the same site, next to each feed, built from the same commit as that feed's firmware:
+
+| Page | Matches | Published by |
+|---|---|---|
+| `https://<owner>.github.io/<repo>/replay/` | the stable channel: the latest final release tag | `release.yml`, after the feeds |
+| `https://<owner>.github.io/<repo>/replay/test/` | the test channel: the newest test build or release candidate | `test-build.yml` after the test feed, or `release.yml` for a release candidate |
+
+- Each is a job of its own that runs after the feed is published, so it never holds up or changes
+  the feed: if it fails, the feed is published all the same. It runs the replay's tests first.
+  The build and tests (with npm and Playwright, pinned to one version) run with read access only;
+  a second job, the only one with write access, downloads the page they built and runs
+  `tools/publish_replay_page.sh` on it and nothing else. No checkout keeps the token on disk.
+- The workflow **Replay page** (`.github/workflows/replay-page.yml`) is the fallback, by hand:
+  Actions, "Replay page", "Run workflow", choose the branch or tag to build from, and tick
+  "publish" (it writes `/replay/`). Unticked, it builds and tests the page and keeps it as a file
+  of the run that you can download.
+- On that site the page's top line links to the project's start page, `/start/`
+  ([Building.md](Building.md#the-projects-web-pages)); a copy opened from a disk has no such link.
+- It cannot change the update feeds. `tools/publish_replay_page.sh` writes `replay/index.html`
+  or `replay/test/index.html` of the `gh-pages` branch and nothing else; it compares every other
+  file of the site before and after and publishes nothing if one differs. Feeds published later
+  keep both pages, and each page keeps the other. `python3 tools/replay/test_pages.py` tests this
+  against a stand-in repository.
+- Every push to `main` and every pull request also runs the replay's and the page's tests
+  (`build.yml`), so a firmware change that breaks them fails there.
+- To take a page away, delete its `index.html` from the `gh-pages` branch.
+- For visitors nothing changes about their files: they are read in the browser and go nowhere.
+  As with any web page, GitHub's servers see that the page was fetched. To avoid that as well,
+  save the page once (or build it) and open it from your disk.
+
+### Tests
 
 ```
 python3 tools/replay/test_replay.py

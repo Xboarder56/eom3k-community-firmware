@@ -1,10 +1,15 @@
-# Plugin host API additions (2.1.0-rc.4)
+# Plugin host API: what this firmware adds
 
 This fork adds host functions for plugins: HTTP(S) requests, more Bluetooth (GATT) access for
 `ble_driver` plugins, and byte/crypto helpers. They are additions only. Existing plugins load and
 behave exactly as before, and a plugin gets none of this unless it declares the permission and
 calls the function. The generated `plugin-api.json` (attached to each release) lists every function
 with its arguments.
+
+On this page:
+
+- **New or changed in 2.1.3:** [`delay(ms)`: at most 100 ms](#delayms-at-most-100-ms-since-213), [`speed_change` can repeat](#speed_change-can-repeat-since-213), [`mode_set` and `user_stop` for toys](#mode_set-and-user_stop-for-toys-since-213), [Only the plugin that has the motor drives it](#only-the-plugin-that-has-the-motor-drives-it-since-213), [Raising the limit for a session](#raising-the-limit-for-a-session-since-213), [Lowering automatic mode's speed](#lowering-automatic-modes-speed-since-213), [Pulses on the motor output](#pulses-on-the-motor-output-since-213), [`session_start`: a person starts automatic mode](#session_start-a-person-starts-automatic-mode-since-213), [`round_start`: automatic mode starts the motor](#round_start-automatic-mode-starts-the-motor-since-213), [The knob while a plugin has the motor](#the-knob-while-a-plugin-has-the-motor-since-213), [Losing the motor](#losing-the-motor-since-213).
+- **Older and general:** [Traps in the plugin language](#traps-in-the-plugin-language), [HTTP and HTTPS (`net:http`)](#http-and-https-nethttp), [Bluetooth (`ble_driver` plugins)](#bluetooth-ble_driver-plugins), [Bytes and crypto (no permission)](#bytes-and-crypto-no-permission), [Additions in 2.1.0-rc.5](#additions-in-210-rc5), [Testing](#testing).
 
 Calls use the usual mt-actions forms: `{"fn": arg}` or `{"fn": [arg1, arg2]}`, with the result in
 `$_` or captured with `"to": "$var"`. Functions without arguments are called as `{"fn": []}`.

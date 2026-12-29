@@ -16,9 +16,21 @@ Words used here: the *device* is the Edge-o-Matic (GATT server, LE peripheral). 
 client (GATT client, LE central), whatever it runs on. *Must*, *must not*, *should* and *may* are
 requirements. Multi-byte numbers are little endian; bit 0 is the least significant bit.
 
-Contents: 1 Overview · 2 Settings · 3 Advertising · 4 GATT service · 5 Info · 6 Frames ·
-7 Flow control · 8 Stop · 9 Live · 10 Lease · 11 JSON over Bluetooth · 12 Pairing ·
-13 Firmware requirements · 14 Sequence for a phone · 15 Versioning
+Contents: [1 Overview](#1-overview),
+[2 Settings](#2-settings),
+[3 Advertising](#3-advertising),
+[4 GATT service](#4-gatt-service),
+[5 Info characteristic](#5-info-characteristic),
+[6 Frames](#6-frames),
+[7 Flow control](#7-flow-control),
+[8 Stop characteristic](#8-stop-characteristic),
+[9 Live characteristic](#9-live-characteristic),
+[10 Lease and keepalive](#10-lease-and-keepalive),
+[11 JSON over Bluetooth: differences from the WebSocket](#11-json-over-bluetooth-differences-from-the-websocket),
+[12 Pairing](#12-pairing),
+[13 Firmware requirements](#13-firmware-requirements),
+[14 Sequence for a phone](#14-sequence-for-a-phone),
+[15 Versioning](#15-versioning).
 
 ## 1. Overview
 

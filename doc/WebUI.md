@@ -1,16 +1,11 @@
-# Web page
+# The control page
 
-Since 2.1.1-dev.15 the device serves its own control page. Open it in a browser on the same
+The device serves its own control page (since 2.1.1). Open it in a browser on the same
 network:
 
 ```
 http://<device address>/        for example http://eom3k.local/
 ```
-
-The page and the WebSocket share that one address: a browser asking for `/` gets the page, and the
-page connects its WebSocket to the same `/`. Apps that use the WebSocket keep connecting to `/` as
-before ([WebSocket.md](WebSocket.md)); nothing changes for them. There is no other address (no
-`/ui`).
 
 The page is built into the firmware: it needs no internet, no app and no install (the one part that
 asks the internet, and only when you tell it to, is [Browse plugins](#browse-plugins)). It works on a
@@ -29,62 +24,153 @@ its simulated session and recordings, not a real one.
 More: [the Live page on a computer](images/webui-live.png),
 [a plugin's settings form](images/webui-plugin-settings.png).
 
-## Pages
+## What to know first
 
-| Page | What it does |
+- **The page has no password.** Anyone on your network can open it and run the device, and on a Wi-Fi
+  network without a password anyone nearby ([user guide](UserGuide.md#the-control-page-and-apps)).
+- **STOP is on every page.** It stops the motor and holds it off until you do something yourself:
+  [STOP](#stop).
+- **When the page is not connected it cannot stop anything.** Use the STOP button on the device.
+- **While the device's buttons are locked, its own STOP button does nothing.** The page's STOP stays:
+  [Locked device buttons](#locked-device-buttons).
+
+| I want to ... | Read |
 |---|---|
-| Live | The page for a session; everything that was on the Control page is here. At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one. Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5). Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode; a change is sent at once, one at a time per setting, and of several quick ones the newest; the box then shows the value the device has, or, if that could not be read back, the one sent). While the pressure sensor gives no readings (`getState` `sensorFault`, event `sensor_fault`) a line under the controls says that the motor was stopped for it. Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, **Calibrate Limit**. With Limit Scaling off it suggests an Arousal Limit from three clenches (firmware 2.1.3 and later): "Suggested limit 172 (now 160)" with the warnings the device's screen shows, **Apply**, which sets it as APPLY on the device does, and Discard; Apply can be clicked 0.7 s after the result appears, so that a click meant for Stop is not one; the optional motor check is on the device only. With Limit Scaling on: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open; over Bluetooth a poll also waits while another message is waiting, and for a second after the device answers `ble_busy`), then the last session and the device's events. Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information |
-| Settings | Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard). In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options). The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once. A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Calibrate Limit (Set Reference only with Limit Scaling on), Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device. Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (device-only) are left out. **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view. A small "?" after a setting's name opens its help in a popover (a click or a tap, or the pointer resting on it for a moment; a click anywhere else, Escape, or the pointer leaving closes it): one help text (the device's, or the page's own line where the device's would mislead), then the setting's key, range and default. The popover opens under the "?", or over it when there is no room, and never covers STOP. A tap on the name goes to its field; a changed setting has a dot before its name. What each menu is for is in "What the page leaves to this document". Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable. Changes are saved together, and what is typed while a save is under way stays, unsaved; a setting that needs a restart says so, and the page offers the restart. Turning Wi-Fi off asks first: after the restart the page cannot connect until Wi-Fi is turned on again at the device. "Saved." is said only once the device has written its settings to the card (firmware 2.1.3 and later say so; see "Saved, or only in use") |
-| Recordings | Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs), the recordings on the card, newest first (by the time in the name; ones named `log-boot...`, made before the clock was set, come after the dated ones, or before them while the clock is not set), downloads (each 4 KB piece checked against its CRC-32; packed by the device, five pieces asked for ahead, and the readings stream paused while a download runs), and for a recording its summary (length, denials, the average and the longest round, when an orgasm was reported, the vibration mode (since 2.1.3), the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, limit 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round; "How to read this chart" is folded under the chart |
-| Plugins | **Installed** comes first: a fold for each plugin that is loaded, with its name and version (firmware 2.1.3 and later) on its row. In the fold: what the plugin says of itself, its settings if it has any, and **Remove** (takes effect at the next restart; until then the row says "removed, runs until the restart"). Under them those the start-up guard skipped. Then install one from the project's list (see "[Browse plugins](#browse-plugins)") or a plugin file (drop it on the box or tap the box to choose it, then **Install**; at most 48 KB; firmware 2.1.1-dev.17 and later load it at once when they can, and the page says why when it waits for the restart). Firmware 2.1.3 and later: a plugin's settings are read when its fold is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can only be edited here); a setting's "?" opens what the plugin says about it, its key, range and default. Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reads its values again. What is typed and not saved stays when the list is read again (Refresh, a reconnect, another page and back); Reload drops it. A number outside the range keeps Save off |
-| Device | **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware (with **Check for updates** and **Install a file**, see "Firmware updates"), Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset) and the longest wait of the plugin task (firmware 2.1.3 and later), how busy the two processor cores are and were at most (firmware 2.1.3 and later; a warning above 85 % on the control loop's), the processor core of the control loop, the plugins and the web server (firmware 2.1.3 and later; a warning when one is on the wrong core), free stack per task, readings and recording rows dropped. On a wide screen the short lists sit two side by side |
+| know what a page is for | [The pages in short](#the-pages-in-short), [Each page in detail](#each-page-in-detail) |
+| know what STOP does and what it cannot do | [STOP](#stop) |
+| know why controls are greyed out | [Locked device buttons](#locked-device-buttons), [The connection](#the-connection) |
+| know whether a setting was saved | [Saved, or only in use](#saved-or-only-in-use) |
+| install or update a plugin | [Browse plugins](#browse-plugins) |
+| update the firmware from the page | [Firmware updates](#firmware-updates) |
+| use a phone over Bluetooth | [Phone Link](#phone-link) |
+| read a chart | [Charts](#charts) |
+| change or build the page | [Developing](#developing), [Notes for restyling](#notes-for-restyling) |
 
-The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
-it is docked at the bottom, full width (at most 720 px), above the page tabs (the dock keeps clear
-of the home bar, and no page content stays hidden under it). From 900 px wide, or on a phone held
-sideways, the tabs move to a rail on the left. On a wide screen STOP stays docked at the bottom,
-centred over the page and at most 720 px wide (about twice a phone's). On a phone held sideways
-(600 px high or less) STOP goes into the top bar instead and nothing is docked at the bottom.
-Every button, tab and switch is at least 44 px in both directions. On a phone a dialog is a
-sheet just above the dock, as wide as the screen, with its buttons across it; STOP stays in front. In a dialog the Tab key goes round its buttons and STOP, and when it closes the focus is back where it was.
+<a name="pages"></a>
 
-The top bar is one slim row: the name ("EOM" when the rest leaves no room for the whole of it),
-then what there is to say, as plain words with a dot or an icon, and, only while the page is not connected, the connection as a coloured dot with
-one word (Connecting, Offline, Paused; the dot alone under 340 px); tap it to connect
-now. While connected it is hidden: STOP and a banner say when the connection is lost. Beside the connection: a red record symbol with the running time while an SD-card
-recording runs (as the ring on the device's screen), a yellow lock with the word "Locked" (the icon alone on a phone) while the device's buttons
-are locked (a tap opens the Device page, where Unlock is), and a round dot in the colour of the knob's light with the word "Knob" (firmware with the `knobLight`
-feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
-plugin's colour shows too; an outlined empty dot when the light is off. Its label reads "Knob
-light: #rrggbb". On a phone it is not shown while the page is not connected: the colour is not known
-then, and the connection needs the room for its word. With STOP in the top bar (a phone held
-sideways) the bar never pushes STOP off the screen: under 760 px the lock is its icon alone, and
-STOP gives up width (its words wrap) before anything else would. `knob_light` events are not listed among the Live page's events.
+## The pages in short
 
-**The session on the Live page.** The device keeps no session figures, so the page counts them
-itself from the readings while it is open and connected: a session is the time in automatic or
-plugin mode. The top of the page shows its time (under the ring), the round under way and its time, the time since
-the last denial, and the highest arousal as a tick on the ring; both times come from the device's
-clock (`millis`). The session's own count of denials and the share of the time the motor ran are in
-"Last session" once it ends. While the tab is hidden for up to 2 minutes the page gets no
-readings but still hears when a session starts, stops or has a denial. A session whose start the page did not
-hear (before it opened, or while it was not connected) shows a "+" after its times. A "~" before the
-time means that the connection was lost for more than 10 seconds during the session: it may have been
-stopped and started again meanwhile. The last finished session of a minute or more is kept in that browser
-only (its local storage; "Forget" removes it); nothing is stored on the device. For figures that do
-not depend on a page being open, record the session and open the recording's summary.
+| Page | What it is for |
+|---|---|
+| Live | The page for a session: arousal against the limit, the motor, rounds and denials, Manual / Automatic, the [Orgasm](#orgasm) button, the motor speed in manual mode, quick settings, the chart, and Calibrate Limit. |
+| Settings | The device's menus, in their order and with their names, and the settings the menus do not have. Basic shows each menu's own rows, Advanced all of them. |
+| Recordings | Start and stop a recording, set marks, download recordings, and see a recording's summary and chart. |
+| Plugins | The installed plugins and their settings; install one from the project's list or from a file; remove one. |
+| Device | Lock and unlock the device's buttons, update the firmware, Wi-Fi, the clock, the connections, restart, and diagnostics. |
 
-## The connection
+More on each: [Each page in detail](#each-page-in-detail).
 
-After every connect the page reads the device again: its version, its state and its settings. A read that
-fails (the device is busy, short of memory, or updating) is tried again every 3 seconds. **When no reading
-has come for about 3 seconds the figures on Live are greyed out**, with a line that says so, and the page
-asks for readings again. A Wi-Fi connection that has gone silent is given up after 9 seconds, 3 when the
-page comes back to the front.
+## STOP
 
-The page connects again by itself, first after half a second, then after longer and longer waits of up to 15 seconds; they
-start over once a connection has lasted 10 seconds. The device has room for four connections, and a fifth page or app
-closes the one that was quiet the longest: the page then says so. Close a page or app you do not need.
+STOP sends `{"stop": true}` (firmware 2.1.1 and later, which list `stop` in
+`info.features`): manual mode and motor 0 at once, as the device's own STOP button does, carried
+out again by the device's control loop, and **held**: no automatic-mode step and no plugin can
+start the motor again until you do something yourself (press a button or turn the knob on the
+device, choose Automatic, or set a speed). The Live page says so while it holds
+(`stopLatched` in the readings). A recording keeps running. doc/WebSocket.md, "stop".
+
+Older firmware gets `{"setMotor": 0}`, the same as the device's own stop button. Before the page
+knows which firmware it talks to (just after connecting), it sends both in one frame.
+
+The page sends it at once, on its open connection, even while a download, an upload or a save is
+running; it does not wait for them. On the device it waits behind at most the two download pieces
+asked for ahead (tens of milliseconds); a download only runs in manual mode with the motor off. With `stop`, it sends it again (after 0.15 and 0.5 seconds)
+only while the device has not yet replied with the hold set (a busy device); once it has, the hold
+itself redoes the stop on every control pass. With `setMotor` it always sends it twice more. It
+never sends it again once you set the motor or the mode. Then it checks the readings: once the device reports manual
+mode with the motor at 0 (and, with `stop`, the hold) the button shows **STOPPED**. If it still sees
+the motor running it sends STOP again (twice at most); if that does not hold either it shows
+**NOT CONFIRMED: PRESS AGAIN**.
+
+If the device reports that the hold was ended after this STOP (someone pressed a button or turned
+the knob on the device, or used another page), that was a person's choice and stands: the page
+sends nothing more, whatever the motor does, and the button shows **STOPPED, HOLD ENDED** with a
+note that the motor may run again. If the hold was ended in a way the page cannot date (no reading
+after the stop), the button shows STOPPED with a note that plugins may take the motor again.
+
+A speed or a mode set from the page just after a STOP ends the page's checking: that action is
+the user's. A slider drag still going when STOP is pressed is not such an action: the slider sends
+nothing more until that drag ends; a new touch, a key, assistive technology, − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
+2.5 s after the checking ended when the action did not end the hold (a speed of 0).
+
+**A STOP that got lost with its connection** (Wi-Fi gone without a close, a phone that slept) is sent again
+as soon as the page is connected again, before anything else, and the page says so. Over Wi-Fi, if nothing
+at all has come from the device for 1.2 seconds after STOP, the page opens a new connection for it at once. A
+STOP pressed while not connected is sent too, if the page connects within a minute. It is not sent
+again once the device has answered it, once you have set the speed or the mode on the page since, or
+when it is more than a minute old: by then someone may have started something new at the device. The page then says that
+it was not sent.
+
+What it cannot do:
+
+- **When the page is not connected it cannot stop anything.** The button then says so: use the
+  STOP button on the device. The same while the page is still loading, or if its load was cut off:
+  "Loading: use the STOP button on the device".
+- The device runs one WebSocket command at a time, for every connection. A STOP that arrives while
+  the device is busy runs right after: opening or closing a recording on a slow card (about a
+  second, at most 3 seconds), a settings save (`configSave`, at most 4 seconds), a browser
+  loading this page (about 2 seconds at most once its request has arrived; several loads in a row
+  add up), the list of recordings (`logList`, longer the more there are: estimated 1 to 5 seconds a page
+  with 300 to 1000 of them), a console command (`serialCmd`, at most 10 seconds), plugin settings read or saved
+  (at most 1 second), a plugin installed and loaded at once (at most 3 + 20 seconds), or a reply
+  to a page or app that has stopped reading (at most 3 seconds). Commands from other pages or apps are not run in arrival order after such a wait, so a
+  speed another client set just before your STOP can run after it and end the hold
+  (doc/WebSocket.md, "stop").
+- With older firmware (`setMotor 0`) a plugin can take control back, and an automatic step already
+  under way can write its speed just after it. The resends and the check above catch the second; a
+  plugin that keeps taking control back is shown as not confirmed.
+
+## Locked device buttons
+
+While the device's buttons are locked (`setLock`: an app running a session, the wearer's
+keyholder, or Lock on the Device page), the page's controls that change the device are off too:
+on Live the mode, the speed, Orgasm, the denials reset, the quick settings and Calibrate Limit; the
+whole Settings page (and its Save bar) and the whole Plugins page but the settings of the installed plugins, where
+each plugin's "enabled" switch stays usable while it is on, so a plugin can still be turned off
+(the device takes nothing else under the lock); once off it stays off until the unlock. Each group that is off says so
+once: "Locked · unlock on the Device page", with a link. There is no banner: the yellow lock
+in the top bar shows the lock, and a tap on it opens the Device page, which starts with "Device
+buttons" and its Unlock (the device's BACK+OK, held for 5 s, also unlocks). Lock there asks first: while
+locked, the device's buttons and knob do nothing, its STOP button included.
+
+Left on: **STOP**, always; the chart's span, the folds and "Forget" on Live, which change nothing
+on the device; the Recordings and Device pages. A slider value still waiting to be sent is dropped
+when the lock arrives, and an action confirmed in a dialog is checked again after the dialog.
+
+This is page-side only. The firmware goes on accepting `setMotor` and `setMode` while the buttons
+are locked, because an app that locks them drives the motor with those same commands; a second page
+or any other client is not held by it.
+
+## Orgasm
+
+The Live page's **Orgasm** button: "Orgasm", and under it what it does, "motor to 128 (50%)".
+**One click** (or Enter or Space) sends one `{"setMotor": N}` at once, with no hold and no
+question: N is Motor Max Speed (`motor_max_speed`, from the settings or `getState` `motorMax`,
+whichever the page heard last), or 255 if that is 0. `setMotor` switches to manual mode by itself,
+so there is no moment in between, and no `setMode` is sent. Until N is known the button is off.
+
+- A double click, or a key held down, sends once: a click within 1 s of the click before is the
+  same press. A touch that starts a scroll is no click and sends nothing.
+- It never looks like STOP: an outline in the chart's orgasm purple, mixed case, two lines, in the
+  page (STOP is solid red, capitals, docked). On a phone it is as wide as the page, under
+  Manual / Automatic; from 700 px it is 240 px at the end of their row. It does not move when the
+  mode changes: the speed row comes and goes below it.
+- After a STOP it ends the hold, as any speed above 0 does: the user's choice.
+- From automatic mode, a control step already under way can write its own speed just after the
+  command. The page checks the readings 0.5 s later and sends `setMotor` once more if the device is
+  in manual mode, not held, at another speed above 0: at most once per press, and the check after
+  that only says what the device reports. Only for a press made outside manual mode, and only if no
+  reading since the reply has shown manual at that speed: once it took, a change is the wearer's
+  (the knob, the device's STOP button) or another client's, and the page leaves it and says nothing.
+  Never when the motor reads 0 ("another speed" is never 0; nothing is said either: that is a STOP,
+  not a failure), never after a STOP (the page's, the device's STOP button or another client's: a
+  `user_stop` event), another mode (`mode_set`), another speed set from the page, or a lost
+  connection (a reconnect ends the check). A plugin that takes the motor back is not fought: the
+  page says so and sends nothing more.
+- During a firmware update the device refuses it (`busy`) and the page says that an update is
+  running (any other `busy` reads "The device is busy", with the device's reason). Not connected: it
+  sends nothing and says so.
+- After it the motor runs at N until STOP or another speed; there is no timer.
 
 ## Saved, or only in use
 
@@ -99,6 +185,18 @@ shows it:
   save works (Device, "Save settings to the card", tries again).
 - A value that was not taken (a number the setting cannot hold, a text that is too long, Use SSL without its
   files) is named, and stays in its box as an unsaved change.
+
+## The connection
+
+After every connect the page reads the device again: its version, its state and its settings. A read that
+fails (the device is busy, short of memory, or updating) is tried again every 3 seconds. **When no reading
+has come for about 3 seconds the figures on Live are greyed out**, with a line that says so, and the page
+asks for readings again. A Wi-Fi connection that has gone silent is given up after 9 seconds, 3 when the
+page comes back to the front.
+
+The page connects again by itself, first after half a second, then after longer and longer waits of up to 15 seconds; they
+start over once a connection has lasted 10 seconds. The device has room for four connections, and a fifth page or app
+closes the one that was quiet the longest: the page then says so. Close a page or app you do not need.
 
 ## Browse plugins
 
@@ -227,151 +325,6 @@ After the restart the page connects again and says how it ended:
 
 The commands behind it, and what makes it safe: [WebSocket.md](WebSocket.md), `firmwareInfo` and the two after it.
 
-## Charts
-
-One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis: arousal
-with the limit as a red step line (its value in a pill at the left, a faint red above it, a dot for
-each denial, below the limit when Early Stop stopped the motor before it was reached), the motor in percent (dashed: 80 %), and pressure above rest on its own scale (the
-Pressure switch hides this lane; the choice is kept in the browser). Each lane has its name above
-it and nothing else written in it; the legend under the chart names only the marks (limit, denial,
-cooldown, orgasm, STOP, a knob mark). Cooldowns are grey bands across all lanes. Where there were no
-readings for more than 2 seconds (the page was hidden, or not connected) the lines stop and go on after
-the gap. Along the top: numbered denials (on Live with the device's count, as on
-its screen and in **Denials**, so the round that ends in D8 is round 8; in a recording counted from the start of the
-file, as its rounds; D1, D2; "D4-5" when close together, on a second row if
-needed), knob marks (M1), a calibration, a change of the limit (→175), the orgasm, and "STOP"
-(amber, with a line through the lanes) where a STOP ended a running session: the device's STOP
-button, this or another page's STOP, or `setMotor` 0 in automatic or plugin control (event
-`user_stop`, a recording's `user_stop`; firmware 2.1.1-dev.18 and later). A tap, or a hover with a
-mouse, puts a line through the lanes and reads out the time, the state (Manual, Running, Cooldown,
-Plugin), the round, arousal and the limit, the motor and pressure above rest. A recording's chart
-also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or cmd with the mouse
-wheel.
-
-From a recording: a denial is the first `denial` row; the device writes one on every check while
-arousal stays over the limit, so further `denial` rows before the motor runs again are the same
-denial. A round runs from the session's start (`mode_auto` or `mode_plugin`), or the motor running
-again after a cooldown, to its denial; the part after the last denial is the final run. `orgasm|series` (the
-experimental series detector) counts as one orgasm, labelled "series (experimental)".
-`recording_start=<version>` in the first row is the firmware that made the recording, not an event. The
-settings and plugins a recording names since 2.1.3 (`settings=`, `set:`, `plugin:`) are no events either;
-the summary shows the vibration mode it began with.
-Files without mode events (older firmware) count as automatic when they have denials. Pressure above
-rest is the pressure less the `baseline` column. On the Live page the cooldowns come from the
-readings' `ctl`, the limit from `threshold`, and the stops from the `orgasm_denial` events.
-
-## Orgasm
-
-The Live page's **Orgasm** button: "Orgasm", and under it what it does, "motor to 128 (50%)".
-**One click** (or Enter or Space) sends one `{"setMotor": N}` at once, with no hold and no
-question: N is Motor Max Speed (`motor_max_speed`, from the settings or `getState` `motorMax`,
-whichever the page heard last), or 255 if that is 0. `setMotor` switches to manual mode by itself,
-so there is no moment in between, and no `setMode` is sent. Until N is known the button is off.
-
-- A double click, or a key held down, sends once: a click within 1 s of the click before is the
-  same press. A touch that starts a scroll is no click and sends nothing.
-- It never looks like STOP: an outline in the chart's orgasm purple, mixed case, two lines, in the
-  page (STOP is solid red, capitals, docked). On a phone it is as wide as the page, under
-  Manual / Automatic; from 700 px it is 240 px at the end of their row. It does not move when the
-  mode changes: the speed row comes and goes below it.
-- After a STOP it ends the hold, as any speed above 0 does: the user's choice.
-- From automatic mode, a control step already under way can write its own speed just after the
-  command. The page checks the readings 0.5 s later and sends `setMotor` once more if the device is
-  in manual mode, not held, at another speed above 0: at most once per press, and the check after
-  that only says what the device reports. Only for a press made outside manual mode, and only if no
-  reading since the reply has shown manual at that speed: once it took, a change is the wearer's
-  (the knob, the device's STOP button) or another client's, and the page leaves it and says nothing.
-  Never when the motor reads 0 ("another speed" is never 0; nothing is said either: that is a STOP,
-  not a failure), never after a STOP (the page's, the device's STOP button or another client's: a
-  `user_stop` event), another mode (`mode_set`), another speed set from the page, or a lost
-  connection (a reconnect ends the check). A plugin that takes the motor back is not fought: the
-  page says so and sends nothing more.
-- During a firmware update the device refuses it (`busy`) and the page says that an update is
-  running (any other `busy` reads "The device is busy", with the device's reason). Not connected: it
-  sends nothing and says so.
-- After it the motor runs at N until STOP or another speed; there is no timer.
-
-## Locked device buttons
-
-While the device's buttons are locked (`setLock`: an app running a session, the wearer's
-keyholder, or Lock on the Device page), the page's controls that change the device are off too:
-on Live the mode, the speed, Orgasm, the denials reset, the quick settings and Calibrate Limit; the
-whole Settings page (and its Save bar) and the whole Plugins page but the settings of the installed plugins, where
-each plugin's "enabled" switch stays usable while it is on, so a plugin can still be turned off
-(the device takes nothing else under the lock); once off it stays off until the unlock. Each group that is off says so
-once: "Locked · unlock on the Device page", with a link. There is no banner: the yellow lock
-in the top bar shows the lock, and a tap on it opens the Device page, which starts with "Device
-buttons" and its Unlock (the device's BACK+OK, held for 5 s, also unlocks). Lock there asks first: while
-locked, the device's buttons and knob do nothing, its STOP button included.
-
-Left on: **STOP**, always; the chart's span, the folds and "Forget" on Live, which change nothing
-on the device; the Recordings and Device pages. A slider value still waiting to be sent is dropped
-when the lock arrives, and an action confirmed in a dialog is checked again after the dialog.
-
-This is page-side only. The firmware goes on accepting `setMotor` and `setMode` while the buttons
-are locked, because an app that locks them drives the motor with those same commands; a second page
-or any other client is not held by it.
-
-## STOP
-
-STOP sends `{"stop": true}` (firmware 2.1.1-dev.15 and later, which list `stop` in
-`info.features`): manual mode and motor 0 at once, as the device's own STOP button does, carried
-out again by the device's control loop, and **held**: no automatic-mode step and no plugin can
-start the motor again until you do something yourself (press a button or turn the knob on the
-device, choose Automatic, or set a speed). The Live page says so while it holds
-(`stopLatched` in the readings). A recording keeps running. doc/WebSocket.md, "stop".
-
-Older firmware gets `{"setMotor": 0}`, the same as the device's own stop button. Before the page
-knows which firmware it talks to (just after connecting), it sends both in one frame.
-
-The page sends it at once, on its open connection, even while a download, an upload or a save is
-running; it does not wait for them. On the device it waits behind at most the two download pieces
-asked for ahead (tens of milliseconds); a download only runs in manual mode with the motor off. With `stop`, it sends it again (after 0.15 and 0.5 seconds)
-only while the device has not yet replied with the hold set (a busy device); once it has, the hold
-itself redoes the stop on every control pass. With `setMotor` it always sends it twice more. It
-never sends it again once you set the motor or the mode. Then it checks the readings: once the device reports manual
-mode with the motor at 0 (and, with `stop`, the hold) the button shows **STOPPED**. If it still sees
-the motor running it sends STOP again (twice at most); if that does not hold either it shows
-**NOT CONFIRMED: PRESS AGAIN**.
-
-If the device reports that the hold was ended after this STOP (someone pressed a button or turned
-the knob on the device, or used another page), that was a person's choice and stands: the page
-sends nothing more, whatever the motor does, and the button shows **STOPPED, HOLD ENDED** with a
-note that the motor may run again. If the hold was ended in a way the page cannot date (no reading
-after the stop), the button shows STOPPED with a note that plugins may take the motor again.
-
-A speed or a mode set from the page just after a STOP ends the page's checking: that action is
-the user's. A slider drag still going when STOP is pressed is not such an action: the slider sends
-nothing more until that drag ends; a new touch, a key, assistive technology, − and + send at once. The button still goes back to **STOP** by itself: 4 s after STOPPED, HOLD ENDED, and
-2.5 s after the checking ended when the action did not end the hold (a speed of 0).
-
-**A STOP that got lost with its connection** (Wi-Fi gone without a close, a phone that slept) is sent again
-as soon as the page is connected again, before anything else, and the page says so. Over Wi-Fi, if nothing
-at all has come from the device for 1.2 seconds after STOP, the page opens a new connection for it at once. A
-STOP pressed while not connected is sent too, if the page connects within a minute. It is not sent
-again once the device has answered it, once you have set the speed or the mode on the page since, or
-when it is more than a minute old: by then someone may have started something new at the device. The page then says that
-it was not sent.
-
-What it cannot do:
-
-- **When the page is not connected it cannot stop anything.** The button then says so: use the
-  STOP button on the device. The same while the page is still loading, or if its load was cut off:
-  "Loading: use the STOP button on the device".
-- The device runs one WebSocket command at a time, for every connection. A STOP that arrives while
-  the device is busy runs right after: opening or closing a recording on a slow card (about a
-  second, at most 3 seconds), a settings save (`configSave`, at most 4 seconds), a browser
-  loading this page (about 2 seconds at most once its request has arrived; several loads in a row
-  add up), the list of recordings (`logList`, longer the more there are: estimated 1 to 5 seconds a page
-  with 300 to 1000 of them), a console command (`serialCmd`, at most 10 seconds), plugin settings read or saved
-  (at most 1 second), a plugin installed and loaded at once (at most 3 + 20 seconds), or a reply
-  to a page or app that has stopped reading (at most 3 seconds). Commands from other pages or apps are not run in arrival order after such a wait, so a
-  speed another client set just before your STOP can run after it and end the hold
-  (doc/WebSocket.md, "stop").
-- With older firmware (`setMotor 0`) a plugin can take control back, and an automatic step already
-  under way can write its speed just after it. The resends and the check above catch the second; a
-  plugin that keeps taking control back is shown as not confirmed.
-
 ## Phone Link
 
 **Experimental**, and not yet tried with a real phone. Firmware with Phone Link (since 2.1.3, the
@@ -444,7 +397,160 @@ Two choices made on purpose:
   released with it (the device never keeps a lock with no remote, [BLE.md](BLE.md)). The page connects again when it
   is shown.
 
+## Each page in detail
+
+What is on each page, piece by piece. This part is the page's specification: read it to look one thing up.
+
+### Live
+
+- The page for a session.
+
+- At the top: a ring for arousal against the limit in use, the session's time under it (the ring turns red from 85 % of the limit; a tick on its track marks the highest arousal of the session, its figure in the ring's tooltip; a note says when Limit Scaling or a plugin makes the limit differ from the Arousal Limit as set), the motor in percent with a bar, the round (the denials plus one) and its time, **Denials** (the device's count since start-up or its last reset, the number on its screen; a tap offers the reset, with a confirm), and **Last denial**, the time since the last one.
+
+- Under them the controls: **Manual / Automatic** (the mode in use says what it is doing: running, cooldown and the seconds left, resuming, stopped and held; while a plugin has the motor a third segment "Plugin" names it), **Orgasm** (see below), and in manual mode only the motor speed (slider, − and + in steps of 5).
+
+- Then, folded: quick settings (Arousal Limit and Motor Max Speed; under "More" the other motor speeds and the ramp, Early Stop, Clench Boost, Detection Armed, Vibration Mode; a change is sent at once, one at a time per setting, and of several quick ones the newest; the box then shows the value the device has, or, if that could not be read back, the one sent).
+
+- While the pressure sensor gives no readings (`getState` `sensorFault`, event `sensor_fault`) a line under the controls says that the motor was stopped for it.
+
+- Then the chart of the last 30 s, 2 or 5 minutes (see "Charts"), and in one line under it what the detector sees and the pressure above rest (the raw reading in its tooltip), then, folded, **Calibrate Limit**.
+
+- With Limit Scaling off it suggests an Arousal Limit from three clenches (firmware 2.1.3 and later): "Suggested limit 172 (now 160)" with the warnings the device's screen shows, **Apply**, which sets it as APPLY on the device does, and Discard; Apply can be clicked 0.7 s after the result appears, so that a click meant for Stop is not one; the optional motor check is on the device only.
+
+- With Limit Scaling on: what it does to the limit, in plain terms ("Your limit of 200 works as 196: clench 294, 2 % weaker than your reference (300)"), and the pressure calibration run from the page (what still has to hold before a start, the device's prompts and a live clench bar; the result as today's clench against the reference, the adjustment with its direction ("x0.98 (2 % lower)") and what the limit works as, the device's other values folded under Details; **Use this adjustment** and **Make this my reference**, each with a confirm, Discard, and Stop; the device stays the source of truth: the section shows its `calibrate` status, polled every 250 ms while measuring and every 2 s otherwise, and only while it is open; over Bluetooth a poll also waits while another message is waiting, and for a second after the device answers `ble_busy`), then the last session and the device's events.
+
+- Readings: 10 a second, 30 while the 30 s window shows. If the connection cannot keep up with 30 (15 or more readings dropped within 10 s, 5 % of those due, by `getState` `readingsDropped`; one now and then is no reason), back to 10 for 2 minutes, then 30 is tried again; the page says so once, as information.
+
+### Settings
+
+- Follows the device's menus, in their order and with their names: **Edging Menu** (what the left button opens), **Edging Settings**, **Orgasm Detection**, **UI Settings**, **Networking**, **Update**, **System Info**, each a folding section (its header opens and closes it, with a tap or the keyboard).
+
+- In a section the menu's own rows come first, then its submenus folded under their device names (Motor & Cooldown, Arousal Tuning, Sensor & Scaling; Rhythm Rule, Long Clench Rule, Extras, Series (exp.)), then, under "Only on this page", settings the device's menus do not have (network names, calibration values, console options).
+
+- The Edging Menu's Arousal Limit, Motor Max Speed and Cooldown Delay are the same settings as in Edging Settings: a change in one shows in the other, and is saved once.
+
+- A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Calibrate Limit (Set Reference only with Limit Scaling on), Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device.
+
+- Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (device-only) are left out.
+
+- **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view.
+
+- A small "?" after a setting's name opens its help in a popover (a click or a tap, or the pointer resting on it for a moment; a click anywhere else, Escape, or the pointer leaving closes it): one help text (the device's, or the page's own line where the device's would mislead), then the setting's key, range and default. The popover opens under the "?", or over it when there is no room, and never covers STOP.
+
+- A tap on the name goes to its field; a changed setting has a dot before its name.
+
+- Times in ms are also shown in seconds. Orgasm Detection shows what the detector sees now. The three values a calibration measures (`cal_clench`, `cal_rest`, `cal_noise`) are shown but not editable.
+
+- Changes are saved together, and what is typed while a save is under way stays, unsaved; a setting that needs a restart says so, and the page offers the restart.
+
+- Turning Wi-Fi off asks first: after the restart the page cannot connect until Wi-Fi is turned on again at the device.
+
+- "Saved." is said only once the device has written its settings to the card (firmware 2.1.3 and later say so; see "Saved, or only in use").
+
+### Recordings
+
+Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs), the recordings on the card, newest first (by the time in the name; ones named `log-boot...`, made before the clock was set, come after the dated ones, or before them while the clock is not set), downloads (each 4 KB piece checked against its CRC-32; packed by the device, five pieces asked for ahead, and the readings stream paused while a download runs), and for a recording its summary (length, denials, the average and the longest round, when an orgasm was reported, the vibration mode (since 2.1.3), the firmware that recorded it) and its chart (see "Charts"), with a chip for each round ("Round 2 · 0:45, peak 177, limit 170"; the last, "Final run", says when the orgasm came); a tap on a chip zooms to that round; "How to read this chart" is folded under the chart.
+
+### Plugins
+
+- **Installed** comes first: a fold for each plugin that is loaded, with its name and version (firmware 2.1.3 and later) on its row. In the fold: what the plugin says of itself, its settings if it has any, and **Remove** (takes effect at the next restart; until then the row says "removed, runs until the restart").
+
+- Under them those the start-up guard skipped.
+
+- Then install one from the project's list (see "[Browse plugins](#browse-plugins)") or a plugin file (drop it on the box or tap the box to choose it, then **Install**; at most 48 KB; firmware 2.1.1 and later load it at once when they can, and the page says why when it waits for the restart).
+
+- Firmware 2.1.3 and later: a plugin's settings are read when its fold is opened (`pluginConfig`): switches, number fields with the plugin's range, text boxes (text settings, such as a lock plugin's Timer Address (OpenSmartTimer Lock, MagBound Lock), can only be edited here); a setting's "?" opens what the plugin says about it, its key, range and default.
+
+- Save sends only what changed (`pluginConfigSet`); the device takes all or nothing and the form reads its values again.
+
+- What is typed and not saved stays when the list is read again (Refresh, a reconnect, another page and back); Reload drops it.
+
+- A number outside the range keeps Save off.
+
+### Device
+
+- **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware (with **Check for updates** and **Install a file**, see "Firmware updates"), Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset) and the longest wait of the plugin task (firmware 2.1.3 and later), how busy the two processor cores are and were at most (firmware 2.1.3 and later; a warning above 85 % on the control loop's), the processor core of the control loop, the plugins and the web server (firmware 2.1.3 and later; a warning when one is on the wrong core), free stack per task, readings and recording rows dropped.
+
+- On a wide screen the short lists sit two side by side.
+
+### Where STOP sits, and the top bar
+
+The big **STOP** button is on screen on every page. On a phone, and on a tablet held upright,
+it is docked at the bottom, full width (at most 720 px), above the page tabs (the dock keeps clear
+of the home bar, and no page content stays hidden under it). From 900 px wide, or on a phone held
+sideways, the tabs move to a rail on the left. On a wide screen STOP stays docked at the bottom,
+centred over the page and at most 720 px wide (about twice a phone's). On a phone held sideways
+(600 px high or less) STOP goes into the top bar instead and nothing is docked at the bottom.
+Every button, tab and switch is at least 44 px in both directions. On a phone a dialog is a
+sheet just above the dock, as wide as the screen, with its buttons across it; STOP stays in front. In a dialog the Tab key goes round its buttons and STOP, and when it closes the focus is back where it was.
+
+The top bar is one slim row: the name ("EOM" when the rest leaves no room for the whole of it),
+then what there is to say, as plain words with a dot or an icon, and, only while the page is not connected, the connection as a coloured dot with
+one word (Connecting, Offline, Paused; the dot alone under 340 px); tap it to connect
+now. While connected it is hidden: STOP and a banner say when the connection is lost. Beside the connection: a red record symbol with the running time while an SD-card
+recording runs (as the ring on the device's screen), a yellow lock with the word "Locked" (the icon alone on a phone) while the device's buttons
+are locked (a tap opens the Device page, where Unlock is), and a round dot in the colour of the knob's light with the word "Knob" (firmware with the `knobLight`
+feature): the colour the device reports it set, from `getState` and the `knob_light` event, so a
+plugin's colour shows too; an outlined empty dot when the light is off. Its label reads "Knob
+light: #rrggbb". On a phone it is not shown while the page is not connected: the colour is not known
+then, and the connection needs the room for its word. With STOP in the top bar (a phone held
+sideways) the bar never pushes STOP off the screen: under 760 px the lock is its icon alone, and
+STOP gives up width (its words wrap) before anything else would. `knob_light` events are not listed among the Live page's events.
+
+### The session on the Live page
+
+The device keeps no session figures, so the page counts them
+itself from the readings while it is open and connected: a session is the time in automatic or
+plugin mode. The top of the page shows its time (under the ring), the round under way and its time, the time since
+the last denial, and the highest arousal as a tick on the ring; both times come from the device's
+clock (`millis`). The session's own count of denials and the share of the time the motor ran are in
+"Last session" once it ends. While the tab is hidden for up to 2 minutes the page gets no
+readings but still hears when a session starts, stops or has a denial. A session whose start the page did not
+hear (before it opened, or while it was not connected) shows a "+" after its times. A "~" before the
+time means that the connection was lost for more than 10 seconds during the session: it may have been
+stopped and started again meanwhile. The last finished session of a minute or more is kept in that browser
+only (its local storage; "Forget" removes it); nothing is stored on the device. For figures that do
+not depend on a page being open, record the session and open the recording's summary.
+
+### Charts
+
+One chart for the Live page and a recording (`js/chart.js`). Its lanes share one time axis: arousal
+with the limit as a red step line (its value in a pill at the left, a faint red above it, a dot for
+each denial, below the limit when Early Stop stopped the motor before it was reached), the motor in percent (dashed: 80 %), and pressure above rest on its own scale (the
+Pressure switch hides this lane; the choice is kept in the browser). Each lane has its name above
+it and nothing else written in it; the legend under the chart names only the marks (limit, denial,
+cooldown, orgasm, STOP, a knob mark). Cooldowns are grey bands across all lanes. Where there were no
+readings for more than 2 seconds (the page was hidden, or not connected) the lines stop and go on after
+the gap. Along the top: numbered denials (on Live with the device's count, as on
+its screen and in **Denials**, so the round that ends in D8 is round 8; in a recording counted from the start of the
+file, as its rounds; D1, D2; "D4-5" when close together, on a second row if
+needed), knob marks (M1), a calibration, a change of the limit (→175), the orgasm, and "STOP"
+(amber, with a line through the lanes) where a STOP ended a running session: the device's STOP
+button, this or another page's STOP, or `setMotor` 0 in automatic or plugin control (event
+`user_stop`, a recording's `user_stop`; firmware 2.1.1 and later). A tap, or a hover with a
+mouse, puts a line through the lanes and reads out the time, the state (Manual, Running, Cooldown,
+Plugin), the round, arousal and the limit, the motor and pressure above rest. A recording's chart
+also zooms: −, +, Fit, a drag to move along, two fingers to pinch, and ctrl or cmd with the mouse
+wheel.
+
+From a recording: a denial is the first `denial` row; the device writes one on every check while
+arousal stays over the limit, so further `denial` rows before the motor runs again are the same
+denial. A round runs from the session's start (`mode_auto` or `mode_plugin`), or the motor running
+again after a cooldown, to its denial; the part after the last denial is the final run. `orgasm|series` (the
+experimental series detector) counts as one orgasm, labelled "series (experimental)".
+`recording_start=<version>` in the first row is the firmware that made the recording, not an event. The
+settings and plugins a recording names since 2.1.3 (`settings=`, `set:`, `plugin:`) are no events either;
+the summary shows the vibration mode it began with.
+Files without mode events (older firmware) count as automatic when they have denials. Pressure above
+rest is the pressure less the `baseline` column. On the Live page the cooldowns come from the
+readings' `ctl`, the limit from `threshold`, and the stops from the `orgasm_denial` events.
+
 ## Developing
+
+The page and the WebSocket share that one address: a browser asking for `/` gets the page, and the
+page connects its WebSocket to the same `/`. Apps that use the WebSocket keep connecting to `/` as
+before ([WebSocket.md](WebSocket.md)); nothing changes for them. There is no other address (no
+`/ui`).
 
 The page is in `web/ui/src`: `index.html`, `style.css` and plain JavaScript in `js/` (no
 framework, no build tools beyond Python). `web/ui/build_page.py` joins and minifies them into one

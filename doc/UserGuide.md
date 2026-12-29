@@ -1,9 +1,31 @@
-# Edge-o-Matic 3000: what this firmware adds
+# User guide: what this firmware adds
 
-This is a companion to Maus-Tec's user guide
-([Edge-o-Matic_UserGuide.pdf](Edge-o-Matic_UserGuide.pdf)), which still covers setting up and
-using the device. This page covers only what this community firmware adds or changes, and how to
-use it. Every setting is described in more detail in [Configuration.md](Configuration.md).
+This guide covers what the community firmware adds to the Edge-o-Matic 3000 or changes, and how to use it.
+Setting up and using the device itself is in Maus-Tec's guide
+([Edge-o-Matic_UserGuide.pdf](Edge-o-Matic_UserGuide.pdf)).
+
+"Since 2.1.3" marks what needs firmware 2.1.3 or later; your version is under Main Menu > System Info.
+Most of what 2.1.3 brings was tested on a computer only, not on a device:
+[what was tested](changes/2.1.3.md#what-was-tested).
+
+| I want to ... | Read |
+|---|---|
+| stop the motor, or unlock the controls | [The stop button and the controls lock](#the-stop-button-and-the-controls-lock) |
+| understand a message such as "Motor stopped: ..." | [Messages on the screen](#messages-on-the-screen) |
+| find a menu or know what a button does | [Finding your way around](#finding-your-way-around) |
+| get the device onto Wi-Fi | [Getting a new device onto Wi-Fi](#getting-a-new-device-onto-wi-fi) |
+| control the device from a browser | [The control page and apps](#the-control-page-and-apps), and [WebUI.md](WebUI.md) |
+| update the firmware, or go back to the version before | [Updates](#updates) |
+| set my Arousal Limit | [Arousal Limit](#arousal-limit) and [Calibrate Limit](#calibrate-limit) |
+| choose how the motor runs | [Vibration Mode](#vibration-mode) |
+| tune the orgasm detection | [How orgasm detection works](#how-orgasm-detection-works) |
+| record a session and look at it | [Recording](#recording), and [Replay.md](Replay.md) |
+| connect a Bluetooth toy or a wired accessory | [Bluetooth accessories](#bluetooth-accessories) |
+| use a phone without Wi-Fi | [Phone Link](#phone-link-experimental) |
+| install, update or set up a plugin | [Plugins](#plugins) |
+| dim the screen or change the language | [Screen, language and denial count](#screen-language-and-denial-count) |
+| look up one setting, with its range and default | [Configuration.md](Configuration.md) |
+| report a problem | [Reporting a problem](#reporting-a-problem) |
 
 ## Finding your way around
 
@@ -34,9 +56,79 @@ screen need a short one (under half a second). A row that ends in ">" opens a su
 Arousal Limit, Motor Max Speed and Cooldown Delay are in both the Edging Menu and Edging Settings:
 the same settings, so a change in one shows in the other.
 
-## Getting a new device onto Wi-Fi
+## The stop button and the controls lock
 
-### From a phone or computer: WiFi Setup
+**The middle button (STOP) on the main screen stops the motor**, as soon as it goes down and
+however long you hold it, even while a message is showing. The one exception is the controls lock, below. Other buttons only close the message.
+Each press also sends toys and wired accessories a stop, even if the motor is off already (since
+2.1.3): if a toy keeps running, press STOP again.
+A button you catch together with STOP does nothing. Neither does one you let go after the screen has
+changed, for example when you press the left and right button together in a menu.
+
+**Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
+controls. While locked, **all buttons and the knob are ignored, including STOP**. Since 2.1.3 the three
+button labels then read **LOCKED**, and messages close by themselves after 5 seconds. To unlock, **hold the left
+button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
+This always works, whatever locked the device. Switching the device off and on also clears the
+lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the
+control page's Plugins page), or removing it, also unlocks them.
+
+### Messages on the screen
+
+What the device says when it stops the motor by itself, or cannot use the SD card.
+
+**"Pressure sensor fault: motor stopped."** The device could not read the pressure sensor for
+about 0.3 s (since 2.1.3, on the ESP-IDF 6.1 build; the 4.4 build cannot detect it). Without
+readings arousal cannot rise, so the device would never stop the motor at the limit. It stops
+the motor the same way STOP does, in every mode, manual included, and also stops what a plugin
+or accessory was driving. A single missed reading changes nothing: the last good one is kept.
+
+- Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
+- Until the fault has cleared, automatic mode or a plugin that is started again is stopped again
+  at once. Pressing AUTO on the device then shows the message again. The motor in manual mode stays
+  yours to set.
+- Until then the main screen shows "Pres: --" instead of a pressure.
+- The fault clears after about 1 s of good readings in a row.
+- Only missed readings in a row count. A sensor that fails now and then, with good readings in
+  between (even one in every two or three), never trips the stop: the missed readings are left
+  out and the device runs on the good ones. Recordings show those steps as `sensor_fault`.
+- If it keeps happening, the sensor or its connection may be faulty: switch the device off and
+  on, and [report it](#reporting-a-problem) if it comes back. Recordings mark the steps without a reading
+  `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
+
+**"No usable SD card: default settings."** (since 2.1.3) The device found no SD card when it started, or
+could not read it. Your settings are on the card, so it runs with
+the default ones: check the Arousal Limit (600 by default) and Motor Max Speed before you start. Changes
+are lost at the next restart. The card is looked for only at the start: put it in, then switch the device
+off and on.
+
+**"Not saved: check the SD card."** (since 2.1.3) A changed setting could not be written to the card: it
+was pulled out, is full or is failing. The new value is in use until the next restart. After putting a
+card back, switch the device off and on.
+
+**"Motor stopped: the device was busy."** (since 2.1.3) Something held the device up for
+5 seconds while its motor was on: a plugin, a failing SD card, or a menu action that took too long.
+Meanwhile it could not watch your arousal or read the buttons, so it stopped the motor, the same
+way STOP does. The message appears once the device runs again.
+
+- Nothing restarts by itself. Start again as after STOP.
+- Only the device's own motor can be stopped while it is held up. A Bluetooth toy or a wired
+  accessory keeps its speed until the device runs again, and is then stopped too (a Mercury 1000 that watches
+  its cable stops by itself after 5 seconds). If it takes long,
+  switch the toy off by hand.
+- A Wi-Fi drop or reconnect does not cause this.
+- If it keeps happening, remove the plugin you added last, or try another SD card, and [report it](#reporting-a-problem).
+
+**"Motor stopped: its plugin is gone."** or **"... its plugin failed."** (since 2.1.3) A plugin was
+running the motor and cannot any more: its toy disconnected, or the plugin gave errors for 5 seconds
+without setting a speed. The motor stops the same way STOP does. Another toy disconnecting, or
+another plugin's error, does not stop it.
+
+## Wi-Fi
+
+### Getting a new device onto Wi-Fi
+
+#### From a phone or computer: WiFi Setup
 
 Since 2.1.3, and **not yet tried on a real device**. A device that never had a network offers this at its first start,
 once. Later it is Main Menu > Networking > **WiFi Setup**. It needs the SD card, where the network is saved.
@@ -62,7 +154,7 @@ Good to know:
 - The setup's network shows the setup page only, not the control page or your settings. Whoever can read the device's
   screen during the setup can join it.
 
-### By hand, in config.json
+#### By hand, in config.json
 
 The network's name and password can also go into `config.json` on the SD card. The device then does not offer
 WiFi Setup.
@@ -88,11 +180,96 @@ WiFi Setup.
    Open `http://eom3k.local/` or `http://<that address>/` in a browser on the same network: that is
    the control page. From there you can change the name and password later (Settings > Networking).
 
-### Either way
+#### Either way
 
 The network must be a 2.4 GHz one. Networking > **Enable WiFi** turns Wi-Fi off and on. Wi-Fi and Bluetooth can be
 on together if there is enough free memory (since 2.1.3 on a new device; on one set up before, turn on Bluetooth With
 WiFi on the control page: Settings > Advanced > Networking).
+
+### Which Wi-Fi networks work
+
+The device needs a 2.4 GHz network with WPA2 or WPA3, or one without a password (since 2.1.3).
+**Old networks with WEP or only WPA (WPA1) are not supported**, nor are ones that ask for a user name or
+show a login page in the browser. The name can have up to 32 bytes (accented letters
+and emoji take more than one) and the password up to 63 characters; a WPA2 key of 64 hex digits
+works too.
+
+**A network without a password:** leave the password (`wifi_key`) empty; on the web page, Settings >
+WiFi Password > **No password**, then Save and restart. **Think twice: the control page and the
+WebSocket have no password of their own, so on an open network anyone nearby can open them, run the
+motor, change every setting and read what they show.** Nothing sent over such a network is encrypted
+either. With a password set, the device never joins an open or weaker network of the same name.
+
+When Networking > **Connect to ...** fails it says why (since 2.1.3):
+
+| Message | Meaning |
+|---|---|
+| Wrong password? | The network is there, but the password did not work. A very weak signal can look the same. |
+| Network not found. | No 2.4 GHz network of this name in range. Names are case-sensitive. |
+| The network needs a password. | No password is set, but the network has one. |
+| Network has no WPA2 or WPA3. | A password is set, but the network is open, or uses WEP or WPA1. |
+| No connection yet, still trying. | It took longer than 30 seconds, for instance because the router gave no address. |
+
+After any of these the device goes on trying by itself (next section). Somewhere else than your network is? Use
+[WiFi Setup](#from-a-phone-or-computer-wifi-setup).
+
+### Wi-Fi reconnects by itself
+
+When the device is switched on it joins the network in the background (since 2.1.3): the main screen,
+the knob and the buttons work at once, also when the router is off. The Wi-Fi symbol at the top is a
+cross until the network is joined; the control page, the `.local` name and everything else that needs
+the network (Check for Updates, Update Plugins, a plugin that talks to a lock or a server) work from
+then on. Before, the device stood still on its start screen until the network was there, for up to 30
+seconds.
+
+When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
+itself for as long as Enable WiFi is on: a few times at once, then every 5 s, 10 s, 20 s, 40 s and
+from then on every minute. When it is back, the control page and the `.local` name work again
+without a restart. To stop the attempts, turn Networking > **Enable WiFi** off; turning it on
+starts connecting at once, without waiting on the device. Networking > **Disconnect** (shown while
+connected) keeps the device off the network until you connect again or restart it.
+
+With several access points (a mesh, repeaters) under one name the device joins the strongest one, at
+every connect and reconnect (since 2.1.3; before, the first one it found). It does not change over
+while the link holds, even if another one is stronger by then.
+
+<a name="apps-and-the-websocket-api"></a>
+
+## The control page and apps
+
+The device has its own control page: open `http://<device address>/` (for example
+`http://eom3k.local/`) in a browser on the same network. It shows the live readings, sets the
+mode, the motor and every setting, starts recordings and downloads them, installs plugins, and has
+a STOP button on every page. Its Orgasm button (Live page) switches to manual mode and runs the
+motor at Motor Max Speed with one click. While the device's buttons are locked, the page's
+controls that change the device are off too, except STOP; Unlock is on its Device page. No password: anyone on your network can open it,
+and on a Wi-Fi network without a password anyone nearby. See
+[WebUI.md](WebUI.md).
+
+**STOP on the page (or an app's `stop` command)** switches to manual mode, turns the motor off and
+**holds it off**: plugins cannot start the motor again until you do something yourself (press a
+button other than STOP or turn the knob on the device, choose Automatic, or set a speed). The
+device's own STOP button stops the motor but does not start a hold, nor end one. A recording keeps running. The hold is not saved:
+after a restart the device starts in manual mode with the motor off anyway.
+
+More about the page's STOP, and what it cannot do: [WebUI.md](WebUI.md#stop).
+
+If you use an app or script that talks to the device over Wi-Fi, the commands and events it can
+use are in [WebSocket.md](WebSocket.md).
+
+### Remote Console
+
+**Networking > Remote Console** (off by default) lets a program on your network run a few
+read-only console commands over the WebSocket: list the SD card, read small text files on it,
+show the settings, tasks and memory. It can't change anything. Writing files, changing settings,
+restarting and the internal I2C commands are all refused.
+
+- It can only be turned on **at the device**: in this menu, or with `"remote_console_enabled": true`
+  in `config.json` on the SD card. An app can't turn it on, and neither can a plugin.
+- While it is on, **anyone on your network can read the text files on the SD card** (32 KB or
+  smaller), because the WebSocket has no password. The Wi-Fi password is always hidden, and the
+  HTTPS key file and non-text files are never sent.
+- Leave it off unless you need it. Details: [Configuration.md](Configuration.md), "Remote Console".
 
 ## Updates
 
@@ -568,7 +745,7 @@ either. Click again for the mark; a second
 click counts however soon it comes (a quick double click wakes the screen and writes one mark).
 The exception is the motor stop: the middle button on the main screen stops the motor whether
 the screen is lit or not. The knob keeps working too: see [Screen dim and
-timeout](#screen-dim-and-timeout).
+timeout](#screen-language-and-denial-count).
 
 ### The record icon, files and columns
 
@@ -588,64 +765,16 @@ Each row is one control step (about 35 a second). The columns, in short:
 - `arousal`, `motor_speed`, `sensitivity_threshold`: arousal, the motor speed and the Arousal
   Limit.
 - `detect_state` through `last_interval_ms`: what the orgasm detector is doing.
-- `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`,
-  `mode_manual`, `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), and
-  `calibration` (Limit Scaling: a calibration was applied), `user_stop` (the STOP button on the
-  device or on the web page ended a running session; since 2.1.1-dev.18), `sensor_fault` (the
-  pressure sensor gave no reading at that step: `pressure` and `avg_pressure` repeat the last good
-  reading; since 2.1.3). A report by the experimental Series
+- `events`: what happened in that step, such as `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
+  `mode_auto`, `mode_plugin`, marks (`mark1` for a knob click), `calibration` (Limit Scaling: a
+  calibration was applied), `user_stop` (the STOP button on the device or on the web page ended a
+  running session) and `sensor_fault` (since 2.1.3: the pressure sensor gave no reading at that step;
+  `pressure` and `avg_pressure` repeat the last good reading). A report by the experimental Series
   detection mode is `orgasm|series`; its `detect_mode_used` is `R`, as for a report by rhythm.
-  The first row also says which firmware made the recording, for instance
-  `mode_auto|recording_start=2.1.1-dev.17` (since 2.1.1-dev.17). Since 2.1.3 the first rows also hold
+  The first row also says which firmware made the recording. Since 2.1.3 the first rows also hold
   the settings of the session (`set:sensitivity_threshold=600`), and later rows each one you change,
   so the [replay page](Replay.md) needs only this file. No Wi-Fi name or password is in it.
-
-## Which Wi-Fi networks work
-
-The device needs a 2.4 GHz network with WPA2 or WPA3, or one without a password (since 2.1.3).
-**Old networks with WEP or only WPA (WPA1) are not supported**, nor are ones that ask for a user name or
-show a login page in the browser. The name can have up to 32 bytes (accented letters
-and emoji take more than one) and the password up to 63 characters; a WPA2 key of 64 hex digits
-works too.
-
-**A network without a password:** leave the password (`wifi_key`) empty; on the web page, Settings >
-WiFi Password > **No password**, then Save and restart. **Think twice: the control page and the
-WebSocket have no password of their own, so on an open network anyone nearby can open them, run the
-motor, change every setting and read what they show.** Nothing sent over such a network is encrypted
-either. With a password set, the device never joins an open or weaker network of the same name.
-
-When Networking > **Connect to ...** fails it says why (since 2.1.3):
-
-| Message | Meaning |
-|---|---|
-| Wrong password? | The network is there, but the password did not work. A very weak signal can look the same. |
-| Network not found. | No 2.4 GHz network of this name in range. Names are case-sensitive. |
-| The network needs a password. | No password is set, but the network has one. |
-| Network has no WPA2 or WPA3. | A password is set, but the network is open, or uses WEP or WPA1. |
-| No connection yet, still trying. | It took longer than 30 seconds, for instance because the router gave no address. |
-
-After any of these the device goes on trying by itself (next section). Somewhere else than your network is? Use
-[WiFi Setup](#from-a-phone-or-computer-wifi-setup).
-
-## Wi-Fi reconnects by itself
-
-When the device is switched on it joins the network in the background (since 2.1.3): the main screen,
-the knob and the buttons work at once, also when the router is off. The Wi-Fi symbol at the top is a
-cross until the network is joined; the control page, the `.local` name and everything else that needs
-the network (Check for Updates, Update Plugins, a plugin that talks to a lock or a server) work from
-then on. Before, the device stood still on its start screen until the network was there, for up to 30
-seconds.
-
-When the Wi-Fi network goes away (a router restart, out of range) the device tries again by
-itself for as long as Enable WiFi is on: a few times at once, then every 5 s, 10 s, 20 s, 40 s and
-from then on every minute. When it is back, the control page and the `.local` name work again
-without a restart. To stop the attempts, turn Networking > **Enable WiFi** off; turning it on
-starts connecting at once, without waiting on the device. Networking > **Disconnect** (shown while
-connected) keeps the device off the network until you connect again or restart it.
-
-With several access points (a mesh, repeaters) under one name the device joins the strongest one, at
-every connect and reconnect (since 2.1.3; before, the first one it found). It does not change over
-while the link holds, even if another one is stronger by then.
+  Every name in this column: [Configuration.md](Configuration.md#automatic-recordings).
 
 ## Bluetooth accessories
 
@@ -736,71 +865,13 @@ The Bluetooth icon gets a mark while a phone is connected, and Networking > Conn
 says "Phone connected". A lock the phone set is released when its link is lost. The STOP button and
 the knob work as always: a speed set with the knob takes the motor over from the phone.
 
-## The stop button and the controls lock
+## Plugins
 
-**The middle button (STOP) on the main screen stops the motor**, as soon as it goes down and
-however long you hold it, even while a message is showing. The one exception is the controls lock, below. Other buttons only close the message.
-Each press also sends toys and wired accessories a stop, even if the motor is off already (since
-2.1.3): if a toy keeps running, press STOP again.
-A button you catch together with STOP does nothing. Neither does one you let go after the screen has
-changed, for example when you press the left and right button together in a menu.
+Plugins add toys, locks and ways to run a session. A plugin can only do what its file asks for, and the
+control page shows that before an install. Updating the installed ones on the device:
+[Updating the plugins](#updating-the-plugins).
 
-**Controls lock.** A plugin (such as Post-Orgasm Torture) or a WebSocket app can lock the device's
-controls. While locked, **all buttons and the knob are ignored, including STOP**. Since 2.1.3 the three
-button labels then read **LOCKED**, and messages close by themselves after 5 seconds. To unlock, **hold the left
-button (MENU on the main screen, BACK in menus) and the right button together for 5 seconds**.
-This always works, whatever locked the device. Switching the device off and on also clears the
-lock. Since 2.1.3, turning off the plugin that locked the controls (its "Enable ..." switch on the
-control page's Plugins page), or removing it, also unlocks them.
-
-**"Pressure sensor fault: motor stopped."** The device could not read the pressure sensor for
-about 0.3 s (since 2.1.3, on the ESP-IDF 6.1 build; the 4.4 build cannot detect it). Without
-readings arousal cannot rise, so the device would never stop the motor at the limit. It stops
-the motor the same way STOP does, in every mode, manual included, and also stops what a plugin
-or accessory was driving. A single missed reading changes nothing: the last good one is kept.
-
-- Nothing restarts by itself, also when the sensor works again. Start again as after STOP.
-- Until the fault has cleared, automatic mode or a plugin that is started again is stopped again
-  at once. Pressing AUTO on the device then shows the message again. The motor in manual mode stays
-  yours to set.
-- Until then the main screen shows "Pres: --" instead of a pressure.
-- The fault clears after about 1 s of good readings in a row.
-- Only missed readings in a row count. A sensor that fails now and then, with good readings in
-  between (even one in every two or three), never trips the stop: the missed readings are left
-  out and the device runs on the good ones. Recordings show those steps as `sensor_fault`.
-- If it keeps happening, the sensor or its connection may be faulty: switch the device off and
-  on, and report it if it comes back. Recordings mark the steps without a reading
-  `sensor_fault`; WebSocket apps get the event `sensor_fault` and `sensorFault` in `getState`.
-
-**"No usable SD card: default settings."** (since 2.1.3) The device found no SD card when it started, or
-could not read it. Your settings are on the card, so it runs with
-the default ones: check the Arousal Limit (600 by default) and Motor Max Speed before you start. Changes
-are lost at the next restart. The card is looked for only at the start: put it in, then switch the device
-off and on.
-
-**"Not saved: check the SD card."** (since 2.1.3) A changed setting could not be written to the card: it
-was pulled out, is full or is failing. The new value is in use until the next restart. After putting a
-card back, switch the device off and on.
-
-**"Motor stopped: the device was busy."** (since 2.1.3) Something held the device up for
-5 seconds while its motor was on: a plugin, a failing SD card, or a menu action that took too long.
-Meanwhile it could not watch your arousal or read the buttons, so it stopped the motor, the same
-way STOP does. The message appears once the device runs again.
-
-- Nothing restarts by itself. Start again as after STOP.
-- Only the device's own motor can be stopped while it is held up. A Bluetooth toy or a wired
-  accessory keeps its speed until the device runs again, and is then stopped too (a Mercury 1000 that watches
-  its cable stops by itself after 5 seconds). If it takes long,
-  switch the toy off by hand.
-- A Wi-Fi drop or reconnect does not cause this.
-- If it keeps happening, remove the plugin you added last, or try another SD card, and report it.
-
-**"Motor stopped: its plugin is gone."** or **"... its plugin failed."** (since 2.1.3) A plugin was
-running the motor and cannot any more: its toy disconnected, or the plugin gave errors for 5 seconds
-without setting a speed. The motor stops the same way STOP does. Another toy disconnecting, or
-another plugin's error, does not stop it.
-
-## Installing plugins from the control page
+### Installing plugins from the control page
 
 Since 2.1.3 the control page's Plugins page can show the project's plugins and install one: **Browse
 plugins**, **Show**, then **Install** beside the plugin. It needs manual mode with the motor off, and the
@@ -809,7 +880,7 @@ confirm: what the plugin may do, and any warning. Feature plugins usually ship t
 them on in their settings: open the plugin under **Installed**, on the same page. Later versions: **Update** or **Update all** there, or
 [Update Plugins](#updating-the-plugins) on the device. Details: [WebUI.md](WebUI.md#browse-plugins).
 
-## Plugin settings from the control page
+### Plugin settings from the control page
 
 Since 2.1.3 a plugin's settings, which Plugin Settings in the Main Menu shows, can also be read and
 changed on the control page's Plugins page (and by apps: `pluginConfig`, `pluginConfigSet` in
@@ -827,7 +898,7 @@ Text settings, which the device cannot edit (such as a lock plugin's Timer Addre
 - Plugin settings are not secret: anyone on your network can read them, as everything else the
   page shows. Don't keep a password in one.
 
-## Installing a plugin without a restart
+### Installing a plugin without a restart
 
 A plugin installed from the control page or an app (`pluginInstall`) is loaded straight away: the
 device shows "Plugin installed:", the plugin's name and "Loaded and running" (a new plugin) or
@@ -849,7 +920,7 @@ The message says "Loads at next restart" instead, and the plugin is on the card 
 
 Copying a plugin to the card by hand still needs a restart.
 
-## A plugin that stops the device from starting
+### A plugin that stops the device from starting
 
 If the device crashes while it loads a plugin at start-up (or while it loads one just installed),
 it turns that plugin off at the next start and shows "Boot failed in plugin:" with the plugin's file. The file on the SD card is
@@ -859,41 +930,9 @@ plugin back, install it again or rename the file back. Only loading is watched: 
 crashes later, while it runs, is not turned off. Details: [WebSocket.md](WebSocket.md),
 `pluginList`.
 
-## Apps and the WebSocket API
+<a name="screen-dim-and-timeout"></a>
 
-The device has its own control page: open `http://<device address>/` (for example
-`http://eom3k.local/`) in a browser on the same network. It shows the live readings, sets the
-mode, the motor and every setting, starts recordings and downloads them, installs plugins, and has
-a STOP button on every page. Its Orgasm button (Live page) switches to manual mode and runs the
-motor at Motor Max Speed with one click. While the device's buttons are locked, the page's
-controls that change the device are off too, except STOP; Unlock is on its Device page. No password: anyone on your network can open it,
-and on a Wi-Fi network without a password anyone nearby. See
-[WebUI.md](WebUI.md).
-
-**STOP on the page (or an app's `stop` command)** switches to manual mode, turns the motor off and
-**holds it off**: plugins cannot start the motor again until you do something yourself (press a
-button other than STOP or turn the knob on the device, choose Automatic, or set a speed). The
-device's own STOP button stops the motor but does not start a hold, nor end one. A recording keeps running. The hold is not saved:
-after a restart the device starts in manual mode with the motor off anyway.
-
-If you use an app or script that talks to the device over Wi-Fi, the commands and events it can
-use are in [WebSocket.md](WebSocket.md).
-
-### Remote Console
-
-**Networking > Remote Console** (off by default) lets a program on your network run a few
-read-only console commands over the WebSocket: list the SD card, read small text files on it,
-show the settings, tasks and memory. It can't change anything. Writing files, changing settings,
-restarting and the internal I2C commands are all refused.
-
-- It can only be turned on **at the device**: in this menu, or with `"remote_console_enabled": true`
-  in `config.json` on the SD card. An app can't turn it on, and neither can a plugin.
-- While it is on, **anyone on your network can read the text files on the SD card** (32 KB or
-  smaller), because the WebSocket has no password. The Wi-Fi password is always hidden, and the
-  HTTPS key file and non-text files are never sent.
-- Leave it off unless you need it. Details: [Configuration.md](Configuration.md), "Remote Console".
-
-## Screen dim and timeout
+## Screen, language and denial count
 
 In UI Settings, **Screen Dim Delay** (`screen_dim_seconds`) dims the screen after that many seconds
 without a button press or knob turn, and **Screen Timeout** (`screen_timeout_seconds`) then turns it
@@ -914,7 +953,7 @@ screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 
 (00 to FF).
 
 Dimming lowers the panel's contrast, its pre-charge time and its drive voltage together: the
-contrast alone, as before 2.1.1-dev.17, made the screen only slightly darker, hard to tell apart
+contrast alone, as before 2.1.1, made the screen only slightly darker, hard to tell apart
 from lit.
 
 ## Settings only in config.json
@@ -939,3 +978,14 @@ Each is described in [Configuration.md](Configuration.md):
 - `pressure_smoothing`, `use_average_values`: averaging of the pressure reading.
 - `update_frequency_hz`: how often the control step runs.
 - `od_auto_rezero_before_orgasm`: let Auto Re-zero act before an orgasm has been reported.
+
+## Reporting a problem
+
+Report it in the [firmware's Issues](https://github.com/Xboarder56/eom3k-community-firmware/issues) on GitHub, not to Maus-Tec support. If it is about one plugin,
+use the [plugin repository's Issues](https://github.com/Xboarder56/eom3k-community-plugins/issues); if you are not sure, the firmware's.
+
+Say which version you run (Main Menu > System Info, or the control page's Device page), what you did and
+what happened. **Never post your Wi-Fi password, or a `config.json` as it is:** the file holds your
+network's name and its password as plain text, and so do its copies `config.json.bak` and
+`config.json.bad`. Take both lines out first. A recording holds neither, but it is a record of your
+session: share one only if you want to.

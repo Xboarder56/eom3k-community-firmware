@@ -7,41 +7,33 @@ starts with the version that brought it. 2.1.0, 2.1.1 and 2.1.2 are released; *2
 released, and its items have not been tried on a device yet. Details are in [CHANGELOG.md](../CHANGELOG.md)
 and, for 2.1.3, in [changes/2.1.3.md](changes/2.1.3.md).
 
-**Features**
+On this page: [what acts differently](#compatibility-with-stock) (read this first if you come from stock),
+[safety](#safety), [features](#features), [the web page](#web-page), [plugins and the API](#plugins-and-api),
+[fixes](#fixes).
 
-* *2.1.1* A control page served by the device itself (see Web page below).
-* *2.1.1* Early Stop (off by default): stops the motor as soon as a squeeze would take arousal over
-  the limit, instead of after it peaks. Tried in simulation, not yet with a person.
-* *2.1.1* Calibrate Limit: measures your rest level and squeezes and suggests an Arousal Limit;
-  nothing changes until you apply it. With Limit Scaling (off by default) it instead scales your
-  limit by how hard you clench today against a saved reference clench. Tried on a device.
-* *2.1.1* Limit Floor (off by default): a plugin can no longer lower the limit below a percentage
-  of your Arousal Limit. Not yet tried on a device.
-* *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
-  stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
-  Not yet tried on a device.
-* *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
-  series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
-  pressure change.
-* *2.1.1* Inflation check (off by default): the resting pressure against a target, to inflate a
-  plug to the same level each time. Tried on a device.
-* *2.1.0* Recordings: correct CSV columns, saved every 15 seconds, and an events column (edges,
-  denials, orgasms, mode changes). *2.1.1* Optional automatic recording of every automatic session
-  (with three minutes after it), marks from a knob click or the API, the firmware version in each
-  recording, and download over the network.
-* *2.1.1* Device menus reorganised by what you change during a session and what you set up once;
-  every setting is documented in [doc/Configuration.md](Configuration.md).
-* *2.1.0* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
-* *2.1.3* Four experimental vibration modes: Tide, Staircase, Heartbeat and Surge. They stop at the limit
-  like Ramp/Stop.
-* *2.1.3* Phone Link, experimental and off by default: control from a phone over Bluetooth, without Wi-Fi
-  ([doc/UserGuide.md](UserGuide.md#phone-link-experimental)).
-* *2.1.3* Firmware updates can be started from the web page, and the device can update its plugins.
-* *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
-  custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
-  refused while a recording runs ([doc/IDF61.md](IDF61.md)).
+## Compatibility with stock
 
-**Safety**
+* **Apps and tools (WebSocket API):** clients written for stock keep working; this fork adds
+  commands, fields and events. Exceptions: `configLoad`, which never did anything, is removed,
+  and `restart` is refused while automatic or plugin mode runs or the motor is on
+  ([doc/WebSocket.md](WebSocket.md#compatibility-errors-and-limits)). *2.1.3* limits the size of a
+  message, and `setMode` to plugin control turns the motor off if no plugin has it.
+* **Settings:** a stock `config.json` loads. The firmware upgrades older files itself, missing
+  settings keep their default, out-of-range values are corrected, and a value the setting cannot
+  hold (the wrong type, or 256 for a motor speed) is ignored
+  ([doc/Configuration.md](Configuration.md)). Two settings act differently: Pattern vibration mode
+  (`vibration_mode` 4) did nothing in stock and now runs the motor in automatic mode, and since *2.1.3*
+  Motor Ramp Time 0 is full speed at once (in stock 2.0 the motor stayed at Motor Min Speed).
+* **Plugins:** existing plugins load and work; the added functions are only for plugins that ask for
+  them. Since *2.1.3* only the plugin that has the motor can drive it, and `delay` waits at most
+  100 ms ([doc/PluginHostAPI.md](PluginHostAPI.md)).
+* **Going back** to an older version or to stock: from 2.1.3 (the ESP-IDF 6.1 build), going back
+  to 2.1.1 or later is safe; to go back to 2.0.x or stock, install 2.1.2 first and let it start
+  once. Bluetooth pairings made by plugins (`ble_secure`) do not carry over between the two builds:
+  pair again. Read [doc/IDF61.md](IDF61.md#switching-between-44-and-61-on-a-device) and the
+  [CHANGELOG](../CHANGELOG.md) before going back.
+
+## Safety
 
 * *2.1.0* Updates: a bad update rolls back on its own, a failed SD-card install can be retried, and
   the motor and accessories stay stopped during an update.
@@ -69,7 +61,77 @@ and, for 2.1.3, in [changes/2.1.3.md](changes/2.1.3.md).
   Speed.
 * *2.1.0* The Wi-Fi password no longer appears in the serial log.
 
-**Fixes**
+## Features
+
+* *2.1.1* A control page served by the device itself (see [Web page](#web-page) below).
+* *2.1.1* Early Stop (off by default): stops the motor as soon as a squeeze would take arousal over
+  the limit, instead of after it peaks. Tried in simulation, not yet with a person.
+* *2.1.1* Calibrate Limit: measures your rest level and squeezes and suggests an Arousal Limit;
+  nothing changes until you apply it. With Limit Scaling (off by default) it instead scales your
+  limit by how hard you clench today against a saved reference clench. Tried on a device.
+* *2.1.1* Limit Floor (off by default): a plugin can no longer lower the limit below a percentage
+  of your Arousal Limit. Not yet tried on a device.
+* *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
+  stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
+  Not yet tried on a device.
+* *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
+  series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
+  pressure change.
+* *2.1.1* Inflation check (off by default): the resting pressure against a target, to inflate a
+  plug to the same level each time. Tried on a device.
+* *2.1.0* Recordings: correct CSV columns, saved every 15 seconds, and an events column (edges,
+  denials, orgasms, mode changes). *2.1.1* Optional automatic recording of every automatic session
+  (with three minutes after it), marks from a knob click or the API, the firmware version in each
+  recording, and download over the network.
+* *2.1.1* A replay tool and a replay page: they run the device's own control code over a recording
+  and show what other settings would have done ([doc/Replay.md](Replay.md)).
+* *2.1.1* Device menus reorganised by what you change during a session and what you set up once;
+  every setting is documented in [doc/Configuration.md](Configuration.md).
+* *2.1.0* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
+* *2.1.3* Four experimental vibration modes: Tide, Staircase, Heartbeat and Surge. They stop at the limit
+  like Ramp/Stop.
+* *2.1.3* Phone Link, experimental and off by default: control from a phone over Bluetooth, without Wi-Fi
+  ([doc/UserGuide.md](UserGuide.md#phone-link-experimental)).
+* *2.1.3* Firmware updates can be started from the web page, and the device can update its plugins.
+* *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
+  custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
+  refused while a recording runs ([doc/IDF61.md](IDF61.md)).
+
+## Web page
+
+* *2.1.1* Open `http://<device address>/`: the Live page (arousal against the limit, a chart of
+  the last 30 s, 2 or 5 minutes, Manual / Automatic, the motor speed and an Orgasm button), every
+  setting in the device's menu order (Basic and Advanced), recordings (start, stop, marks,
+  download, charts by round), plugins, diagnostics, and a STOP button on every page.
+* *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
+* *2.1.3* Calibrate Limit without Limit Scaling can, too (not yet tried on a device).
+* *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
+  menu cannot edit (such as a lock plugin's Timer Address). Browse plugins installs and updates this
+  project's plugins.
+* Like the WebSocket API, it has no password: anyone on your network can use it (on an open Wi-Fi
+  network: anyone nearby). See [doc/WebUI.md](WebUI.md).
+
+## Plugins and API
+
+* *2.1.0* Plugin functions for HTTP(S) requests, Bluetooth reads, notifications and encryption,
+  byte and crypto helpers, a session-only limit offset, starting automatic mode, and the denial
+  count ([doc/PluginHostAPI.md](PluginHostAPI.md)).
+* *2.1.1* Plugins install over the network (`tools/plugin_install.py`) and load without a restart
+  (tried on a device with one plugin), and need much less memory while loading (smart-lock: 37 KB
+  instead of 105 KB, measured on a computer). Limits on plugin recursion and events keep a plugin
+  from crashing the device or locking up the control loop.
+* *2.1.3* Turning off the plugin that runs the motor stops the motor, and turning off the plugin
+  that locked the controls (such as Post-Orgasm Torture) unlocks them, on the device and from the web page.
+* *2.1.3* A plugin can pulse the motor output, for a valve in place of the motor. Not tried on hardware
+  ([doc/PluginHostAPI.md](PluginHostAPI.md)).
+* *2.1.0* WebSocket API: a state snapshot, denial reset, button lock, plugin triggers, connected
+  devices and more events. *2.1.1* A readings rate per client, every setting described by the
+  device (`configSchema`), recording list and download, marks, calibration, denial reasons and
+  error codes. *2.1.3* Plugin settings (`pluginConfig`, `pluginConfigSet`) and whether Bluetooth
+  is running (`btRunning`). Existing clients keep working, except that `configLoad` (which did
+  nothing) is gone and `restart` is refused during a session ([doc/WebSocket.md](WebSocket.md)).
+
+## Fixes
 
 * *2.1.0* The HTTP/WebSocket server no longer locks up, and boot no longer freezes.
 * *2.1.0* A bad setting (in `config.json`, over WebSocket or from a plugin) is rejected instead of
@@ -102,37 +164,3 @@ and, for 2.1.3, in [changes/2.1.3.md](changes/2.1.3.md).
 * *2.1.3* The screen says when the SD card cannot be used or a setting could not be saved.
 * *2.1.3* A broken update feed or an oversized WebSocket message can no longer halt the device or
   use up its memory.
-
-**Web page**
-
-* *2.1.1* Open `http://<device address>/`: the Live page (arousal against the limit, a chart of
-  the last 30 s, 2 or 5 minutes, Manual / Automatic, the motor speed and an Orgasm button), every
-  setting in the device's menu order (Basic and Advanced), recordings (start, stop, marks,
-  download, charts by round), plugins, diagnostics, and a STOP button on every page.
-* *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
-* *2.1.3* Calibrate Limit without Limit Scaling can, too (not yet tried on a device).
-* *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
-  menu cannot edit (such as a lock plugin's Timer Address). Browse plugins installs and updates this
-  project's plugins.
-* Like the WebSocket API, it has no password: anyone on your network can use it.
-  See [doc/WebUI.md](WebUI.md).
-
-**Plugins and API**
-
-* *2.1.0* Plugin functions for HTTP(S) requests, Bluetooth reads, notifications and encryption,
-  byte and crypto helpers, a session-only limit offset, starting automatic mode, and the denial
-  count ([doc/PluginHostAPI.md](PluginHostAPI.md)).
-* *2.1.1* Plugins install over the network (`tools/plugin_install.py`) and load without a restart
-  (tried on a device with one plugin), and need much less memory while loading (smart-lock: 37 KB
-  instead of 105 KB, measured on a computer). Limits on plugin recursion and events keep a plugin
-  from crashing the device or locking up the control loop.
-* *2.1.3* Turning off the plugin that runs the motor stops the motor, and turning off the plugin
-  that locked the controls (such as Post-Orgasm Torture) unlocks them, on the device and from the web page.
-* *2.1.3* A plugin can pulse the motor output, for a valve in place of the motor. Not tried on hardware
-  ([doc/PluginHostAPI.md](PluginHostAPI.md)).
-* *2.1.0* WebSocket API: a state snapshot, denial reset, button lock, plugin triggers, connected
-  devices and more events. *2.1.1* A readings rate per client, every setting described by the
-  device (`configSchema`), recording list and download, marks, calibration, denial reasons and
-  error codes. *2.1.3* Plugin settings (`pluginConfig`, `pluginConfigSet`) and whether Bluetooth
-  is running (`btRunning`). Existing clients keep working, except that `configLoad` (which did
-  nothing) is gone and `restart` is refused during a session ([doc/WebSocket.md](WebSocket.md)).

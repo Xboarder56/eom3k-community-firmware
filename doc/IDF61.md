@@ -1,5 +1,7 @@
 # ESP-IDF 6.1 build (env `eom3k-idf61`)
 
+On this page: [Building](#building), [What the env is made of](#what-the-env-is-made-of), [Tasks and cores](#tasks-and-cores), [A local HAL build](#a-local-hal-build), [ESP-IDF changes the source handles](#esp-idf-changes-the-source-handles), [Updates and the flash](#updates-and-the-flash), [Switching between 4.4 and 6.1 on a device](#switching-between-44-and-61-on-a-device), [Checks](#checks).
+
 The firmware builds for two ESP-IDF versions:
 
 | Env | ESP-IDF | PlatformIO platform | Compiler | Status |
@@ -258,7 +260,9 @@ to a device (Device > Firmware > Install a file): it must end with that version 
   touched. Pair again in each plugin that uses `ble_secure`. The build fails if a checked size
   changes in a new ESP-IDF.
   - **Going back from 6.1:** safe to 2.1.1 or later (the re-released 2.1.0 too). To go back to
-    2.0.x or the stock firmware, install 2.1.1 first and let it start once.
+    2.0.x or the stock firmware, install 2.1.2 first and let it start once: its start clears the
+    records. The re-released 2.1.1 and 2.1.0 do the same, but a file of 2.1.1 or 2.1.0 from before
+    their re-release (2026-12-07) does not. So 2.1.2 is the one to name.
   - **Not covered:** an original (not re-released) 2.1.0 or 2.1.1 that installs a 6.1 image, pairs
     a `ble_secure` accessory in the 30 s before the update is confirmed, and then rolls back. Install
     the re-released 2.1.1 before trying 6.1.

@@ -11,6 +11,19 @@ The WebSocket interface uses JSON serialization for both sending and receiving p
 TO the Edge-o-Matic is a key-value object with each key corresponding to a command, and a value corresponding to the 
 arguments to that command. Responses streamed from the device should be handled similarly. 
 
+**Find a command:**
+
+| For | Read |
+|---|---|
+| Rules for every client: replies, errors, limits, what changed for old clients | [Compatibility, errors and limits](#compatibility-errors-and-limits) |
+| Stop, motor, mode and lock | [`stop`](#stop), [`setMotor`](#setmotor), [`setMode`](#setmode), [`setLock`](#setlock), [`resetDenials`](#resetdenials) |
+| State, readings and events | [`getState`](#getstate), [`streamReadings`](#streamreadings), [`streamEvents`](#streamevents), [`info`](#info), [`clientList`](#clientlist), [`getDevices`](#getdevices) |
+| Settings | [`configSet`](#configset), [`configList`](#configlist), [`configSave`](#configsave), [`configSchema`](#configschema) |
+| Calibration and recordings | [`calibrate`](#calibrate), [`mark`](#mark), [`recordingStart` and `recordingStop`](#recordingstart-and-recordingstop), [`logList`](#loglist), [`logGet`](#logget) |
+| Plugins | [`pluginList`](#pluginlist), [`pluginEvent`](#pluginevent), [`pluginInstall`](#plugininstall), [`pluginRemove`](#pluginremove), [`pluginConfig`](#pluginconfig), [`pluginConfigSet`](#pluginconfigset) |
+| Firmware, clock and the device | [`firmwareInfo`](#firmwareinfo), [`firmwareOnline`](#firmwareonline), [`firmwareUpload`](#firmwareupload), [`restart`](#restart), [`time`](#time), [`setTime`](#settime), [`getWiFiStatus`](#getwifistatus), [`getSDStatus`](#getsdstatus), [`serialCmd`](#serialcmd) |
+| What the device sends by itself | [`configList`](#configlist-1), [`serialCmd`](#serialcmd-1), [`wifiStatus`](#wifistatus), [`readings`](#readings), [`event`](#event) |
+
 **An example request sent to the WebSocket channel:**
 
 ```json

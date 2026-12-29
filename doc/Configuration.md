@@ -1,4 +1,39 @@
-# Configuration
+# Configuration: every setting
+
+Every setting of the firmware, with its default, its range and what to know before you change it.
+How to use a feature step by step is in the [user guide](UserGuide.md); this page is the reference.
+
+**To find one setting, search this page for its name:** each has one row in a table. The name is the
+one in `config.json`; the row gives the menu name where there is one. "*2.1.3*" marks what needs
+firmware 2.1.3 or later.
+
+| Looking for | Section |
+|---|---|
+| How to change a setting, and the rules of the file | [Changing a setting](#changing-a-setting) |
+| When the motor stops and how it runs: Arousal Limit, speeds, ramp, cooldown, vibration mode | [Arousal and motor](#arousal-and-motor), [Vibration modes](#vibration-modes-vibration_mode), [Timing](#timing-what-seconds-mean) |
+| A limit that fits you | [Calibrating your limit](#calibrating-your-limit), [Pressure calibration](#pressure-calibration-cal_enabled), [Inflation check](#inflation-check-inflation_target_percent) |
+| A stop earlier in the squeeze | [Early Stop](#early-stop-arousal_early_stop) |
+| How far a plugin may lower the limit | [Limit Floor](#limit-floor-arousal_limit_floor_percent) |
+| Orgasm detection | [Orgasm detector](#orgasm-detector) |
+| Recordings, their names and marks | [Recording](#recording) |
+| Screen, knob light, denial count, data on the USB port | [Screen, knob light and other settings](#screen-knob-light-and-other-settings) |
+| Wi-Fi, the device's name and port, HTTPS, Bluetooth, language | [Network settings](#network-settings), [Settings that need a restart](#settings-that-need-a-restart), [HTTPS](#https-use_ssl) |
+| Reading the card's files over the network | [Remote Console](#remote-console) |
+| A phone over Bluetooth | [Phone Link](#phone-link-experimental) |
+| The update channel | [Updates](#updates) |
+| Debugging, and how the card is written | [For developers](#for-developers) |
+
+## Changing a setting
+
+Ways to change a setting:
+
+- the on-device settings menu (the common ones; the help text there matches this page);
+- the control page's Settings ([WebUI.md](WebUI.md)), or the WebSocket `configSet` command it uses
+  ([WebSocket.md](WebSocket.md)), which saves to the SD card (every setting but
+  `remote_console_enabled`, see "Remote Console" below);
+- editing `config.json` on the SD card and restarting.
+
+### The file config.json
 
 Settings live in `config.json` at the root of the SD card. [`examples/config.json`](../examples/config.json)
 lists the settings at their firmware defaults, except that Wi-Fi is on, with a placeholder name and
@@ -13,13 +48,6 @@ A card without a settings file gets one at the start (*2.1.3*), with every setti
 is written while a `config.json`, `config.json.bak` or `config.json.bad` is there, readable or not. So to
 go back to the defaults, delete `config.json` and `config.json.bak`: with the second one left, it is
 loaded instead.
-
-Ways to change a setting:
-
-- the on-device settings menu (the common ones; the help text there matches this page);
-- the WebSocket `configSet` command ([WebSocket.md](WebSocket.md)), which saves to the SD card
-  (every setting but `remote_console_enabled`, see "Remote Console" below);
-- editing `config.json` on the SD card and restarting.
 
 `$version` is the config file format. Leave it as it is: the firmware upgrades older files itself.
 From 1.2.0 or older (*2.1.3*), `edge_delay`, `max_additional_delay`, `minimum_on_time` and
@@ -39,7 +67,53 @@ Two separate parts of the firmware read the pressure sensor:
    card log, to plugins and to WebSocket clients. It does **not** stop or start the motor, unless
    `od_clench_arousal_boost` is on.
 
-## Timing: what "seconds" mean
+## Arousal and motor
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `sensitivity_threshold` | 600 | The Arousal Limit: arousal at which the motor stops. Lower stops sooner. 10-2048 from the menu and the main-screen knob; up to 65535 in the config file or over the API. |
+| `motor_min_speed`, `motor_max_speed` | 10, 128 | Speed range of the automatic ramp (0-255). |
+| `motor_ramp_time_s` | 30 | See the timing table. |
+| `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. *2.1.3* It goes on by the clock in manual mode: STOP or MANUAL and then AUTO starts automatic mode in what is left of it, with the motor off. |
+| `cooldown_random_ms` | 1000 | Up to this much random time added to each cooldown. 0 for none. |
+| `arousal_holdoff_ms` | 1000 | After the motor starts, arousal is not checked against the limit for this long, so the motor does not stop at the limit in that time. 0-30000; *2.1.3* a higher value is lowered to 30000 (30 s, the menu's top) however it is set. |
+| `vibration_mode` | 1 | How the motor runs in automatic mode, 0-8: 1 Ramp/Stop, 2 Depletion, 3 Enhancement (**it does not stop at the limit**), 4 Pattern, and *2.1.3* 5 Tide, 6 Staircase, 7 Heartbeat, 8 Surge (experimental). See "Vibration modes" below. |
+| `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, or from a plugin applies on the next control tick, without a restart. |
+| `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). Squeezes then read smaller, more so with a higher `pressure_smoothing`: at 30 and up, normal squeezes no longer reached a limit of 300 in simulation, so the motor did not stop. |
+| `sensor_sensitivity` | 128 | Sensor Sensitivity (Edging Settings > Sensor & Scaling), the gain of the pressure sensor, 0-255; the sensor has 128 steps, so neighbouring values can be the same. Higher makes the resting pressure and every squeeze read larger. Aim for a resting pressure of about 60 to 70 % of the range when inflated, so that a squeeze still has room above it. Squeezes change size with it: set the Arousal Limit again afterwards (Calibrate Limit). |
+| `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
+| `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit. Coming from 0.x or 1.0.1 and older: there a small dip in the pressure started the measurement of a squeeze again, so the same squeezes add more arousal now, and the limit needs setting again. 0-4095. |
+| `arousal_early_stop` | false | Early Stop. Stop as soon as the squeeze in progress would take arousal over the limit, instead of at its peak. See "Early Stop" below. |
+| `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings > Sensor & Scaling: "Limit Scaling". See "Pressure calibration" below. |
+| `cal_ref_clench` | 0 | The reference clench size, sensor counts (0: none yet). Set by the first applied pressure calibration and by "Set Reference". 0-4095. |
+| `cal_clench` | 0 | The clench size of the last applied pressure calibration, sensor counts. Kept across restarts. 0-4095. |
+| `cal_rest` | 0 | Resting pressure of the last applied pressure calibration (for information). 0-4095. |
+| `cal_noise` | 0 | Resting noise (peak to peak) of the last applied pressure calibration (for information). 0-4095. |
+| `inflation_target_percent` | 0 | Inflation check (Edging Settings: "Inflation Target"). The resting pressure you want, as a percentage of the sensor's full scale; the main screen shows the at-rest pressure with a check (within 2 points), an arrow up (inflate a little) or down (let some out). 0 off; otherwise 50-95. Display only. See "Inflation check" below. |
+| `calibrate_limit_percent` | 100 | "Calibrate Limit" (Edging Settings) suggests an Arousal Limit of this percentage of your measured squeeze. 25-300. Config file and API only, not in the menu. See "Calibrating your limit" below. |
+| `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings > Arousal Tuning). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
+| `arousal_drift_follow_s` | 0 | Optional. The low point squeezes are measured from slowly follows the pressure upward over this many seconds, so a slow drift (a plug settling) is not counted as a squeeze. 0 off; otherwise 5 to 3600. |
+
+### Vibration modes (`vibration_mode`)
+
+| Value | Mode | What the motor does |
+|---|---|---|
+| 1 | Ramp/Stop | Ramps up and stops at the limit. The default. |
+| 2 | Depletion | Ramps up too, but eases off as arousal rises. 0 (`global_sync`) is accepted but has no controller of its own: it runs as Depletion. |
+| 3 | Enhancement | The motor speeds up with arousal. **It does not stop at the limit**: there it goes to `motor_max_speed` and stays, with no denial and no cooldown. |
+| 4 | Pattern | A smooth wave from `motor_min_speed` to `motor_max_speed` and back, one wave every 10 s, starting at the minimum. It stops at the limit like Ramp/Stop and starts again at the minimum after the cooldown. Before 2.1.1 the motor stayed off in this mode. |
+| 5 | Tide | Slow swells, a mix of an 11 s and a 29 s wave, never under 40 % of the ramp. |
+| 6 | Staircase | 12 levels, a step every 8 s, four up and one back, about 2 min 15 s to the top; `motor_ramp_time_s` does not change it. |
+| 7 | Heartbeat | Two 0.13 s pulses at the ramp's height and a rest at 35 % of it, a beat every 1.2 s at the start of the ramp and every 0.6 s at its top. |
+| 8 | Surge | 30 % of the ramp, and every 6 to 18 s a burst to the ramp's height for 1.5 to 3 s, at random. |
+
+Modes 5 to 8 are new in 2.1.3 and experimental: not tried on a device. All four stay between
+`motor_min_speed` and `motor_max_speed`, stop at the limit like Ramp/Stop and start again from the
+beginning after the cooldown; with `motor_ramp_time_s` 0 Tide, Heartbeat and Surge start at full height
+at once. Heartbeat and Surge change speed fast, and the motor's vibration shows in the pressure
+reading, so they may stop sooner. 2.1.2 and older read 5 to 8 as 4 (Pattern).
+
+### Timing: what "seconds" mean
 
 The control loop is set up for `update_frequency_hz` 50 (50 steps a second), but it really runs
 about 35 steps a second (one step about every 28.4 ms, measured on a device). Every profile has
@@ -53,37 +127,10 @@ SD logging) no longer stretches them.
 | `arousal_decay_rate` | Percentage of arousal kept per 1.42 s, about two thirds per second at the default 60. At low arousal it fades at least about **35 points per second**, whatever the value, so high values behave much alike. 1-99; 0 works as 1 and 100 as 99. |
 | `arousal_decay_mode` | `0` (default): the decay described above. `1`: plain exponential; the rate is exactly the percentage kept per second, with no minimum loss. Which is faster depends on the height: from 600, arousal is down to a tenth after 4.5 s with mode 1 and 5.2 s with mode 0; from 172, after 4.5 s and 3.4 s (simulated, rate 60). So it needs re-tuning. |
 | `od_clench_arousal_boost_amount` | Points added per loop step while a clench is detected, about 35 times per second. |
-| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (10-100; *2.1.3* lower values are raised to 10). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing do not change with it, but the height of a squeeze is read less exactly with fewer readings: at 10 arousal is about 3 % lower than at 50, at 100 about the same (simulated). |
+| `update_frequency_hz` | How often the control step runs, reading the pressure and updating arousal (default 50; 10-100; *2.1.3* lower values are raised to 10). At 50 it really runs about 35 times a second. Decay, ramp and the detector's timing do not change with it, but the height of a squeeze is read less exactly with fewer readings: at 10 arousal is about 3 % lower than at 50, at 100 about the same (simulated). |
 
 Settings in milliseconds (`cooldown_delay_ms`, `arousal_holdoff_ms`, all `od_*_ms`) were always real
 time and are unchanged.
-
-## Arousal and motor
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `sensitivity_threshold` | 600 | The Arousal Limit: arousal at which the motor stops. Lower stops sooner. 10-2048 from the menu and the main-screen knob; up to 65535 in the config file or over the API. |
-| `motor_min_speed`, `motor_max_speed` | 10, 128 | Speed range of the automatic ramp (0-255). |
-| `motor_ramp_time_s` | 30 | See the timing table. |
-| `cooldown_delay_ms` | 1000 | Pause after a denial before the motor restarts. *2.1.3* It goes on by the clock in manual mode: STOP or MANUAL and then AUTO starts automatic mode in what is left of it, with the motor off. |
-| `cooldown_random_ms` | 1000 | Up to this much random time added to each cooldown. 0 for none. |
-| `arousal_holdoff_ms` | 1000 | After the motor starts, arousal is not checked against the limit for this long, so the motor does not stop at the limit in that time. 0-30000; *2.1.3* a higher value is lowered to 30000 (30 s, the menu's top) however it is set. |
-| `vibration_mode` | 1 | 1 Ramp/Stop (ramp up, stop at the limit), 2 Depletion, 3 Enhancement (the motor speeds up with arousal; **it does not stop at the limit**: there it goes to `motor_max_speed` and stays, with no denial and no cooldown), 4 Pattern (since 2.1.1-dev.17: a smooth wave from `motor_min_speed` to `motor_max_speed` and back, one wave every 10 s, starting at the minimum; it stops at the limit like Ramp/Stop and starts again at the minimum after the cooldown; before, the motor stayed off), and since 2.1.3 four experimental waveforms (not tried on a device): 5 Tide (slow swells, a mix of an 11 s and a 29 s wave, never under 40 % of the ramp), 6 Staircase (12 levels, a step every 8 s, four up and one back, about 2 min 15 s to the top; `motor_ramp_time_s` does not change it), 7 Heartbeat (two 0.13 s pulses at the ramp's height and a rest at 35 % of it, a beat every 1.2 s at the start of the ramp and every 0.6 s at its top), 8 Surge (30 % of the ramp, and every 6 to 18 s a burst to the ramp's height for 1.5 to 3 s, at random). All four stay between `motor_min_speed` and `motor_max_speed`, stop at the limit like Ramp/Stop and start again from the beginning after the cooldown; with `motor_ramp_time_s` 0 Tide, Heartbeat and Surge start at full height at once. Heartbeat and Surge change speed fast, and the motor's vibration shows in the pressure reading, so they may stop sooner. 2.1.2 and older read 5 to 8 as 4 (Pattern). 0 (`global_sync`) is accepted but has no controller of its own: it runs as Depletion. |
-| `pressure_smoothing` | 5 | Number of readings averaged, 1-255. A change over `configSet`, or from a plugin applies on the next control tick, without a restart. |
-| `use_average_values` | false | Use the averaged pressure for arousal (smoother, slower). Squeezes then read smaller, more so with a higher `pressure_smoothing`: at 30 and up, normal squeezes no longer reached a limit of 300 in simulation, so the motor did not stop. |
-| `sensor_sensitivity` | 128 | Sensor Sensitivity (Edging Settings > Sensor & Scaling), the gain of the pressure sensor, 0-255; the sensor has 128 steps, so neighbouring values can be the same. Higher makes the resting pressure and every squeeze read larger. Aim for a resting pressure of about 60 to 70 % of the range when inflated, so that a squeeze still has room above it. Squeezes change size with it: set the Arousal Limit again afterwards (Calibrate Limit). |
-| `arousal_decay_rate`, `arousal_decay_mode` | 60, 0 | See the timing table. |
-| `arousal_peak_min_amplitude` | 0 | Optional. Smallest squeeze height that adds to arousal. 0: one tenth of the Arousal Limit. Coming from 0.x or 1.0.1 and older: there a small dip in the pressure started the measurement of a squeeze again, so the same squeezes add more arousal now, and the limit needs setting again. |
-| `arousal_early_stop` | false | Early Stop. Stop as soon as the squeeze in progress would take arousal over the limit, instead of at its peak. See "Early Stop" below. |
-| `cal_enabled` | false | Limit Scaling (opt-in): Calibrate Limit measures how hard you clench today and scales the limit to match a reference clench. With false nothing changes anywhere. Edging Settings > Sensor & Scaling: "Limit Scaling". See "Pressure calibration" below. |
-| `cal_ref_clench` | 0 | The reference clench size, sensor counts (0: none yet). Set by the first applied pressure calibration and by "Set Reference". 0-4095. |
-| `cal_clench` | 0 | The clench size of the last applied pressure calibration, sensor counts. Kept across restarts. 0-4095. |
-| `cal_rest` | 0 | Resting pressure of the last applied pressure calibration (for information). 0-4095. |
-| `cal_noise` | 0 | Resting noise (peak to peak) of the last applied pressure calibration (for information). 0-4095. |
-| `inflation_target_percent` | 0 | Inflation check (Edging Settings: "Inflation Target"). The resting pressure you want, as a percentage of the sensor's full scale; the main screen shows the at-rest pressure with a check (within 2 points), an arrow up (inflate a little) or down (let some out). 0 off; otherwise 50-95. Display only. See "Inflation check" below. |
-| `calibrate_limit_percent` | 100 | "Calibrate Limit" (Edging Settings) suggests an Arousal Limit of this percentage of your measured squeeze. 25-300. Config file and API only, not in the menu. See "Calibrating your limit" below. |
-| `arousal_limit_floor_percent` | 0 | Limit Floor (Edging Settings > Arousal Tuning). How far a plugin may lower the limit for a session: never below this percentage of the Arousal Limit. 0-100; 0 is off. See "Limit Floor" below. |
-| `arousal_drift_follow_s` | 0 | Optional. The low point squeezes are measured from slowly follows the pressure upward over this many seconds, so a slow drift (a plug settling) is not counted as a squeeze. 0 off; otherwise 5 or more. |
 
 ### Early Stop (`arousal_early_stop`)
 
@@ -123,53 +170,42 @@ stops as soon as arousal plus the rise so far is over the limit. Off by default.
 
 The Arousal Limit is in sensor counts, and how many counts a squeeze makes depends on the
 person, the plug, how far it is inflated and `sensor_sensitivity`. **Calibrate Limit** (Edging
-Settings, directly under "Arousal Limit") measures that and suggests a limit. It changes nothing
+Settings, below Motor Max Speed) measures that and suggests a limit. It changes nothing
 unless you press APPLY at the end.
 
-It needs manual mode and the motor off; otherwise the menu item says "Switch to manual first."
-or "Turn the motor off first." (STOP on the main screen does both). Wear the plug as you will in
-a session. BACK leaves on every screen and changes nothing. Leaving, either way, returns to
-Edging Settings.
+The screens one by one, what to do before you start, and how to run it from the web page:
+[UserGuide.md](UserGuide.md#calibrate-limit). It needs manual mode and the motor off, and BACK leaves
+on every screen and changes nothing. What each step measures:
 
-The screens, in order:
-
-1. **Start.** What is about to happen: 8 seconds at rest, then three squeezes, and the motor
-   stays off unless you say so. START begins.
-2. **1/3 Rest.** Stay relaxed for 8 seconds. A bar fills; the line below shows the pressure and
-   the seconds left. Gives the resting pressure and the noise (the spread of the readings,
-   leaving out the top and bottom 5 %).
-3. **2/3 Squeeze 1 of 3** (then 2, then 3). Squeeze firmly and let go. "Rise 180 (needs 24)"
-   shows the rise right now and the smallest one that counts; the last line lists the heights
-   seen so far. A squeeze is a rise of at least four times the noise (and at least 15 counts)
-   that comes back down. Each must come within 15 seconds. The squeeze size is the middle one of
-   the three heights.
-4. **3/3 Motor check** (optional). The screen says what RUN does: the motor on at
-   `motor_max_speed` (shown as a percentage) for 3 seconds, to measure the noise it adds to the
-   sensor. SKIP goes on without it. While the motor runs, the screen counts down and all three
-   buttons read STOP: any button going down stops the motor at once, also while a message is on
-   screen (the same press then dismisses the message, if it can be dismissed). It also stops if
-   an app or plugin locks the controls, since a locked screen ignores the buttons. The motor is
-   never started without that press of RUN.
-5. **Result.** A list; turn the knob to see all of it:
-   - "Suggested limit" = squeeze size x `calibrate_limit_percent` / 100, kept within 10 to 2048,
-     and "Limit now". With the default 100, one firm squeeze from rest reaches the limit. APPLY
-     makes it the Arousal Limit, saves it, and returns to Edging Settings on the "Arousal Limit"
-     row with the message "Arousal Limit set to N."; BACK keeps the current one.
-   - "! Squeezes do not count" (*2.1.3*): the squeeze is smaller than `arousal_peak_min_amplitude`, so
-     such squeezes add nothing to arousal and **the motor would never stop**, whatever the limit.
-     Lower that setting, or put it back to 0, before you use the limit.
-   - "! Sensor near its top": three squeezes on top of the resting pressure do not fit in the
-     sensor's range (4095). Let some air out or lower `sensor_sensitivity`.
-   - "! Noise high for limit": the noise is more than half of the smallest rise that counts at
-     that limit (`arousal_peak_min_amplitude`, or a tenth of the limit), so noise could add
-     arousal.
-   - "! Detector not idle": after eight seconds at rest the orgasm detector should be idle. If
-     it is not, its baseline is stuck (see `od_auto_rezero_ms` below).
-   - Squeeze size, resting pressure, noise at rest and with the motor, and headroom (counts
-     between rest and the top of the sensor range).
-
-If something goes wrong (no squeeze within 15 seconds, a squeeze not let go, the mode changed),
-the screen reads "Calibration stopped.", the reason, and "Nothing was changed."
+- **Rest** (8 seconds): the resting pressure and the noise (the spread of the readings, leaving out
+  the top and bottom 5 %).
+- **Three squeezes.** A squeeze is a rise of at least four times the noise (and at least 15 counts)
+  that comes back down. "Rise 180 (needs 24)" on the screen is the rise right now and the smallest
+  one that counts. Each must come within 15 seconds. The squeeze size is the middle one of the three
+  heights.
+- **Motor check** (optional). RUN turns the motor on at `motor_max_speed` for 3 seconds, to measure
+  the noise it adds to the sensor; SKIP goes on without it. While the motor runs, all three buttons
+  read STOP: any button going down stops the motor at once, also while a message is on screen (the
+  same press then dismisses the message, if it can be dismissed). It also stops if an app or plugin
+  locks the controls, since a locked screen ignores the buttons. The motor is never started without
+  that press of RUN.
+- **Result.** A list; turn the knob to see all of it:
+  - "Suggested limit" = squeeze size x `calibrate_limit_percent` / 100, kept within 10 to 2048,
+    and "Limit now". With the default 100, one firm squeeze from rest reaches the limit. APPLY
+    makes it the Arousal Limit, saves it, and returns to Edging Settings on the "Arousal Limit"
+    row with the message "Arousal Limit set to N."; BACK keeps the current one.
+  - "! Squeezes do not count" (*2.1.3*): the squeeze is smaller than `arousal_peak_min_amplitude`, so
+    such squeezes add nothing to arousal and **the motor would never stop**, whatever the limit.
+    Lower that setting, or put it back to 0, before you use the limit.
+  - "! Sensor near its top": three squeezes on top of the resting pressure do not fit in the
+    sensor's range (4095). Let some air out or lower `sensor_sensitivity`.
+  - "! Noise high for limit": the noise is more than half of the smallest rise that counts at
+    that limit (`arousal_peak_min_amplitude`, or a tenth of the limit), so noise could add
+    arousal.
+  - "! Detector not idle": after eight seconds at rest the orgasm detector should be idle. If
+    it is not, its baseline is stuck (see `od_auto_rezero_ms` below).
+  - Squeeze size, resting pressure, noise at rest and with the motor, and headroom (counts
+    between rest and the top of the sensor range).
 
 What to know:
 
@@ -311,7 +347,7 @@ works". The keys:
 |---|---|---|
 | `od_detection_armed` | true | Send detector events (`edge_start`, `orgasm_start`) to recordings, plugins and apps. Off: the detector's columns are still recorded, nothing is reported. |
 | `od_mode` | 0 | 0 Auto (rhythmic first, then sustained), 1 rhythmic only, 2 sustained only, 3 series (experimental, see "Series mode" below). |
-| `od_arousal_gate_percent` | 70 | A clench wakes the detector only while arousal is at least this percentage of the Arousal Limit. It is checked again when an orgasm is reported: the same level for a long clench (see "The long-clench rule and the arousal gate" below), half of it for a rhythm or a series. 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
+| `od_arousal_gate_percent` | 70 | A clench wakes the detector only while arousal is at least this percentage of the Arousal Limit. It is checked again when an orgasm is reported: the same level for a long clench (see "The long-clench rule and the arousal gate" below), half of it for a rhythm or a series. 0-100; 0 for always. The limit is the one in use, with a plugin's offset (`set_arousal_threshold_offset`) only when it lowers the limit: an offset that raises the limit does not raise the gate, so a plugin that lets arousal go higher still gets orgasm reports. |
 | `od_sustained_threshold` | 200 | Pressure above the resting baseline that counts as a clench. |
 | `od_sustained_fallback_ms` | 5000 | A clench this long counts as an orgasm (sustained path), if arousal is still at `od_arousal_gate_percent` then. With the default gate a steady hold is not reported; see below. |
 | `od_sustained_dropout_ms` | 500 | Pressure below the threshold this long resets to idle. See the note below before raising it. |
@@ -481,7 +517,7 @@ needs a higher value there; small movements counting as contractions need a high
   to a person; tested on one person's recordings only.
 - `od_series_max_width_ms` is measured on the last 96 readings (2.7 s at the default rate). At a
   high `update_frequency_hz` a rise wider than that window never counts.
-- Firmware before 2.1.1-dev.17 does not know mode 3: its config check turns it into 2 (sustained
+- Firmware before 2.1.1 does not know mode 3: its config check turns it into 2 (sustained
   only).
 
 ### A stuck detector and `od_auto_rezero_ms`
@@ -575,7 +611,7 @@ A recording has one row per control step (about 35 a second). Its last column, `
 what happened in that step, joined with `|`: `edge`, `orgasm`, `denial`, `permit`, `mode_manual`,
 `mode_auto`, `mode_plugin`, the marks `mark1` to `mark9`, `calibration` (a pressure
 calibration was applied; see "Pressure calibration"), `series` (with `orgasm`: reported by
-Series mode), `user_stop` (since 2.1.1-dev.18: the device's STOP button or a client stopped a
+Series mode), `user_stop` (the device's STOP button or a client stopped a
 running session; WebSocket event `user_stop`) and `sensor_fault` (since 2.1.3: the pressure
 sensor gave no reading at that step; `pressure` and `avg_pressure` repeat the last good reading,
 which the control step did not use).
@@ -586,10 +622,10 @@ for 50 % of each. It is written when the pulses begin or change, at most once a 
 `pulse=0` when they end.
 
 The first row of a recording also names the firmware that wrote it:
-`recording_start=<version>`, for instance `mode_auto|recording_start=2.1.1-dev.17`, after the
+`recording_start=<version>`, for instance `mode_auto|recording_start=2.1.2`, after the
 other names of that row. Only it and `pulse` have a value (after `=`); the version keeps letters,
 digits and `. + - _`, any other character is written as `_`. Recordings from firmware before
-2.1.1-dev.17 do not have it. A tool that reads the column should skip names it does not know, and
+2.1.1 do not have it. A tool that reads the column should skip names it does not know, and
 can compare the version with its own to warn about a recording from another firmware.
 
 Since 2.1.3 a recording also holds the settings it was made with, in the same column, so that a
@@ -646,8 +682,8 @@ click of a session is a mark and not the dismissal of that message.
 | `wifi_ssid`, `wifi_key` | empty | Name and password of your Wi-Fi network. |
 | `hostname` | `eom3k` | The device's name on the network. |
 | `mdns_enabled` | true | Announce the device on the local network, so that `<hostname>.local` opens it. |
-| `websocket_port` | 80 | Port of the page and the WebSocket. Not used with `use_ssl`: the port is then 443. |
-| `use_ssl` | false | HTTPS. Needs a certificate and its key on the SD card; without them the server does not start, and only the serial log says why. |
+| `websocket_port` | 80 | Port of the page and the WebSocket, 0-65535. With `use_ssl`, 80 means 443 (*2.1.3*; before, HTTPS was always on 443). |
+| `use_ssl` | false | HTTPS. Needs a certificate and its key on the SD card; without them no web server starts, and the screen says so. See "HTTPS" below. |
 | `ssl_cacert_path`, `ssl_prvtkey_path` | not set | The certificate and the key on the SD card. Not set: `cert.pem` and `key.pem`. |
 | `bt_on`, `bt_display_name` | false, `Edge-o-Matic 3000` | Bluetooth, and the device's Bluetooth name. |
 | `language_file_name` | empty | Language file on the SD card for the device's screen (UI Settings). Empty is English. |
@@ -671,7 +707,7 @@ stored and saved, but does nothing until the device restarts. `configSchema` mar
 `bt_on` turned on while Wi-Fi is on is put back to off unless `force_bt_coex` is set; that is no
 change, so no restart is asked for. `store_command_history` and `console_basic_mode` are read when
 the serial console starts, which this firmware does not do, so they have no effect either way.
-Since 2.1.1-dev.17 they are left out of `configSchema` (and so of the web settings page); they still
+They are left out of `configSchema` (and so of the web settings page); they still
 load from and save to config.json, `configList` lists them and `configSet` accepts them.
 
 ### HTTPS (`use_ssl`)
@@ -703,73 +739,6 @@ certificate (expired, or not the key's; the device does not notice that):
 HTTPS encrypts the connection. It adds no password: anyone who can reach the device can still use the page.
 Without it everything is readable to others on the same network, the Wi-Fi password in
 `configList` and `configSet` included.
-
-## Writing to the SD card
-
-The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
-card itself. Each kind of write has a task of its own at the lowest priority, which runs while the
-loop sleeps and then mostly waits for the card:
-
-| What | Task |
-|---|---|
-| `config.json` (menus, the knob, `configSet`, plugins) | CFGSAVE |
-| Recordings | RECWRITER |
-| A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot (since 2.1.1-dev.17) | SDWRITE |
-
-One of these tasks at a time has a file under way. The card shares its SPI bus with the screen, and
-while a command to the card runs, the screen skips its updates (and catches up afterwards) instead of
-the loop waiting. Up to 2.1.2 the screen stood still until the whole file was written. Since 2.1.3 the
-task pauses between two commands when a picture waits, so the screen stands still for about 0.1 s at a
-time. It does not pause while somebody waits for it: a client's command, a restart, or a recording
-whose rows have waited for a second. Nor on a slow card (one that took 0.1 s for a command within the
-last 20 s), where a recording would lose rows: there the screen stands still as before. (Calculated on
-a computer, not yet tried on a device.)
-
-**A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
-to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is
-several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
-screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
-waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
-"Screenshot failed." A write that fails later is shown when it ends. For `config.json` that is "Not
-saved: check the SD card." (since 2.1.3): after every change in a menu, but only once for changes from
-the knob, a client or a plugin, until a save works again. The new value is in use until the restart.
-
-**A card taken out while the device runs** (*2.1.3*) is noticed at the next write to it: a settings
-save, a recording (every 15 seconds at the latest), a screenshot. The card's icon goes out, the
-screen says "SD card is gone: put it in and restart.", and `getState` `sdCard` is false. The card is
-read in at power-on only, so one that was put back works again after a restart. The card is not
-checked at other times: each check would hold up the screen for a second or more once it is gone.
-
-**Saving again while a save runs.** A newer version of a file that is still waiting replaces it
-(the latest settings are written once). A file being written is never changed under the writer:
-the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
-`configSet` and a menu change both queue a save of the whole settings), `/plugincfg` only SDWRITE;
-no WebSocket command writes `/plugincfg`.
-
-**A power cut during a save.** `config.json` is renamed to `config.json.bak` first and the start
-falls back to it (as before). A plugin's settings file is written as `<name>.json.tmp` and then put
-in place; loading reads `<name>.json`, or `<name>.json.tmp` if the cut came between the two. Before
-2.1.1-dev.17 a cut while it was written left the file empty and the plugin on its defaults. A
-screenshot cut short is just a broken picture.
-
-**Screenshots** (MENU+BACK) are now 1-bit BMP files of about 1 KB (128 x 64), saved the right
-way up. The 24-bit files before took about 48 KB of memory to make and, going by the code, were
-stored upside down.
-
-**What still uses the card on the control loop** (all reads, none periodic):
-
-- loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
-  time, and its `/plugincfg` file;
-- opening the Language menu, which reads every `.json` file on the card to find the languages (up to
-  two folders deep), and choosing one: not in a session, the limit is not checked meanwhile;
-- installing an update from the card (the Update menu; the device does nothing else then);
-- a restart from the Update menu waits up to 3 s for saves still running;
-- every settings change from a menu asks the HAL whether a card is there
-  (`eom_hal_get_sd_size_bytes`), which answers with what it read at power-on and does not touch it.
-
-How long these take was not measured on a device. A settings save on the control loop, before it
-moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make
-any of them take up to the timeouts above.
 
 ## Remote Console
 
@@ -821,7 +790,17 @@ the phone ([UserGuide.md](UserGuide.md#phone-link-experimental)). While
 Phone Link is on, one of the device's three Bluetooth links is kept for the phone, so at most two
 toys connect. The protocol, pairing and limits are in [BLE.md](BLE.md).
 
-## Serial log of WebSocket commands
+## Updates
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `remote_update_url` | stable channel | Where "Check for Updates" looks. **Beta Updates** (Update menu, or Device > Firmware on the page) switches it between the stable and the test channel. A web page that is not the device's own and plugins cannot change it. Test builds: add `/test` (see [Building.md](Building.md#update-channels-and-test-builds)). The address before 2.1.1 (`https://xboarder56.github.io/edge-o-matic-3000`, or with `/test`) is changed to the new one on the first start (config file version 6). |
+
+## For developers
+
+One setting for debugging, and how the firmware writes to the SD card. Nothing here is needed to use the device.
+
+### Serial log of WebSocket commands
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -833,8 +812,69 @@ longer. Long commands and replies are logged by size and their first 96 characte
 naming the Wi-Fi password by size only. Warnings and errors are logged whether it is on or off.
 It applies at once, without a restart. There is no menu item for it.
 
-## Updates
+### Writing to the SD card
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `remote_update_url` | stable channel | Where "Check for Updates" looks. **Beta Updates** (Update menu, or Device > Firmware on the page) switches it between the stable and the test channel. A web page that is not the device's own and plugins cannot change it. Test builds: add `/test` (see [Building.md](Building.md#update-channels-and-test-builds)). The address before 2.1.1 (`https://xboarder56.github.io/edge-o-matic-3000`, or with `/test`) is changed to the new one on the first start (config file version 6). |
+The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
+card itself. Each kind of write has a task of its own at the lowest priority, which runs while the
+loop sleeps and then mostly waits for the card:
+
+| What | Task |
+|---|---|
+| `config.json` (menus, the knob, `configSet`, plugins) | CFGSAVE |
+| Recordings | RECWRITER |
+| A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot | SDWRITE |
+
+One of these tasks at a time has a file under way. The card shares its SPI bus with the screen, and
+while a command to the card runs, the screen skips its updates (and catches up afterwards) instead of
+the loop waiting. Up to 2.1.2 the screen stood still until the whole file was written. Since 2.1.3 the
+task pauses between two commands when a picture waits, so the screen stands still for about 0.1 s at a
+time. It does not pause while somebody waits for it: a client's command, a restart, or a recording
+whose rows have waited for a second. Nor on a slow card (one that took 0.1 s for a command within the
+last 20 s), where a recording would lose rows: there the screen stands still as before. (Calculated on
+a computer, not yet tried on a device.)
+
+**A slow or pulled card.** ESP-IDF 4.4.6 gives each card command up to 1 s, a write's busy time up
+to 5 s (`SDMMC_DEFAULT_CMD_TIMEOUT_MS`, `SDMMC_WRITE_CMD_TIMEOUT_MS`), and one file write is
+several commands, so a failing card can hold a task for many seconds. Only that task waits, and the
+screen does not update meanwhile; the motor and stops go on. The SD writer keeps up to 4 files
+waiting. With all 4 waiting (a card that hangs) a new one is refused at once: "Save failed" or
+"Screenshot failed." A write that fails later is shown when it ends. For `config.json` that is "Not
+saved: check the SD card." (since 2.1.3): after every change in a menu, but only once for changes from
+the knob, a client or a plugin, until a save works again. The new value is in use until the restart.
+
+**A card taken out while the device runs** (*2.1.3*) is noticed at the next write to it: a settings
+save, a recording (every 15 seconds at the latest), a screenshot. The card's icon goes out, the
+screen says "SD card is gone: put it in and restart.", and `getState` `sdCard` is false. The card is
+read in at power-on only, so one that was put back works again after a restart. The card is not
+checked at other times: each check would hold up the screen for a second or more once it is gone.
+
+**Saving again while a save runs.** A newer version of a file that is still waiting replaces it
+(the latest settings are written once). A file being written is never changed under the writer:
+the newer version is written after it. Each file has one writer: `config.json` only CFGSAVE (a
+`configSet` and a menu change both queue a save of the whole settings), `/plugincfg` only SDWRITE;
+no WebSocket command writes `/plugincfg`.
+
+**A power cut during a save.** `config.json` is renamed to `config.json.bak` first and the start
+falls back to it (as before). A plugin's settings file is written as `<name>.json.tmp` and then put
+in place; loading reads `<name>.json`, or `<name>.json.tmp` if the cut came between the two. Before
+2.1.1 a cut while it was written left the file empty and the plugin on its defaults. A
+screenshot cut short is just a broken picture.
+
+**Screenshots** (MENU+BACK) are now 1-bit BMP files of about 1 KB (128 x 64), saved the right
+way up. The 24-bit files before took about 48 KB of memory to make and, going by the code, were
+stored upside down.
+
+**What still uses the card on the control loop** (all reads, none periodic):
+
+- loading a plugin installed over the WebSocket (`pluginInstall`): its file is read a part at a
+  time, and its `/plugincfg` file;
+- opening the Language menu, which reads every `.json` file on the card to find the languages (up to
+  two folders deep), and choosing one: not in a session, the limit is not checked meanwhile;
+- installing an update from the card (the Update menu; the device does nothing else then);
+- a restart from the Update menu waits up to 3 s for saves still running;
+- every settings change from a menu asks the HAL whether a card is there
+  (`eom_hal_get_sd_size_bytes`), which answers with what it read at power-on and does not touch it.
+
+How long these take was not measured on a device. A settings save on the control loop, before it
+moved to CFGSAVE, paused it for about 100 ms (measured 2026-12-04); a card that fails can make
+any of them take up to the timeouts above.

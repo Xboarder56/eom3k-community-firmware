@@ -21,8 +21,8 @@ Copy it, fill it in, and take out the lines in round brackets that do not apply.
 ## X.Y.Z (unreleased): a few words
 
 <!-- release-notes -->
-**Community firmware, not an official Maus-Tec release.** Please report problems on this repository, not to
-Maus-Tec support.
+**Community firmware, not an official Maus-Tec release.** Please report problems
+[here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
 **(One sentence: how far this version was tested.)**
 
