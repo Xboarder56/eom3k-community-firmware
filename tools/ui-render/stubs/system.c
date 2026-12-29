@@ -6,6 +6,10 @@ EVENTS(EVENT_DEFINE);
 /* Events go nowhere; the turns of the knob that would reach the plugins are counted. */
 int host_knob_events, host_knob_steps;
 WEAK void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int value) { (void)ptr; if (event == EVT_KNOB_TURN) { host_knob_events++; host_knob_steps += value; } }
+/* What counts the denials (pages/edging_stats.c), for host_deny(). */
+static event_handler_t denial_handler;
+WEAK event_handler_node_t* event_manager_register_handler(const char* event, event_handler_t handler, EVENT_HANDLER_ARG_TYPE arg) { static event_handler_node_t node; if (event == EVT_ORGASM_DENIAL) denial_handler = handler; return &node; }
+void host_deny(void) { if (denial_handler) denial_handler(EVT_ORGASM_DENIAL, NULL, 0, NULL); }
 /* The settings saver (system/config_saver.h), without its task: render.c says how a save ended. */
 int host_save_ended;
 WEAK bool config_saver_take_changed(esp_err_t* result) { int e = host_save_ended; host_save_ended = 0; *result = e < 0 ? ESP_FAIL : ESP_OK; return e != 0; }

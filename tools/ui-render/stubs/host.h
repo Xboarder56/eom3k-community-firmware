@@ -34,6 +34,7 @@ extern int host_mode_motor;    /* the motor when the mode was last set, before t
 extern int host_knob_events, host_knob_steps; /* turns of the knob sent to the plugins (EVT_KNOB_TURN) */
 extern int host_pulse_bpm;     /* a plugin pulses the motor, 0: none */
 extern bool host_recording;
+void host_deny(void);          /* automatic mode stops at the limit: a denial for the main screen to count */
 extern bool host_wifi_connected;
 extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_err_t), and why (wifi_join_failure_t) */
 extern int host_plugins;       /* pretend plugins loaded (stubs/plugins.c) */

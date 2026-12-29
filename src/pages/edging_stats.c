@@ -45,6 +45,8 @@ static void _evt_orgasm_denial(
 // This is exposed for external linkage.
 void edging_stats_page_reset_denial_count(void) {
     state.denial_count = 0;
+    // From a client nothing else redraws the main screen while arousal and pressure stand still.
+    ui_redraw_all();
 }
 
 uint16_t edging_stats_page_get_denial_count(void) {

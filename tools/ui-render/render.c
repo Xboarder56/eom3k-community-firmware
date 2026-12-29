@@ -59,6 +59,7 @@ static const struct { const char* name; const char* set; } states[] = {
 };
 
 extern const ui_page_t PAGE_EDGING_STATS __attribute__((weak)); /* the main screen */
+void edging_stats_page_reset_denial_count(void);
 void version_init(void) __attribute__((weak));
 /* ui_access.c */
 const ui_input_t* uitest_current_input(void);
@@ -650,6 +651,20 @@ static void check_plugin_knob(void) {
     host_pulse_bpm = 121; run_ms(100); if (!memcmp(rhythm, buf, sizeof rhythm)) PROBLEM("plugin control: another rhythm is not shown");
     host_pulse_bpm = 1000; check_drawn("the fastest rhythm");
     host_pulse_bpm = 0; run_ms(100); if (memcmp(plain, buf, sizeof plain)) PROBLEM("plugin control: the rhythm stays after the pulses");
+    reset_device();
+}
+
+/* The denial count reset from the web page or an app: the main screen shows it, also when nothing else on it
+ * moves. (Reset Denial Count in the Edging Menu calls the same function.) */
+static void check_denial_reset(void) {
+    uint8_t none[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    edging_stats_page_reset_denial_count();
+    reset_device(); open_main_screen(); host_arousal_still = true; run_ms(15000); /* the arousal's peak mark is back at 0 */ memcpy(none, buf, sizeof none);
+    for (int i = 0; i < 7; i++) host_deny();
+    ui_redraw_all(); run_ms(100);
+    if (!memcmp(none, buf, sizeof none)) PROBLEM("the main screen does not show 7 denials");
+    edging_stats_page_reset_denial_count(); run_ms(100);
+    if (memcmp(none, buf, sizeof none)) PROBLEM("the main screen still shows the denials after a client has reset the count");
     reset_device();
 }
 
@@ -1672,6 +1687,7 @@ int main(int argc, char** argv) {
         check_right_label();
         check_plugin_knob();
         check_bars();
+        check_denial_reset();
         check_pause();
         check_hold();
         check_locked_message();
