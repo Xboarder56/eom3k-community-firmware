@@ -84,6 +84,8 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
   did not stop the motor.
   - **The STOP button works on the main screen, and not while the controls are locked.** To unlock, hold the
     left and right button for 5 seconds.
+- Safety: STOP on the device switches the motor off first, however long a plugin then takes. (not tried on a
+  device)
 - Safety: toys with two motors (Lovense Edge and Nora, sometimes Max) could keep one running after STOP.
 - Safety: the Live page could show an Arousal Limit of 180 while the device used 600.
 - Safety: the screen says when the SD card cannot be read and the device starts with default settings

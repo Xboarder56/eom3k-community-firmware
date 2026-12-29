@@ -117,6 +117,9 @@ bool ui_stop_button(eom_hal_button_event_t event) {
     bool running = orgasm_control_session_running();
     if (event != EOM_HAL_BUTTON_DOWN && !running) return false;
 
+    // The motor first: the change of mode runs every plugin's "mode_set" handler before it returns, and
+    // waits for a plugin that is busy on another task. Set again after it, as one may have taken the motor.
+    orgasm_control_set_motor_speed(0x00);
     orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
     orgasm_control_set_motor_speed(0x00);
     if (running) event_manager_dispatch(EVT_USER_STOP, (void*)"button", 0);
