@@ -48,7 +48,8 @@ void calibration_stop_motor(void);
 
 /**
  * @brief Result screen, OK: make the suggested limit the Arousal Limit and save the settings.
- * @return false if there is no result to apply, or the screen has only just appeared.
+ * @return false if there is no result to apply, the screen has only just appeared, or Limit Scaling
+ * was turned on since a plain run.
  */
 bool calibration_apply(void);
 

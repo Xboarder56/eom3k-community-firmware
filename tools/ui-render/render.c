@@ -28,6 +28,7 @@
 #include "ui/toast.h"
 #include "util/wifi_join.h"
 #include "ui/ui.h"
+#include "calibration.h"
 #include "config_defs.h"
 #include "system/plugin_update.h"
 #include "update_manager.h"
@@ -1184,6 +1185,43 @@ static void check_input_preview(const char* label, uint8_t* saved, int* applied)
     reset_device();
 }
 
+/* Calibrate Limit to its result, as the main loop runs it: at rest, three squeezes, no motor check. */
+static bool calibrate_to_result(void) {
+    reset_device(); open_main_screen(); ui_open_page(&PAGE_CALIBRATE, NULL); host_pressure = 1000; run_ms(50);
+    click(EOM_HAL_BUTTON_OK); /* START */
+    for (int ms = 0; ms < 60000; ms += 10) {
+        pass(); calibration_tick();
+        switch (calibration_state()->phase) {
+        case CALIBRATE_SQUEEZE: host_pressure = ms / 1000 % 3 == 0 ? 1200 : 1000; break;
+        case CALIBRATE_MOTOR_ASK: calibration_answer_motor(false); break;
+        case CALIBRATE_RESULT: run_ms(1000); return true;
+        case CALIBRATE_FAILED: return false;
+        default: break;
+        }
+    }
+    return false;
+}
+/* APPLY on the device and "calibrate" "apply" from a client: the suggestion becomes the limit, unless
+ * Limit Scaling was turned on since it was measured. */
+static void check_calibrate_apply(void) {
+    for (int client = 0; client < 2; client++) for (int scaling = 0; scaling < 2; scaling++) {
+        const char* who = client ? "a client's apply" : "APPLY";
+        if (!calibrate_to_result()) { PROBLEM("Calibrate Limit does not get to its result"); break; }
+        int before = Config.sensitivity_threshold, suggested = calibration_state()->result.suggested;
+        Config.cal_enabled = scaling;
+        if (client) { calibration_request_limit(suggested); calibration_tick(); }
+        else { host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS); }
+        const char* says = ui_toast_is_active() ? ui_toast_get_str() : "";
+        int want = scaling ? before : suggested;
+        if (suggested == before || Config.sensitivity_threshold != want)
+            PROBLEM("Calibrate Limit, %s%s: the limit is %d, not %d", who, scaling ? " with Limit Scaling on since" : "", Config.sensitivity_threshold, want);
+        if (!scaling && !strstr(says, "Arousal Limit set to")) PROBLEM("Calibrate Limit, %s says \"%s\"", who, says);
+        if (scaling && !client && !strstr(says, "Limit Scaling is on")) PROBLEM("Calibrate Limit, APPLY refused says \"%s\"", says);
+        if (scaling && !client) { ui_redraw_all(); run_ms(20); shot("main-screen", "Main screen", "Calibrate Limit  APPLY with Limit Scaling on since"); }
+    }
+    host_pressure = 2870; reset_device();
+}
+
 /* Turn the knob of an input and save it. Returns the message shown. */
 static const char* save_row(const char* label, int turns) {
     static char msg[200];
@@ -1640,6 +1678,7 @@ int main(int argc, char** argv) {
         check_input_preview("Sensor Sensitivity", &Config.sensor_sensitivity, &host_sensitivity);
         check_input_preview("LED Brightness", &Config.led_brightness, &host_led_brightness);
         check_menu_ranges();
+        check_calibrate_apply();
         check_texts();
         check_languages();
         check_save_message();

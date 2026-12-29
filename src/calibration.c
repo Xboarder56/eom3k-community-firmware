@@ -278,6 +278,8 @@ static bool apply_scale_run(void) {
 // A plain run's result, from the page or a client: the suggested limit becomes the Arousal Limit.
 static bool apply_limit(void) {
     if (scale_run || cal.phase != CALIBRATE_RESULT) return false;
+    // With Limit Scaling on since the run, the saved limit no longer is in today's counts.
+    if (Config.cal_enabled) return false;
     int limit = cal.result.suggested;
     ESP_LOGI(
         TAG, "Calibration applied: Arousal Limit %d -> %d", Config.sensitivity_threshold, limit
@@ -341,8 +343,7 @@ static void take_request(void) {
         }
         break;
     case CALIBRATION_REQUEST_APPLY_LIMIT:
-        // With Limit Scaling on since the run, the saved limit no longer is in today's counts.
-        if (Config.cal_enabled || control_lock_is_locked() || update_mode_active()) break;
+        if (control_lock_is_locked() || update_mode_active()) break;
         if (calibrate_suggests(&cal, limit) && apply_limit()) {
             ui_open_page(&PAGE_EDGING_STATS, NULL);
             ui_toast(_("Arousal Limit set to %d."), limit);

@@ -434,7 +434,8 @@ BACK leaves at any step and changes nothing. The screens are:
 5. **Result.** Turn the knob to see the whole list. "Suggested limit" is the new value and
    "Limit now" is the current one. **APPLY** sets and saves the suggested limit, and takes you
    back to Edging Settings with the message "Arousal Limit set to *N*." BACK keeps your current
-   limit.
+   limit. If Limit Scaling was turned on since the measurement, APPLY changes nothing and says so: calibrate
+   again.
 
 Warnings that may appear on the result screen:
 

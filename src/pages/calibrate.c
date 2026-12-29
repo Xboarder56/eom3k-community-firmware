@@ -489,6 +489,10 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
             if (calibration_apply()) {
                 leave(true);
                 ui_toast(_("Arousal Limit set to %d."), limit);
+            } else if (Config.cal_enabled) {
+                // From the web page or an app since the run: this result is of no use any more.
+                leave(false);
+                ui_toast("%s", _("Limit Scaling is on.\nCalibrate again."));
             }
         }
         break;
