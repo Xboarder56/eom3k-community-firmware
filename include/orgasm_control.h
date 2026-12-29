@@ -167,6 +167,16 @@ void orgasm_control_report_speed(void);
  */
 void orgasm_control_stop_before_wait(void);
 /**
+ * While the main task waits for a toy or searches the accessory port, no control step runs: until the
+ * hold ends, nothing starts the motor, automatic mode or plugin control, whoever asks (a client, a
+ * plugin on its own task). A stop, a speed of 0 and manual mode work as always. It stops nothing
+ * itself: what runs must be stopped after it began. Set on the main task only
+ * (system/accessory_link.c).
+ */
+void orgasm_control_hold_starts(bool hold);
+/** Any task; a plain read. */
+bool orgasm_control_starts_held(void);
+/**
  * Speeds set by hand since power-on (orgasm_control_set_motor_speed: the knob, STOP, a client's
  * setMotor, a menu), whoever set them. Any task; a plain read.
  */

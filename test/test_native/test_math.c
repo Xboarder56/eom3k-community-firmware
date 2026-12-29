@@ -898,6 +898,8 @@ void test_control_lock_held_by(void);
 void test_control_lock_snapshot_is_a_copy(void);
 void test_control_lock_publish_last_report_is_the_state(void);
 void test_control_lock_publish_once_when_unchanged(void);
+void test_motor_control_nothing_starts_while_the_main_task_waits(void);
+void test_motor_output_held_while_the_main_task_waits(void);
 void test_plugin_live_heap_floor(void);
 void test_plugin_live_codes(void);
 void test_plugin_live_box_normal_round(void);
@@ -1760,6 +1762,7 @@ int main(void) {
     RUN_TEST(test_motor_output_passes_speeds);
     RUN_TEST(test_motor_output_stop_has_the_last_word);
     RUN_TEST(test_motor_output_off_during_an_update);
+    RUN_TEST(test_motor_output_held_while_the_main_task_waits);
     RUN_TEST(test_motor_output_no_memory_no_pulses);
     RUN_TEST(test_motor_output_control_step_makes_late_edges);
     RUN_TEST(test_motor_output_stop_ends_the_pulses);
@@ -1791,6 +1794,8 @@ int main(void) {
     RUN_TEST(test_motor_control_accessory_alive);
     RUN_TEST(test_motor_control_accessory_release);
     RUN_TEST(test_motor_control_round_start);
+    RUN_TEST(test_motor_control_nothing_starts_while_the_main_task_waits);
     RUN_TEST(test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off);
+
     return UNITY_END();
 }

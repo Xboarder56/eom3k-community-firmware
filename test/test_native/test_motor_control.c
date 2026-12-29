@@ -573,3 +573,54 @@ void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void) {
     check_off();
     done();
 }
+
+// The main task waits for a toy or the accessory port (system/accessory_link.c): no control step runs.
+void test_motor_control_nothing_starts_while_the_main_task_waits(void) {
+    begin();
+    orgasm_control_set_output_mode(OC_AUTOMAITC_CONTROL);
+    steps(5);
+    TEST_ASSERT_TRUE(motor_test_out() > 0);
+    orgasm_control_hold_starts(true);
+    TEST_ASSERT_TRUE(motor_test_out() > 0); // it stops nothing by itself
+    TEST_ASSERT_TRUE(orgasm_control_session_running());
+    orgasm_control_stop_before_wait();
+    check_off();
+    TEST_ASSERT_EQUAL_INT(0, told);
+
+    // Everyone who can start something.
+    orgasm_control_set_motor_speed(120);
+    check_off();
+    orgasm_control_start_session(true);
+    TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, orgasm_control_get_output_mode());
+    orgasm_control_set_output_mode(OC_PLUGIN_CONTROL);
+    TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, orgasm_control_get_output_mode());
+    TEST_ASSERT_FALSE(orgasm_control_start_automatic_control());
+    TEST_ASSERT_FALSE(orgasm_control_request_plugin_control("a", &a));
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_NOT_HOLDER, orgasm_control_set_motor_speed_direct(&a, 120));
+    TEST_ASSERT_FALSE(orgasm_control_set_motor_pulse("a", &a, 60, 50));
+    check_off();
+    TEST_ASSERT_FALSE(orgasm_control_session_running());
+
+    // The wait is over: nothing of it was kept for now.
+    TEST_ASSERT_EQUAL_UINT8(0, orgasm_control_get_motor_speed());
+    orgasm_control_hold_starts(false);
+    steps(20);
+    check_off();
+    TEST_ASSERT_FALSE(orgasm_control_session_running());
+    orgasm_control_set_motor_speed(120);
+    steps(2);
+    TEST_ASSERT_EQUAL_UINT8(120, motor_test_out());
+
+    // A stop during the wait holds as always, and so do a 0 and manual mode.
+    orgasm_control_hold_starts(true);
+    orgasm_control_set_motor_speed(0);
+    check_off();
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    orgasm_control_stop();
+    orgasm_control_hold_starts(false);
+    steps(2);
+    TEST_ASSERT_TRUE(orgasm_control_stop_latched());
+    TEST_ASSERT_FALSE(orgasm_control_request_plugin_control("a", &a));
+    check_off();
+    done();
+}

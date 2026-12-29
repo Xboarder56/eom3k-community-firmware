@@ -11,6 +11,7 @@ static portMUX_TYPE motor_lock = portMUX_INITIALIZER_UNLOCKED;
 // Written with the lock held; one byte or word each, so they can be read without.
 static uint8_t motor_speed;
 static bool motor_stopped;
+static bool motor_held;
 static uint32_t pulse_set; // beats a minute << 8 | percent on, 0 without pulses
 
 // With the lock held only.
@@ -27,6 +28,10 @@ uint8_t motor_output_speed(void) {
 
 bool motor_output_stopped(void) {
     return __atomic_load_n(&motor_stopped, __ATOMIC_RELAXED);
+}
+
+bool motor_output_held(void) {
+    return __atomic_load_n(&motor_held, __ATOMIC_RELAXED);
 }
 
 motor_output_pulse_t motor_output_pulse(void) {
@@ -77,7 +82,7 @@ static void drive(bool also_unchanged) {
 }
 
 void motor_output_set(uint8_t speed) {
-    if (speed > 0 && (motor_stopped || update_mode_active())) speed = 0;
+    if (speed > 0 && (motor_stopped || motor_held || update_mode_active())) speed = 0;
     __atomic_store_n(&motor_speed, speed, __ATOMIC_RELAXED);
     drive(true);
 }
@@ -90,6 +95,10 @@ void motor_output_stop(void) {
 
 void motor_output_allow(void) {
     __atomic_store_n(&motor_stopped, false, __ATOMIC_RELAXED);
+}
+
+void motor_output_hold(bool held) {
+    __atomic_store_n(&motor_held, held, __ATOMIC_RELAXED);
 }
 
 // esp_timer task. However late it comes, it only does what the speed set says at that moment.

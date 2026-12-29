@@ -15,8 +15,9 @@ extern "C" {
  * Who may drive the motor, and at what speed, is worked out by the sources in orgasm_control.c: a
  * speed set by hand, the vibration mode, the plugin that has the motor, a mode change, a stop. They
  * do it with this module's lock held, so that "has this caller the motor?", its speed and the motor
- * itself are one step for every task. This module has the last word: while a stop holds, and during
- * a firmware update, nothing but 0 goes out, whoever asks.
+ * itself are one step for every task. This module has the last word: while a stop holds, while
+ * the main task waits for a connection (motor_output_hold) and during a firmware update, nothing but
+ * 0 goes out, whoever asks.
  *
  * Pulses (set_motor_pulse, util/motor_pulse.h) switch the output on and off on the way: on is the
  * speed set, off is 0. They can only interrupt a speed, never make one, so everything that stops or
@@ -55,6 +56,9 @@ motor_output_pulse_t motor_output_pulse(void);
 /** A stop holds: only 0 passes. Any task; a plain read. */
 bool motor_output_stopped(void);
 
+/** The main task waits, so no control step runs: nothing starts the motor. Any task; a plain read. */
+bool motor_output_held(void);
+
 /* ---- For the sources (orgasm_control.c) ---- */
 
 /**
@@ -64,7 +68,7 @@ bool motor_output_stopped(void);
 void motor_output_lock(void);
 void motor_output_unlock(void);
 
-/** Lock held. The motor's speed from now on; 0 while a stop holds or a firmware update runs. */
+/** Lock held. The motor's speed from now on; 0 while a stop or motor_output_hold() holds it, or an update runs. */
 void motor_output_set(uint8_t speed);
 
 /** Lock held. A stop: motor 0 now, no pulses, and nothing but 0 until motor_output_allow(). */
@@ -72,6 +76,9 @@ void motor_output_stop(void);
 
 /** Lock held. A user action has ended the stop. The motor stays at 0 until a source sets it. */
 void motor_output_allow(void);
+
+/** Lock held. From now on nothing but 0 goes out (true), or the end of that. Writes nothing itself. */
+void motor_output_hold(bool held);
 
 /** Not under the lock. What pulses need, made for the first one; false: no memory, no pulses. */
 bool motor_output_pulse_ready(void);

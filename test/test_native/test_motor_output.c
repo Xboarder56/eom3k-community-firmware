@@ -285,6 +285,30 @@ void test_motor_output_no_memory_no_pulses(void) {
     if (made != NULL) pulse_timer = made;
 }
 
+void test_motor_output_held_while_the_main_task_waits(void) {
+    allow();
+    set(100);
+    motor_output_lock();
+    motor_output_hold(true);
+    motor_output_unlock();
+    TEST_ASSERT_TRUE(motor_output_held());
+    TEST_ASSERT_EQUAL_UINT8(100, out); // it writes nothing itself
+    set(120);
+    TEST_ASSERT_EQUAL_UINT8(0, out);
+    TEST_ASSERT_EQUAL_UINT8(0, motor_output_speed());
+    stop();
+    allow(); // ends the stop, not the hold
+    set(120);
+    TEST_ASSERT_EQUAL_UINT8(0, out);
+    motor_output_lock();
+    motor_output_hold(false);
+    motor_output_unlock();
+    TEST_ASSERT_EQUAL_UINT8(0, out); // nothing comes back by itself
+    set(120);
+    TEST_ASSERT_EQUAL_UINT8(120, out);
+    set(0);
+}
+
 // The same device for test_motor_control.c: its clock, with the timer called when it is due, and
 // the motor.
 int64_t motor_test_clock(void) {
