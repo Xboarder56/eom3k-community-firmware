@@ -72,6 +72,8 @@ const button = (page, text) => box(page).locator('button', { hasText: new RegExp
 const drop = (page) => box(page).locator('.drop');
 const modal = (page) => page.locator('.modal');
 const toasts = async (page) => (await page.locator('.toast').allTextContents()).join(' | ');
+// A refused file: the box says why, under the file's name.
+const told = async (page) => (await drop(page).locator('[role=alert]').allTextContents()).join(' | ');
 async function until(fn, ms) {
   const t0 = Date.now();
   for (;;) {
@@ -313,8 +315,8 @@ test('refused: wrong files and the device\'s refusals', async () => {
   for (const [what, data, re] of cases) {
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
     await pick(page, data);
-    await until(async () => (await toasts(page)) !== '');
-    check('refused: ' + what, re.test(await toasts(page)) && !(await modal(page).count()), await toasts(page));
+    await until(async () => (await told(page)) !== '');
+    check('refused: ' + what, re.test(await told(page)) && !(await modal(page).count()) && (await toasts(page)) === '', [await told(page), await toasts(page)]);
   }
   for (const [what, on, off, re] of [
     ['a session', 'mode=auto', 'mode=manual&motor=0', /A session is running/],
@@ -324,8 +326,8 @@ test('refused: wrong files and the device\'s refusals', async () => {
     await dev.set(on);
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
     await pick(page, good);
-    await until(async () => (await toasts(page)) !== '');
-    check('refused: during ' + what, re.test(await toasts(page)), await toasts(page));
+    await until(async () => (await told(page)) !== '');
+    check('refused: during ' + what, re.test(await told(page)), await told(page));
     await dev.set(off);
   }
   check('refused: nothing was started', !(await sent(dev)).length && (await dev.state()).fwpieces === 0, await sent(dev));
@@ -459,20 +461,21 @@ test('box: dropped, the picker, two files, beside it, locked', async () => {
   const photo = path.join(dir, 'photo.jpg');
   fs.writeFileSync(good, firmware('2.1.4'));
   fs.writeFileSync(photo, Buffer.alloc(5000, 3));
-  const empty = async () => (await drop(page).innerText()) === 'Drop a file here or tap to choose';
+  const EMPTY = 'Drop a file here or click to choose';
+  const empty = async () => (await drop(page).innerText()) === EMPTY;
   const clean = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove()));
   check('box: empty', await empty(), await drop(page).innerText());
   await dropFiles(page, drop(page), [good, photo]);
-  check('box: two files: said, none taken', /Only one file at a time/.test(await toasts(page)) && !(await modal(page).count()) && await empty(), await toasts(page));
+  check('box: two files: said in the box, none taken', (await drop(page).innerText()) === 'Only one file at a time. None was taken.\n' + EMPTY && !(await modal(page).count()), await drop(page).innerText());
   await clean();
   await dropFiles(page, { x: 200, y: 500 }, [good]);
   check('box: beside it: the page stays, nothing asked', stays(page, dev.base + '/#device') && !(await modal(page).count()), page.url());
   await dropFiles(page, drop(page), [photo]);
-  check('box: the wrong kind: refused, and empty again', await until(async () => /not a firmware file/.test(await toasts(page))) && await until(empty), await toasts(page));
+  check('box: the wrong kind: the box says so and holds it no more', await until(async () => (await drop(page).innerText()) === 'photo.jpg\nThis is not a firmware file.\n' + EMPTY) && (await toasts(page)) === '', [await drop(page).innerText(), await toasts(page)]);
   await clean();
   await dev.set('lock=1');
   await dropFiles(page, drop(page), [good]);
-  check('box: locked: refused as before', await until(async () => /controls are locked\. Unlock them first/.test(await toasts(page))) && !(await modal(page).count()), await toasts(page));
+  check('box: locked: refused as before, said in the box', await until(async () => /controls are locked\. Unlock them first/.test(await told(page))) && !(await modal(page).count()), await told(page));
   await dev.set('lock=0');
   const picker = page.waitForEvent('filechooser', { timeout: 4000 });
   await drop(page).click();

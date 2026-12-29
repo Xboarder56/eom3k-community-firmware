@@ -71,6 +71,20 @@ const pagePlugins = {
   async install() {
     const file = this.file.files && this.file.files[0];
     if (!file) throw new Error('Choose a plugin file first.');
+    let name;
+    let bytes;
+    try {
+      [name, bytes] = await this.read(file);
+    } catch (e) {
+      // The file is wrong: the box says it and holds it no more.
+      this.drop.refuse(e.message, file.name);
+      return;
+    }
+    if (this.loaded(name) && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
+    await this.put(name, bytes);
+  },
+  // A chosen file's plugin name and bytes, or what is wrong with it.
+  async read(file) {
     if (file.size > PLUGIN_MAX) throw new DeviceError('too_large', fmtBytes(file.size) + ', the most is ' + fmtBytes(PLUGIN_MAX));
     if (!file.size) throw new Error('The file is empty.');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -78,14 +92,14 @@ const pagePlugins = {
     try {
       doc = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     } catch (e) {
-      throw new DeviceError('invalid_json', e.message);
+      // The parser's words help with a slip in a plugin, not with a photo.
+      throw /\.json$/i.test(file.name) ? new DeviceError('invalid_json', e.message) : new Error('This is not a plugin file.');
     }
     const name = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc.name : null;
     if (typeof name !== 'string' || !PLUGIN_NAME.test(name)) {
       throw new Error('The file has no valid "name" (1 to 32 letters, digits, - and _).');
     }
-    if (this.loaded(name) && !(await confirmDialog('Replace ' + name + '?', 'The new file replaces the installed one: at once if the device can load it now, otherwise at the next restart.', 'Replace'))) return;
-    await this.put(name, bytes);
+    return [name, bytes];
   },
   // The loaded plugin of this name (the card ignores letter case), if there is one; not one that is
   // removed and only runs until the restart: Update all must not bring that back.

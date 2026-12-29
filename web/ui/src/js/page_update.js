@@ -38,7 +38,11 @@ const fwUpdate = {
   build() {
     this.line = h('p.small', { role: 'status', hidden: true });
     this.bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Update' });
-    this.drop = dropBox('Firmware file', null, () => busy(this.file, () => this.open(), 'Install a file').then(() => this.drop.show()));
+    // A refusal is said in the box, under the file's name.
+    this.drop = dropBox('Firmware file', null, () => {
+      const name = (this.file.files[0] || {}).name;
+      return busy(this.file, () => this.open().then(() => this.drop.show(), (e) => this.drop.refuse(e.message, name)));
+    });
     this.file = this.drop.input;
     this.check = h('button', { type: 'button', text: 'Check for updates', onclick: (e) => busy(e.currentTarget, () => this.look(), 'Check for updates') });
     this.go = h('button.primary', { type: 'button', text: 'Update', hidden: true, onclick: (e) => busy(e.currentTarget, () => this.online(), 'Update') });

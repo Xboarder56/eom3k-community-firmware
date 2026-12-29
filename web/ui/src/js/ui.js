@@ -84,24 +84,34 @@ async function busy(btn, fn, what) {
 // ---- choosing a file ----
 
 /*
- * A box to drop a file on, or to tap for the browser's own picker: { el, input, show(), clear() }. The
- * input holds the file either way, over the whole box but unseen, so that the keyboard and screen
- * readers have it. picked: called after each choice; nothing else happens to the file here.
+ * A box to drop a file on, or to tap for the browser's own picker: { el, input, show(), clear(),
+ * refuse() }. The input holds the file either way, over the whole box but unseen, so that the keyboard
+ * and screen readers have it. picked: called after each choice; nothing else happens to the file here.
+ * With a file the box is a solid one ("has": a button after it shows only then, style.css).
  */
 function dropBox(label, attrs, picked) {
-  const text = h('span');
+  const text = h('span.drop-in');
   const input = h('input', Object.assign({ type: 'file', 'aria-label': label }, attrs));
   const box = {
     input,
-    el: h('label.drop', null, input, h('span.drop-in', null, text)),
-    show() {
+    el: h('label.drop', null, input, text),
+    // why: a refusal, which stays in the box until the next choice; name: of a file it holds no more.
+    show(why, name) {
       const f = input.files[0];
-      clear(text, f ? [h('b', { text: f.name }), ' ' + fmtBytes(f.size) + ' ', h('u', { text: 'change' })]
-        : [h('span.fine', { text: 'Drop a file here or tap to choose' }), h('span.coarse', { text: 'Tap to choose a file' })]);
+      box.el.classList.toggle('has', !!f);
+      clear(text, f || name ? h('b', { text: f ? f.name : name }) : null,
+        f ? h('span.small', null, fmtBytes(f.size) + ' ', h('u', { text: 'change' })) : null,
+        why ? h('span.small.danger-text', { role: 'alert', text: why }) : null,
+        f ? null : [h('span.fine', { text: 'Drop a file here or click to choose' }), h('span.coarse', { text: 'Tap to choose a file' })]);
     },
     clear() {
       input.value = '';
       box.show();
+    },
+    // The file is put down, and the box says why: a notice would go while the wrong file stayed.
+    refuse(why, name) {
+      input.value = '';
+      box.show(why, name);
     },
   };
   const chosen = () => {
@@ -110,7 +120,7 @@ function dropBox(label, attrs, picked) {
   };
   input.addEventListener('change', chosen);
   box.el.take = (files) => {
-    if (files.length > 1) return toast('Only one file at a time. None was taken.', 'error');
+    if (files.length > 1) return box.show('Only one file at a time. None was taken.');
     if (!files.length) return undefined;
     input.files = files;
     return chosen();
