@@ -4,7 +4,6 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "maus_bus.h"
-#include "orgasm_control.h"
 #include "system/event_manager.h"
 #include "tscode.h"
 #include "util/accessory_alive.h"
@@ -13,7 +12,8 @@
 static const char* TAG = "accessory_driver";
 static uint8_t last_speed;
 static accessory_halt_state_t halt_state;
-static bool alive_due; // the next speed takes a sign of life with it
+static bool alive_due;   // the next speed takes a sign of life with it
+static bool release_due; // the next 0 releases an accessory that stopped by itself
 
 static maus_bus_err_t
 _accessory_read(uint8_t address, uint8_t subaddress, uint8_t* data, size_t len) {
@@ -59,8 +59,7 @@ static void _device_speed_cb(
             size_t used = strlen(buffer);
             tscode_serialize_command(buffer + used, &cmd, sizeof(buffer) - used);
             // Behind the stop, never in front of it.
-            if (speed == 0 && _watches_link(device) &&
-                orgasm_control_get_output_mode() == OC_MANUAL_CONTROL) {
+            if (speed == 0 && release_due && _watches_link(device)) {
                 strcat(buffer, ACCESSORY_RELEASE_MESSAGE);
             }
 
@@ -103,6 +102,11 @@ static void _evt_speed_change(
 
     maus_bus_enumerate_devices(_device_speed_cb, &last_speed);
     alive_due = false;
+    release_due = false;
+}
+
+void accessory_driver_release(void) {
+    release_due = true;
 }
 
 // The address a registered device is spoken to at.

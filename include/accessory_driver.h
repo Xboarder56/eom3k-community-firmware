@@ -17,6 +17,12 @@ void accessory_driver_init(void);
  * to fall silent.
  */
 void accessory_driver_alive(uint8_t speed, uint32_t now_ms);
+/**
+ * The 0 that is reported next (EVT_SPEED_CHANGE) is a stop, or a 0 set by hand, in manual mode: an
+ * accessory that stopped by itself when the cable was out may take speeds again. Not for the 0 of a
+ * session's edge, nor for a plugin's: those start the motor again without the user.
+ */
+void accessory_driver_release(void);
 /** Halt every wired accessory, before an update. */
 accessory_halt_t accessory_driver_halt(void);
 /**

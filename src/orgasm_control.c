@@ -321,6 +321,9 @@ static void _report_speed_if_due(uint8_t speed) {
     bool due = speed_report_due;
     // Cleared before the report: a stop from here on asks again.
     if (due) speed_report_due = false;
+    // Due only after a stop, a 0 set by hand or a new accessory. Not in automatic mode or plugin
+    // control: the motor comes on again there by itself.
+    if (due && output_state.output_mode == OC_MANUAL_CONTROL) accessory_driver_release();
     if (due || speed != last_speed) _report_speed(speed);
 }
 
@@ -1302,6 +1305,7 @@ void orgasm_control_stop_before_wait(void) {
     // The lines above write the device's own motor; the others are told at the next control step,
     // which comes only after the wait. A menu calls this, so not from inside a plugin's handler.
     speed_report_due = false;
+    accessory_driver_release();
     _report_speed(0);
 }
 
@@ -1696,6 +1700,7 @@ static void _apply_stop(void) {
 
     // Tell the accessories even if the last speed they were sent was already 0.
     speed_report_due = false;
+    accessory_driver_release();
     _report_speed(0);
 
     orgasm_control_refresh_led();

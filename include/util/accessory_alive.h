@@ -21,8 +21,8 @@ extern "C" {
 #define ACCESSORY_WATCHES_LINK (1u << 16)
 #define ACCESSORY_ALIVE_EVERY_MS 1000
 #define ACCESSORY_ALIVE_MESSAGE "S900 \"5000\"\n"
-// After such a stop it takes no speed from the cable until this has come. It goes out behind a stop in
-// manual mode: a user's. An automatic session's stop at an edge must not let the next round start it.
+// After such a stop it takes no speed from the cable until this has come. It goes out behind a stop, or
+// a 0 set by hand. The 0 of an edge or of a plugin must not let the next round start it.
 #define ACCESSORY_RELEASE_MESSAGE "S900 \"0\"\n"
 // A transfer that takes this long: the bus hangs. Every try would hold up the control step.
 #define ACCESSORY_ALIVE_SLOW_MS 200

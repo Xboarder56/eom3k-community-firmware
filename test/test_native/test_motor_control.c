@@ -47,6 +47,8 @@ static uint8_t round_out;              // the motor when it came
 static void (*on_round)(void);
 static int alive_calls, alive_speed, alive_tells; // accessory_driver_alive: the last one's speed, and tells then
 static uint32_t alive_ms;
+static bool release_asked; // accessory_driver_release, for the next report
+static int releases;       // 0s reported with it
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
     if (event == EVT_SESSION_START) {
         sessions++;
@@ -63,6 +65,8 @@ void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) 
     if (event != EVT_SPEED_CHANGE) return;
     told = arg;
     tells++;
+    if (arg == 0 && release_asked) releases++;
+    release_asked = false;
 }
 
 void accessory_driver_alive(uint8_t speed, uint32_t now_ms) {
@@ -70,6 +74,10 @@ void accessory_driver_alive(uint8_t speed, uint32_t now_ms) {
     alive_speed = speed;
     alive_ms = now_ms;
     alive_tells = tells;
+}
+
+void accessory_driver_release(void) {
+    release_asked = true;
 }
 
 // Not under test here.
@@ -428,6 +436,55 @@ void test_motor_control_accessory_alive(void) {
     steps(50);
     TEST_ASSERT_EQUAL_INT_MESSAGE(calls + 50, alive_calls, "a plugin has the motor");
     TEST_ASSERT_EQUAL_INT(70, alive_speed);
+    done();
+}
+
+// A wired accessory that stopped by itself when its cable was out takes speeds again only after a stop or
+// a 0 set by hand: not after the 0 of an edge, nor after a plugin's that gives the motor back and starts
+// automatic mode later.
+void test_motor_control_accessory_release(void) {
+    begin();
+    orgasm_control_start_session(false);
+    steps(50);
+    TEST_ASSERT_TRUE(told > 0);
+    releases = 0;
+    output_state.control_state = OC_STATE_COOLDOWN; // as an edge leaves it
+    output_state.cooldown_start_ms = motor_test_clock() / 1000;
+    output_state.motor_speed = 0;
+    steps(10);
+    TEST_ASSERT_EQUAL_INT(0, told);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, releases, "an edge");
+
+    // 0 and the motor back in one handler, then its own start.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_OK, orgasm_control_set_motor_speed_direct(&a, 90));
+    steps(3);
+    TEST_ASSERT_EQUAL_INT(90, told);
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_OK, orgasm_control_set_motor_speed_direct(&a, 0));
+    TEST_ASSERT_TRUE(orgasm_control_release_plugin_control(&a));
+    steps(3);
+    TEST_ASSERT_EQUAL_INT(0, told);
+    TEST_ASSERT_TRUE(orgasm_control_start_automatic_control());
+    steps(50);
+    TEST_ASSERT_TRUE(told > 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, releases, "a plugin");
+
+    orgasm_control_stop();
+    steps(1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, releases, "STOP");
+    orgasm_control_stop(); // off already: pressed again, sent again
+    steps(1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, releases, "STOP again");
+    orgasm_control_user_input(STOP_INPUT_BUTTON, 0);
+    orgasm_control_set_motor_speed(80);
+    steps(2);
+    orgasm_control_set_motor_speed(0);
+    steps(2);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, releases, "the knob");
+    orgasm_control_set_motor_speed(80);
+    steps(2);
+    orgasm_control_stop_before_wait();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(4, releases, "a menu that waits");
     done();
 }
 

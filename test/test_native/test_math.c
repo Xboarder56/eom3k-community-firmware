@@ -854,6 +854,7 @@ void test_motor_control_toys_get_the_average(void);
 void test_motor_control_a_plugins_stop_in_a_control_step_counts(void);
 void test_motor_control_session_start(void);
 void test_motor_control_accessory_alive(void);
+void test_motor_control_accessory_release(void);
 void test_motor_control_round_start(void);
 void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void);
 void test_press_screen_same_screen_counts(void);
@@ -1786,6 +1787,7 @@ int main(void) {
     RUN_TEST(test_motor_control_a_plugins_stop_in_a_control_step_counts);
     RUN_TEST(test_motor_control_session_start);
     RUN_TEST(test_motor_control_accessory_alive);
+    RUN_TEST(test_motor_control_accessory_release);
     RUN_TEST(test_motor_control_round_start);
     RUN_TEST(test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off);
     return UNITY_END();

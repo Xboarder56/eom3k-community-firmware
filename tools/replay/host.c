@@ -93,6 +93,7 @@ static uint32_t mode_marker(int mode) {
 }
 
 void accessory_driver_alive(uint8_t speed, uint32_t now_ms) {}
+void accessory_driver_release(void) {}
 
 // The events a recording marks, as src/data_logger.c maps them.
 void event_manager_dispatch(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
