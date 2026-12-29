@@ -378,31 +378,33 @@ static void main_task(void* args) {
         }
         hal_task(NULL);
         ui_task(NULL);
-        // A stop from a client ends Calibrate's motor check as the device's STOP does (the
-        // motor is already off: the stop wrote 0 at once). One that ended a running session (as
-        // seen on this pass or the last; read before the count) is reported as EVT_USER_STOP,
-        // here and not by the command: resends find nothing running and are not reported.
+        // A stop ends Calibrate's motor check (the motor is already off: the stop wrote 0 at once).
+        // One from a client that ended a running session (as seen on this pass or the last; read
+        // before the count) is reported as EVT_USER_STOP, here and not by the command: resends find
+        // nothing running and are not reported. The STOP button knows whether something ran; with a
+        // client's stop in the same pass, one report says "button".
         bool running = orgasm_control_session_running();
         uint32_t stops, own_stops;
         orgasm_control_stop_counts(&stops, &own_stops);
         bool remote_stop = api_edging_take_remote_stop();
-        const char* stopped_by = "remote";
+        bool button_stop = ui_take_stop_button();
+        const char* stopped_by = button_stop ? "button" : "remote";
         if (stops != stops_seen) {
             // A stop the device made itself (a pressure sensor fault, the watchdog) is not a
-            // user's. Counted, not told by the last stop's cause, so a user's stop in the same
+            // client's. Counted, not told by the last stop's cause, so a client's stop in the same
             // pass as one of those (before or after it) is still reported. One for a phone that
             // was lost while it drove the motor is the device's own too, but reported, as "link"
             // (doc/BLE.md 10).
-            bool user_stop = stops - stops_seen > own_stops - own_stops_seen;
+            bool client_stop = stops - stops_seen > own_stops - own_stops_seen;
             stops_seen = stops;
             own_stops_seen = own_stops;
             calibration_stop_motor();
             bool phone_lost = show_stop_cause() == OC_STOP_PHONE_LOST;
-            if (phone_lost && !user_stop && !remote_stop) stopped_by = "link";
-            if ((was_running || running) && (user_stop || phone_lost)) remote_stop = true;
+            if (phone_lost && !client_stop && !remote_stop && !button_stop) stopped_by = "link";
+            if ((was_running || running) && (client_stop || phone_lost)) remote_stop = true;
         }
-        if (remote_stop) event_manager_dispatch(EVT_USER_STOP, (void*)stopped_by, 0);
-        was_running = running && !remote_stop;
+        if (remote_stop || button_stop) event_manager_dispatch(EVT_USER_STOP, (void*)stopped_by, 0);
+        was_running = running && !remote_stop && !button_stop;
         // Live readings to a phone, the lock release after a lost link, the status icon.
         phone_link_main_tick();
         // WiFi Setup: what its page asked for, its time limits, its network closed at every ending.

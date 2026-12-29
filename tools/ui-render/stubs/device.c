@@ -5,7 +5,7 @@
 #include "config.h"
 #include "host.h"
 #define OC int /* orgasm_output_mode_t, an enum: the same size as int */
-WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = s; }
+WEAK void orgasm_control_set_motor_speed(uint8_t s) { host_motor = host_stop_holds() ? 0 : s; }
 int host_toy, host_waits, host_wait_toy;
 char host_wait_text[257];
 const char* ui_toast_get_str(void);

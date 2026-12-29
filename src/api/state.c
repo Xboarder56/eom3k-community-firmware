@@ -102,7 +102,8 @@ static command_err_t cmd_get_state(cJSON* command, cJSON* response, websocket_cl
     } else {
         cJSON_AddNullToObject(response, "pluginControlBy");
     }
-    // A stop from a client holds: plugins cannot take the motor until a user action (2.1.1-dev.15).
+    // A stop (a client's, the STOP button) holds: plugins cannot take the motor until a user
+    // action (2.1.1-dev.15).
     cJSON_AddBoolToObject(response, "stopLatched", orgasm_control_stop_latched());
     // The pressure sensor gives no readings and the motor was stopped for it (2.1.3).
     cJSON_AddBoolToObject(response, "sensorFault", orgasm_control_sensor_fault());

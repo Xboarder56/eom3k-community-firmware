@@ -9,7 +9,7 @@ extern "C" {
 #include <stdint.h>
 
 /**
- * The user stop latch (WebSocket "stop", 2.1.1-dev.15): the rules only, kept apart from
+ * The user stop latch (WebSocket "stop" and the device's STOP button): the rules only, kept apart from
  * orgasm_control.c so that the native tests cover them. orgasm_control.c holds the one instance
  * under a lock and applies the stop itself.
  *
@@ -24,7 +24,7 @@ typedef enum {
     // A press of a device button that the screen acts on (any event of it), other than the STOP
     // button. Also a press that only dismisses a message or wakes the screen.
     STOP_INPUT_BUTTON,
-    // The device's STOP: MID on the main screen, also under a message. A stop never clears it.
+    // The device's STOP: MID on the main screen, also under a message. It latches, and never clears.
     STOP_INPUT_STOP_BUTTON,
     // A turn of the knob; value is the turn (encoder delta), and 0 clears nothing.
     STOP_INPUT_KNOB,

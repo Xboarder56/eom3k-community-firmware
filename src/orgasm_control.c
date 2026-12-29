@@ -121,7 +121,7 @@ static orgasm_control_sample_info_t sample_info = { .ctl = "resuming" };
 static const char* volatile denial_reason;
 
 /*
- * The user stop (WebSocket "stop"; doc/WebSocket.md). orgasm_control_stop() can run on any task
+ * The user stop (WebSocket "stop", doc/WebSocket.md, and the device's STOP button). It can run on any task
  * and never waits: it latches, then stops the motor at once with plain stores and one motor write.
  * The control task finishes the job at its next step (_apply_stop): the vibration mode is
  * stopped, the accessories and plugins are told, and from then on every step checks the latch.
@@ -134,8 +134,8 @@ static portMUX_TYPE stop_lock = portMUX_INITIALIZER_UNLOCKED;
 static stop_latch_t stop_latch = STOP_LATCH_INIT;
 // The last stop (stop_latch.seq) the control task has applied. Control task only.
 static uint32_t stop_applied_seq;
-// Under stop_lock: how many stops were the device's own, and the last of those stops' cause until
-// the main loop has taken it.
+// Under stop_lock: how many stops no client made (the device's own and its STOP button's), and the cause
+// of the device's own last one until the main loop has taken it.
 static uint32_t own_stops;
 static orgasm_stop_cause_t stop_cause;
 // Under stop_lock: the last stop's cause, whoever made it.
@@ -1502,13 +1502,12 @@ static void _stop(orgasm_stop_cause_t cause, const void* only_for) {
     portENTER_CRITICAL(&stop_lock);
     stop_latch_engage(&stop_latch);
     last_stop_cause = cause;
-    if (cause != OC_STOP_USER) {
-        own_stops++;
-        stop_cause = cause; // kept if a user stops too before the main loop has taken it
-    }
+    if (cause != OC_STOP_USER) own_stops++;
+    // Kept if a user stops too before the main loop has taken it.
+    if (cause != OC_STOP_USER && cause != OC_STOP_BUTTON) stop_cause = cause;
     portEXIT_CRITICAL(&stop_lock);
 
-    // What the device's STOP button does (manual mode, motor 0), with plain stores only: no
+    // Manual mode and motor 0, with plain stores only: no
     // events (plugin handlers run on the caller's task), no UI, no bus, no lock that the control
     // task or a plugin can hold for more than a few instructions (the motor's: a plugin's speed or
     // release is made before this, and undone by it, or refused). control_motor first, so a control
@@ -1639,7 +1638,7 @@ void orgasm_control_user_input(stop_input_t input, int value) {
  * is latched (a plugin call that raced the stop, a control step whose motor write raced it): the
  * latch is put back within one pass.
  *
- * Does what orgasm_control_set_output_mode(OC_MANUAL_CONTROL) and the STOP button do, whatever
+ * Does what orgasm_control_set_output_mode(OC_MANUAL_CONTROL) does, whatever
  * the mode was: the vibration mode (ramp, pattern, edging) is stopped, the motor written 0, and
  * EVT_SPEED_CHANGE 0 (accessories, Bluetooth driver plugins) and EVT_MODE_SET sent, here on the
  * control task. The recording carries on. If a user action ended the stop before this pass, the

@@ -65,7 +65,7 @@ static void _readings_text(json_text_t* text, void* arg) {
 
     // Everything around this is deprecated and should be moved into its own broadcast.
     json_text_string(text, "runMode", r->run_mode);
-    // A stop from a client holds (2.1.1-dev.15).
+    // A stop holds (2.1.1-dev.15; the device's STOP button too since 2.1.3).
     json_text_bool(text, "stopLatched", r->stop_latched);
 
     // Orgasm detection state

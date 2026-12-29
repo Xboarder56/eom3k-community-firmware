@@ -67,9 +67,9 @@ STOP sends `{"stop": true}` (firmware 2.1.1 and later, which list `stop` in
 out again by the device's control loop, and **held**: no automatic-mode step and no plugin can
 start the motor again until you do something yourself (press a button or turn the knob on the
 device, choose Automatic, or set a speed). The Live page says so while it holds
-(`stopLatched` in the readings). A recording keeps running. doc/WebSocket.md, "stop".
+(`stopLatched` in the readings), also after the device's own STOP button (since 2.1.3). A recording keeps running. doc/WebSocket.md, "stop".
 
-Older firmware gets `{"setMotor": 0}`, the same as the device's own stop button. Before the page
+Older firmware gets `{"setMotor": 0}`, as the device's own stop button works there. Before the page
 knows which firmware it talks to (just after connecting), it sends both in one frame.
 
 The page sends it at once, on its open connection, even while a download, an upload or a save is

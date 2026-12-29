@@ -21,6 +21,8 @@ void test_input_gate_a_lost_release_does_not_reach_the_next_push(void);
 void test_input_gate_stop_always_counts(void);
 void test_input_gate_a_push_under_way_at_a_stop_is_ignored(void);
 void test_input_gate_stop_held_across_a_stop_counts(void);
+void test_input_gate_the_stop_buttons_own_stop(void);
+void test_input_gate_stop_let_go_on_another_screen(void);
 void test_phone_frame_size(void);
 void test_phone_frame_encode_vectors(void);
 void test_phone_frame_decode_vectors(void);
@@ -862,6 +864,9 @@ void test_motor_control_accessory_alive(void);
 void test_motor_control_accessory_release(void);
 void test_motor_control_round_start(void);
 void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void);
+void test_motor_control_stop_button_holds(void);
+void test_motor_control_only_a_stop_holds(void);
+void test_motor_control_stop_button_keeps_the_devices_message(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -1763,6 +1768,8 @@ int main(void) {
     RUN_TEST(test_input_gate_stop_always_counts);
     RUN_TEST(test_input_gate_a_push_under_way_at_a_stop_is_ignored);
     RUN_TEST(test_input_gate_stop_held_across_a_stop_counts);
+    RUN_TEST(test_input_gate_the_stop_buttons_own_stop);
+    RUN_TEST(test_input_gate_stop_let_go_on_another_screen);
 
     // test_motor_output.c
     RUN_TEST(test_motor_output_passes_speeds);
@@ -1800,5 +1807,8 @@ int main(void) {
     RUN_TEST(test_motor_control_accessory_release);
     RUN_TEST(test_motor_control_round_start);
     RUN_TEST(test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off);
+    RUN_TEST(test_motor_control_stop_button_holds);
+    RUN_TEST(test_motor_control_only_a_stop_holds);
+    RUN_TEST(test_motor_control_stop_button_keeps_the_devices_message);
     return UNITY_END();
 }

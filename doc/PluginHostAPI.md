@@ -80,6 +80,13 @@ until it is released, lost (below) or the user or another plugin takes it:
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
 took the motor has it.
 
+**After a STOP nobody gets the motor.** The device's STOP button (since 2.1.3) and a client's `stop` hold:
+`request_motor_control`, `start_automatic_control` and `set_motor_speed` do nothing, with no error, until the
+user presses another button, turns the knob, or sets a mode or a speed. That is so in your `user_stop` and
+`mode_set` 0 handlers too, and for a `pluginEvent` from an app. So after asking for the motor look at
+`get_output_mode()`: `"manual"` means refused. End your session on `mode_set` 0. MANUAL, a 0 of the knob and a
+plugin that gives the motor back hold nothing.
+
 ## Raising the limit for a session (since 2.1.3)
 
 `set_arousal_threshold_offset(offset)` (`arousal:write`) moves the limit for this session. A raised limit

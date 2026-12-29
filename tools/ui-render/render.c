@@ -29,6 +29,7 @@
 #include "util/wifi_join.h"
 #include "ui/ui.h"
 #include "calibration.h"
+#include "orgasm_control.h"
 #include "config_defs.h"
 #include "system/plugin_update.h"
 #include "update_manager.h"
@@ -345,7 +346,7 @@ bool _config_defs(enum _config_def_operation op, cJSON* root, config_t* cfg, con
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config); Config.remote_update_url = (char*)REMOTE_UPDATE_URL; host_config_full = false;
-    host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1; host_pulse_bpm = 0;
+    host_stop_reset(); host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1; host_pulse_bpm = 0;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -405,7 +406,8 @@ static void pass_all(enum walk_mode md, const char* set) {
 /* STOP (MID on the main screen) stops the motor as it goes down, however long it is held (the HAL
  * sends DOWN, then PRESS up to half a second, HOLD after that, nothing for a very short tap), also
  * with a message on screen, and once stopped it stays so through the rest of the push. The motor is
- * off before the mode changes: plugins hear of that first, and one may take its time. */
+ * off before any plugin hears of it (orgasm_control_stop_for; not a change of mode first, which they
+ * all hear of before it returns). */
 static void check_stop_button(void) {
     static const int rest[] = { -1, EOM_HAL_BUTTON_PRESS, EOM_HAL_BUTTON_HOLD };
     static const char* rest_name[] = { "a very short tap", "a press", "a hold" };
@@ -417,7 +419,7 @@ static void check_stop_button(void) {
             run_ms(50);
             host_mode = 1; host_motor = 200; host_mode_motor = -1;
             host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN);
-            if (host_mode_motor != 0) PROBLEM("STOP: the motor is at %d when the mode changes (-1: it does not)", host_mode_motor);
+            if (host_mode_motor > 0) PROBLEM("STOP: the motor is at %d when the mode changes", host_mode_motor);
             bool at_once = host_mode == 0 && host_motor == 0;
             run_ms(80);
             if (rest[i] >= 0) host_button_cb(EOM_HAL_BUTTON_MID, (eom_hal_button_event_t)rest[i]);
@@ -522,6 +524,75 @@ static void check_dark_grab(void) {
     if (control_lock_is_locked()) PROBLEM("dark screen: BACK and OK held for 5 s do not unlock");
     if (host_mode || uitest_current_menu()) PROBLEM("dark screen: unlocking does something else too");
     control_lock_release();
+    reset_device();
+}
+/* STOP holds the motor off, as a client's "stop" does: plugins are refused until the user presses another
+ * button or turns the knob, which does its job at the first go. Only STOP does this. */
+static void push_stop(eom_hal_button_event_t end) {
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_MID;
+    if (host_plugin_takes()) PROBLEM("STOP: a plugin gets the motor as the button goes down");
+    run_ms(80);
+    host_button_cb(EOM_HAL_BUTTON_MID, end); host_buttons = 0;
+    pass();
+    if (host_plugin_takes()) PROBLEM("STOP: a plugin gets the motor when the button is let go");
+}
+static void check_stop_holds(void) {
+    static const eom_hal_button_t bs[] = { EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_MENU, 0 };
+    static const char* does[] = { "AUTO", "BACK", "MENU", "the knob" };
+    ui_take_stop_button();
+    for (int i = 0; i < 4; i++) for (int runs = 0; runs < 2; runs++) for (int how = 0; how < 4; how++) {
+        static const char* hows[] = { "", " (screen dark)", " (a message up)", " (held)" };
+        reset_device(); open_main_screen();
+        if (how == 1) go_dark();
+        if (how == 2) ui_toast("%s", "Message"); /* the release of STOP closes it */
+        host_mode = runs; host_motor = runs ? 200 : 0;
+        push_stop(how == 3 ? EOM_HAL_BUTTON_HOLD : EOM_HAL_BUTTON_PRESS);
+        if (host_stop_cause != OC_STOP_BUTTON) PROBLEM("STOP%s: the stop's cause is %d", hows[how], host_stop_cause);
+        if (ui_take_stop_button() != runs) PROBLEM("STOP%s with %s: %sreported", hows[how], runs ? "a session" : "nothing running", runs ? "not " : "");
+        if (ui_take_stop_button()) PROBLEM("STOP%s: reported twice", hows[how]);
+        if (runs && how == 0) { run_ms(60000); if (host_plugin_takes()) PROBLEM("STOP: a plugin gets the motor a minute later"); }
+        /* at once: the next pass */
+        if (bs[i]) click(bs[i]); else turn(3);
+        bool done = i == 0 ? host_mode == 1 : i == 3 ? host_motor > 0 && host_mode == 0 : uitest_current_menu() != NULL;
+        if (!done) PROBLEM("after STOP%s %s does nothing the first time", hows[how], does[i]);
+        if (host_stop_holds() || !host_plugin_takes()) PROBLEM("after STOP%s and %s plugins are still refused", hows[how], does[i]);
+    }
+
+    /* what is pressed or turned with STOP, or before it, does not end the hold */
+    reset_device(); open_main_screen(); host_mode = 1; host_motor = 200;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_OK; run_ms(50);
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons |= EOM_HAL_BUTTON_MID;
+    host_encoder_cb(5); /* read in the same pass */
+    if (host_motor || !host_stop_holds()) PROBLEM("a turn read together with STOP counts");
+    run_ms(80);
+    host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); host_buttons |= EOM_HAL_BUTTON_BACK; run_ms(50);
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_PRESS); host_buttons &= ~EOM_HAL_BUTTON_MID; run_ms(50);
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS); host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_PRESS); host_buttons = 0; run_ms(50);
+    if (host_plugin_takes() || host_motor || host_mode) PROBLEM("a button or a turn together with STOP ends its hold");
+    /* STOP again, and STOP while a client's stop holds: the hold stays */
+    push_stop(EOM_HAL_BUTTON_PRESS); push_stop(EOM_HAL_BUTTON_HOLD);
+    orgasm_control_user_input(STOP_INPUT_SET_MODE, 1); ui_take_stop_button();
+    orgasm_control_stop_for(OC_STOP_USER); run_ms(50);
+    push_stop(EOM_HAL_BUTTON_PRESS);
+    if (ui_take_stop_button()) PROBLEM("STOP while a client's stop holds is reported");
+
+    /* a press that only wakes the screen does not end it */
+    go_dark(); click(EOM_HAL_BUTTON_OK);
+    if (host_plugin_takes()) PROBLEM("a press that only wakes the screen ends the hold of STOP");
+
+    /* locked: STOP does nothing, as ever, and holds nothing */
+    reset_device(); open_main_screen(); host_mode = 1; host_motor = 200; control_lock_engage("test");
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); run_ms(80); host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_PRESS); run_ms(50);
+    if (host_mode != 1 || host_motor != 200 || host_stop_holds()) PROBLEM("locked: STOP does something");
+    control_lock_release();
+
+    /* MANUAL and the knob down to 0 hold nothing */
+    reset_device(); open_main_screen(); host_mode = 1; host_motor = 200;
+    click(EOM_HAL_BUTTON_OK);
+    if (host_mode != 0 || !host_plugin_takes()) PROBLEM("MANUAL keeps plugins from the motor");
+    reset_device(); open_main_screen(); host_motor = 10;
+    for (int i = 0; i < 20; i++) turn(-1);
+    if (host_motor != 0 || !host_plugin_takes()) PROBLEM("the knob at 0 keeps plugins from the motor");
     reset_device();
 }
 
@@ -1682,6 +1753,7 @@ int main(int argc, char** argv) {
         check_stop_button();
         check_press_screen();
         check_dark_grab();
+        check_stop_holds();
         check_idle_screen();
         check_sensor_fault();
         check_right_label();

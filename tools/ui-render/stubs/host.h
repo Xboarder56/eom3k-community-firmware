@@ -30,7 +30,11 @@ extern uint32_t host_phone_question; /* the phone that asks "Allow this phone?",
 extern int host_phone_answer;     /* what it was answered: 1 allowed, 0 refused, -1 nothing */
 extern int host_arousal;
 extern int host_mode;          /* orgasm_output_mode_t */
-extern int host_mode_motor;    /* the motor when the mode was last set, before the plugins hear of it */
+extern int host_mode_motor;    /* the motor when the mode was last set, before the plugins hear of it; -1: it was not */
+extern int host_stop_cause;    /* the last stop's (orgasm_stop_cause_t), -1: none */
+bool host_stop_holds(void);    /* a stop holds: plugins are kept from the motor */
+void host_stop_reset(void);
+bool host_plugin_takes(void);  /* a plugin asks for the motor and runs it at 200; false: refused, a stop holds */
 extern int host_knob_events, host_knob_steps; /* turns of the knob sent to the plugins (EVT_KNOB_TURN) */
 extern int host_pulse_bpm;     /* a plugin pulses the motor, 0: none */
 extern bool host_recording;

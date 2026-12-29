@@ -862,7 +862,8 @@ once. Use `stop` where `info.features` has `stop`.
 
 ### `stop`
 Stops everything, at once (2.1.1-dev.15; check `info.features` for `stop`): manual mode, motor 0,
-and automatic mode's ramp, pattern or cooldown ended, as the device's STOP button does. Unlike
+and automatic mode's ramp, pattern or cooldown ended. The device's STOP button makes the same stop, with
+the same hold (since 2.1.3; before, it held nothing). Unlike
 `setMotor` 0 it also holds: until a user action (below), the control loop keeps the motor at 0 on
 every step, and plugins cannot take the motor (`request_motor_control`, `start_automatic_control`
 and `set_motor_speed` do nothing; the first refusal after a stop is logged). Toys and
@@ -912,12 +913,14 @@ connection always run in the order sent.
 **What ends it** (`stopLatched` in `getState` and `readings` becomes `false`):
 - a press of any device button other than STOP, or a turn of the knob (one that moves it), while the
   buttons are not locked (`setLock`): someone is at the device. The STOP button itself does not end
-  it;
+  it, but begins it anew, and neither does a button or a turn that came together with STOP;
 - `setMode` to automatic or plugin control;
 - `setMotor` with a speed above 0.
 
 Nothing else ends it: not `setMode` manual, `setMotor` 0, `configSet`, `pluginEvent`, a plugin
-releasing motor control, or a reconnect. It is not saved: after a restart or a power cut the device
+releasing motor control, or a reconnect. So a `pluginEvent` that is to start the motor does nothing to it
+after a `stop` or the device's STOP button: send `setMode` or a `setMotor` above 0 first, if the user wants
+that. It is not saved: after a restart or a power cut the device
 starts as always, in manual mode with the motor off and nothing latched.
 
 **The device's own stops.** The device stops the motor in the same way, with the same hold
@@ -1001,7 +1004,7 @@ by one client also resets it for every other.
 |pluginControl|Boolean|A plugin holds motor control|
 |plugins|Array|Since 2.1.1 (feature `statePlugins`): the names of the plugins loaded, in load order, as `pluginList` gives them; at most 16, and a name longer than 32 bytes is cut to 32 (never inside a UTF-8 character). `[]` when none. `pluginList` has them all, whole, with their details. Always present|
 |pluginControlBy|String or null|Since 2.1.1 (feature `statePlugins`): the name of the plugin that took the motor with `request_motor_control`, cut as in `plugins`, while `pluginControl` is true. `null` when no plugin has the motor, and when plugin control was set another way (`setMode` `PLUGIN_CONTROL` from manual or automatic mode)|
-|stopLatched|Boolean|A `stop` holds: plugins cannot take the motor until a user action (2.1.1-dev.15; see `stop`)|
+|stopLatched|Boolean|A `stop` holds, or the device's STOP button (2.1.3+): plugins cannot take the motor until a user action (2.1.1-dev.15; see `stop`)|
 |sensorFault|Boolean|Since 2.1.3: the pressure sensor has given no reading for about 300 ms and the motor was stopped for it (event `sensor_fault`); `false` again after about 1 s of good readings. `pressure` is then the last good reading|
 |recording|Boolean|An SD-card recording (CSV) is running (since 2.1.1, feature `recordingState`)|
 |recordingDropped|Numeric|Since 2.1.1 (feature `recordingControl`): rows the running recording has lost, or else the last one since power-on, because the SD card fell more than about 1.3 s (at 100 Hz; 3.8 s at the usual 34 Hz) behind. Normally 0. A lost row's events and marks go into the next row, so the file shows a gap in `millis` but no lost event.|
@@ -1715,7 +1718,7 @@ as many of them as the rate it asked for allows (15 a second unless it asked for
 |detectState|String|State of the orgasm detector|
 |detectBaseline|Numeric|The detector's resting pressure|
 |detectPeakCount, detectSustainedMs, detectLastIntervalMs|Numeric|The detector's count of rhythmic peaks, time in a sustained clench, and time between the last two peaks|
-|stopLatched|Boolean|A `stop` holds (2.1.1-dev.15, `info.features` has `stop`; see `stop`)|
+|stopLatched|Boolean|A `stop` holds, or the device's STOP button (2.1.3+) (2.1.1-dev.15, `info.features` has `stop`; see `stop`)|
 
 Since 2.1.1 (check `info.features` for `readingsFull`), every frame also says which control
 sample it is and carries the rest of what a row of an SD-card recording holds:

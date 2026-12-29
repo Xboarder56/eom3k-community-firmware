@@ -84,8 +84,8 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
   did not stop the motor.
   - **The STOP button works on the main screen, and not while the controls are locked.** To unlock, hold the
     left and right button for 5 seconds.
-- Safety: STOP on the device switches the motor off first, however long a plugin then takes. (not tried on a
-  device)
+- Safety: STOP on the device switches the motor off at once, and no plugin can start it again until you press
+  another button or turn the knob. (not tried on a device)
 - Safety: APPLY in Calibrate Limit refuses a limit measured before Limit Scaling was turned on. (not tried on a
   device)
 - Safety: toys with two motors (Lovense Edge and Nora, sometimes Max) could keep one running after STOP.

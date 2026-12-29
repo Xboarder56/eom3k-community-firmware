@@ -79,3 +79,31 @@ void test_input_gate_stop_held_across_a_stop_counts(void) {
     TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 1, STOP, false, true));
     TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 1, STOP, true, true));
 }
+
+// STOP is a counted stop itself (orgasm_control_stop_for): what was down before it, or is read with it,
+// does not count, and the first push or turn after it does.
+void test_input_gate_the_stop_buttons_own_stop(void) {
+    input_gate_t gate = { 0 };
+    input_gate_polled(&gate, 3, 0);
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 3, OK, true, false));
+    input_gate_polled(&gate, 3, OK);
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 3, STOP, true, true));
+    input_gate_stop_button(&gate); // and the count goes to 4
+    TEST_ASSERT_TRUE(input_gate_turn_is_old(&gate, 4));
+    input_gate_polled(&gate, 4, OK | STOP);
+    // STOP let go: that is STOP's still, on whatever screen (not a button that ends the hold).
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 4, STOP, false, true));
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 4, OK, false, false));
+    input_gate_polled(&gate, 4, 0);
+    TEST_ASSERT_FALSE(input_gate_turn_is_old(&gate, 4));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 4, OK, true, false));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 4, OK, false, false));
+}
+void test_input_gate_stop_let_go_on_another_screen(void) {
+    input_gate_t gate = { 0 };
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, STOP, true, true));
+    input_gate_stop_button(&gate);
+    input_gate_polled(&gate, 1, STOP);
+    // A menu or a page has opened meanwhile: the same button is no STOP there.
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 1, STOP, false, false));
+}

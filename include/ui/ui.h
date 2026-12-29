@@ -34,12 +34,18 @@ bool ui_menu_is_open(const ui_menu_t* menu);
 bool ui_input_is_open(const ui_input_t* input);
 void ui_reset_idle_timer(void);
 /**
- * The device's motor stop button (MID on the Edging Stats page): manual mode, motor 0. Called with
- * every event of the push: it stops as the button goes down, and again on the PRESS or HOLD only
- * if something runs by then (started meanwhile). A stop that ends a session sends EVT_USER_STOP.
+ * The device's motor stop button (MID on the Edging Stats page): the stop that WebSocket "stop" makes
+ * (orgasm_control_stop_for): manual mode, motor 0, and plugins kept from the motor until the user does
+ * something else. Called with every event of the push: it stops as the button goes down, and again on
+ * the PRESS or HOLD only if something runs by then (started meanwhile).
  * @return true if it wrote the stop.
  */
 bool ui_stop_button(eom_hal_button_event_t event);
+/**
+ * ui_stop_button() ended a running session since the last call (then cleared). Read by the main loop,
+ * which reports it as EVT_USER_STOP "button". Main task.
+ */
+bool ui_take_stop_button(void);
 /** The main loop has just read the knob and the buttons (eom_hal_tick). */
 void ui_inputs_polled(void);
 

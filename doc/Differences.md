@@ -53,6 +53,8 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
   as with STOP, in every mode, with a message; nothing restarts by itself. The same if something holds
   the device up for 5 seconds while the motor is on, and if the plugin that runs the motor is gone or keeps
   failing.
+* *2.1.3* STOP on the device keeps plugins from the motor until another button is pressed or the knob is turned,
+  as STOP on the web page does. Not yet tried on a device.
 * *2.1.3* STOP acts as the button goes down, however long it is held; in stock a push of more than half a
   second did nothing. Every stop is sent to toys and wired accessories again.
 * *2.1.3* The pause after a stop goes on through manual mode, so MANUAL and AUTO no longer start the motor

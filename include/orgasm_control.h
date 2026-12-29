@@ -167,7 +167,7 @@ void orgasm_control_report_speed(void);
  */
 void orgasm_control_stop_before_wait(void);
 /**
- * Speeds set by hand since power-on (orgasm_control_set_motor_speed: the knob, STOP, a client's
+ * Speeds set by hand since power-on (orgasm_control_set_motor_speed: the knob, a client's
  * setMotor, a menu), whoever set them. Any task; a plain read.
  */
 uint32_t orgasm_control_hand_speed_count(void);
@@ -263,16 +263,18 @@ size_t orgasm_control_get_pulse_owner(char* out, size_t out_size);
 bool orgasm_control_pulsed_by(const char* owner);
 
 /**
- * The user stop (WebSocket "stop"). Any task; never waits on anything. Latches, then sets manual
+ * The user stop (WebSocket "stop"; the device's STOP button makes the same one). Any task; never
+ * waits on anything. Latches, then sets manual
  * mode and writes motor 0 at once; the control task finishes it at its next pass (vibration mode
  * stopped, accessories and plugins told). While latched, every control step writes motor 0 and
  * plugins cannot take motor control, start automatic mode or set a speed. Not saved: a restart
  * starts unlatched. doc/WebSocket.md, "stop".
  */
 void orgasm_control_stop(void);
-/** Why the motor was stopped by orgasm_control_stop_for(). All but the first are the device's own. */
+/** Why the motor was stopped by orgasm_control_stop_for(). All but the first two are the device's own. */
 typedef enum {
-    OC_STOP_USER,         // orgasm_control_stop()
+    OC_STOP_USER,         // orgasm_control_stop(): a client's
+    OC_STOP_BUTTON,       // the device's STOP button (ui_stop_button)
     OC_STOP_SENSOR_FAULT, // no pressure readings (util/pressure_fault.h)
     OC_STOP_WATCHDOG,     // no control step for 5 s with the motor on (system/motor_watchdog.h)
     OC_STOP_PLUGIN_GONE,  // the plugin that had the motor is gone (orgasm_control_plugin_gone)
@@ -282,12 +284,13 @@ typedef enum {
     OC_STOP_PHONE_LOST,
 } orgasm_stop_cause_t;
 /**
- * The same stop for a reason of the device's own: it is not reported as a user's (EVT_USER_STOP),
- * and orgasm_control_take_stop_cause() gives the reason. Any task, never waits.
+ * The same stop for another cause than a client. For a reason of the device's own it is not reported as
+ * a user's (EVT_USER_STOP), and orgasm_control_take_stop_cause() gives the reason. Any task, never waits.
  */
 void orgasm_control_stop_for(orgasm_stop_cause_t cause);
 /**
- * Stops since power-on, and how many of them were the device's own; both of the same moment.
+ * Stops since power-on, and how many of them no client made (the device's own and its STOP button's);
+ * both of the same moment.
  */
 void orgasm_control_stop_counts(uint32_t* all, uint32_t* own);
 /** Stops since power-on. Any task; a plain read. */

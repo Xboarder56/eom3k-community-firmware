@@ -110,6 +110,15 @@ void ui_inputs_polled(void) {
     input_gate_polled(&input_gate, orgasm_control_stop_count(), eom_hal_get_button_state());
 }
 
+// STOP has ended a running session; see ui_take_stop_button.
+static bool stop_button_ended;
+
+bool ui_take_stop_button(void) {
+    bool ended = stop_button_ended;
+    stop_button_ended = false;
+    return ended;
+}
+
 bool ui_stop_button(eom_hal_button_event_t event) {
     input_gate_stop_button(&input_gate);
     // The HAL sends DOWN first, then PRESS (released within half a second), HOLD (still down after
@@ -117,12 +126,10 @@ bool ui_stop_button(eom_hal_button_event_t event) {
     bool running = orgasm_control_session_running();
     if (event != EOM_HAL_BUTTON_DOWN && !running) return false;
 
-    // The motor first: the change of mode runs every plugin's "mode_set" handler before it returns, and
-    // waits for a plugin that is busy on another task. Set again after it, as one may have taken the motor.
-    orgasm_control_set_motor_speed(0x00);
-    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-    orgasm_control_set_motor_speed(0x00);
-    if (running) event_manager_dispatch(EVT_USER_STOP, (void*)"button", 0);
+    // The same stop as a client's "stop". The motor first: it is off, and plugins are kept from it, when
+    // this returns. They hear of it later in this pass of the main loop, so none of them can hold it up.
+    orgasm_control_stop_for(OC_STOP_BUTTON);
+    if (running) stop_button_ended = true;
     return true;
 }
 
@@ -197,7 +204,7 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
     }
 
     // A press that wakes the screen only wakes it: no knob mark, no menu, no toast dismissed, and
-    // it does not count as someone at the device for a client's stop. The DOWN wakes the screen,
+    // it does not count as someone at the device, who ends a stop's hold. The DOWN wakes the screen,
     // so its PRESS or HOLD is swallowed as well. The motor stop is never swallowed.
     if (wake_press_swallow(
             &wake_press, (uint8_t)button, (wake_event_t)event, screen_off, is_stop_button(button),
@@ -214,7 +221,7 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
         return;
     }
 
-    // Someone is at the device: any press but STOP ends a stop from a client, so plugins may take
+    // Someone is at the device: any press but STOP ends the hold of a stop, so plugins may take
     // the motor again (doc/WebSocket.md, "stop"). Every event of the press, before anything acts
     // on it.
     orgasm_control_user_input(is_stop_button(button) ? STOP_INPUT_STOP_BUTTON : STOP_INPUT_BUTTON, 0);

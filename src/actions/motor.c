@@ -80,9 +80,9 @@ host_get_output_mode(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, 
 /**
  * Claim exclusive plugin control of the motor. While held, the firmware's
  * built-in auto-edging state machine stands down and set_motor_speed()
- * becomes effective. Does nothing while a user stop holds (WebSocket "stop", until the user
- * sets a mode or speed or uses the device's buttons or knob): get_output_mode() still says
- * "manual".
+ * becomes effective. Does nothing while a user stop holds (the device's STOP button since 2.1.3,
+ * WebSocket "stop"; until the user sets a mode or speed or uses another button or the knob):
+ * get_output_mode() still says "manual".
  *
  * @plugin request_motor_control
  * @module motor
@@ -145,7 +145,8 @@ static int host_release_motor_control(
  * Switch the device to automatic edging, for example to start another round after a plugin
  * held motor control. Releases plugin control and restarts the selected vibration mode from
  * its start speed. Refused while a firmware update is in progress, and while a user stop holds
- * (WebSocket "stop", until the user sets a mode or speed or uses the device's buttons or knob).
+ * (the device's STOP button since 2.1.3, WebSocket "stop"; until the user sets a mode or speed or
+ * uses another button or the knob).
  *
  * @plugin start_automatic_control
  * @module motor
@@ -173,7 +174,7 @@ static int host_start_automatic_control(
  * Directly set the motor speed. Only takes effect while this plugin holds
  * motor control via request_motor_control(); otherwise it is an error. A plugin that has lost the
  * motor (to the user or another plugin) gets the error once, then the call does nothing (since
- * 2.1.3). Does nothing, with no error, while a user stop holds (WebSocket "stop").
+ * 2.1.3). Does nothing, with no error, while a user stop holds (see request_motor_control).
  *
  * @plugin set_motor_speed
  * @module motor

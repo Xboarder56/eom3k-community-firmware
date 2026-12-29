@@ -60,6 +60,8 @@ the same settings, so a change in one shows in the other.
 
 **The middle button (STOP) on the main screen stops the motor**, as soon as it goes down and
 however long you hold it, even while a message is showing. The one exception is the controls lock, below. Other buttons only close the message.
+After STOP the motor stays off: no plugin can start it until you press another button or turn the knob (since
+2.1.3). That press or turn does its normal job, so AUTO starts automatic mode at once.
 Each press also sends toys and wired accessories a stop, even if the motor is off already (since
 2.1.3): if a toy keeps running, press STOP again.
 A button you catch together with STOP does nothing. Neither does one you let go after the screen has
@@ -248,8 +250,8 @@ and on a Wi-Fi network without a password anyone nearby. See
 
 **STOP on the page (or an app's `stop` command)** switches to manual mode, turns the motor off and
 **holds it off**: plugins cannot start the motor again until you do something yourself (press a
-button other than STOP or turn the knob on the device, choose Automatic, or set a speed). The
-device's own STOP button stops the motor but does not start a hold, nor end one. A recording keeps running. The hold is not saved:
+button other than STOP or turn the knob on the device, choose Automatic, or set a speed). Since 2.1.3 the
+device's own STOP button does the same. A recording keeps running. The hold is not saved:
 after a restart the device starts in manual mode with the motor off anyway.
 
 More about the page's STOP, and what it cannot do: [WebUI.md](WebUI.md#stop).

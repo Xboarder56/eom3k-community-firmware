@@ -49,7 +49,15 @@ static int alive_calls, alive_speed, alive_tells; // accessory_driver_alive: the
 static uint32_t alive_ms;
 static bool release_asked; // accessory_driver_release, for the next report
 static int releases;       // 0s reported with it
+static int modes, last_mode = -1;  // mode_set
+static void (*on_event)(const char* event, int arg); // a plugin that hears of a stop
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
+    if (on_event != NULL) on_event(event, arg);
+    if (event == EVT_MODE_SET) {
+        modes++;
+        last_mode = arg;
+        return;
+    }
     if (event == EVT_SESSION_START) {
         sessions++;
         last_session = arg;
@@ -211,11 +219,7 @@ void test_motor_control_every_stop_ends_pulses(void) {
             case 0: orgasm_control_stop(); break;
             case 1: orgasm_control_stop_for(OC_STOP_WATCHDOG); break;
             case 2: orgasm_control_stop_for(OC_STOP_PHONE_LOST); break;
-            case 3: // the device's STOP button
-                orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
-                TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
-                orgasm_control_set_motor_speed(0);
-                break;
+            case 3: orgasm_control_stop_for(OC_STOP_BUTTON); break; // the device's STOP button
             case 4: orgasm_control_set_output_mode(OC_MANUAL_CONTROL); break; // the MANUAL button
             case 5: orgasm_control_stop_before_wait(); break;                 // a menu that waits
             case 6: orgasm_control_plugin_gone(&a); break;
@@ -571,5 +575,133 @@ void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void) {
     orgasm_control_updateMotorSpeed();
     TEST_ASSERT_NULL(meanwhile);
     check_off();
+    done();
+}
+
+// ---- the device's STOP button (ui_stop_button in ui.c makes this stop) ----
+
+static bool plugin_gets_the_motor(void) {
+    bool got = orgasm_control_request_plugin_control("a", &a);
+    got |= orgasm_control_set_motor_speed_direct(&a, 150) == OC_PLUGIN_SPEED_OK;
+    got |= orgasm_control_start_automatic_control();
+    steps(1);
+    return got || motor_test_out() > 0 || output_state.output_mode != OC_MANUAL_CONTROL;
+}
+static int asked_at_mode, asked_at_speed;
+static void plugin_asks_when_it_hears(const char* event, int arg) {
+    if (arg != 0 || (event != EVT_MODE_SET && event != EVT_SPEED_CHANGE)) return;
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, motor_test_out(), "off before a plugin hears of the stop");
+    TEST_ASSERT_FALSE(orgasm_control_request_plugin_control("a", &a));
+    TEST_ASSERT_EQUAL_INT(OC_PLUGIN_SPEED_STOPPED, orgasm_control_set_motor_speed_direct(&a, 150));
+    TEST_ASSERT_FALSE(orgasm_control_start_automatic_control());
+    TEST_ASSERT_FALSE(orgasm_control_release_plugin_control(&a)); // it has nothing to give back
+    if (event == EVT_MODE_SET) asked_at_mode++;
+    if (event == EVT_SPEED_CHANGE) asked_at_speed++;
+}
+
+void test_motor_control_stop_button_holds(void) {
+    for (int from = 0; from < 3; from++) { // manual at a speed, automatic, a plugin
+        for (int end = 0; end < 4; end++) {
+            begin();
+            if (from == 0) orgasm_control_set_motor_speed(90);
+            if (from == 1) automatic();
+            if (from == 2) {
+                TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+                orgasm_control_set_motor_speed_direct(&a, 150);
+            }
+            steps(3);
+            TEST_ASSERT_TRUE(motor_test_out() > 0);
+            uint32_t all, own, all_after, own_after;
+            orgasm_control_stop_counts(&all, &own);
+            modes = releases = asked_at_mode = asked_at_speed = 0;
+            on_event = plugin_asks_when_it_hears;
+
+            orgasm_control_stop_for(OC_STOP_BUTTON);
+            // At once, before the control loop's next pass, and with no plugin asked.
+            TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+            TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, output_state.output_mode);
+            TEST_ASSERT_TRUE(orgasm_control_stop_latched());
+            TEST_ASSERT_EQUAL_INT(0, modes);
+            steps(1);
+            on_event = NULL;
+            // Then plugins, toys and accessories hear of it, once.
+            TEST_ASSERT_EQUAL_INT(1, asked_at_mode);
+            TEST_ASSERT_EQUAL_INT(1, asked_at_speed);
+            TEST_ASSERT_EQUAL_INT(1, modes);
+            TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, last_mode);
+            TEST_ASSERT_EQUAL_INT(0, told);
+            TEST_ASSERT_EQUAL_INT(1, releases); // as with every stop
+            // Counted, but not as a client's, and with nothing to say on the screen.
+            orgasm_control_stop_counts(&all_after, &own_after);
+            TEST_ASSERT_EQUAL_UINT32(all + 1, all_after);
+            TEST_ASSERT_EQUAL_UINT32(own + 1, own_after);
+            TEST_ASSERT_EQUAL_INT(OC_STOP_USER, orgasm_control_take_stop_cause());
+            TEST_ASSERT_EQUAL_INT(OC_STOP_BUTTON, orgasm_control_last_stop_cause());
+
+            // A plugin that keeps asking gets nothing, and neither the button's release nor another STOP
+            // changes that.
+            for (int i = 0; i < 50; i++) TEST_ASSERT_FALSE(plugin_gets_the_motor());
+            orgasm_control_user_input(STOP_INPUT_STOP_BUTTON, 0);
+            TEST_ASSERT_FALSE(plugin_gets_the_motor());
+            orgasm_control_stop_for(OC_STOP_BUTTON);
+            steps(1);
+            TEST_ASSERT_EQUAL_INT(2, modes); // told again: a toy may have missed the first
+            TEST_ASSERT_FALSE(plugin_gets_the_motor());
+
+            // The user's next action works at once, and ends it.
+            if (end == 0) {
+                orgasm_control_user_input(STOP_INPUT_BUTTON, 0);
+                orgasm_control_start_session(false);
+                TEST_ASSERT_EQUAL_INT(OC_AUTOMAITC_CONTROL, output_state.output_mode);
+                steps(5);
+                TEST_ASSERT_EQUAL_UINT8(200, motor_test_out());
+            } else if (end == 1) {
+                orgasm_control_user_input(STOP_INPUT_KNOB, 1);
+                orgasm_control_set_motor_speed(5);
+                TEST_ASSERT_EQUAL_UINT8(5, motor_test_out());
+            } else {
+                orgasm_control_user_input(end == 2 ? STOP_INPUT_BUTTON : STOP_INPUT_KNOB, -1);
+            }
+            TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+            TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+            done();
+        }
+    }
+}
+
+void test_motor_control_only_a_stop_holds(void) {
+    begin();
+    // A plugin's 0, and the motor given back.
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    orgasm_control_set_motor_speed_direct(&a, 0);
+    steps(2);
+    TEST_ASSERT_TRUE(orgasm_control_release_plugin_control(&a));
+    TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+    // The pause after a denial.
+    automatic();
+    output_state.control_state = OC_STATE_COOLDOWN;
+    output_state.cooldown_start_ms = (unsigned long)(motor_test_clock() / 1000);
+    output_state.motor_speed = 0;
+    steps(3);
+    TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+    TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+    // MANUAL, the knob down to 0, and a menu that waits.
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+    orgasm_control_set_motor_speed(0);
+    TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+    orgasm_control_stop_before_wait();
+    TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+    TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+    done();
+}
+
+// The device's own stop keeps its message if STOP is pressed before the main loop has shown it.
+void test_motor_control_stop_button_keeps_the_devices_message(void) {
+    begin();
+    orgasm_control_stop_for(OC_STOP_WATCHDOG);
+    orgasm_control_stop_for(OC_STOP_BUTTON);
+    TEST_ASSERT_EQUAL_INT(OC_STOP_WATCHDOG, orgasm_control_take_stop_cause());
+    TEST_ASSERT_EQUAL_INT(OC_STOP_USER, orgasm_control_take_stop_cause());
     done();
 }
