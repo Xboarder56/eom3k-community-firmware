@@ -315,5 +315,14 @@ jobs:
           REPLAY_PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules
         run: python3 tools/replay/test_web.py
 
+      # The bar, the theme and the colours of the replay next to the home page and phone control.
+      - name: The project's pages together, the built replay among them
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright
+          REPLAY_PAGE: ${{ runner.temp }}/replay-page/index.html
+        run: |
+          python3 tools/replay/web/build.py --quiet --out "$RUNNER_TEMP/replay-page"
+          node web/start/test.js
+
       - name: Tests of the publishing script (the feeds stay as they are)
         run: python3 tools/replay/test_pages.py

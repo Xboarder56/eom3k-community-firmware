@@ -9,7 +9,7 @@
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
 //   pagePlugins.build           no Install card, a note instead (and no Remove: pluginCfg.form)
 //   pageDevice.build            the Phone Link card
-// And in the top bar the page's name with a link to the site's start page (bleTop).
+// And at the top: the project site's bar on the start screen, else the page's own line (bleTop).
 
 const BLE_TEXT = {
   chooser: 'The browser could not open its list of Bluetooth devices',
@@ -48,28 +48,29 @@ calib.poll = function () {
 };
 
 
-// ---- the top bar: which page this is, and the way back to the start page ----
+// ---- the top: the site's bar on the start screen, the page's own top line with a device ----
 
 // Set by build_page.py --pages: --test and --version.
 const BLE_TEST = document.documentElement.dataset.channel === 'test';
 const BLE_VERSION = document.documentElement.dataset.version || '';
 
 const bleTop = {
+  built: false,
   build() {
+    this.built = true;
     setText($('.brand .b-long'), 'Edge-o-Matic phone control' + (BLE_TEST ? ', test version' : ''));
     setText($('.brand .b-short'), BLE_TEST ? 'Phone, test' : 'Phone control');
-    // On the project's site this page is at .../phone/ or .../phone/test/, next to .../start/. A
-    // copy opened from anywhere else has no start page.
-    const at = /^(.*)\/phone\/(test\/)?(index\.html)?$/.exec(location.pathname);
-    this.back = h('a.ble-back', { href: at ? at[1] + '/start/' : '#', 'aria-label': 'All pages', text: '\u2039 All pages' });
-    this.known = !!at;
-    $('header.top').insertBefore(this.back, $('.brand'));
+    siteBar.setTheme = (t) => setTheme(t, true);
   },
-  // Only while there is no device: with one connected a slip of the finger would leave the page,
-  // STOP and all, and an automatic session goes on without it.
+  // The bar (web/site) leads away from this page, so it is there only while there is no device: with one
+  // connected, or a lost link being taken up again, a slip of the finger would leave the page, STOP and
+  // all, and an automatic session goes on without it. A copy opened from anywhere but the project's site
+  // has no bar: it keeps its own top line.
   render(start) {
-    if (!this.back) this.build();
-    this.back.hidden = !start || !this.known;
+    if (!this.built) this.build();
+    const bar = start && siteBar.site !== null;
+    siteBar.show(bar);
+    $('header.top').hidden = bar;
   },
 };
 
@@ -86,6 +87,7 @@ function bleUnsupported() {
 
 const bleStart = {
   el: null,
+  left: false, // Disconnect was pressed: the start screen until there is a link again
   build() {
     this.msg = h('div.ble-msg', { role: 'status', 'aria-live': 'polite' });
     this.btn = h('button.primary.ble-connect', { type: 'button', text: 'Connect', onclick: () => this.connect() });
@@ -113,9 +115,15 @@ const bleStart = {
         ],
         h('p.small.muted', { text: BLE_TEXT.lease }),
         h('p.small.muted', { text: 'Downloading recordings and installing or removing plugins work ' + BLE_TEXT.wifiOnly }),
-        BLE_VERSION ? h('p.small.muted', { text: 'This page belongs to firmware ' + BLE_VERSION + '.' }) : null));
+        BLE_VERSION ? h('p.small.muted', { text: 'This page belongs to firmware ' + BLE_VERSION + '.' }) : null,
+        siteBar.site === null ? null : h('p.small.muted', null, 'Also on this site: ',
+          h('a', { href: siteBar.site + '/replay/', text: 'the replay' }), ', to try other settings on a CSV recording.')));
     document.body.insertBefore(this.el, $('#main'));
     conn.on('link', () => this.render());
+    conn.on('open', () => {
+      this.left = false;
+      this.render();
+    });
     if (!unsup && navigator.bluetooth.getAvailability) {
       navigator.bluetooth.getAvailability().then((ok) => {
         this.noRadio = !ok;
@@ -131,8 +139,13 @@ const bleStart = {
       this.render();
     });
   },
+  // Disconnect (the Device page).
+  leave() {
+    this.left = true;
+    conn.pause();
+  },
   shown() {
-    return !bleAvailable() || conn.state === 'idle' || (!everConnected && conn.state !== 'open');
+    return !bleAvailable() || conn.state === 'idle' || ((this.left || !everConnected) && conn.state !== 'open');
   },
   render() {
     if (!this.el) this.build();
@@ -232,7 +245,7 @@ const blePhoneCard = {
       this.facts,
       h('p.small.muted', { text: BLE_TEXT.lease }),
       h('div.row', null,
-        h('button.small', { type: 'button', text: 'Disconnect', onclick: () => conn.pause() }),
+        h('button.small', { type: 'button', text: 'Disconnect', onclick: () => bleStart.leave() }),
         h('button.small.danger', { type: 'button', text: 'Forget this device', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') })));
     root.insertBefore(this.card, root.firstChild ? root.firstChild.nextSibling : null);
     conn.on('state', () => this.render());

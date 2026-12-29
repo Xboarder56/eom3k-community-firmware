@@ -815,7 +815,12 @@ test('Bluetooth page: none of it', async () => {
   const { execFileSync } = require('child_process');
   const out = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'store_test-')), 'phone.html');
   execFileSync(process.env.PYTHON || 'python3', [path.join(UI, 'build_page.py'), '--quiet', '--pages', '--out', out]);
-  const html = fs.readFileSync(out, 'utf8');
+  // (The bar of the project's site has a link to the plugin repository, in its row and in its menu: a link asks
+  // for nothing until it is pressed. Those two are known; anything else of the list is not.)
+  const link = '<li><a href="https://github.com/Xboarder56/eom3k-community-plugins#readme">Plugins</a></li>';
+  const parts = fs.readFileSync(out, 'utf8').split(link);
+  const html = parts.join('');
+  check('Bluetooth page: the plugin repository is named by the two links of the site\'s bar only', parts.length === 3, parts.length);
   check('Bluetooth page: no list, no address, no fetch', !/Browse plugins|community-plugins|pluginStore|\bfetch\b/.test(html));
   check('Bluetooth page: still no network at all', /default-src 'none'[^"]*connect-src 'none'/.test(html));
 });

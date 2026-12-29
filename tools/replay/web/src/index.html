@@ -5,23 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Nothing leaves this page: the browser itself refuses every connection (connect-src 'none'),
      and there is nothing to load from elsewhere (default-src 'none'). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>Edge-o-Matic replay</title>
+<!--@theme-->
 <style>
+/*@font*/
 /*@style*/
+/*@bar-style*/
 </style>
 </head>
 <body>
 <a class="skip" href="#files">Skip to the recording</a>
+<!--@bar-->
 <header class="top">
   <div class="brand-row">
-    <div class="name-row">
-      <!-- ui.js: the way back, only on the project's site (.../replay/ and .../replay/test/). -->
-      <a class="back small" id="back" href="#" aria-label="All pages" hidden>&lsaquo; All pages</a>
-      <h1><span class="brand">Edge-o-Matic</span> replay</h1>
-    </div>
+    <h1><span class="brand">Edge-o-Matic</span> replay</h1>
     <p class="build small muted" id="version"></p>
   </div>
 </header>
@@ -30,7 +30,7 @@
   <!-- Shown until a recording is open: what the page is for, and the three steps. -->
   <section class="intro" id="intro" aria-labelledby="intro-title">
     <h2 id="intro-title">What would your device have done with other settings?</h2>
-    <p class="lede">Open a recording from the device's SD card. This page runs it through the firmware's own control code, checks that the replay matches what the device really did, and then lets you change settings and compare.</p>
+    <p class="lede">Open a CSV recording from the device's SD card. This page runs it through the firmware's own control code, checks that the replay matches what the device really did, and then lets you change settings and compare.</p>
     <ol class="steps">
       <li><b>Open a recording</b><span>A <code>log-….csv</code> from the SD card. Since firmware 2.1.3 it holds the settings too.</span></li>
       <li><b>Check the replay</b><span>A pass means the replay reproduces your recording row by row.</span></li>
@@ -126,7 +126,7 @@
           <span><i class="line" style="background:var(--c-limit)"></i>limit</span>
           <span><i class="line" style="background:var(--c-motor)"></i>motor</span>
           <span><i class="line thin" style="background:var(--c-recorded)"></i>as recorded</span>
-          <span><i class="dot" style="background:var(--c-stop)">S</i>stop</span>
+          <span><i class="dot stop" style="background:var(--c-stop)">S</i>stop</span>
           <span><i class="dot" style="background:var(--c-orgasm)">O</i>orgasm report</span>
           <span><i class="dot hollow">1</i>mark</span>
           <span><i class="tick"></i>clench start</span>
@@ -162,6 +162,8 @@
 </main>
 
 <footer class="small muted">
+  <!-- ui.js: only on the project's site. -->
+  <p id="other-tool" hidden>Also on this site: <a data-site href="../phone/">phone control over Bluetooth</a> (experimental).</p>
   <p>This page is the replay tool of the firmware's source tree (tools/replay, doc/Replay.md), with the control code compiled to WebAssembly. Built from firmware <code id="built-from"></code>, control code id <code id="control-id"></code>: a replay only answers for a device running that control code. The page of each firmware build is published with its update feed: /replay/ for the stable release, /replay/test/ for the newest test build.</p>
 </footer>
 

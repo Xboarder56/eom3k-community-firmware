@@ -203,7 +203,7 @@ var ReplayChart = (function () {
             text: get("--text"), muted: get("--muted"), grid: get("--c-grid"), surface: get("--surface"),
             pressure: get("--c-pressure"), baseline: get("--c-baseline"), arousal: get("--c-arousal"),
             limit: get("--c-limit"), motor: get("--c-motor"), recorded: get("--c-recorded"),
-            stop: get("--c-stop"), orgasm: get("--c-orgasm"), mark: get("--c-mark"), idle: get("--c-idle"),
+            stop: get("--c-stop"), stopInk: get("--c-stop-ink"), orgasm: get("--c-orgasm"), mark: get("--c-mark"), idle: get("--c-idle"),
             font: style.fontFamily,
         };
     };
@@ -513,7 +513,7 @@ var ReplayChart = (function () {
                 ctx.strokeStyle = colour;
                 ctx.lineWidth = 1.5;
                 ctx.stroke();
-                ctx.fillStyle = solid ? c.surface : c.text;
+                ctx.fillStyle = !solid ? c.text : name === "denial" ? c.stopInk : c.surface;
                 ctx.font = "bold 10px " + c.font;
                 ctx.fillText(letter, x, y + 0.5);
                 ctx.font = "11px " + c.font;

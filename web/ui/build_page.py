@@ -41,6 +41,8 @@ DEVICE_JS) and the check for a newer firmware are what in the firmware's page as
 page has them: the build fails if it names any other address or asks in another place (DEVICE_ADDRESSES,
 DEVICE_FETCHES), or if any of them reaches the Bluetooth page (PAGES_FORBIDDEN). With --pages, --version X names the
 firmware the page belongs to, on its start screen, and --test marks a test version (for /phone/test/).
+The Bluetooth page also gets the bar of the project's website (web/site/sitebar.py), which it shows on
+its start screen only (js/ble_ui.js, bleTop); the bar's font is inside the page.
 
 usage: build_page.py [--out DIR] [--no-minify] [--quiet] [--dev | --demo | --pages [--version X] [--test]]
 """
@@ -92,8 +94,13 @@ PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
 PAGES_CSS = "style_ble.css"
 PAGES_OUT = os.path.join(HERE, "dist", "phone", "index.html")
 PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
-# Web Bluetooth is not governed by connect-src: 'none' keeps the page from reaching any server.
-PAGES_CSP = DEMO_CSP
+# Web Bluetooth is not governed by connect-src: 'none' keeps the page from reaching any server. The font of
+# the site's bar is inside the page.
+PAGES_CSP = DEMO_CSP + "; font-src data:"
+# The site's bar (only for --pages): the page's name on it, and its place in the page.
+SITE = os.path.join(os.path.dirname(HERE), "site")
+PAGES_NAME, PAGES_NAME_TEST = "Phone control", "Phone, test"
+PAGES_BAR_BEFORE = '<header class="top">'
 
 # Budget for the gzipped page: so that it does not grow unnoticed. It is no limit of the device: the app
 # partition has room for more. But the device serves nobody else while it sends the page, for 2 seconds at
@@ -348,12 +355,31 @@ def check_pages(html):
         raise BuildError("the Bluetooth page is not as it should be: " + (", ".join(found) or "no BleConn"))
 
 
+def site_bar():
+    """web/site/sitebar.py. Only the Bluetooth build has the site's bar: nothing else asks for it."""
+    if SITE not in sys.path:
+        sys.path.insert(0, SITE)
+    import sitebar
+    return sitebar
+
+
+def add_site_bar(html, test):
+    """Put the site's bar in front of the page's own top line. Last, after check_pages: its links are the only
+    addresses in the Bluetooth page, and it may hold nothing that loads or runs."""
+    bar = minify_html(site_bar().bar(PAGES_NAME_TEST if test else PAGES_NAME, "../../start/" if test else "../start/"))
+    if re.search(r"<script|\bsrc\s*=|\bon\w+\s*=|<(?:link|img|iframe|object|embed|form)\b", bar, re.I):
+        raise BuildError("the site's bar may hold links and its own button only")
+    if html.count(PAGES_BAR_BEFORE) != 1:
+        raise BuildError("the Bluetooth build expects %r once in the page" % PAGES_BAR_BEFORE)
+    return html.replace(PAGES_BAR_BEFORE, bar + "\n" + PAGES_BAR_BEFORE)
+
+
 def build(minify=True, dev=False, pages=False):
     """Return (html bytes, gz bytes)."""
     html = _read(os.path.join(SRC, "index.html"))
     css = _read(os.path.join(SRC, "style.css"))
     if pages:
-        css += "\n" + _read(os.path.join(SRC, PAGES_CSS))
+        css += "\n" + _read(os.path.join(SRC, PAGES_CSS)) + "\n" + site_bar().css()
     names = JS_FILES
     if pages:
         names = [n for n in JS_FILES if n not in DEVICE_JS]
@@ -363,10 +389,15 @@ def build(minify=True, dev=False, pages=False):
     for name in names:
         text = strip_dev(_read(os.path.join(SRC, "js", name)), name, dev, pages)
         js_parts.append(minify_js(text, name) if minify else text)
+    if pages:  # before ble_ui.js, which uses it
+        text = site_bar().js()
+        js_parts.insert(names.index("ble_ui.js"), minify_js(text, "bar.js") if minify else text)
     js = "\n".join(js_parts)
     if minify:
         css = minify_css(css)
         html = minify_html(html)
+    if pages:  # after the minifier: the address of the font is no CSS to it
+        css = site_bar().font_css() + "\n" + css
     for marker in ("/*@CSS@*/", "/*@JS@*/"):
         if html.count(marker) != 1:
             raise BuildError(f"index.html must hold {marker} once")
@@ -429,7 +460,8 @@ def build_pages(minify=True, version="", test=False):
         attributes += ' data-version="%s"' % version
     if html.count('<html lang="en">') != 1:
         raise BuildError('the Bluetooth build expects <html lang="en"> once in the page')
-    data = html.replace('<html lang="en">', '<html lang="en"%s>' % attributes).encode("utf-8")
+    html = add_site_bar(html.replace('<html lang="en">', '<html lang="en"%s>' % attributes), test)
+    data = html.encode("utf-8")
     return data, len(gzip.compress(data, compresslevel=9, mtime=0))
 
 
