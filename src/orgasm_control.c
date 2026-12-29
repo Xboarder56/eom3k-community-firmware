@@ -1184,6 +1184,7 @@ bool orgasm_control_plugin_allowed(const char* what) {
 
 bool orgasm_control_start_automatic_control(void) {
     if (!orgasm_control_plugin_allowed("start_automatic_control")) return false;
+    if (motor_output_held()) return false; // before the pause is touched
     // A plugin that starts automatic mode has made its own rest: at once, without what is left of a
     // pause (_pause_left()).
     if (output_state.output_mode != OC_AUTOMAITC_CONTROL) {
@@ -1280,6 +1281,11 @@ void orgasm_control_set_motor_speed(uint8_t speed) {
         if (speed) return;
     }
     motor_output_lock();
+    if (speed > 0 && motor_output_held()) {
+        // Not kept for later either: the motor would start by itself once the wait is over.
+        motor_output_unlock();
+        return;
+    }
     hand_speeds++;
     output_state.motor_speed = speed;
     motor_output_set(speed);
@@ -1295,6 +1301,16 @@ uint32_t orgasm_control_hand_speed_count(void) {
 
 void orgasm_control_report_speed(void) {
     speed_report_due = true;
+}
+
+void orgasm_control_hold_starts(bool hold) {
+    motor_output_lock();
+    motor_output_hold(hold);
+    motor_output_unlock();
+}
+
+bool orgasm_control_starts_held(void) {
+    return motor_output_held();
 }
 
 void orgasm_control_stop_before_wait(void) {
@@ -1363,6 +1379,10 @@ static bool _change_mode(orgasm_output_mode_t mode, const char* owner, const voi
     name_cut(name, sizeof(name), owner);
     // Who has the motor is checked and changed in one step with the mode.
     motor_output_lock();
+    if (mode != OC_MANUAL_CONTROL && motor_output_held()) {
+        motor_output_unlock();
+        return false;
+    }
     if (caller != NULL &&
         (motor_output_stopped() || (mode == OC_MANUAL_CONTROL && !has_motor(caller)))) {
         motor_output_unlock();

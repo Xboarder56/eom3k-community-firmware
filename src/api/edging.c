@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "orgasm_control.h"
+#include "system/accessory_link.h"
 #include "system/motor_output.h"
 #include "system/phone_link.h"
 #include "system/websocket_handler.h"
@@ -35,6 +36,14 @@ static void _stop_wins(uint32_t stops_at_start) {
     }
 }
 
+// The main task connects a toy or searches the accessory port: no control step runs, so nothing may
+// start (orgasm_control_hold_starts). Before the command ends a stop's hold.
+static bool _starts_held(cJSON* response) {
+    if (!orgasm_control_starts_held()) return false;
+    websocket_add_error(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
+    return true;
+}
+
 static command_err_t
 cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (!cJSON_IsString(command) || command->valuestring == NULL) return CMD_ARG_ERR;
@@ -56,6 +65,7 @@ cmd_edging_set_mode(cJSON* command, cJSON* response, websocket_client_t* client)
     if (mode != _OC_MODE_ERROR) {
         uint32_t stops = orgasm_control_stop_count();
         if (_stopped_by_phone(response, client)) return CMD_FAIL;
+        if (mode != OC_MANUAL_CONTROL && _starts_held(response)) return CMD_FAIL;
         // Automatic or plugin control ends a stop (doc: "stop"); manual keeps it.
         orgasm_control_user_input(STOP_INPUT_SET_MODE, mode);
         if (mode == OC_AUTOMAITC_CONTROL) {
@@ -88,6 +98,7 @@ cmd_edging_set_motor(cJSON* command, cJSON* response, websocket_client_t* client
 
     uint32_t stops = orgasm_control_stop_count();
     if (_stopped_by_phone(response, client)) return CMD_FAIL;
+    if (speed > 0 && _starts_held(response)) return CMD_FAIL;
     // A speed above 0 ends a stop (doc: "stop"); 0 keeps it.
     orgasm_control_user_input(STOP_INPUT_SET_MOTOR, speed);
 

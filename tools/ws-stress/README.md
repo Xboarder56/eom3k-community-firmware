@@ -34,6 +34,9 @@ python3 ws_contract.py <device-ip> --recording                    # recordingSta
                                          #   recording already running only checks a start)
 python3 ws_contract.py <device-ip> --schema                       # configSchema against configList
                                          #   (read-only)
+python3 ws_contract.py <device-ip> --accessories                  # bluetoothScan, accessoryScan and
+                                         #   the rest: shapes and refusals, one short Bluetooth
+                                         #   search; connects nothing, needs no toy
 python3 ws_contract.py <device-ip> --serial                       # serialCmd and Remote Console
                                          #   (read-only; with Remote Console off it checks that
                                          #   every command is refused and that configSet cannot

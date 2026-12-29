@@ -453,7 +453,7 @@ an allow-list: a command added later is `not_over_ble` until it is added there.
 |---|---|---|
 | `stop` | yes | The Stop characteristic does the same without waiting |
 | `info`, `getState`, `time`, `setTime` | yes | The device has no time server without Wi-Fi: send `setTime` after connecting |
-| `setMotor`, `setMode` | yes | Start or end "the phone drives" (section 10) |
+| `setMotor`, `setMode` | yes | Start or end "the phone drives" (section 10). `busy` while the device connects a toy or searches the accessory port |
 | `streamEvents`, `streamReadings` | yes | Readings at most 2 Hz |
 | `resetDenials`, `mark`, `calibrate`, `recordingStart`, `recordingStop`, `logList` | yes | |
 | `configList`, `configSet`, `configSave`, `configSchema` | yes | `configList` about 1.9 KB; a `configSchema` page up to 3 KB; `configSave` takes up to 4 s to reply |
@@ -463,6 +463,7 @@ an allow-list: a command added later is `not_over_ble` until it is added there.
 | `restart` | yes | The link drops; the phone reconnects |
 | `serialCmd` | yes | Only while Remote Console is on, as on the WebSocket. Output is up to 3072 bytes before JSON escaping; a reply that ends up over 4096 bytes is answered `reply_too_large` |
 | `logGet`, `pluginInstall`, `pluginRemove`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` | no: `not_over_ble` | Use Wi-Fi |
+| `bluetoothScan`, `bluetoothConnect`, `bluetoothDisconnect`, `accessoryScan`, `accessoryConnect`, `accessoryList` | no: `not_over_ble` | Use Wi-Fi, or the device's menus |
 | `panicTest` (test builds only) | no: `not_over_ble` | |
 
 `configList` sends the Wi-Fi password, as on the WebSocket; here the link is encrypted and only

@@ -33,6 +33,7 @@
 #define __SEMVER_H
 #define __http_server_h
 #define __wifi_manager_h
+#define __system__accessory_link_h
 
 #include "config.h"
 #include "esp_err.h"
@@ -64,6 +65,7 @@ static int64_t fw_test_time(void) { return now_us; }
 static struct {
     int motor, mode;
     bool locked, recording, plugin_install, on_trial;
+    bool connecting; // an accessory, or a search for one
     int toys;            // connected
     bool toy_stays;      // will not disconnect
     bool bt;             // Bluetooth runs
@@ -85,6 +87,8 @@ static bool data_logger_file_open(void) { return dev.recording; }
 static void data_logger_stop_recording(void) { dev.recording = false; }
 static bool action_manager_live_busy(void) { return false; }
 bool api_plugin_install_active(void) { return dev.plugin_install; }
+static bool accessory_link_waits(void) { return dev.connecting; }
+#define ACCESSORY_LINK_WAITS_TEXT "connecting"
 static bool control_lock_is_locked(void) { return dev.locked; }
 static void event_manager_dispatch(const char* event, void* p, int arg) { dev.mode_events++; }
 
@@ -714,8 +718,8 @@ void test_firmware_update_two_clients(void) {
 }
 
 void test_firmware_update_refusals(void) {
-    static const char* const codes[] = { "locked", "session_active", "session_active", "recording_active", "busy", "not_confirmed" };
-    for (int i = 0; i < 6; i++) {
+    static const char* const codes[] = { "locked", "session_active", "session_active", "recording_active", "busy", "not_confirmed", "busy" };
+    for (int i = 0; i < 7; i++) {
         for (int how = 0; how < 3; how++) {
             _power_on();
             dev.locked = i == 0;
@@ -724,6 +728,7 @@ void test_firmware_update_refusals(void) {
             dev.recording = i == 3;
             dev.plugin_install = i == 4;
             dev.on_trial = i == 5;
+            dev.connecting = i == 6;
             dev.toys = 1;
             _send(&page, how ? "firmwareUpload" : "firmwareOnline", how ? _about_file(how == 2) : cJSON_CreateObject());
             CODE(codes[i]);

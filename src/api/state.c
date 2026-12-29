@@ -16,6 +16,7 @@
 #include "orgasm_detection.h"
 #include "system/motor_output.h"
 #include "system/sd_card_watch.h"
+#include "system/accessory_link.h"
 #include "system/action_manager.h"
 #include "system/diagnostics.h"
 #include "system/phone_link.h"
@@ -686,6 +687,11 @@ static const websocket_command_t cmd_calibrate_s = {
  * "starting": true and no name.
  */
 static command_err_t recording_request(bool start, cJSON* response) {
+    // It would wait for the control task in vain, and every client's stop with it.
+    if (accessory_link_waits()) {
+        websocket_add_error(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
+        return CMD_FAIL;
+    }
     data_logger_reply_t reply;
     data_logger_result_t result =
         data_logger_request(start, RECORDING_REQUEST_TIMEOUT_MS, &reply);

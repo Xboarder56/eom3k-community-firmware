@@ -18,6 +18,7 @@
 #include "host/ble_store.h"
 #include "host/util/util.h"
 #include <string.h>
+#include <strings.h>
 
 // util/ble_tx_retry.h keeps its own copy of these so the native tests need no NimBLE headers.
 _Static_assert(BLE_TX_RC_ENOMEM == BLE_HS_ENOMEM, "NimBLE renumbered BLE_HS_ENOMEM");
@@ -32,12 +33,15 @@ static const char* TAG = "plugin_driver";
 
 typedef struct {
     const peer_t* peer;
+    char address[PLUGIN_DRIVER_ADDRESS_LEN];
+    bool drop; // plugin_driver_request_disconnect: the plugin task ends the link
     char name[DEVICE_NAME_MAX];
     char plugin[DEVICE_NAME_MAX];
 } bound_device_t;
 
 static bound_device_t _devices[DEVICE_TABLE_SIZE];
 static SemaphoreHandle_t _devices_lock = NULL;
+static volatile bool _drops_asked = false; // some entry has `drop` set
 
 // Connection lifetime. The NimBLE host task only marks a disconnected peer and queues it here;
 // the plugin task fires the plugin's "disconnect" handler and frees the driver instance, the BLE
@@ -87,11 +91,22 @@ static void ctx_proc_done(ble_conn_ctx_t* ctx, ctx_proc_t proc) {
     if (last) free(ctx);
 }
 
+void plugin_driver_address(char out[PLUGIN_DRIVER_ADDRESS_LEN], const ble_addr_t* addr) {
+    // As it is commonly written: the highest byte first.
+    const uint8_t* v = addr->val;
+    snprintf(
+        out, PLUGIN_DRIVER_ADDRESS_LEN, "%02x:%02x:%02x:%02x:%02x:%02x", v[5], v[4], v[3], v[2], v[1],
+        v[0]
+    );
+}
+
 static void _device_bound(const peer_t* peer, const char* plugin) {
     if (_devices_lock == NULL || xSemaphoreTake(_devices_lock, pdMS_TO_TICKS(100)) != pdTRUE) return;
     for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
         if (_devices[i].peer == NULL) {
             _devices[i].peer = peer;
+            _devices[i].drop = false;
+            plugin_driver_address(_devices[i].address, &peer->addr);
             strlcpy(_devices[i].name, peer->name, DEVICE_NAME_MAX);
             strlcpy(_devices[i].plugin, plugin ? plugin : "", DEVICE_NAME_MAX);
             break;
@@ -124,6 +139,7 @@ void plugin_driver_list_devices(cJSON* array) {
         if (dev == NULL) break;
         cJSON_AddStringToObject(dev, "name", _devices[i].name);
         cJSON_AddStringToObject(dev, "plugin", _devices[i].plugin);
+        cJSON_AddStringToObject(dev, "address", _devices[i].address);
         cJSON_AddItemToArray(array, dev);
     }
     xSemaphoreGive(_devices_lock);
@@ -583,6 +599,8 @@ static bool try_claim(peer_t* peer) {
         // Register in global instance list
         mta_driver_instance_add(instance);
 
+        // The waiting is over but for this handler, which may take the motor.
+        orgasm_control_hold_starts(false);
         // Fire connect event
         dispatch_to(instance, "connect", 0);
         ctx->tell_speed = true;
@@ -723,6 +741,32 @@ void plugin_driver_disconnect_peer(peer_t* peer) {
     if (f.peer != NULL) ESP_LOGI(TAG, "disconnect: accessory already gone");
 }
 
+bool plugin_driver_request_disconnect(const char* address) {
+    bool found = false;
+    if (_devices_lock == NULL || xSemaphoreTake(_devices_lock, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+    for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
+        if (_devices[i].peer == NULL || strcasecmp(_devices[i].address, address) != 0) continue;
+        _devices[i].drop = found = true;
+    }
+    if (found) _drops_asked = true;
+    xSemaphoreGive(_devices_lock);
+    return found;
+}
+
+// Plugin task, which also releases the peers: none of these is freed before this returns.
+static void drop_asked(void) {
+    if (!_drops_asked || xSemaphoreTake(_devices_lock, 0) != pdTRUE) return;
+    peer_t* peers[DEVICE_TABLE_SIZE];
+    int count = 0;
+    _drops_asked = false;
+    for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
+        if (_devices[i].peer != NULL && _devices[i].drop) peers[count++] = (peer_t*)_devices[i].peer;
+        _devices[i].drop = false;
+    }
+    xSemaphoreGive(_devices_lock);
+    for (int i = 0; i < count; i++) plugin_driver_disconnect_peer(peers[i]);
+}
+
 static void ctx_start_op(ble_conn_ctx_t* ctx);
 static void rx_deliver_all(void);
 
@@ -766,6 +810,9 @@ static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
 void plugin_driver_tick(void) {
     // Connections that ended since the last tick: disconnect handlers, then free.
     release_disconnected();
+
+    // Devices a client wants disconnected (bluetoothDisconnect).
+    drop_asked();
 
     // A stop or a new mode, before anything the plugins send for the old one.
     deliver_notes();

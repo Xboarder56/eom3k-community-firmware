@@ -77,6 +77,10 @@ until it is released, lost (below) or the user or another plugin takes it:
   was pulsing, see `set_motor_pulse`). For any other
   it does nothing, with no error and no `mode_set` event. It never ends automatic mode.
 
+While the device connects a toy or searches the accessory port, `request_motor_control` and
+`start_automatic_control` do nothing: the control loop does not run then. Ask again later. The `connect` handler of
+the new toy comes after that, and may take the motor.
+
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
 took the motor has it.
 

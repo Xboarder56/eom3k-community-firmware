@@ -907,6 +907,29 @@ void test_control_lock_held_by(void);
 void test_control_lock_snapshot_is_a_copy(void);
 void test_control_lock_publish_last_report_is_the_state(void);
 void test_control_lock_publish_once_when_unchanged(void);
+// test_accessory_remote.c
+void test_accessory_remote_refusals(void);
+void test_accessory_remote_code_names(void);
+void test_accessory_remote_addresses(void);
+void test_accessory_remote_found_once_and_sixteen_at_most(void);
+void test_accessory_remote_a_search_from_start_to_end(void);
+void test_accessory_remote_asked_too_long_ago(void);
+void test_accessory_remote_the_list_is_forgotten(void);
+// test_accessory_link.c
+void test_accessory_link_search(void);
+void test_accessory_link_search_stop_and_start_in_one_pass(void);
+void test_accessory_link_what_ends_a_search(void);
+void test_accessory_link_the_menus_search(void);
+void test_accessory_link_connect(void);
+void test_accessory_link_a_plugin_may_take_the_motor_when_connected(void);
+void test_accessory_link_refused_by_command_and_again_by_the_main_task(void);
+void test_accessory_link_nothing_slips_in_before_the_wait(void);
+void test_accessory_link_the_main_task_was_held_up(void);
+void test_accessory_link_port(void);
+void test_accessory_link_is_it_still_there(void);
+void test_accessory_link_arguments_and_disconnect(void);
+void test_motor_control_nothing_starts_while_the_main_task_waits(void);
+void test_motor_output_held_while_the_main_task_waits(void);
 void test_plugin_live_heap_floor(void);
 void test_plugin_live_codes(void);
 void test_plugin_live_box_normal_round(void);
@@ -1775,6 +1798,7 @@ int main(void) {
     RUN_TEST(test_motor_output_passes_speeds);
     RUN_TEST(test_motor_output_stop_has_the_last_word);
     RUN_TEST(test_motor_output_off_during_an_update);
+    RUN_TEST(test_motor_output_held_while_the_main_task_waits);
     RUN_TEST(test_motor_output_no_memory_no_pulses);
     RUN_TEST(test_motor_output_control_step_makes_late_edges);
     RUN_TEST(test_motor_output_stop_ends_the_pulses);
@@ -1806,9 +1830,34 @@ int main(void) {
     RUN_TEST(test_motor_control_accessory_alive);
     RUN_TEST(test_motor_control_accessory_release);
     RUN_TEST(test_motor_control_round_start);
+    RUN_TEST(test_motor_control_nothing_starts_while_the_main_task_waits);
     RUN_TEST(test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off);
     RUN_TEST(test_motor_control_stop_button_holds);
     RUN_TEST(test_motor_control_only_a_stop_holds);
     RUN_TEST(test_motor_control_stop_button_keeps_the_devices_message);
+
+    // test_accessory_remote.c
+    RUN_TEST(test_accessory_remote_refusals);
+    RUN_TEST(test_accessory_remote_code_names);
+    RUN_TEST(test_accessory_remote_addresses);
+    RUN_TEST(test_accessory_remote_found_once_and_sixteen_at_most);
+    RUN_TEST(test_accessory_remote_a_search_from_start_to_end);
+    RUN_TEST(test_accessory_remote_asked_too_long_ago);
+    RUN_TEST(test_accessory_remote_the_list_is_forgotten);
+
+    // test_accessory_link.c
+    RUN_TEST(test_accessory_link_search);
+    RUN_TEST(test_accessory_link_search_stop_and_start_in_one_pass);
+    RUN_TEST(test_accessory_link_what_ends_a_search);
+    RUN_TEST(test_accessory_link_the_menus_search);
+    RUN_TEST(test_accessory_link_connect);
+    RUN_TEST(test_accessory_link_a_plugin_may_take_the_motor_when_connected);
+    RUN_TEST(test_accessory_link_refused_by_command_and_again_by_the_main_task);
+    RUN_TEST(test_accessory_link_nothing_slips_in_before_the_wait);
+    RUN_TEST(test_accessory_link_the_main_task_was_held_up);
+    RUN_TEST(test_accessory_link_port);
+    RUN_TEST(test_accessory_link_is_it_still_there);
+    RUN_TEST(test_accessory_link_arguments_and_disconnect);
+
     return UNITY_END();
 }

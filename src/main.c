@@ -17,6 +17,7 @@
 #include "system/websocket_handler.h"
 #include "polyfill.h"
 #include "actions/http.h"
+#include "system/accessory_link.h"
 #include "system/action_manager.h"
 #include "system/diagnostics.h"
 #include "data_logger.h"
@@ -415,6 +416,9 @@ static void main_task(void* args) {
         // (pluginInstall); a replaced plugin is freed once no other task is using it. It refuses
         // during an update itself.
         action_manager_poll();
+        // What a client asked for: a search or a connection. The control step does not run while one
+        // blocks, and nothing can start the motor (system/accessory_link.h).
+        accessory_link_poll();
         // An update asked for from the web page: what the main task does of it.
         api_firmware_tick();
         api_fsutils_tick();

@@ -14,6 +14,7 @@
 #include "eom-hal.h"
 #include "esp_log.h"
 #include "orgasm_control.h"
+#include "system/accessory_link.h"
 #include "system/action_manager.h"
 #include "system/motor_output.h"
 #include "system/plugin_config_remote.h"
@@ -71,6 +72,11 @@ static bool _refused(cJSON* response) {
     }
     if (eom_hal_get_sd_size_bytes() <= 0) {
         websocket_add_error(response, "No SD card", "no_sd");
+        return true;
+    }
+    // Its load would wait for the main task, and every client's stop with it.
+    if (accessory_link_waits()) {
+        websocket_add_error(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
         return true;
     }
     // The main task may still be reading a plugin file it was asked to load (only after a reply
@@ -571,6 +577,7 @@ cmd_plugin_config(cJSON* command, cJSON* response, websocket_client_t* client) {
         return _fail(response, "Out of memory", "no_memory");
     }
 
+    if (accessory_link_waits()) return _fail(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
     plugin_config_job_t* job = _config_job(name, false);
     if (job == NULL) return _fail(response, "Out of memory", "no_memory");
 
@@ -621,6 +628,7 @@ cmd_plugin_config_set(cJSON* command, cJSON* response, websocket_client_t* clien
         return _fail(response, "Out of memory", "no_memory");
     }
 
+    if (accessory_link_waits()) return _fail(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
     plugin_config_job_t* job = _config_job(name, true);
     if (job != NULL) job->values = cJSON_Duplicate(values, true);
     if (job == NULL || job->values == NULL) {

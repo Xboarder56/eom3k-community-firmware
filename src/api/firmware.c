@@ -22,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "orgasm_control.h"
+#include "system/accessory_link.h"
 #include "system/action_manager.h"
 #include "system/http_server.h"
 #include "system/websocket_handler.h"
@@ -156,6 +157,7 @@ static refusal_t _device_busy(void) {
     if (api_plugin_install_active() || action_manager_live_busy()) {
         return (refusal_t){ "busy", "A plugin is being installed" };
     }
+    if (accessory_link_waits()) return (refusal_t){ "busy", ACCESSORY_LINK_WAITS_TEXT };
     if (_on_trial()) {
         return (refusal_t){ "not_confirmed", "This firmware has only just started: wait 30 seconds" };
     }

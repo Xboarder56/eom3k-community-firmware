@@ -1,7 +1,7 @@
 #include "esp_log.h"
 #include "maus_bus.h"
 #include "menus/common.h"
-#include "orgasm_control.h"
+#include "system/accessory_link.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "ui/ui.h"
@@ -21,7 +21,7 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
         return;
     }
 
-    maus_bus_err_t err = maus_bus_register_device(address);
+    maus_bus_err_t err = accessory_link_port_connect(address);
 
     if (err == MAUS_BUS_NOT_SUPPORTED) {
         ui_toast("%s", _("Unsupported device."));
@@ -34,7 +34,6 @@ static void on_pair_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MEN
         return;
     }
 
-    orgasm_control_report_speed(); // it may be running still, from before
     ui_toast("Connected to: %s", device->product_name);
     ui_close_menu();
 }
@@ -50,13 +49,13 @@ static void on_scan_result(maus_bus_device_t* device, maus_bus_address_t address
 }
 
 static void on_scan_start(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
-    maus_bus_free_device_scan();
+    accessory_link_port_menu_begin();
     ui_menu_clear_at(m, 1);
     // The scan blocks this task: normally for a moment, but every address is waited for if the bus
     // hangs (about 6 s).
     menu_stop_before_wait();
     menu_toast_wait(_("Scanning for devices..."));
-    maus_bus_scan_bus_full(on_scan_result, (void*)m);
+    accessory_link_port_search(on_scan_result, (void*)m);
     ui_toast_clear();
 }
 
@@ -70,7 +69,7 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
 }
 
 static void on_close(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
-    maus_bus_free_device_scan();
+    accessory_link_port_menu_close();
 }
 
 DYNAMIC_MENU_BASE(ACCESSORY_PORT_MENU, "Accessory Port", on_open, .on_close = on_close);
