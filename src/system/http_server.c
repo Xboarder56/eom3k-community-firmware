@@ -1,6 +1,7 @@
 #include "system/http_server.h"
 #include "api/index.h"
 #include "config.h"
+#include "eom-hal.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "esp_https_server.h"
@@ -12,6 +13,7 @@
 #include "util/https_setup.h"
 #include "util/i18n.h"
 #include "util/idf_compat.h"
+#include <string.h>
 
 #define DEFAULT_CACERT_PATH "cert.pem"
 #define DEFAULT_PRVTKEY_PATH "key.pem"
@@ -86,6 +88,22 @@ bool http_server_ssl_files_ok(const char* cert_setting, const char* key_setting)
     if (!read_ssl_files(cert_setting, key_setting, &files)) return false;
     free_ssl_files(&files);
     return true;
+}
+
+// NULL and "" are the same, the default name.
+static bool same_name(const char* a, const char* b) {
+    return strcmp(a != NULL ? a : "", b != NULL ? b : "") == 0;
+}
+
+https_setup_drop_t
+http_server_ssl_change(bool on, const char* cert_setting, const char* key_setting) {
+    bool paths_change = !same_name(cert_setting, Config.ssl_cacert_path) ||
+                        !same_name(key_setting, Config.ssl_prvtkey_path);
+    if (!https_setup_must_check(Config.use_ssl, on, paths_change)) return HTTPS_SETUP_TAKE;
+    // No card: no files.
+    bool files_ok =
+        eom_hal_get_sd_size_bytes() > 0 && http_server_ssl_files_ok(cert_setting, key_setting);
+    return https_setup_check(Config.use_ssl, on, paths_change, files_ok);
 }
 
 // HTTPS with the settings of the plain server. ESP_ERR_NOT_FOUND: no usable certificate or key.

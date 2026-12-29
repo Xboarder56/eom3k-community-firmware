@@ -2,6 +2,8 @@
  * remote_update_url, the address firmware comes from: src/api/config.c (configSet) and src/actions/config.c
  * (a plugin's set_system_config) as they are, with what they call replaced. The console's command over the
  * WebSocket (serialCmd) is in test_console_policy.c: `config set` is on nobody's list there.
+ *
+ * And time_zone and use_ssl, which neither of the two takes as they come.
  */
 #define __native_stub_cJSON_h
 #define cJSON_GetObjectItem real_cJSON_GetObjectItem
@@ -52,7 +54,17 @@ static void websocket_add_error(cJSON* r, const char* message, const char* code)
 #define config_schema_count() 0
 #define config_text_write(...) true
 #define config_schema_get(i, config, item) false
-#define http_server_ssl_files_ok(cert, key) true
+// The check itself is in test_http_server.c. Here: what it is asked, and what follows from its answer.
+static struct { int asked; bool on; char cert[32], key[32]; https_setup_drop_t answer; } ssl;
+#define http_server_ssl_change test_ssl_change
+static https_setup_drop_t test_ssl_change(bool on, const char* cert, const char* key) {
+    ssl.asked++;
+    ssl.on = on;
+    snprintf(ssl.cert, sizeof(ssl.cert), "%s", cert != NULL ? cert : "(default)");
+    snprintf(ssl.key, sizeof(ssl.key), "%s", key != NULL ? key : "(default)");
+    return ssl.answer;
+}
+#define atob(text) (!strcmp(text, "true"))
 
 // What gets through to the settings.
 static cJSON* merged;
@@ -183,4 +195,77 @@ void test_update_address_plugins_never(void) {
     mta_plugin_t plugin = { 0, { "motor_max_speed", "90" } };
     TEST_ASSERT_EQUAL_INT(0, host_set_system_config(&plugin, NULL, NULL, 2));
     TEST_ASSERT_EQUAL_STRING("motor_max_speed", set_key);
+}
+
+static int _plugin_sets(const char* key, const char* value) {
+    mta_plugin_t plugin = { 0, { key, value } };
+    set_key[0] = '\0';
+    int result = host_set_system_config(&plugin, NULL, NULL, 2);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result < 0, plugin.raised, value);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(result < 0 ? "" : key, set_key, value);
+    return result;
+}
+
+void test_plugin_sets_time_zone_as_config_set_does(void) {
+    static const char* const bad[] = { "Europe/Berlin", "", "CET", "5" };
+    static const char* const good[] = { "UTC0", "CET-1CEST,M3.5.0,M10.5.0/3", "PST8PDT,M3.2.0,M11.1.0" };
+    for (size_t i = 0; i < 4; i++) {
+        // configSet refuses the same texts (cmd_config_set asks the same function).
+        TEST_ASSERT_FALSE_MESSAGE(wall_clock_tz_valid(bad[i]), bad[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, _plugin_sets("time_zone", bad[i]), bad[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, _plugin_sets("Time_Zone", bad[i]), bad[i]);
+    }
+    for (size_t i = 0; i < 3; i++) TEST_ASSERT_EQUAL_INT_MESSAGE(0, _plugin_sets("time_zone", good[i]), good[i]);
+}
+
+void test_plugin_sets_ssl_as_config_set_does(void) {
+    static const char* const keys[] = { "use_ssl", "USE_SSL", "ssl_cacert_path", "ssl_prvtkey_path" };
+    static char cert[] = "mine.pem";
+    Config.use_ssl = false;
+    Config.ssl_cacert_path = cert;
+    Config.ssl_prvtkey_path = NULL;
+    for (size_t i = 0; i < 4; i++) {
+        const char* value = i < 2 ? "true" : "other.pem";
+        memset(&ssl, 0, sizeof(ssl));
+        ssl.answer = i < 2 ? HTTPS_SETUP_DROP_SSL : HTTPS_SETUP_DROP_PATHS;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, _plugin_sets(keys[i], value), keys[i]);
+        TEST_ASSERT_EQUAL_INT(1, ssl.asked);
+        // As the settings would be: this one's new value, the others as they are.
+        TEST_ASSERT_EQUAL_INT_MESSAGE(i < 2, ssl.on, keys[i]);
+        TEST_ASSERT_EQUAL_STRING(i == 2 ? "other.pem" : "mine.pem", ssl.cert);
+        TEST_ASSERT_EQUAL_STRING(i == 3 ? "other.pem" : "(default)", ssl.key);
+        ssl.answer = HTTPS_SETUP_TAKE;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, _plugin_sets(keys[i], value), keys[i]);
+    }
+    // No other setting asks for the card.
+    ssl.asked = 0;
+    TEST_ASSERT_EQUAL_INT(0, _plugin_sets("motor_max_speed", "90"));
+    TEST_ASSERT_EQUAL_INT(0, ssl.asked);
+    Config.ssl_cacert_path = NULL;
+}
+
+void test_config_set_leaves_out_unusable_ssl(void) {
+    Config.use_ssl = false;
+    Config.ssl_cacert_path = Config.ssl_prvtkey_path = NULL;
+    memset(&ssl, 0, sizeof(ssl));
+    ssl.answer = HTTPS_SETUP_DROP_SSL;
+    _set(true, "{\"use_ssl\":true,\"ssl_cacert_path\":\"a.pem\",\"ssl_prvtkey_path\":null,\"motor_max_speed\":90}");
+    TEST_ASSERT_TRUE(ssl.on);
+    TEST_ASSERT_EQUAL_STRING("a.pem", ssl.cert);
+    TEST_ASSERT_EQUAL_STRING("(default)", ssl.key);
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(merged, "use_ssl"));
+    TEST_ASSERT_EQUAL_INT(3, cJSON_GetArraySize(merged));
+    cJSON* ignored = cJSON_GetObjectItem(reply, "ignored");
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(ignored));
+    TEST_ASSERT_EQUAL_STRING("use_ssl", cJSON_GetArrayItem(ignored, 0)->valuestring);
+
+    ssl.answer = HTTPS_SETUP_DROP_PATHS;
+    _set(true, "{\"ssl_cacert_path\":\"a.pem\",\"ssl_prvtkey_path\":\"b.pem\",\"motor_max_speed\":90}");
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(merged));
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(cJSON_GetObjectItem(reply, "ignored")));
+
+    ssl.answer = HTTPS_SETUP_TAKE;
+    _set(true, "{\"use_ssl\":true,\"motor_max_speed\":90}");
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(merged));
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(reply, "ignored"));
 }

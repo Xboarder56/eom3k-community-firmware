@@ -36,6 +36,8 @@ static size_t fs_read_file(const char* path, char** data) {
 #define esp_err_to_name http_server_test_err_name
 static const char* http_server_test_err_name(esp_err_t err) { return "error"; }
 
+static long long card_bytes = 1000;
+#define eom_hal_get_sd_size_bytes() card_bytes
 #include "../../src/system/http_server.c"
 
 #include <unity.h>
@@ -198,5 +200,35 @@ void test_http_server_ssl_files_by_name(void) {
     card[2].text = CERT;
     TEST_ASSERT_TRUE(http_server_ssl_files_ok("mine.pem", NULL));
     TEST_ASSERT_FALSE(http_server_ssl_files_ok(NULL, "mine.pem"));
+    setup(false, 80, NULL, NULL);
+}
+
+// What configSet and a plugin's set_system_config leave out (api/config.c, actions/config.c).
+void test_http_server_ssl_change(void) {
+    static char mine[] = "mine.pem";
+    setup(false, 80, NULL, NULL);
+    // Without files: not turned on, while names for later can be set.
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_DROP_SSL, http_server_ssl_change(true, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(false, "mine.pem", NULL));
+    // With them, under the names after the change.
+    setup(false, 80, CERT, KEY);
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(true, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_DROP_SSL, http_server_ssl_change(true, "mine.pem", NULL));
+    card[2].name = "mine.pem";
+    card[2].text = CERT;
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(true, "mine.pem", ""));
+    // On already: a name whose file cannot be used is left out; "" is the default name, no change.
+    Config.use_ssl = true;
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_DROP_PATHS, http_server_ssl_change(true, "gone.pem", NULL));
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(true, "mine.pem", NULL));
+    Config.ssl_cacert_path = mine;
+    card[2].name = NULL;
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(true, "mine.pem", "")); // sent back
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_TAKE, http_server_ssl_change(false, "gone.pem", NULL));
+    // No card: no files, whatever the reading says.
+    setup(false, 80, CERT, KEY);
+    card_bytes = 0;
+    TEST_ASSERT_EQUAL_INT(HTTPS_SETUP_DROP_SSL, http_server_ssl_change(true, NULL, NULL));
+    card_bytes = 1000;
     setup(false, 80, NULL, NULL);
 }

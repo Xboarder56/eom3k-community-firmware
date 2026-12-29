@@ -211,6 +211,7 @@ void test_http_server_ports(void);
 void test_http_server_task_is_on_core_0(void);
 void test_http_server_says_while_it_is_being_stopped(void);
 void test_http_server_ssl_files_by_name(void);
+void test_http_server_ssl_change(void);
 // end of test_http_server.c
 
 // test_plugin_title.c
@@ -429,6 +430,9 @@ void test_update_address_config_set_from_another_page(void);
 void test_update_address_config_set_from_the_own_page(void);
 void test_update_address_has_no_old_name(void);
 void test_update_address_plugins_never(void);
+void test_plugin_sets_time_zone_as_config_set_does(void);
+void test_plugin_sets_ssl_as_config_set_does(void);
+void test_config_set_leaves_out_unusable_ssl(void);
 
 // test_web_origin.c
 void test_web_origin_host_of_the_request(void);
@@ -1012,6 +1016,9 @@ int main(void) {
     RUN_TEST(test_update_address_config_set_from_the_own_page);
     RUN_TEST(test_update_address_has_no_old_name);
     RUN_TEST(test_update_address_plugins_never);
+    RUN_TEST(test_plugin_sets_time_zone_as_config_set_does);
+    RUN_TEST(test_plugin_sets_ssl_as_config_set_does);
+    RUN_TEST(test_config_set_leaves_out_unusable_ssl);
     // test_web_origin.c
     RUN_TEST(test_web_origin_host_of_the_request);
     RUN_TEST(test_web_origin_ports);
@@ -1718,6 +1725,7 @@ int main(void) {
     RUN_TEST(test_http_server_task_is_on_core_0);
     RUN_TEST(test_http_server_says_while_it_is_being_stopped);
     RUN_TEST(test_http_server_ssl_files_by_name);
+    RUN_TEST(test_http_server_ssl_change);
 
     // test_plugin_title.c
     RUN_TEST(test_plugin_title);

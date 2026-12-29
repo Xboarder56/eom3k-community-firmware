@@ -264,6 +264,8 @@ Values and variables:
   Console, changed only on the device) and, since 2.1.3, for `remote_update_url` (where firmware updates come from), in
   any letter case. A plugin can be installed by any web page on the network, and must not decide what firmware
   the device gets. For the same reason the device takes no firmware update over a connection from itself.
+* **Two more are checked as `configSet` checks them** (since 2.1.3): a `time_zone` that is no POSIX TZ string is an
+  error, and so is `use_ssl` without a usable certificate and key on the SD card. The setting stays as it was.
 * **The Wi-Fi password is not for plugins** (since 2.1.3). `get_system_config("wifi_key")` is an error; every
   other setting can be read.
 * **Text that starts with `$` is taken for a variable.** `notify("$5")` is an error. Put something in

@@ -1,8 +1,12 @@
 #include "config.h"
 #include "actions/index.h"
+#include "config_defs.h"
 #include "mt_actions.h"
+#include "system/http_server.h"
 #include "util/config_schema.h"
+#include "util/wall_clock.h"
 #include <string.h>
+#include <strings.h>
 
 #define PERM_SYSCFG_READ "syscfg:read"
 #define PERM_SYSCFG_WRITE "syscfg:write"
@@ -47,6 +51,23 @@ host_get_system_config(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
     );
 }
 
+/** Would this value leave HTTPS without its files? By the rule configSet has (api/config.c). */
+static bool _unusable_ssl(const char* key, const char* value) {
+    bool on = Config.use_ssl;
+    const char* cert = Config.ssl_cacert_path;
+    const char* private_key = Config.ssl_prvtkey_path;
+    if (!strcasecmp(key, "use_ssl")) {
+        on = atob(value); // as set_config_value() reads it
+    } else if (!strcasecmp(key, "ssl_cacert_path")) {
+        cert = value;
+    } else if (!strcasecmp(key, "ssl_prvtkey_path")) {
+        private_key = value;
+    } else {
+        return false;
+    }
+    return http_server_ssl_change(on, cert, private_key) != HTTPS_SETUP_TAKE;
+}
+
 /**
  * Write a system configuration value by key.
  *
@@ -86,8 +107,22 @@ host_set_system_config(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args
         );
     }
 
+    // What configSet does not take either: the settings' own check would make it UTC0 and say nothing.
+    if (!strcasecmp(v[0].val.s, "time_zone") && !wall_clock_tz_valid(v[1].val.s)) {
+        return mta_raise(
+            plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED,
+            "set_system_config: time_zone must be a POSIX TZ string"
+        );
+    }
+    if (_unusable_ssl(v[0].val.s, v[1].val.s)) {
+        return mta_raise(
+            plugin, MTA_RT_ERR_HOST_DISPATCH_FAILED,
+            "set_system_config: %s: no usable certificate and key on the SD card", v[0].val.s
+        );
+    }
+
     bool require_reboot = false;
-    
+
     if (set_config_value(v[0].val.s, v[1].val.s, &require_reboot)) {
         config_enqueue_save(0);
         return mta_return_int(plugin, scope, require_reboot ? 1 : 0);

@@ -130,34 +130,26 @@ static void _drop_member(cJSON* command, const char* key, cJSON* ignored) {
     }
 }
 
-// The file name a setting has after the command: *change is set if it is another one than now.
-// NULL and "" are the same, the default name.
-static const char* _path_after(cJSON* command, const char* key, const char* now, bool* change) {
+// The file name a setting has after the command; NULL is the default name.
+static const char* _path_after(cJSON* command, const char* key, const char* now) {
     const cJSON* member = cJSON_GetObjectItem(command, key);
-    const char* after = now;
-    if (cJSON_IsNull(member)) after = NULL;
-    if (cJSON_IsString(member)) after = member->valuestring;
-    if (strcmp(after != NULL ? after : "", now != NULL ? now : "") != 0) *change = true;
-    return after;
+    if (cJSON_IsNull(member)) return NULL;
+    return cJSON_IsString(member) ? member->valuestring : now;
 }
 
 /**
- * use_ssl without a usable certificate and key would leave no web server at the next start, and
- * then the setting could be undone only in config.json on a computer: leave it out. The files are
+ * use_ssl without a usable certificate and key is left out (http_server_ssl_change). The files are
  * looked for under the names this same command sets, wherever in it they stand. With use_ssl on
- * already, names of files that cannot be used are left out instead. No card: no files.
+ * already, names of files that cannot be used are left out instead.
  */
 static void _drop_unusable_ssl(cJSON* command, cJSON* ignored) {
     const cJSON* member = cJSON_GetObjectItem(command, "use_ssl");
-    bool on = Config.use_ssl, change = false;
+    bool on = Config.use_ssl;
     if (cJSON_IsBool(member)) on = cJSON_IsTrue(member);
     if (cJSON_IsNumber(member)) on = member->valueint != 0; // as cfg_json_bool() reads it
-    const char* cert = _path_after(command, "ssl_cacert_path", Config.ssl_cacert_path, &change);
-    const char* key = _path_after(command, "ssl_prvtkey_path", Config.ssl_prvtkey_path, &change);
-    if (!https_setup_must_check(Config.use_ssl, on, change)) return;
-
-    bool files_ok = eom_hal_get_sd_size_bytes() > 0 && http_server_ssl_files_ok(cert, key);
-    switch (https_setup_check(Config.use_ssl, on, change, files_ok)) {
+    const char* cert = _path_after(command, "ssl_cacert_path", Config.ssl_cacert_path);
+    const char* key = _path_after(command, "ssl_prvtkey_path", Config.ssl_prvtkey_path);
+    switch (http_server_ssl_change(on, cert, key)) {
     case HTTPS_SETUP_DROP_SSL: _drop_member(command, "use_ssl", ignored); break;
     case HTTPS_SETUP_DROP_PATHS:
         _drop_member(command, "ssl_cacert_path", ignored);
