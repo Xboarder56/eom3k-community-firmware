@@ -3,6 +3,7 @@
  * What the device does with them: test_accessory_link.c.
  */
 #include "../../src/util/accessory_remote.c"
+#include "util/toy_leave.h"
 
 #include <unity.h>
 
@@ -185,4 +186,14 @@ void test_accessory_remote_the_list_is_forgotten(void) {
     TEST_ASSERT_EQUAL_UINT8(0, r.count);
     TEST_ASSERT_EQUAL_INT(ACCESSORY_NOT_FOUND, accessory_remote_ask_connect(&r, "c0:11:22:33:44:5e", 0));
     TEST_ASSERT_EQUAL_INT(ACCESSORY_DONE, r.search_end);
+}
+
+// A toy gets speed 0 before it is disconnected (plugin_driver.c): when its link may end.
+void test_toy_leave(void) {
+    TEST_ASSERT_FALSE(toy_leave_due(0, 0, false)); // its plugin may not have written the 0 yet
+    TEST_ASSERT_FALSE(toy_leave_due(149, 50, false));
+    TEST_ASSERT_FALSE(toy_leave_due(400, 2, false));
+    TEST_ASSERT_FALSE(toy_leave_due(999, 50, true));
+    TEST_ASSERT_TRUE(toy_leave_due(150, 3, false));
+    TEST_ASSERT_TRUE(toy_leave_due(1000, 0, true)); // out of reach
 }

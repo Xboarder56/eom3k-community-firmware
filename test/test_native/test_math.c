@@ -906,6 +906,7 @@ void test_accessory_remote_found_once_and_sixteen_at_most(void);
 void test_accessory_remote_a_search_from_start_to_end(void);
 void test_accessory_remote_asked_too_long_ago(void);
 void test_accessory_remote_the_list_is_forgotten(void);
+void test_toy_leave(void);
 // test_accessory_link.c
 void test_accessory_link_search(void);
 void test_accessory_link_search_stop_and_start_in_one_pass(void);
@@ -1826,6 +1827,7 @@ int main(void) {
     RUN_TEST(test_accessory_remote_a_search_from_start_to_end);
     RUN_TEST(test_accessory_remote_asked_too_long_ago);
     RUN_TEST(test_accessory_remote_the_list_is_forgotten);
+    RUN_TEST(test_toy_leave);
 
     // test_accessory_link.c
     RUN_TEST(test_accessory_link_search);

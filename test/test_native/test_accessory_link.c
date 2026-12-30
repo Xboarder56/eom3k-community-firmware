@@ -25,6 +25,7 @@
 #define __menus__common_h
 #define __util__i_n_h
 #define __calibration_h
+#define __system__wifi_setup_h
 #define __esp_timer_h
 
 #include "util/accessory_remote.h"
@@ -47,7 +48,7 @@ static struct {
     int motor, mode; // the device's motor; 0 manual
     int toys_told;   // the speed that toys and wired accessories have
     bool held;       // orgasm_control_hold_starts
-    bool locked, updating, installing, loading;
+    bool locked, updating, installing, loading, setup;
     int calibration;
     char toast[80];
     bool toast_blocks;
@@ -76,6 +77,7 @@ static bool link_test_installing(void) {
     return dev.installing;
 }
 static bool action_manager_live_busy(void) { return dev.loading; }
+static bool wifi_setup_active(void) { return dev.setup; }
 
 typedef enum { CALIBRATE_OFF, CALIBRATE_REST, CALIBRATE_SQUEEZE, CALIBRATE_MOTOR_ASK, CALIBRATE_MOTOR_RUN, CALIBRATE_RESULT } calibrate_phase_t;
 typedef struct { calibrate_phase_t phase; } calibration_status_t;
@@ -544,6 +546,7 @@ void test_accessory_link_refused_by_command_and_again_by_the_main_task(void) {
         { "session_active", (bool*)&dev.motor, true, true },
         { "busy", &dev.installing, true, true },
         { "busy", &dev.loading, true, true },
+        { "busy", &dev.setup, true, true },
         { "bluetooth_off", &radio.off, true, false },
         { "phone_slot", &radio.phone_slot, false, false },
     };

@@ -1666,7 +1666,7 @@ A client that goes away changes nothing: the search ends after its 30 seconds.
 |`locked`|The controls are locked|
 |`session_active`|Automatic or plugin mode is running, or the motor is on. Set manual mode and motor speed 0 first|
 |`bluetooth_off`|Bluetooth is not running (`getState` `btRunning`). Not for the accessory port|
-|`busy`|The device is connecting or searching the accessory port, a search runs in its Bluetooth menu (not for the accessory port), a plugin is being installed, or a calibration is measuring|
+|`busy`|The device is connecting or searching the accessory port, a search runs in its Bluetooth menu (not for the accessory port), a plugin is being installed, a calibration is measuring, or WiFi Setup is open|
 |`invalid_argument`|A missing or unknown `action`, or an `address` that is no text|
 |`no_memory`|No memory for the list|
 
@@ -1724,7 +1724,8 @@ Refused with `code`: as `bluetoothScan`, and with `not_found` and `phone_slot`.
 Since 2.1.3 (feature `bluetoothScan`). Disconnects a toy. `{"address"}`: as in `getDevices`; another is refused with
 `not_found`. At any time, also in a session, with the controls locked and while another toy is being connected. The
 reply, `disconnecting` `true`, comes at once; the event `device_disconnect` and `getDevices` show when the toy is gone.
-What becomes of its motor then is up to the toy: send `stop` first. If its plugin has the device's motor, that stops.
+Its plugin gets speed 0 first, and the connection ends once that is sent, after 1 second at most. If its plugin has
+the device's motor, that stops.
 ```json
 "bluetoothDisconnect": {"address": "c0:11:22:33:44:5e"}
 ```

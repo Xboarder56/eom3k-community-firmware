@@ -11,6 +11,7 @@
 #include "system/phone_link_ble.h"
 #include "util/ble_tx_retry.h"
 #include "util/phone_policy.h"
+#include "util/toy_leave.h"
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <limits.h>
@@ -34,14 +35,12 @@ static const char* TAG = "plugin_driver";
 typedef struct {
     const peer_t* peer;
     char address[PLUGIN_DRIVER_ADDRESS_LEN];
-    bool drop; // plugin_driver_request_disconnect: the plugin task ends the link
     char name[DEVICE_NAME_MAX];
     char plugin[DEVICE_NAME_MAX];
 } bound_device_t;
 
 static bound_device_t _devices[DEVICE_TABLE_SIZE];
 static SemaphoreHandle_t _devices_lock = NULL;
-static volatile bool _drops_asked = false; // some entry has `drop` set
 
 // Connection lifetime. The NimBLE host task only marks a disconnected peer and queues it here;
 // the plugin task fires the plugin's "disconnect" handler and frees the driver instance, the BLE
@@ -105,7 +104,6 @@ static void _device_bound(const peer_t* peer, const char* plugin) {
     for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
         if (_devices[i].peer == NULL) {
             _devices[i].peer = peer;
-            _devices[i].drop = false;
             plugin_driver_address(_devices[i].address, &peer->addr);
             strlcpy(_devices[i].name, peer->name, DEVICE_NAME_MAX);
             strlcpy(_devices[i].plugin, plugin ? plugin : "", DEVICE_NAME_MAX);
@@ -389,6 +387,9 @@ typedef struct {
 
 static void dispatch_all_cb(mta_driver_instance_t* instance, void* arg) {
     const dispatch_all_t* d = (const dispatch_all_t*)arg;
+    const ble_conn_ctx_t* ctx = (const ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
+    // Being disconnected: its last speed is the 0 of leave_begin_cb.
+    if (ctx != NULL && ctx->leave_asked && strcmp(d->event, "speed_change") == 0) return;
     dispatch_to(instance, d->event, d->arg);
 }
 
@@ -730,8 +731,8 @@ static void disconnect_cb(mta_driver_instance_t* instance, void* arg) {
     if (f->peer == NULL || ctx == NULL || ctx->peer != f->peer) return;
 
     // Still bound, so not freed: that happens only after its instance is gone, and the walk pins
-    // the instance here. ble_gap_terminate does not wait for the host task.
-    bluetooth_manager_disconnect(f->peer);
+    // the instance here. The plugin task does it (leave_begin_cb).
+    ctx->leave_asked = true;
     f->peer = NULL;
 }
 
@@ -741,30 +742,25 @@ void plugin_driver_disconnect_peer(peer_t* peer) {
     if (f.peer != NULL) ESP_LOGI(TAG, "disconnect: accessory already gone");
 }
 
-bool plugin_driver_request_disconnect(const char* address) {
-    bool found = false;
-    if (_devices_lock == NULL || xSemaphoreTake(_devices_lock, pdMS_TO_TICKS(100)) != pdTRUE) return false;
-    for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
-        if (_devices[i].peer == NULL || strcasecmp(_devices[i].address, address) != 0) continue;
-        _devices[i].drop = found = true;
-    }
-    if (found) _drops_asked = true;
-    xSemaphoreGive(_devices_lock);
-    return found;
+typedef struct {
+    const char* address;
+    bool found;
+} disconnect_address_t;
+
+static void disconnect_address_cb(mta_driver_instance_t* instance, void* arg) {
+    disconnect_address_t* f = (disconnect_address_t*)arg;
+    ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
+    if (ctx == NULL || ctx_detached(ctx)) return;
+    char address[PLUGIN_DRIVER_ADDRESS_LEN];
+    plugin_driver_address(address, &ctx->peer->addr);
+    if (strcasecmp(address, f->address) != 0) return;
+    ctx->leave_asked = f->found = true;
 }
 
-// Plugin task, which also releases the peers: none of these is freed before this returns.
-static void drop_asked(void) {
-    if (!_drops_asked || xSemaphoreTake(_devices_lock, 0) != pdTRUE) return;
-    peer_t* peers[DEVICE_TABLE_SIZE];
-    int count = 0;
-    _drops_asked = false;
-    for (int i = 0; i < DEVICE_TABLE_SIZE; i++) {
-        if (_devices[i].peer != NULL && _devices[i].drop) peers[count++] = (peer_t*)_devices[i].peer;
-        _devices[i].drop = false;
-    }
-    xSemaphoreGive(_devices_lock);
-    for (int i = 0; i < count; i++) plugin_driver_disconnect_peer(peers[i]);
+bool plugin_driver_request_disconnect(const char* address) {
+    disconnect_address_t f = { .address = address, .found = false };
+    mta_driver_instance_foreach(disconnect_address_cb, &f);
+    return f.found;
 }
 
 static void ctx_start_op(ble_conn_ctx_t* ctx);
@@ -775,12 +771,36 @@ static void rx_deliver_all(void);
 static volatile uint32_t _ticks;
 static volatile bool _tx_waiting;
 
+// Plugin task. A toy that is to be disconnected gets speed 0, as before Bluetooth is turned off, and no
+// other speed after it (dispatch_all_cb).
+static void leave_begin_cb(mta_driver_instance_t* instance, void* arg) {
+    (void)arg;
+    ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
+    if (!ctx || !ctx->leave_asked || ctx->leaving || ctx_detached(ctx)) return;
+    ctx->leaving = true;
+    ctx->tell_speed = false;
+    ctx->leave_since = xTaskGetTickCount();
+    ctx->leave_tick = _ticks;
+    dispatch_to(instance, "speed_change", 0);
+}
+
+// Plugin task, after the flush: ends the link once the 0 is out (util/toy_leave.h).
+static void leave_if_due(ble_conn_ctx_t* ctx, bool writes_wait) {
+    if (!ctx->leaving || ctx->left || ctx_detached(ctx)) return;
+    uint32_t waited_ms = (xTaskGetTickCount() - ctx->leave_since) * portTICK_PERIOD_MS;
+    if (!toy_leave_due(waited_ms, _ticks - ctx->leave_tick, writes_wait)) return;
+    int rc = bluetooth_manager_disconnect(ctx->peer);
+    ctx->left = rc == 0 || rc == BLE_HS_EALREADY; // else again at the next tick
+}
+
 static void tick_flush_cb(mta_driver_instance_t* instance, void* arg) {
     bool* waiting = (bool*)arg;
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
     if (!ctx) return;
     ctx_flush_tx(ctx);
-    if (!ctx_detached(ctx) && plugin_driver_tx_waiting(ctx)) *waiting = true;
+    bool writes_wait = !ctx_detached(ctx) && plugin_driver_tx_waiting(ctx);
+    if (writes_wait) *waiting = true;
+    leave_if_due(ctx, writes_wait);
     ctx_start_op(ctx);
 }
 
@@ -811,8 +831,8 @@ void plugin_driver_tick(void) {
     // Connections that ended since the last tick: disconnect handlers, then free.
     release_disconnected();
 
-    // Devices a client wants disconnected (bluetoothDisconnect).
-    drop_asked();
+    // Toys to disconnect: speed 0 first, sent by the flush below.
+    mta_driver_instance_foreach(leave_begin_cb, NULL);
 
     // A stop or a new mode, before anything the plugins send for the old one.
     deliver_notes();
@@ -877,7 +897,7 @@ typedef struct {
 static void enum_cb(mta_driver_instance_t* instance, void* arg) {
     enum_ctx_t* ectx = (enum_ctx_t*)arg;
     ble_conn_ctx_t* ctx = (ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
-    if (ctx && !ctx_detached(ctx)) ectx->cb(ctx->peer, ectx->arg);
+    if (ctx && !ctx_detached(ctx) && !ctx->leave_asked) ectx->cb(ctx->peer, ectx->arg);
 }
 
 void plugin_driver_enumerate(plugin_driver_enum_cb_t cb, void* arg) {
