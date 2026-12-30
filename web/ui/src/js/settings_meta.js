@@ -69,7 +69,7 @@ const LABELS = {
   bt_on: 'Enable Bluetooth',
   bt_display_name: 'Bluetooth Name',
   force_bt_coex: 'Bluetooth With WiFi',
-  phone_link_on: 'Enable Bluetooth Remote',
+  phone_link_on: 'Enable Remote',
   phone_link_lease_ms: 'Bluetooth Remote Lease',
   use_ssl: 'Use SSL',
   ssl_cacert_path: 'SSL Certificate File',

@@ -288,7 +288,7 @@ static void on_phone_link_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
 }
 
 static const ui_input_toggle_t PHONE_LINK_ON_INPUT = {
-    ToggleInputValues("Enable Bluetooth Remote", &Config.phone_link_on, on_phone_link_save),
+    ToggleInputValues("Enable Remote", &Config.phone_link_on, on_phone_link_save),
     .input.help = PHONE_LINK_ON_HELP,
 };
 

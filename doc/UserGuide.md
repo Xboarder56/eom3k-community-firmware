@@ -866,7 +866,7 @@ Keep the device's own STOP button within reach.
 
 Main Menu > Networking > **Bluetooth Remote**:
 
-- **Enable Bluetooth Remote**: off by default. While it is on, people nearby can see the device's Bluetooth
+- **Enable Remote**: off by default. While it is on, people nearby can see the device's Bluetooth
   name, and one of the three Bluetooth links is kept for the phone: at most two
   accessories connect ("Bluetooth Remote keeps a link free: two toys at most.").
 - **Pair a Device...**: for 60 s the device accepts a new phone. On the phone, open the page, tap
