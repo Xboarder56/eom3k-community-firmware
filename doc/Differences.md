@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 "Stock" is Maus-Tec's last official firmware; this fork started from its 2.1.0-rc.1. Each item
 starts with the version that brought it. 2.1.0, 2.1.1 and 2.1.2 are released; *2.1.3* is not yet
-released, and its items have not been tried on a device yet. Details are in [CHANGELOG.md](../CHANGELOG.md)
+released, and not all of it was tried on a device ([what was tested](changes/2.1.3.md#what-was-tested)). Details are in [CHANGELOG.md](../CHANGELOG.md)
 and, for 2.1.3, in [changes/2.1.3.md](changes/2.1.3.md).
 
 On this page: [what acts differently](#compatibility-with-stock) (read this first if you come from stock),
@@ -54,7 +54,7 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
   the device up for 5 seconds while the motor is on, and if the plugin that runs the motor is gone or keeps
   failing.
 * *2.1.3* STOP on the device keeps plugins from the motor until another button is pressed or the knob is turned,
-  as STOP on the web page does. Not yet tried on a device.
+  as STOP on the web page does. Tried on a device with STOP on the web page, not yet with the button.
 * *2.1.3* STOP acts as the button goes down, however long it is held; in stock a push of more than half a
   second did nothing. Every stop is sent to toys and wired accessories again.
 * *2.1.3* The pause after a stop goes on through manual mode, so MANUAL and AUTO no longer start the motor
@@ -75,7 +75,7 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
   of your Arousal Limit. Not yet tried on a device.
 * *2.1.1* Pattern vibration mode runs the motor (a wave between the minimum and maximum speed); in
   stock it did nothing, so a config with `vibration_mode` 4 now runs the motor in automatic mode.
-  Not yet tried on a device.
+  Tried on a device.
 * *2.1.1* Orgasm detection: an experimental Series mode (off unless chosen) that reports only a
   series of short contractions, and an optional Auto Re-zero for a detector stuck after a lasting
   pressure change.
@@ -93,8 +93,8 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
 * *2.1.3* Four experimental vibration modes: Tide, Staircase, Heartbeat and Surge. They stop at the limit
   like Ramp/Stop.
 * *2.1.3* Bluetooth Remote, experimental and off by default: control from a phone or computer over
-  Bluetooth, without Wi-Fi
-  ([doc/UserGuide.md](UserGuide.md#bluetooth-remote-experimental)).
+  Bluetooth, without Wi-Fi ([doc/UserGuide.md](UserGuide.md#bluetooth-remote-experimental)). Tried with
+  Chrome on a Mac, not yet with an Android phone.
 * *2.1.3* Firmware updates can be started from the web page, and the device can update its plugins.
 * *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
   custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
@@ -107,7 +107,7 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
   setting in the device's menu order (Basic and Advanced), recordings (start, stop, marks,
   download, charts by round), plugins, diagnostics, and a STOP button on every page.
 * *2.1.1* Pressure calibration for Limit Scaling can run from the page (not yet tried on a device).
-* *2.1.3* Calibrate Limit without Limit Scaling can, too (not yet tried on a device).
+* *2.1.3* Calibrate Limit without Limit Scaling can, too (on a device only started and stopped so far).
 * *2.1.3* Plugin settings: a settings form for each plugin, including text settings the device's
   menu cannot edit (such as a lock plugin's Timer Address). Browse plugins installs and updates this
   project's plugins.

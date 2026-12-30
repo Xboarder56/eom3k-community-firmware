@@ -34,7 +34,8 @@ On top of Maus-Tec's firmware ("stock"). The full list, with every caveat, is in
 - **Calibrate Limit** measures your squeezes and suggests an Arousal Limit (tried on a device).
 - **Plugins** install over the network (tried on a device with one plugin).
 
-**New in 2.1.3,** which is not released yet. Its items have not been tried on a device yet.
+**New in 2.1.3,** which is not released yet. Not all of it was tried on a device
+([what was tested](doc/changes/2.1.3.md#what-was-tested)).
 
 - STOP works as soon as the button goes down. The motor stops by itself if the pressure sensor gives no
   readings, or if something holds the device up for 5 seconds.

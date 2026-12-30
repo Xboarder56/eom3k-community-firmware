@@ -32,7 +32,8 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 **Community firmware, not an official Maus-Tec release.** Please report problems
 [here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
-**Most of this version was tested on a computer only. Nobody has used it in a session yet.**
+**Not everything in this version was tried on a device:** see "Not tested yet". A test version (rc.4) was used in
+a real session.
 
 ### How to update
 1. **First put `eom3k-firmware-2.1.2.bin` on the SD card**
@@ -64,11 +65,13 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 - Plugins on the web page: install them, update them, change their settings.
 - WiFi Setup: scan the code on the device's screen with a phone and choose your network. (not tried on a
   device)
-- Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (not tried on a device)
+- Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
+  accessories: not tried on a device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
-- Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones.
+- Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
+  with Chrome on a Mac, not yet with an Android phone.
   [How to use it](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md#bluetooth-remote-experimental). (experimental, off by default)
-  - The device lists the paired ones by name, such as "Kitchen Tablet" or "Mac". (not tried on a device)
+  - The device lists the paired ones by name, such as "Kitchen Tablet" or "Mac".
   - **If the phone is lost, an automatic session goes on.** So does a motor left running by switching from
     Automatic to Manual. Stay close, with the device's STOP button within reach.
 - Wi-Fi networks without a password can be used. **Anyone nearby can then open the control page and run the
@@ -87,7 +90,7 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
   - **The STOP button works on the main screen, and not while the controls are locked.** To unlock, hold the
     left and right button for 5 seconds.
 - Safety: STOP on the device switches the motor off at once, and no plugin can start it again until you press
-  another button or turn the knob. (not tried on a device)
+  another button or turn the knob. (with a plugin: not tried on a device)
 - Safety: APPLY in Calibrate Limit refuses a limit measured before Limit Scaling was turned on. (not tried on a
   device)
 - Safety: toys with two motors (Lovense Edge and Nora, sometimes Max) could keep one running after STOP.
@@ -95,14 +98,17 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 - Safety: the screen says when the SD card cannot be read and the device starts with default settings
   (Arousal Limit 600), and when a setting could not be saved.
 - Wi-Fi comes back by itself after a router restart.
+- Bluetooth Remote: the first pairing was always refused in rc.4.
 - [More safety changes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#safety) and [about 60 more fixes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#fixed)
 
 ### Not tested yet
-- Tried on a device: only Wi-Fi, the web page, recordings, restarts, the motor stop on a crash, a Lovense
-  Domi, SD card installs both ways, and a new version keeping itself after 30 seconds. That was a bench unit
-  with an earlier build.
-- **Everything else was tested on a computer only.**
-- Not tried at all: other toys, wired accessories and iPhones.
+- Tried on a device (one EOM3000, builds of 29 December): updates from 2.1.2 and rc.4, also refused,
+  cancelled and with the power pulled; STOP on the device, on the web page and from apps; all vibration modes and
+  automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac.
+- Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
+- **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
+- Not tried at all: WiFi Setup and wired accessories on a device, and Bluetooth Remote on an Android phone, on Windows or
+  going out of range.
 
 [Every change in full](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md). If you write apps or plugins:
 [what changed for you](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#for-apps-and-scripts).

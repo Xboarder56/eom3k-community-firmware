@@ -107,7 +107,7 @@ Two separate parts of the firmware read the pressure sensor:
 | 7 | Heartbeat | Two 0.13 s pulses at the ramp's height and a rest at 35 % of it, a beat every 1.2 s at the start of the ramp and every 0.6 s at its top. |
 | 8 | Surge | 30 % of the ramp, and every 6 to 18 s a burst to the ramp's height for 1.5 to 3 s, at random. |
 
-Modes 5 to 8 are new in 2.1.3 and experimental: not tried on a device. All four stay between
+Modes 5 to 8 are new in 2.1.3 and experimental: tried on a device, without a person. All four stay between
 `motor_min_speed` and `motor_max_speed`, stop at the limit like Ramp/Stop and start again from the
 beginning after the cooldown; with `motor_ramp_time_s` 0 Tide, Heartbeat and Surge start at full height
 at once. Heartbeat and Surge change speed fast, and the motor's vibration shows in the pressure
@@ -784,7 +784,7 @@ Leave it off when you do not need it.
 | `phone_link_on` | false | Control from a phone or computer over Bluetooth LE: the device advertises and a paired one can connect. Applies at once while Bluetooth runs (no restart): off ends a phone's link and stops advertising. Networking > Bluetooth Remote > Enable Bluetooth Remote. |
 | `phone_link_lease_ms` | 3000 | While the phone drives the motor (it set the motor in manual mode), the device stops the motor if the phone sends nothing for this long, or at once if its link is lost. 2000 to 10000; a value outside is held to the nearest end. Applies at once. There is no menu item for it. |
 
-Since 2.1.3; not yet tried with a real phone. An automatic session the phone started keeps running when
+Since 2.1.3; tried with Chrome on a Mac, not yet with an Android phone or on Windows. An automatic session the phone started keeps running when
 the phone goes quiet or leaves, and so does a motor left running by switching from Automatic to Manual on
 the phone ([UserGuide.md](UserGuide.md#bluetooth-remote-experimental)). While
 Bluetooth Remote is on, one of the device's three Bluetooth links is kept for the phone, so at most two

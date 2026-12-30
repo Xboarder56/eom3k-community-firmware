@@ -5,7 +5,7 @@ Setting up and using the device itself is in Maus-Tec's guide
 ([Edge-o-Matic_UserGuide.pdf](Edge-o-Matic_UserGuide.pdf)).
 
 "Since 2.1.3" marks what needs firmware 2.1.3 or later; your version is under Main Menu > System Info.
-Most of what 2.1.3 brings was tested on a computer only, not on a device:
+Not everything 2.1.3 brings was tried on a device:
 [what was tested](changes/2.1.3.md#what-was-tested).
 
 | I want to ... | Read |
@@ -797,7 +797,7 @@ Each row is one control step (about 35 a second). The columns, in short:
 
 Only accessories that one of your installed plugins can drive appear in the list.
 
-**On the web page** (*2.1.3*; not yet tried on a device): Device > **Accessories** searches for toys and wired accessories, connects
+**On the web page** (*2.1.3*; tried on a device with two Bluetooth toys, not with wired accessories): Device > **Accessories** searches for toys and wired accessories, connects
 them, and disconnects toys. Set manual mode with the motor off first: the page does not stop anything for it.
 
 **Two accessories at once:** pair the second one the same way. Pairing a second accessory no
@@ -843,7 +843,7 @@ unplugged it, choose Check for Updates again: it goes on. If it is still plugged
 
 ### Bluetooth Remote (experimental)
 
-Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Bluetooth Remote lets a paired
+Since 2.1.3. **Experimental: tried with Chrome on a Mac, not yet with an Android phone or on Windows.** Bluetooth Remote lets a paired
 phone or computer control the device over Bluetooth, without Wi-Fi, at close range. (It was called Phone Link in the test
 versions rc.1 to rc.4.) It needs Bluetooth on, and on the phone or computer the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome or
 Edge on a computer (a release candidate has its page at `/phone/test/` instead). No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#bluetooth-remote).

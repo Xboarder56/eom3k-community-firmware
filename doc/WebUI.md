@@ -329,7 +329,7 @@ The commands behind it, and what makes it safe: [WebSocket.md](WebSocket.md), `f
 
 ## Bluetooth Remote
 
-**Experimental**, and not yet tried with a real phone. Firmware with Bluetooth Remote (since 2.1.3, the
+**Experimental:** tried with Chrome on a Mac, not yet with an Android phone or on Windows. Firmware with Bluetooth Remote (since 2.1.3, the
 `phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over Bluetooth, from the same page on
 this project's website:
 
@@ -480,7 +480,8 @@ Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs
   that are connected, **Search**, and **Connect** for what was found; **Disconnect** for a toy. Search and Connect are off, with the
   reason, while a session or the motor runs or the buttons are locked: the page stops nothing to be able to search. While the
   device connects, its own STOP button does nothing; STOP on the page works. The card shows only what the device answers, asked
-  every 2 seconds, so also what another page or the device's menu began. Tried with the mock device only.
+  every 2 seconds, so also what another page or the device's menu began. Tried on a device with two
+  Bluetooth toys; wired accessories with the mock device only.
 - On a wide screen the short lists sit two side by side.
 
 ### Where STOP sits, and the top bar

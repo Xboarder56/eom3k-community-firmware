@@ -1656,7 +1656,7 @@ Since 2.1.0-rc.5. Bluetooth devices currently bound to a driver plugin:
 
 ### `bluetoothScan`
 Since 2.1.3 (`info.features` has `bluetoothScan`; not over Bluetooth Remote, nor are the five commands below). Searches
-for Bluetooth toys, as Scan for Devices does on the device. Not yet tried on a device.
+for Bluetooth toys, as Scan for Devices does on the device. Tried on a device, with two toys.
 
 |Argument|Type|Description|
 |---|---|---|
