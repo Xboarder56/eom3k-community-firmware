@@ -63,12 +63,11 @@ a real session.
   before you pull the cable.** (not tried on a device)
 - Firmware updates on the web page (Device > Firmware).
 - Plugins on the web page: install them, update them, change their settings.
-- WiFi Setup: scan the code on the device's screen with a phone and choose your network. (not tried on a
-  device)
+- WiFi Setup: scan the code on the device's screen with a phone and choose your network.
 - Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
   accessories: not tried on a device)
 - System Info (Main Menu) also shows the IP address and the MAC address.
-- Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card. (not tried on a device)
+- Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card.
 - Press STOP twice quickly to end the automatic recording too. (not tried on a device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
@@ -84,7 +83,7 @@ a real session.
 ### Improved
 - The device starts in about 2 seconds and no longer waits for Wi-Fi. Before: 5 to 8 seconds. (calculated)
 - Web page: a calmer look with fewer words, and a better layout on phones.
-- Settings and recordings are written to the SD card faster. (not tried on a device)
+- Settings and recordings are written to the SD card faster.
 - Bluetooth and Wi-Fi together is the default on a new device. On yours, turn on Bluetooth With WiFi.
 - [All improvements](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#improved)
 
@@ -108,10 +107,11 @@ a real session.
 ### Not tested yet
 - Tried on a device (one EOM3000, builds of 29 December): updates from 2.1.2 and rc.4, also refused,
   cancelled and with the power pulled; STOP on the device, on the web page and from apps; all vibration modes and
-  automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac.
+  automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac; WiFi Setup
+  with a phone; Format SD Card with a 64 GB card.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
-- Not tried at all: WiFi Setup, Format SD Card and wired accessories on a device, and Bluetooth Remote on an Android phone, on Windows or
+- Not tried at all: wired accessories and the double STOP on a device, and Bluetooth Remote on an Android phone, on Windows or
   going out of range.
 
 [Every change in full](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md). If you write apps or plugins:

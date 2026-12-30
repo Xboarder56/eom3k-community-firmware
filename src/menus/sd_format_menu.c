@@ -185,7 +185,7 @@ static void on_close(void* arg) {
 // it already, or it cannot be used, and nothing else can write to it.
 static void restart(const char* message) {
     ui_toast_blocking("%s", message);
-    vTaskDelay(pdMS_TO_TICKS(1000)); // to read it
+    vTaskDelay(pdMS_TO_TICKS(4000)); // to read it: one second was too short for the first person who tried
     websocket_close_all(500);
     vTaskDelay(pdMS_TO_TICKS(100));
     esp_restart();

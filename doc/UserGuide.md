@@ -987,7 +987,7 @@ from lit.
 
 ## Formatting the SD card
 
-Since 2.1.3 (not tried on a device). Main Menu > **Format SD Card** prepares a card for the device, also
+Since 2.1.3. Main Menu > **Format SD Card** prepares a card for the device, also
 one that it cannot read: new cards of 64 GB and more are exFAT, which the device does not know. **It erases everything
 on the card, recordings and plugins included.** The settings the device is using are kept.
 
@@ -995,8 +995,8 @@ on the card, recordings and plugins included.** The settings the device is using
    files are erased too.
 2. In manual mode, with the motor off and no recording, choose Main Menu > Format SD Card.
 3. Turn the knob to **ERASE** and press OK. CANCEL is chosen at first, and waiting erases nothing.
-4. Leave the power on until the device has restarted by itself. This should take a few seconds; cards without a
-   quick erase take longer.
+4. Leave the power on until the device has restarted by itself. It takes a few seconds, about 10 for a 64 GB
+   card without a quick erase.
 
 - Toys are disconnected first, and the motor cannot start while it formats. The web page and apps get
   nothing done meanwhile.
