@@ -75,6 +75,7 @@ And that it shows no pressure during a pressure sensor fault, and says why AUTO 
 (`check_sensor_fault()`).
 And that holding a button does what pressing it does, except where that could start the motor
 (`check_hold()`).
+And that STOP pressed twice quickly ends an automatic recording and no other (`check_double_stop()`).
 And that messages close by themselves while the controls are locked (`check_locked_message()`).
 And that the pause after a stop is shown (`check_pause()`).
 And that the right button's label is what it does in plugin control (`check_right_label()`).

@@ -2,6 +2,7 @@
 #include "ui/menu_history.h"
 #include "assets.h"
 #include "config.h"
+#include "data_logger.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -14,6 +15,7 @@
 #include "ui/screenshot.h"
 #include "ui/toast.h"
 #include "util/button_combo.h"
+#include "util/double_stop.h"
 #include "util/i18n.h"
 #include "util/input_gate.h"
 #include "util/oled_level.h"
@@ -125,6 +127,9 @@ bool ui_take_stop_button(void) {
     return ended;
 }
 
+// STOP twice, quickly (util/double_stop.h).
+static double_stop_t double_stop;
+
 bool ui_stop_button(eom_hal_button_event_t event) {
     input_gate_stop_button(&input_gate);
     // The HAL sends DOWN first, then PRESS (released within half a second), HOLD (still down after
@@ -136,6 +141,11 @@ bool ui_stop_button(eom_hal_button_event_t event) {
     // this returns. They hear of it later in this pass of the main loop, so none of them can hold it up.
     orgasm_control_stop_for(OC_STOP_BUTTON);
     if (running) stop_button_ended = true;
+    // The stop is done. A second quick press also ends a recording that automatic mode started.
+    if (event == EOM_HAL_BUTTON_DOWN &&
+        double_stop_down(&double_stop, (uint32_t)(esp_timer_get_time() / 1000))) {
+        data_logger_stop_auto_recording();
+    }
     return true;
 }
 
@@ -680,6 +690,7 @@ void ui_tick(void) {
     wake_press_tick(&wake_press, eom_hal_get_button_state(), millis);
     stop_grab_tick(&stop_grab, eom_hal_get_button_state());
     button_combo_tick(&button_combo, eom_hal_get_button_state());
+    double_stop_tick(&double_stop, eom_hal_get_button_state() & EOM_HAL_BUTTON_MID, millis);
 
     // Check idle. In 32 bits like millis: in 64 bits (last_input_ms) the difference became huge
     // once millis wrapped (after 49.7 days on), and the screen dimmed again at once after every wake.

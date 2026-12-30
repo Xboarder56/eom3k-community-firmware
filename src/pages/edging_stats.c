@@ -17,6 +17,7 @@
 #include <string.h>
 
 #define CHANGE_NOTICE_DELAY_MS 1000UL
+#define RECORDING_NOTICE_MS 2000UL
 
 // record_knob_marks: the knob click writes this mark, and the knob LED goes white for this long
 // to confirm it. How many clicks follow each other is counted afterwards, from the recording.
@@ -30,6 +31,8 @@ volatile static struct {
     uint64_t arousal_peak_last_ms;
     uint64_t arousal_peak_update_ms;
     uint64_t arousal_change_notice_ms;
+    // "Recording stopped." shows until then; 0: it does not.
+    uint64_t recording_notice_ms;
     uint16_t denial_count;
     event_handler_node_t* _h_denial;
     // Nonzero while the knob LED shows a mark blink: when to give the LED back.
@@ -51,6 +54,13 @@ void edging_stats_page_reset_denial_count(void) {
 
 uint16_t edging_stats_page_get_denial_count(void) {
     return state.denial_count;
+}
+
+// The same: "Recording stopped." in place of the pressure and the denials for 2 seconds. Unlike a message
+// it takes no press and no turn. Main task.
+void edging_stats_page_recording_stopped(void) {
+    state.recording_notice_ms = esp_timer_get_time() / 1000UL + RECORDING_NOTICE_MS;
+    ui_redraw_all();
 }
 
 static void on_open(void* arg) {
@@ -165,6 +175,11 @@ static ui_render_flag_t on_loop(void* arg) {
     // Clear notices
     if (state.arousal_change_notice_ms > 0 && millis > state.arousal_change_notice_ms) {
         state.arousal_change_notice_ms = 0;
+        render = RENDER;
+    }
+
+    if (state.recording_notice_ms > 0 && millis > state.recording_notice_ms) {
+        state.recording_notice_ms = 0;
         render = RENDER;
     }
 
@@ -326,6 +341,14 @@ static void _draw_arousal_change(u8g2_t* d) {
     ui_draw_str_center(d, EOM_DISPLAY_WIDTH / 2, EOM_DISPLAY_HEIGHT / 2, msg);
 }
 
+static void _draw_recording_stopped(u8g2_t* d) {
+    u8g2_SetFont(d, UI_FONT_DEFAULT);
+    u8g2_SetDrawColor(d, 1);
+    u8g2_SetFontPosCenter(d);
+
+    ui_draw_str_center(d, EOM_DISPLAY_WIDTH / 2, EOM_DISPLAY_HEIGHT / 2, _("Recording stopped."));
+}
+
 static void _draw_pressure_icon(u8g2_t* d) {
     const uint16_t PRESSURE_MAX = 4095;
     const uint8_t MID_HEIGHT = 20;
@@ -431,6 +454,8 @@ static void on_render(u8g2_t* d, void* arg) {
 
     if (state.arousal_change_notice_ms > 0) {
         _draw_arousal_change(d);
+    } else if (state.recording_notice_ms > 0) {
+        _draw_recording_stopped(d);
     } else {
         _draw_pressure_icon(d);
         _draw_denial_count(d);

@@ -65,6 +65,7 @@ After STOP the motor stays off: no plugin can start it until you press another b
 2.1.3). That press or turn does its normal job, so AUTO starts automatic mode at once.
 Each press also sends toys and wired accessories a stop, even if the motor is off already (since
 2.1.3): if a toy keeps running, press STOP again.
+STOP pressed twice within a second also ends a recording that Auto CSV Record started (since 2.1.3).
 A button you catch together with STOP does nothing. Neither does one you let go after the screen has
 changed, for example when you press the left and right button together in a menu.
 
@@ -725,7 +726,13 @@ can last a couple of minutes) is in the file too. If you go back to automatic wi
 minutes, the same recording carries on. A recording you started yourself is left alone, and
 "Stop Recording" ends an automatic one at once.
 
-An automatic recording starts and ends without a message; watch for the **record icon** in the
+Since 2.1.3 **pressing STOP twice quickly** (the second press within a second of the first) on the main screen
+does the same: the first press stops the motor as always, the second ends the automatic recording. The
+screen says "Recording stopped." for two seconds once the file is saved. It also works during the three minutes,
+and with the screen dark, where the first press counts too. A recording you or an app started goes on.
+With the controls locked STOP does nothing, twice or once. STOP on the web page or in an app never ends a recording.
+
+Otherwise an automatic recording starts and ends without a message; watch for the **record icon** in the
 status bar at the top of the screen. A message appears only if something goes wrong (no card, a
 write error).
 

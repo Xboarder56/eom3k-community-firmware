@@ -40,6 +40,7 @@ bool host_plugin_takes(void);  /* a plugin asks for the motor and runs it at 200
 extern int host_knob_events, host_knob_steps; /* turns of the knob sent to the plugins (EVT_KNOB_TURN) */
 extern int host_pulse_bpm;     /* a plugin pulses the motor, 0: none */
 extern bool host_recording;
+extern bool host_auto_recording; /* it was started by record_auto_sessions */
 void host_deny(void);          /* automatic mode stops at the limit: a denial for the main screen to count */
 extern bool host_wifi_connected;
 extern int host_wifi_error, host_wifi_failure; /* what a connect returns (esp_err_t), and why (wifi_join_failure_t) */

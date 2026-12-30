@@ -69,6 +69,7 @@ a real session.
   accessories: not tried on a device)
 - System Info (Main Menu) also shows the IP address and the MAC address.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card. (not tried on a device)
+- Press STOP twice quickly to end the automatic recording too. (not tried on a device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
   with Chrome on a Mac, not yet with an Android phone.

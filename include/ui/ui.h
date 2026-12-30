@@ -38,6 +38,7 @@ void ui_reset_idle_timer(void);
  * (orgasm_control_stop_for): manual mode, motor 0, and plugins kept from the motor until the user does
  * something else. Called with every event of the push: it stops as the button goes down, and again on
  * the PRESS or HOLD only if something runs by then (started meanwhile).
+ * Two quick presses also end an automatic recording (util/double_stop.h), after the second stop.
  * @return true if it wrote the stop.
  */
 bool ui_stop_button(eom_hal_button_event_t event);

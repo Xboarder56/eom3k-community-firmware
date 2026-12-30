@@ -601,8 +601,9 @@ With `record_auto_sessions` on:
   switch back to automatic within those three minutes, the same recording continues, and the
   next return to manual gets three minutes again. Plugin control during the three minutes
   neither ends nor extends it.
-- "Stop Recording" in the Edging menu ends it at once, at any time.
-- It starts and ends without a message; the record icon in the status bar shows it. A message
+- "Stop Recording" in the Edging menu ends it at once, at any time. So does the device's STOP button pressed
+  twice within a second (since 2.1.3), unless an app has taken the recording over with `recordingStart`.
+- Otherwise it starts and ends without a message; the record icon in the status bar shows it. A message
   appears only if something fails (no card, write error).
 - Before switching the device off, wait for the record icon to go out or use "Stop Recording":
   up to 15 seconds of readings are still in memory.

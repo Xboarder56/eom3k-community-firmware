@@ -38,6 +38,13 @@ WEAK bool data_logger_is_recording(void) { return host_recording; }
 WEAK bool data_logger_file_open(void) { return host_recording; }
 WEAK void data_logger_start_recording(void) { host_recording = true; }
 WEAK void data_logger_stop_recording(void) { host_recording = false; }
+bool host_auto_recording;
+extern void edging_stats_page_recording_stopped(void) __attribute__((weak));
+WEAK void data_logger_stop_auto_recording(void) {
+    if (!host_recording || !host_auto_recording) return;
+    host_recording = host_auto_recording = false;
+    if (edging_stats_page_recording_stopped) edging_stats_page_recording_stopped();
+}
 bool host_updating;
 WEAK bool update_mode_active(void) { return host_updating; }
 WEAK bool update_mode_enter(void) { host_wait(); return true; }

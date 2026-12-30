@@ -51,6 +51,13 @@ void data_logger_start_recording(void);
  *        shows when it has.
  */
 void data_logger_stop_recording(void);
+/**
+ * @brief Stop the recording if record_auto_sessions started it and no client has taken it over; any
+ *        other goes on. Main task; returns at once. The next control step still writes its row, then
+ *        the writer task saves the file. The main screen shows "Recording stopped." for a moment
+ *        when it has; no message that a button must close, except if the save failed.
+ */
+void data_logger_stop_auto_recording(void);
 /** A recording is running: rows and marks go into it. False from the moment it is stopped. */
 bool data_logger_is_recording(void);
 /**

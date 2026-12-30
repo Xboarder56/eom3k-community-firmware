@@ -149,6 +149,8 @@ static struct {
     bool quiet;
     // The failure was shown already (a write failed while recording).
     bool failure_shown;
+    // quiet, but the main screen says for a moment that it was saved.
+    bool notice;
 } closing;
 
 // The control task's side of a start: the writer opens the file on its own, and opening_tick
@@ -172,6 +174,10 @@ static struct {
 
 // record_auto_sessions: whether the current recording was started by it, and its post-roll.
 static auto_record_t auto_record = AUTO_RECORD_INIT;
+// data_logger_stop_auto_recording(): carried out after the next row. Main task only.
+static bool auto_stop_asked;
+
+extern void edging_stats_page_recording_stopped(void);
 
 static uint16_t mode_marker(int mode) {
     switch (mode) {
@@ -494,6 +500,7 @@ static uint32_t close_recording(bool quiet, bool failure_shown) {
     logger_state.active = false;
     uint32_t seq = writer_stop();
     auto_record_closed(&auto_record);
+    auto_stop_asked = false;
     ui_set_icon(UI_ICON_RECORD, -1);
     // Stopped before the file was open: the stop's message replaces "Preparing recording...",
     // which would otherwise stay up.
@@ -503,6 +510,7 @@ static uint32_t close_recording(bool quiet, bool failure_shown) {
     closing.seq = seq;
     closing.quiet = quiet;
     closing.failure_shown = failure_shown;
+    closing.notice = false;
     return seq;
 }
 
@@ -538,6 +546,7 @@ static void closing_tick(void) {
     if (saved) {
         ESP_LOGI(TAG, "Writer stack: %u bytes never used", (unsigned)stack_free);
         if (!closing.quiet) ui_toast("%s", _("Recording stopped."));
+        else if (closing.notice) edging_stats_page_recording_stopped();
     } else if (!opened) {
         // Stopped before the writer found it could not open the file (the writer logged why).
         ESP_LOGE(
@@ -688,6 +697,19 @@ static uint32_t finish_recording(bool quiet) {
 
 void data_logger_stop_recording(void) {
     finish_recording(false);
+}
+
+void data_logger_stop_auto_recording(void) {
+    if (logger_state.active && auto_record.auto_started) auto_stop_asked = true;
+}
+
+// After the row of this step, which has the events of the press that asked (user_stop). The recording may
+// have become a client's since.
+static void auto_stop_tick(void) {
+    if (!auto_stop_asked) return;
+    auto_stop_asked = false;
+    if (!auto_record.auto_started) return;
+    if (finish_recording(true) != 0) closing.notice = true;
 }
 
 bool data_logger_is_recording(void) {
@@ -987,4 +1009,5 @@ void data_logger_tick(unsigned long tick_ms) {
     if (!sample_ring_push(&writer.ring, &sample)) {
         add_markers(recording_csv_carried_markers(sample.markers));
     }
+    auto_stop_tick();
 }

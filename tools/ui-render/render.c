@@ -348,7 +348,7 @@ bool _config_defs(enum _config_def_operation op, cJSON* root, config_t* cfg, con
 static void reset_device(void) {
     dismiss_toast(); ui_close_all();
     cfg_defaults(&Config); Config.remote_update_url = (char*)REMOTE_UPDATE_URL; host_config_full = false;
-    host_stop_reset(); host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1; host_pulse_bpm = 0;
+    host_stop_reset(); host_mode = 0; host_motor = 0; host_arousal = 0; host_recording = host_auto_recording = false; host_wifi_connected = false; host_bt_linked = false; host_plugins = 0; host_arousal_still = false; host_sensor_fault = false; host_pause_ms = -1; host_pulse_bpm = 0;
 }
 static bool apply_state(const char* set) {
     char buf[300]; strlcpy(buf, set, sizeof buf);
@@ -595,6 +595,55 @@ static void check_stop_holds(void) {
     reset_device(); open_main_screen(); host_motor = 10;
     for (int i = 0; i < 20; i++) turn(-1);
     if (host_motor != 0 || !host_plugin_takes()) PROBLEM("the knob at 0 keeps plugins from the motor");
+    reset_device();
+}
+
+/* STOP twice, quickly, ends an automatic recording and no other; each press stops the motor at once, and
+ * the second does nothing else. The text about it takes no press and goes by itself. */
+static void stop_down_up(unsigned long held, unsigned long up) {
+    host_mode = 1; host_motor = 200; /* running, also at the second press */
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_MID;
+    if (!control_lock_is_locked() && (host_mode || host_motor)) PROBLEM("STOP twice: a press does not stop the motor at once");
+    run_ms(held);
+    host_buttons = 0; host_button_cb(EOM_HAL_BUTTON_MID, held > 500 ? EOM_HAL_BUTTON_HOLD : EOM_HAL_BUTTON_PRESS);
+    run_ms(up);
+}
+static void check_double_stop(void) {
+    static const struct { const char* what; bool automatic, dark, message, locked; unsigned long held, up; bool ends; } c[] = {
+        { "an automatic recording", true, false, false, false, 80, 200, true },
+        { "the screen dark", true, true, false, false, 80, 200, true },
+        { "a message up", true, false, true, false, 80, 200, true },
+        { "the first one held", true, false, false, false, 600, 200, true },
+        { "a recording started by hand", false, false, false, false, 80, 200, false },
+        { "the controls locked", true, false, false, true, 80, 200, false },
+        { "a bouncing button", true, false, false, false, 80, 20, false },
+        { "a second and more between", true, false, false, false, 80, 1000, false },
+    };
+    for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+        reset_device(); open_main_screen(); run_ms(2000);
+        if (c[i].dark) go_dark();
+        if (c[i].message) ui_toast("%s", "Message");
+        if (c[i].locked) control_lock_engage("test");
+        host_recording = true; host_auto_recording = c[i].automatic;
+        stop_down_up(c[i].held, c[i].up);
+        if (!host_recording) PROBLEM("STOP once ends the recording (%s)", c[i].what);
+        stop_down_up(80, 60);
+        if (host_recording == c[i].ends) PROBLEM("STOP twice, %s: the recording %s", c[i].what, c[i].ends ? "goes on" : "ends");
+        if (uitest_current_menu() || uitest_current_page() != &PAGE_EDGING_STATS) PROBLEM("STOP twice, %s: leaves the main screen", c[i].what);
+        if (!c[i].message && ui_toast_is_active()) PROBLEM("STOP twice, %s: a message must be closed", c[i].what);
+        if (c[i].locked) control_lock_release();
+    }
+    uint8_t notice[1024], *buf = u8g2_GetBufferPtr(&host_display);
+    reset_device(); open_main_screen(); run_ms(2000);
+    host_recording = host_auto_recording = true;
+    stop_down_up(80, 200); stop_down_up(80, 60);
+    host_arousal_still = true;
+    shot("main-screen", "Main screen", "Main screen  STOP pressed twice, automatic recording");
+    memcpy(notice, buf, sizeof notice);
+    click(EOM_HAL_BUTTON_OK);
+    if (host_mode != 1) PROBLEM("STOP twice: AUTO does nothing at the first press after it");
+    host_mode = 0; run_ms(2500); ui_redraw_all(); run_ms(30);
+    if (!memcmp(notice, buf, sizeof notice)) PROBLEM("STOP twice: the text about the recording stays");
     reset_device();
 }
 
@@ -1943,6 +1992,7 @@ int main(int argc, char** argv) {
         check_press_screen();
         check_dark_grab();
         check_stop_holds();
+        check_double_stop();
         check_idle_screen();
         check_sensor_fault();
         check_right_label();

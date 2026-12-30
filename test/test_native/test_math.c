@@ -839,6 +839,12 @@ void test_ws_peer_ipv4_mapped_is_shown_as_ipv4(void);
 void test_ws_peer_other_ipv6_is_left_to_inet_ntop(void);
 void test_ws_peer_too_small_a_buffer_is_refused(void);
 void test_ws_peer_self(void);
+// test_double_stop.c
+void test_double_stop_two_quick_presses(void);
+void test_double_stop_a_later_press_is_a_first_one(void);
+void test_double_stop_a_bounce_is_no_second_press(void);
+void test_double_stop_one_long_push_is_one_press(void);
+void test_double_stop_across_the_clock_wrap(void);
 void test_stop_grab_button_after_stop_is_ignored(void);
 void test_stop_grab_button_before_stop_is_ignored(void);
 void test_stop_grab_next_push_counts(void);
@@ -1518,6 +1524,11 @@ int main(void) {
     RUN_TEST(test_ws_peer_other_ipv6_is_left_to_inet_ntop);
     RUN_TEST(test_ws_peer_too_small_a_buffer_is_refused);
     RUN_TEST(test_ws_peer_self);
+    RUN_TEST(test_double_stop_two_quick_presses);
+    RUN_TEST(test_double_stop_a_later_press_is_a_first_one);
+    RUN_TEST(test_double_stop_a_bounce_is_no_second_press);
+    RUN_TEST(test_double_stop_one_long_push_is_one_press);
+    RUN_TEST(test_double_stop_across_the_clock_wrap);
     RUN_TEST(test_stop_grab_button_after_stop_is_ignored);
     RUN_TEST(test_stop_grab_button_before_stop_is_ignored);
     RUN_TEST(test_stop_grab_next_push_counts);
