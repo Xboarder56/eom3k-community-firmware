@@ -191,9 +191,15 @@ void test_accessory_remote_the_list_is_forgotten(void) {
 // A toy gets speed 0 before it is disconnected (plugin_driver.c): when its link may end.
 void test_toy_leave(void) {
     TEST_ASSERT_FALSE(toy_leave_due(0, 0, false)); // its plugin may not have written the 0 yet
-    TEST_ASSERT_FALSE(toy_leave_due(149, 50, false));
-    TEST_ASSERT_FALSE(toy_leave_due(400, 2, false));
+    TEST_ASSERT_FALSE(toy_leave_due(599, 50, false));
+    TEST_ASSERT_FALSE(toy_leave_due(700, 2, false));
     TEST_ASSERT_FALSE(toy_leave_due(999, 50, true));
-    TEST_ASSERT_TRUE(toy_leave_due(150, 3, false));
+    TEST_ASSERT_TRUE(toy_leave_due(600, 3, false));
     TEST_ASSERT_TRUE(toy_leave_due(1000, 0, true)); // out of reach
+
+    // No speed any more, but every stop's 0.
+    TEST_ASSERT_TRUE(toy_leave_drops(true, 1));
+    TEST_ASSERT_TRUE(toy_leave_drops(true, 255));
+    TEST_ASSERT_FALSE(toy_leave_drops(true, 0));
+    TEST_ASSERT_FALSE(toy_leave_drops(false, 255));
 }

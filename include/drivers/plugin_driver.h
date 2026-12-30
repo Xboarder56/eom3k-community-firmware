@@ -149,7 +149,7 @@ void plugin_driver_bluetooth_stopped(void);
  * @brief Request disconnection of a peer obtained from plugin_driver_enumerate().
  *
  * Safe even if the peer has gone away since it was enumerated: does nothing then. The plugin task does
- * it: the toy's plugin gets speed 0, and the link ends once that is sent, after 1 s at most.
+ * it: the toy's plugin gets speed 0, and the link ends 0.6 to 1 s later.
  */
 void plugin_driver_disconnect_peer(peer_t* peer);
 
