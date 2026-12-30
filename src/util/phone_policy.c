@@ -86,8 +86,8 @@ uint8_t phone_policy_after_encryption(const phone_gate_in_t* in) {
     return PHONE_LINK_REFUSED;
 }
 
-bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list) {
-    return window_open && !on_list;
+bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list, bool encrypted) {
+    return window_open && !on_list && !encrypted;
 }
 
 bool phone_policy_delete_bond(bool created_here, bool allowed_here) {

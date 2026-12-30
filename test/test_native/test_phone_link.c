@@ -625,10 +625,12 @@ void test_phone_gate_after_encryption(void) {
 
 void test_phone_gate_repeat_pairing(void) {
     // An old bond may be replaced only with Pair a Phone open, and never a listed phone's.
-    TEST_ASSERT_TRUE(phone_policy_repeat_pairing_ok(true, false));
-    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, false));
-    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(true, true));
-    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, true));
+    TEST_ASSERT_TRUE(phone_policy_repeat_pairing_ok(true, false, false));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, false, false));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(true, true, false));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, true, false));
+    // Encrypted: "Allow this phone?" may be on the screen, about the bond this link has.
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(true, false, true));
 }
 
 void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void) {

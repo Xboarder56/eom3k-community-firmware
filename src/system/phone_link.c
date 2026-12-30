@@ -355,8 +355,8 @@ static void _list_prune(void) {
 }
 
 // Host task, at the Bluetooth start: the device restarted while "Allow this phone?" was asked.
-// That phone's bond is not on the list and nothing else would delete it (13.2 rule 5); the store
-// guard made sure the bond is the one it created.
+// That phone's bond is not on the list and nothing else would delete it (13.2 rule 5): one it created,
+// or a left-over one that nobody had allowed.
 static void _pending_cleanup(void) {
     portENTER_CRITICAL(&_mux);
     bool pending = _pend_loaded;
@@ -386,7 +386,7 @@ bool phone_link_is_phone_addr(const ble_addr_t* id) {
     _to_addr(&a, id);
     portENTER_CRITICAL(&_mux);
     bool phone = _list_find_locked(&a) >= 0 ||
-                 (_conn != BLE_HS_CONN_HANDLE_NONE && !_had_bond && phone_addr_eq(&_peer, &a));
+                 (_conn != BLE_HS_CONN_HANDLE_NONE && phone_addr_eq(&_peer, &a));
     portEXIT_CRITICAL(&_mux);
     return phone;
 }
@@ -1216,8 +1216,12 @@ static void _gate_check(void) {
     bool created = bluetooth_manager_conn_created_bond(_conn, &created_id) &&
                    ble_addr_cmp(&created_id, &d.peer_id_addr) == 0;
 
+    phone_addr_t id;
+    _to_addr(&id, &d.peer_id_addr); // 4.4 sets the identity with the keys
     portENTER_CRITICAL(&_mux);
-    _to_addr(&_peer, &d.peer_id_addr); // 4.4 sets the identity with the keys
+    // The bond found at CONNECT was another identity's: it says nothing about the one handed out since.
+    if (!phone_addr_eq(&_peer, &id)) _had_bond = false;
+    _peer = id;
     bool window = _window;
     portEXIT_CRITICAL(&_mux);
 
@@ -1417,7 +1421,7 @@ static int _gap_event(struct ble_gap_event* event, void* arg) {
         portENTER_CRITICAL(&_mux);
         bool window = _window;
         portEXIT_CRITICAL(&_mux);
-        if (found && phone_policy_repeat_pairing_ok(window, _on_list(&d.peer_id_addr)) &&
+        if (found && phone_policy_repeat_pairing_ok(window, _on_list(&d.peer_id_addr), _encrypted) &&
             ble_store_util_delete_peer(&d.peer_id_addr) == 0) {
             // An old bond that nobody allowed: the phone has lost its key, so it pairs as a new one.
             ESP_LOGI(TAG, "Replacing an old bond that is not on the list");

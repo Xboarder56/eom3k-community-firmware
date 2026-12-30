@@ -116,9 +116,10 @@ typedef struct {
 
 /**
  * A device with a bond asks to pair anew (its system has forgotten the key): may the old bond go? Only with
- * Pair a Phone open, and never a listed phone's.
+ * Pair a Phone open, never a listed phone's, and not on a link already encrypted: the question on the device is
+ * about the bond that link has.
  */
-bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list);
+bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list, bool encrypted);
 
 /** The deferred check after ENC_CHANGE: PHONE_LINK_ALLOWED, _WAITING or _REFUSED. */
 uint8_t phone_policy_after_encryption(const phone_gate_in_t* in);

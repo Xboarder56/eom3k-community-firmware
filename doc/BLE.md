@@ -618,7 +618,7 @@ All of these are required, on both builds:
 3. **Security timer:** a link not encrypted 10 s after connecting is closed (`0x13`); while the
    window is open, when the window closes.
 4. **`BLE_GAP_EVENT_REPEAT_PAIRING`** on the phone link: for an identity on the phone list, and with the
-   window closed, always return `BLE_GAP_REPEAT_PAIRING_IGNORE`; the existing bond stays. (With the window open a
+   window closed or the link already encrypted, always return `BLE_GAP_REPEAT_PAIRING_IGNORE`; the existing bond stays. (With the window open a
    bond that is on no list is deleted and the pairing goes on as a new one: it gave no rights, and without this
    a computer whose own system had forgotten the EOM could never pair again.) Anyone can send a
    Pairing Request with a paired phone's (or a toy's) address; replacing the bond would delete the
@@ -660,7 +660,7 @@ All of these are required, on both builds:
 8. **Store guard** (`ble_hs_cfg.store_write_cb` and `store_delete_cb`, wrapped after
    `ble_store_config_init`, both builds, and again at every host sync: on 6.1 with
    `CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC` NimBLE's own start runs `ble_store_config_init` a second time,
-   `src/ble_hs_pvcy.c:337`, which removes the wrap). NimBLE stores a pairing's keys under whatever identity
+   `src/ble_hs_pvcy.c:439` in 6.1.1, which removes the wrap). NimBLE stores a pairing's keys under whatever identity
    address the peer hands out, replacing any record with that address (`ble_sm_persist_keys`,
    which ignores a failed write), and deletes a bond whenever asked. A device that hands out a
    listed phone's identity, pairing as a phone or advertising as a toy that the user connects to
