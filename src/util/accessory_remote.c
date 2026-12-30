@@ -130,6 +130,29 @@ bool accessory_remote_add(
     return true;
 }
 
+bool accessory_remote_heard(
+    accessory_remote_t* r, const char* name, bool shortened, bool wanted, const uint8_t address[6], uint8_t type
+) {
+    if (r->search != ACCESSORY_RUNS || r->found == NULL) return false;
+    for (size_t i = 0; i < r->count; i++) {
+        accessory_found_t* item = &r->found[i];
+        if (memcmp(item->address, address, sizeof(item->address)) != 0) continue;
+        if (shortened || !item->shortened) return false;
+        if (wanted) {
+            memset(item->name, 0, sizeof(item->name));
+            strncpy(item->name, name, ACCESSORY_NAME_MAX);
+            item->shortened = false;
+        } else {
+            r->count--;
+            memmove(item, item + 1, (r->count - i) * sizeof(*item));
+        }
+        return true;
+    }
+    if (!wanted || !accessory_remote_add(r, name, address, type)) return false;
+    r->found[r->count - 1].shortened = shortened;
+    return true;
+}
+
 accessory_code_t accessory_remote_search_over(
     const accessory_remote_t* r, const accessory_device_t* device, uint32_t now_ms
 ) {

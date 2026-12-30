@@ -937,12 +937,14 @@ void test_accessory_remote_refusals(void);
 void test_accessory_remote_code_names(void);
 void test_accessory_remote_addresses(void);
 void test_accessory_remote_found_once_and_sixteen_at_most(void);
+void test_accessory_remote_heard_twice(void);
 void test_accessory_remote_a_search_from_start_to_end(void);
 void test_accessory_remote_asked_too_long_ago(void);
 void test_accessory_remote_the_list_is_forgotten(void);
 void test_toy_leave(void);
 // test_accessory_link.c
 void test_accessory_link_search(void);
+void test_accessory_link_a_toys_advertisement_and_scan_response(void);
 void test_accessory_link_search_stop_and_start_in_one_pass(void);
 void test_accessory_link_what_ends_a_search(void);
 void test_accessory_link_the_menus_search(void);
@@ -1892,6 +1894,7 @@ int main(void) {
     RUN_TEST(test_accessory_remote_code_names);
     RUN_TEST(test_accessory_remote_addresses);
     RUN_TEST(test_accessory_remote_found_once_and_sixteen_at_most);
+    RUN_TEST(test_accessory_remote_heard_twice);
     RUN_TEST(test_accessory_remote_a_search_from_start_to_end);
     RUN_TEST(test_accessory_remote_asked_too_long_ago);
     RUN_TEST(test_accessory_remote_the_list_is_forgotten);
@@ -1899,6 +1902,7 @@ int main(void) {
 
     // test_accessory_link.c
     RUN_TEST(test_accessory_link_search);
+    RUN_TEST(test_accessory_link_a_toys_advertisement_and_scan_response);
     RUN_TEST(test_accessory_link_search_stop_and_start_in_one_pass);
     RUN_TEST(test_accessory_link_what_ends_a_search);
     RUN_TEST(test_accessory_link_the_menus_search);

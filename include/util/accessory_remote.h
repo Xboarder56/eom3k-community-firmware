@@ -86,6 +86,7 @@ typedef struct {
     // address on the bus, ended by a 0. `type` is the Bluetooth address's.
     uint8_t address[6];
     uint8_t type;
+    bool shortened; // only the start of a toy's name; the whole one may follow
 } accessory_found_t;
 
 typedef enum {
@@ -139,6 +140,16 @@ accessory_take_t accessory_remote_take_connect(accessory_remote_t* r, uint32_t n
  */
 bool accessory_remote_add(
     accessory_remote_t* r, const char* name, const uint8_t address[6], uint8_t type
+);
+
+/**
+ * Bluetooth task: a toy was heard, in its advertisement or in its scan response. Each may have the whole
+ * name, a shortened one or none (then this is not called). `wanted`: a driver plugin takes this name. A toy
+ * is listed once, by the first name that is wanted; a whole name then replaces a shortened one, or takes the
+ * toy off the list if no plugin takes it. Whether the list changed.
+ */
+bool accessory_remote_heard(
+    accessory_remote_t* r, const char* name, bool shortened, bool wanted, const uint8_t address[6], uint8_t type
 );
 
 /** Main task, on every pass: why the running Bluetooth search must end now, or ACCESSORY_NONE. */

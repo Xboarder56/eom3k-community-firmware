@@ -131,7 +131,7 @@ typedef struct { uint8_t type; uint8_t val[6]; } ble_addr_t;
 static int ble_addr_cmp(const ble_addr_t* a, const ble_addr_t* b) { return memcmp(a, b, sizeof(*a)); }
 #define BLE_HS_CONN_HANDLE_NONE 0xFFFF
 #define BLE_HS_EDONE 14
-typedef struct { ble_addr_t addr; char name[31]; uint16_t conn_handle; } peer_t;
+typedef struct { ble_addr_t addr; char name[31]; bool name_shortened; uint16_t conn_handle; } peer_t;
 #define BLUETOOTH_CONNECT_NO_RESULT (-1)
 #define BLUETOOTH_CONNECT_PHONE_SLOT (-2)
 typedef void (*bluetooth_manager_scan_callback_t)(peer_t* peer, void* arg);
@@ -206,10 +206,14 @@ static bool plugin_driver_request_disconnect(const char* address) {
     return radio.bound;
 }
 
-static void heard(bluetooth_manager_scan_callback_t cb, const char* name, uint8_t last) {
+static void heard_as(bluetooth_manager_scan_callback_t cb, const char* name, bool shortened, uint8_t last) {
     peer_t peer = { .addr = { .type = 1, .val = { last, 0x44, 0x33, 0x22, 0x11, 0xC0 } } };
     snprintf(peer.name, sizeof(peer.name), "%s", name);
+    peer.name_shortened = shortened;
     cb(&peer, NULL);
+}
+static void heard(bluetooth_manager_scan_callback_t cb, const char* name, uint8_t last) {
+    heard_as(cb, name, false, last);
 }
 
 // ---- the accessory port (lib/mt-accessory-common) ----
@@ -385,6 +389,31 @@ void test_accessory_link_search(void) {
     TEST_ASSERT_NULL(_bluetooth.found);
     bt_status();
     HAS("\"devices\":[]");
+    device();
+}
+
+void test_accessory_link_a_toys_advertisement_and_scan_response(void) {
+    device();
+    SEND("", "bluetoothScan", "{\"action\":\"start\"}");
+    pass(30);
+    heard_as(radio.found, "Toy N", true, 0x5E);
+    bt_status();
+    HAS("\"devices\":[{\"name\":\"Toy N\",\"address\":\"c0:11:22:33:44:5e\"}]");
+    heard(radio.found, "Toy Nova", 0x5E);
+    heard_as(radio.found, "Toy N", true, 0x5E); // reported again
+    bt_status();
+    HAS("\"devices\":[{\"name\":\"Toy Nova\",\"address\":\"c0:11:22:33:44:5e\"}]");
+    heard_as(radio.found, "Toy L", true, 0x5F);
+    heard(radio.found, "Lamp", 0x5F); // what it really is
+    heard_as(radio.found, "Lam", true, 0x60);
+    heard(radio.found, "Lamp", 0x60);
+    bt_status();
+    HAS("\"devices\":[{\"name\":\"Toy Nova\",\"address\":\"c0:11:22:33:44:5e\"}]");
+    // It is connected by its whole name, the one that its plugin is chosen by.
+    SEND("not_found", "bluetoothConnect", "{\"address\":\"c0:11:22:33:44:5f\"}");
+    SEND("", "bluetoothConnect", TOY);
+    pass(30);
+    TEST_ASSERT_EQUAL_STRING("Toy Nova", radio.last.name);
     device();
 }
 

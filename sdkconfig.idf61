@@ -138,8 +138,8 @@ CONFIG_MDNS_ACTION_QUEUE_LEN=10
 
 # The Bluetooth controller remembers this many devices while it scans, to report each one once, 12
 # bytes each, held for as long as Bluetooth is on. sdkconfig.defaults has 200, ESP-IDF 6's default is
-# 100. With more devices around than this the oldest is reported again, which the scan menu ignores
-# (bluetooth_scan_menu.c). Saves 1.8 KB of heap.
+# 100. A device's advertisement and its scan response count as two. With more around than this the oldest
+# is reported again, which the lists ignore (bluetooth_scan_menu.c, accessory_remote.c). Saves 1.8 KB of heap.
 CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE=50
 
 # One log level for everything. The table and list for a level per component (esp_log_level_set() with

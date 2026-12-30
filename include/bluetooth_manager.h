@@ -34,6 +34,7 @@ typedef struct peer_discovery {
 typedef struct peer {
     ble_addr_t addr;
     char name[BLE_HS_ADV_MAX_SZ];
+    bool name_shortened; // a scan result with only the start of the name; the whole one may follow
     uint16_t conn_handle;
     void* driver_state;
 

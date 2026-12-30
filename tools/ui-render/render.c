@@ -19,6 +19,7 @@
  *
  * Usage: render [--check] <out>
  */
+#include "bluetooth_manager.h"
 #include "config.h"
 #include "eom-hal.h"
 #include "ui/control_lock.h"
@@ -1154,6 +1155,36 @@ static void check_hold(void) {
     if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
     reset_device();
 }
+/* Scan for Devices: a toy is heard twice, in its advertisement and its scan response, and has one row with its whole name. */
+static void toy_heard(const char* name, bool shortened, uint8_t address) {
+    peer_t peer = { .addr = { .val = { address } }, .name_shortened = shortened };
+    strlcpy(peer.name, name, sizeof peer.name);
+    host_toy_found(&peer, host_toy_found_arg);
+    run_ms(150);
+}
+static void toy_rows(const char* first, const char* second) {
+    const char* want[] = { "Scanning for Devices...", first, second, NULL };
+    for (size_t i = 0; i < 4; i++) {
+        const ui_menu_item_t* row = ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, i);
+        const char* label = row ? row->label : NULL;
+        if (!label != !want[i] || (label && strcmp(label, want[i]))) PROBLEM("Scan for Devices: row %zu is \"%s\", not \"%s\"", i, label ? label : "-", want[i] ? want[i] : "-");
+        if (!want[i]) return;
+    }
+}
+static void check_toy_names(void) {
+    reset_device(); ui_open_menu(&BLUETOOTH_SCAN_MENU, NULL); run_ms(50); click(EOM_HAL_BUTTON_OK);
+    toy_heard("Lamp", false, 1); toy_heard("La", true, 2); toy_rows(NULL, NULL);
+    toy_heard("Nov", true, 3); toy_rows(NULL, NULL);
+    toy_heard("Nova 2", false, 3); toy_rows("Nova 2", NULL);
+    toy_heard("Nova", true, 3); toy_heard("Nova 3", false, 3); toy_rows("Nova 2", NULL);
+    toy_heard("Nova", true, 4); toy_rows("Nova 2", "Nova");
+    toy_heard("Nova Wand", false, 4); toy_rows("Nova 2", "Nova Wand");
+    /* The whole name is for no plugin: choosing the row says so, and nothing is connected. */
+    toy_heard("Nova", true, 5); toy_heard("Lamp", false, 5);
+    int waits = host_waits; turn(3); click(EOM_HAL_BUTTON_OK);
+    if (!ui_toast_is_active() || strcmp(ui_toast_get_str(), "Unable to find suitable driver.") || host_waits != waits) PROBLEM("Scan for Devices: a row without a driver says \"%s\"", ui_toast_get_str());
+    reset_device();
+}
 /* "Allow this device?" lets a phone control the motor: only a click that began on the question allows it,
  * never a long push, a push from before it, one for another phone's question or one on a message. */
 static void phone_asks(uint32_t question) { host_phone_question = question; host_phone_answer = -1; run_ms(50); }
@@ -2010,6 +2041,7 @@ int main(int argc, char** argv) {
         check_languages();
         check_save_message();
         check_wifi_row();
+        check_toy_names();
         check_phone_question();
         check_paired_phones();
         check_wifi_setup();

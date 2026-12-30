@@ -109,6 +109,50 @@ void test_accessory_remote_found_once_and_sixteen_at_most(void) {
     TEST_ASSERT_EQUAL_UINT8(ACCESSORY_FOUND_MAX, r.count);
 }
 
+void test_accessory_remote_heard_twice(void) {
+    static const uint8_t C[6] = { 1, 2, 3, 4, 5, 6 };
+    accessory_remote_t r = searching(false, 0);
+    // Not wanted: never listed, whole or shortened.
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "Lamp", false, false, A, 0));
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "Lam", true, false, A, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, r.count);
+    // A shortened name that no plugin takes, then the whole one.
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "The Handy", false, true, A, 1));
+    TEST_ASSERT_EQUAL_UINT8(1, r.found[0].type);
+    // A whole name stays, whatever comes after it.
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "The H", true, true, A, 1));
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "Other", false, true, A, 1));
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "Other", false, false, A, 1));
+    TEST_ASSERT_EQUAL_STRING("The Handy", r.found[0].name);
+    // A shortened one is replaced by the whole one, in its place in the list.
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "Nova", true, true, B, 0));
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "Wand", false, true, C, 0));
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "No", true, true, B, 0));
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "Nova 2", false, true, B, 0));
+    TEST_ASSERT_EQUAL_UINT8(3, r.count);
+    TEST_ASSERT_EQUAL_STRING("Nova 2", r.found[1].name);
+    TEST_ASSERT_EQUAL_STRING("Wand", r.found[2].name);
+    // Or it is taken off, from the middle and from the end.
+    r = searching(false, 0);
+    accessory_remote_heard(&r, "Nova", true, true, B, 0);
+    accessory_remote_heard(&r, "Wand", true, true, C, 0);
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "Novation", false, false, B, 0));
+    TEST_ASSERT_EQUAL_UINT8(1, r.count);
+    TEST_ASSERT_EQUAL_STRING("Wand", r.found[0].name);
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "Wander", false, false, C, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, r.count);
+    // Also in a full list, and not once the search is over.
+    for (int i = 0; i < ACCESSORY_FOUND_MAX; i++) {
+        const uint8_t more[6] = { 1, 2, 3, 4, 5, (uint8_t)i };
+        TEST_ASSERT_TRUE(accessory_remote_heard(&r, "More", true, true, more, 0));
+    }
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "Nova", false, true, B, 0));
+    TEST_ASSERT_TRUE(accessory_remote_heard(&r, "More 2", false, true, C, 0)); // C is one of them
+    accessory_remote_end_search(&r, ACCESSORY_DONE, 0);
+    TEST_ASSERT_FALSE(accessory_remote_heard(&r, "More 1", false, true, (const uint8_t[]){ 1, 2, 3, 4, 5, 1 }, 0));
+    TEST_ASSERT_EQUAL_STRING("More", r.found[1].name);
+}
+
 void test_accessory_remote_a_search_from_start_to_end(void) {
     accessory_device_t d = { .bluetooth_running = true };
     accessory_remote_t r = { 0 };

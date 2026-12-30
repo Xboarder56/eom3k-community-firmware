@@ -63,6 +63,11 @@ bool host_bt_linked;
 bool bluetooth_manager_has_connections(void) { return host_bt_linked; }
 bool bluetooth_manager_disconnect_all(void) { host_wait(); host_bt_linked = false; return true; }
 int maus_bus_scan_bus_full(void* cb, void* arg) { host_wait(); return 0; }
+/* The Bluetooth search: check_toy_names() in render.c says what it finds. One plugin takes names that begin with "Nova". */
+void (*host_toy_found)(void* peer, void* arg);
+void* host_toy_found_arg;
+int bluetooth_manager_start_scan(void* on_result, void* arg) { host_toy_found = on_result; host_toy_found_arg = arg; return 0; }
+bool plugin_driver_can_handle_name(const char* name) { return strncmp(name, "Nova", 4) == 0; }
 int host_wifi_error, host_wifi_failure;
 int wifi_manager_connect_to_ap(const char* ssid, const char* key) { host_wait(); host_wifi_connected = !host_wifi_error; return host_wifi_error; }
 int wifi_manager_get_failure(void) { return host_wifi_failure; }

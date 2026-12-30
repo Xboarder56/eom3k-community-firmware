@@ -785,6 +785,7 @@ static int blecent_gap_event(struct ble_gap_event* event, void* arg) {
                                                                           : sizeof(peer.name) - 1;
                 memcpy(peer.name, fields.name, copy_len);
                 peer.name[copy_len] = '\0';
+                peer.name_shortened = !fields.name_is_complete;
 
                 _scan_callback(&peer, _scan_arg);
             }
@@ -998,15 +999,18 @@ int bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, vo
     }
 
     /* Tell the controller to filter duplicates; we don't want to process
-     * repeated advertisements from the same device.
+     * repeated advertisements from the same device. It filters by address and kind of packet
+     * (CONFIG_BTDM_SCAN_DUPL_TYPE_DEVICE), so a device's scan response is reported beside its
+     * advertisement, once each.
      */
     disc_params.filter_duplicates = 1;
 
     /**
-     * Perform a passive scan.  I.e., don't send follow-up scan requests to
-     * each advertiser.
+     * Perform an active scan: ask each advertiser for its scan response, the only place where some
+     * toys (The Handy) give their name. The two come as two reports, and either may be without a name
+     * or have a shortened one; the lists sort that out (bluetooth_scan_menu.c, accessory_link.c).
      */
-    disc_params.passive = 1;
+    disc_params.passive = 0;
 
     /* Use defaults for the rest of the parameters. */
     disc_params.itvl = 0;

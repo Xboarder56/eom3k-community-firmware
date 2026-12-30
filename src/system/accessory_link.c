@@ -371,11 +371,14 @@ void accessory_link_check(void) {
 // Bluetooth task, also for a moment after the search was stopped.
 static void on_toy_found(peer_t* peer, void* arg) {
     (void)arg;
-    if (!plugin_driver_can_handle_name(peer->name)) return; // as the menu
+    // As the menu: only what a loaded driver plugin takes gets into the list.
+    bool wanted = plugin_driver_can_handle_name(peer->name);
     uint8_t address[6];
     for (int i = 0; i < 6; i++) address[i] = peer->addr.val[5 - i];
     portENTER_CRITICAL(&_lock);
-    accessory_remote_add(&_bluetooth, peer->name, address, peer->addr.type);
+    accessory_remote_heard(
+        &_bluetooth, peer->name, peer->name_shortened, wanted, address, peer->addr.type
+    );
     portEXIT_CRITICAL(&_lock);
 }
 
