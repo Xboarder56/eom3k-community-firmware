@@ -1,7 +1,8 @@
 // page_device.js: the device buttons' lock (setLock), firmware, Wi-Fi, SD card, the clock (time,
 // setTime), connections (clientList), saving the settings file, restart, and, folded, diagnostics
-// (getState). Not off while the device's buttons are locked: Unlock is here, first. On a wide
-// screen the short lists sit side by side (style.css).
+// (getState), and accessories (bluetoothScan, accessoryScan and theirs). Not off while the device's
+// buttons are locked: Unlock is here, first. On a wide screen the short lists sit side by side
+// (style.css).
 
 const RESET_REASONS = {
   poweron: 'switched on',
@@ -53,6 +54,158 @@ function btText(s) {
   return s.btOn ? 'on in settings, not running' : 'off';
 }
 
+// Not in the Bluetooth build: the device answers these commands over Wi-Fi only.
+// @ws-begin
+// Bluetooth toys and the accessory port (firmware 2.1.3+), as the device's menus have them. All that
+// shows is the device's answer: another page, a reload or the device's own menu may be at it too.
+const ACC_PARTS = [
+  { title: 'Bluetooth toys', feature: 'bluetoothScan', scan: 'bluetoothScan', connect: 'bluetoothConnect', list: 'getDevices' },
+  { title: 'Accessory port', feature: 'accessoryPort', scan: 'accessoryScan', connect: 'accessoryConnect', list: 'accessoryList' },
+];
+// How a connection or a search ended, where ERR_TEXT does not say it.
+const ACC_TEXT = {
+  no_driver: 'No plugin for this device',
+  unsupported: 'This device is not supported',
+  already_connected: 'Already connected',
+  still_disconnecting: 'Still disconnecting. Try again',
+  phone_slot: 'Phone Link keeps a connection free: two toys at most',
+  failed: 'Not connected',
+  session_active: 'A session began',
+  device_menu: 'A search began on the device',
+  bluetooth_off: 'Bluetooth was turned off',
+  locked: 'The controls were locked',
+  busy: 'The device was busy. Try again',
+};
+const accText = (code) => ACC_TEXT[code] || ERR_TEXT[code] || code;
+
+const accessories = {
+  passes: 0,
+  build() {
+    this.why = h('p.small.muted', { role: 'status', hidden: true });
+    this.parts = ACC_PARTS.map((d) => {
+      const p = Object.assign({ now: null, have: [] }, d);
+      p.line = h('p.small.muted', { role: 'status', hidden: true });
+      p.lists = h('div');
+      p.near = h('div');
+      p.go = h('button.small', { type: 'button', text: 'Search', onclick: (e) => this.press(e, p, () => this.search(p), 'Search') });
+      p.el = h('div', { hidden: true }, h('h3', { text: p.title }), p.lists, h('div.row', null, p.go), p.line, p.near);
+      return p;
+    });
+    this.help = h('details.fhelp', null, h('summary', { text: 'Only toys that an installed plugin can drive are found.' }),
+      h('p', { text: 'Turn the toy on, and close its own app. Connecting takes up to about 40 seconds. The device\'s screen and buttons stand still meanwhile, its STOP button too, and nothing can start the motor. STOP on this page works.' }),
+      h('p', { text: 'To disconnect a wired accessory, press STOP, then unplug it.' }));
+    this.card = h('div.card.across', { id: 'device-acc', hidden: true }, h('h2', { text: 'Accessories' }), this.why, this.parts.map((p) => p.el), this.help);
+    // The state comes every 2 s on this page.
+    store.on('state', () => onPage('device') && this.load());
+    store.on('event', (e) => /^device_(dis)?connect$/.test(e.name) && onPage('device') && this.load(true));
+    // What was there before says nothing about now.
+    conn.on('close', () => {
+      for (const p of this.parts) p.now = null;
+      this.render();
+    });
+    return this.card;
+  },
+  has: (p) => !!store.info && (store.info.features || []).includes(p.feature),
+  async load(lists) {
+    if (!conn.open || store.updating || this.loading) return;
+    this.loading = true;
+    try {
+      lists = lists || this.passes++ % 3 === 0;
+      for (const p of this.parts) {
+        if (!this.has(p)) continue;
+        const now = await conn.request(p.scan, { action: 'status' });
+        const moved = !p.now || JSON.stringify(now.connection) !== JSON.stringify(p.now.connection);
+        if (lists || moved) p.have = (await conn.request(p.list)).devices || [];
+        p.now = now;
+      }
+    } catch (e) {
+      // The next state asks again.
+    } finally {
+      this.loading = false;
+    }
+    this.render();
+  },
+  // Why nothing can be searched for or connected now, in the page's words; '' if it can.
+  refused() {
+    const s = store.state || {};
+    if (isLocked()) return LOCKED_TEXT;
+    return s.mode !== 0 || s.motor > 0 ? 'Search and connect need manual mode with the motor off.' : '';
+  },
+  connecting() {
+    return this.parts.map((p) => p.now && p.now.connection).find((c) => c && c.state === 'connecting');
+  },
+  render() {
+    const why = this.refused();
+    const con = this.connecting();
+    this.card.hidden = !this.parts.some((p) => p.now);
+    this.why.hidden = !why;
+    if (this.why.textContent !== why) this.why.textContent = why;
+    for (const p of this.parts) this.renderPart(p, !!why || !!con || this.parts.some((q) => q.scan !== 'bluetoothScan' && q.now && q.now.scanning));
+    // Back to where the keyboard was: a button that was off, or whose row is new.
+    const to = this.focus && [...this.card.querySelectorAll('button')].find((b) => b.dataset.k === this.focus);
+    if (to && document.activeElement === document.body) to.focus({ preventScroll: true });
+    if (document.activeElement !== document.body) this.focus = null;
+  },
+  renderPart(p, off) {
+    const n = p.now;
+    p.el.hidden = !n;
+    if (!n) return;
+    const toys = p.scan === 'bluetoothScan';
+    const s = store.state || {};
+    const noBt = toys && s.btRunning === false;
+    const c = n.connection;
+    const at = c && c.state === 'connecting';
+    const found = n.devices.filter((d) => !p.have.some((x) => x.address === d.address));
+    const line = noBt ? (s.btOn ? 'Bluetooth is on in settings, but not running. Restart the device.' : 'Bluetooth is off. Turn it on at the device: Networking > Enable Bluetooth.')
+      : at ? 'Connecting to ' + c.name + '. The device\'s STOP button does nothing until it is done; STOP on this page works.'
+        : n.scanning ? 'Searching...'
+          : p.asked && n.ended && n.ended !== 'done' && ACC_TEXT[n.ended] ? 'The search ended. ' + accText(n.ended) + '.'
+            : p.asked && n.ended === 'done' && !n.devices.length ? 'Nothing found.' : '';
+    p.line.hidden = !line;
+    if (p.line.textContent !== line) p.line.textContent = line;
+    const stop = toys && n.scanning;
+    p.go.textContent = stop ? 'Stop' : 'Search';
+    p.go.dataset.k = p.scan;
+    p.go.setAttribute('aria-label', (stop ? 'Stop: ' : 'Search: ') + p.title);
+    if (!p.go.dataset.busy) p.go.disabled = !stop && (off || noBt);
+    // Drawn again only when it changed: a list that is being read or tapped stays.
+    const key = JSON.stringify([p.have, found, c, off, noBt]);
+    if (key === p.key) return;
+    p.key = key;
+    if (p.el.contains(document.activeElement)) this.focus = document.activeElement.dataset.k;
+    const button = (word, d, disabled, fn) => h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + d.name, 'data-k': d.address, disabled, onclick: (e) => this.press(e, p, fn, word) });
+    const row = (d, text, cls, b) => h('li', null, h('div.grow', null, h('div.fname', { text: d.name }), h('div.small.' + cls, { text })), b);
+    clear(p.lists,
+      p.have.length ? h('ul.files', { 'aria-label': 'Connected' }, p.have.map((d) => row(d, d.answers === false ? 'No answer. Is it plugged in?' : 'Connected', d.answers === false ? 'warn-text' : 'muted',
+        toys ? button('Disconnect', d, false, () => this.disconnect(d)) : null)))
+        : h('p.small.muted', { text: 'Nothing connected.' }),
+      !toys && p.have.length ? h('p.small.muted', { text: 'Unplug it to disconnect. Press STOP first.' }) : null);
+    clear(p.near,
+      found.length ? h('ul.files', { 'aria-label': 'Found' }, found.map((d) => {
+        const mine = c && c.address === d.address && c.state !== 'connected';
+        return row(d, !mine ? 'Not connected' : at ? 'Connecting...' : accText(c.state), mine && !at ? 'warn-text' : 'muted', button('Connect', d, off || noBt, () => this.connect(p, d)));
+      })) : null);
+  },
+  async press(e, p, fn, what) {
+    const b = e.currentTarget;
+    this.focus = b.dataset.k;
+    await busy(b, fn, what);
+    await this.load(true);
+    this.render();
+  },
+  async search(p) {
+    const stop = p.now.scanning;
+    p.asked = true;
+    p.now = await conn.request(p.scan, { action: stop ? 'stop' : 'start' });
+  },
+  connect: (p, d) => conn.request(p.connect, { address: d.address }),
+  async disconnect(d) {
+    await conn.request('bluetoothDisconnect', { address: d.address });
+    await sleep(1200); // its speed goes to 0 first; then the event comes
+  },
+};
+// @ws-end
+
 const pageDevice = {
   id: 'device',
   title: 'Device',
@@ -78,6 +231,9 @@ const pageDevice = {
         null),
       h('div.card', null, h('h2', { text: 'Network and SD card' }), this.net),
       h('div.card', null, h('h2', { text: 'Clock' }), this.clock),
+      // @ws-begin
+      accessories.build(),
+      // @ws-end
       h('div.card.across', null,
         h('div.row', null, h('h2.grow', { text: 'Connections' }), h('button.small', { type: 'button', text: 'Refresh', onclick: (e) => busy(e.currentTarget, () => this.loadClients(), 'Connections') })),
         this.clients),

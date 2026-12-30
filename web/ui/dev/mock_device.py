@@ -1084,7 +1084,7 @@ class Device:
             self.mark_row(["mode_manual", "mode_auto", "mode_plugin"][m])
 
     # ---- accessories: as src/system/accessory_link.c ----
-    NEARBY = {"bt": [("LVS-Hush", "c0:11:22:33:44:5e"), ("47L121000", "c0:11:22:33:44:5f")],
+    NEARBY = {"bt": [("LVS-Hush", "c0:11:22:33:44:5e"), ("47L121000", "c0:11:22:33:44:5f"), ("LVS-Domi", "c0:11:22:33:44:60")],
               "port": [("Mercury 1000", "50"), ("<Unknown 0x3C - 0>", "3c")]}
     SEARCH_S = 30
 
