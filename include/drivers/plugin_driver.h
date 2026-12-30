@@ -59,6 +59,13 @@ typedef struct ble_conn_ctx {
     // the writes of its "connect" handler are out. A toy paired again may still be running.
     volatile bool tell_speed;
 
+    // To be disconnected (any task sets leave_asked): the plugin task gives its plugin speed 0, and ends
+    // the link once that has gone out (util/toy_leave.h).
+    volatile bool leave_asked;
+    bool leaving, left;
+    TickType_t leave_since;
+    uint32_t leave_tick;
+
     // Opt-in extensions (ble_use_characteristic, ble_read, ble_subscribe, ble_secure,
     // ble_request_mtu). All zero unless a plugin calls them, so existing drivers behave as before.
     uint16_t tx_select_handle; // write target chosen by ble_use_characteristic (0 = default)
@@ -141,7 +148,8 @@ void plugin_driver_bluetooth_stopped(void);
 /**
  * @brief Request disconnection of a peer obtained from plugin_driver_enumerate().
  *
- * Safe even if the peer has gone away since it was enumerated: does nothing then.
+ * Safe even if the peer has gone away since it was enumerated: does nothing then. The plugin task does
+ * it: the toy's plugin gets speed 0, and the link ends once that is sent, after 1 s at most.
  */
 void plugin_driver_disconnect_peer(peer_t* peer);
 
@@ -150,10 +158,9 @@ void plugin_driver_disconnect_peer(peer_t* peer);
 void plugin_driver_address(char out[PLUGIN_DRIVER_ADDRESS_LEN], const ble_addr_t* addr);
 
 /**
- * @brief Have the plugin task disconnect the bound device with this address, at its next tick.
+ * @brief As plugin_driver_disconnect_peer(), for the bound device with this address.
  *
- * Any task; waits for nothing but the device table (a copy at most). Works while the main task is
- * held up.
+ * Any task; only asks. Works while the main task is held up.
  *
  * @return false if no bound device has the address
  */
@@ -183,7 +190,7 @@ bool plugin_driver_wait_sent(uint32_t timeout_ms);
 /**
  * @brief Enumerate connected plugin-driven BLE peers.
  *
- * Calls cb for each active connection's peer. The peer pointer is only valid during cb; to act
+ * Calls cb for each active connection's peer, those being disconnected left out. The peer pointer is only valid during cb; to act
  * on it later use plugin_driver_disconnect_peer(), which checks it is still connected.
  *
  * @param cb Callback receiving each peer

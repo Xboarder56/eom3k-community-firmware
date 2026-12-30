@@ -797,6 +797,9 @@ Each row is one control step (about 35 a second). The columns, in short:
 
 Only accessories that one of your installed plugins can drive appear in the list.
 
+**On the web page** (*2.1.3*; not yet tried on a device): Device > **Accessories** searches for toys and wired accessories, connects
+them, and disconnects toys. Set manual mode with the motor off first: the page does not stop anything for it.
+
 **Two accessories at once:** pair the second one the same way. Pairing a second accessory no
 longer disconnects the first.
 

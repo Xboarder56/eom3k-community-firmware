@@ -11,6 +11,7 @@
 #include "orgasm_control.h"
 #include "system/action_manager.h"
 #include "system/stop_report.h"
+#include "system/wifi_setup.h"
 #include "ui/control_lock.h"
 #include "ui/toast.h"
 #include "update_mode.h"
@@ -267,9 +268,9 @@ static accessory_code_t refusal(accessory_action_t action, bool others_wait) {
         .bluetooth_running = bluetooth_manager_is_running(),
         .phone_slot = bluetooth_manager_phone_slot_only(),
         // A plugin being installed waits for the main task, and its last step loads drivers. A
-        // calibration would lose its readings.
+        // calibration would lose its readings, and WiFi Setup's page would stand still.
         .busy = others_wait || (on_bluetooth && _menu_searches) || api_plugin_install_active() ||
-                action_manager_live_busy() || calibrating(),
+                action_manager_live_busy() || calibrating() || wifi_setup_active(),
     };
     return accessory_remote_refusal(action, &device);
 }

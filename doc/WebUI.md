@@ -433,7 +433,7 @@ What is on each page, piece by piece. This part is the page's specification: rea
 
 - A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Calibrate Limit (Set Reference only with Limit Scaling on), Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device.
 
-- Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (device-only) are left out.
+- Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (**Accessories** on the Device page) are left out.
 
 - **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view.
 
@@ -471,8 +471,13 @@ Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs
 
 ### Device
 
-- **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware (with **Check for updates** and **Install a file**, see "Firmware updates"), Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset) and the longest wait of the plugin task (firmware 2.1.3 and later), how busy the two processor cores are and were at most (firmware 2.1.3 and later; a warning above 85 % on the control loop's), the processor core of the control loop, the plugins and the web server (firmware 2.1.3 and later; a warning when one is on the wrong core), free stack per task, readings and recording rows dropped.
+- **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware (with **Check for updates** and **Install a file**, see "Firmware updates"), Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), **Accessories** (firmware 2.1.3 and later, below), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset) and the longest wait of the plugin task (firmware 2.1.3 and later), how busy the two processor cores are and were at most (firmware 2.1.3 and later; a warning above 85 % on the control loop's), the processor core of the control loop, the plugins and the web server (firmware 2.1.3 and later; a warning when one is on the wrong core), free stack per task, readings and recording rows dropped.
 
+- **Accessories** (features `bluetoothScan` and `accessoryPort`; not on the Phone Link page): the Bluetooth toys and the wired accessories
+  that are connected, **Search**, and **Connect** for what was found; **Disconnect** for a toy. Search and Connect are off, with the
+  reason, while a session or the motor runs or the buttons are locked: the page stops nothing to be able to search. While the
+  device connects, its own STOP button does nothing; STOP on the page works. The card shows only what the device answers, asked
+  every 2 seconds, so also what another page or the device's menu began. Tried with the mock device only.
 - On a wide screen the short lists sit two side by side.
 
 ### Where STOP sits, and the top bar
