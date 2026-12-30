@@ -275,8 +275,25 @@ static void blecent_on_reset(int reason) {
     ESP_LOGE(TAG, "Resetting state; reason=%d", reason);
 }
 
+// In front of the store's writes and deletes (doc/BLE.md 13.2 rule 8). Called again when the host is up:
+// ESP-IDF 6.1 with CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC runs ble_store_config_init() once more during its start
+// (ble_hs_pvcy.c, ble_hs_pvcy_set_default_irk), which puts the bare callbacks back. Without the guard no
+// connection counts as having made a bond, and every new phone is refused.
+static void _store_guard_install(void) {
+    if (ble_hs_cfg.store_write_cb != _store_write) {
+        _store_write_next = ble_hs_cfg.store_write_cb;
+        ble_hs_cfg.store_write_cb = _store_write;
+    }
+    if (ble_hs_cfg.store_delete_cb != _store_delete) {
+        _store_delete_next = ble_hs_cfg.store_delete_cb;
+        ble_hs_cfg.store_delete_cb = _store_delete;
+    }
+}
+
 static void blecent_on_sync(void) {
     int rc;
+
+    _store_guard_install(); // before anything can connect
 
     /* Make sure we have proper identity address set (public preferred) */
     rc = ble_hs_util_ensure_addr(0);
@@ -369,15 +386,7 @@ void bluetooth_manager_init(void) {
     // Persist bonds in NVS so a plugin that encrypts its link (ble_secure) reconnects to an
     // already-paired device without pairing again. Devices that never pair are unaffected.
     ble_store_config_init();
-    // In front of the store's writes (doc/BLE.md 13.2 rule 8).
-    if (ble_hs_cfg.store_write_cb != _store_write) {
-        _store_write_next = ble_hs_cfg.store_write_cb;
-        ble_hs_cfg.store_write_cb = _store_write;
-    }
-    if (ble_hs_cfg.store_delete_cb != _store_delete) {
-        _store_delete_next = ble_hs_cfg.store_delete_cb;
-        ble_hs_cfg.store_delete_cb = _store_delete;
-    }
+    _store_guard_install();
     portENTER_CRITICAL(&_notes_lock);
     memset(_notes, 0, sizeof(_notes));
     portEXIT_CRITICAL(&_notes_lock);

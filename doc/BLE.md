@@ -655,7 +655,9 @@ All of these are required, on both builds:
    3414` would then refuse ATT on every unencrypted link, toys included); `sm_sc_only` stays 0
    (6.1 `src/ble_att_svr.c:406` would turn every `*_ENC` check into "authenticated").
 8. **Store guard** (`ble_hs_cfg.store_write_cb` and `store_delete_cb`, wrapped after
-   `ble_store_config_init`, both builds). NimBLE stores a pairing's keys under whatever identity
+   `ble_store_config_init`, both builds, and again at every host sync: on 6.1 with
+   `CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC` NimBLE's own start runs `ble_store_config_init` a second time,
+   `src/ble_hs_pvcy.c:337`, which removes the wrap). NimBLE stores a pairing's keys under whatever identity
    address the peer hands out, replacing any record with that address (`ble_sm_persist_keys`,
    which ignores a failed write), and deletes a bond whenever asked. A device that hands out a
    listed phone's identity, pairing as a phone or advertising as a toy that the user connects to
