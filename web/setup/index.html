@@ -8,48 +8,62 @@
 <style>
 /* The setup page the device serves on its own network. The look of the web UI
    (web/ui/src/style.css), cut down to what one small page needs. Built into the firmware by
-   tools/wifi-setup/page.py. */
-:root { --bg: #101112; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3; --ok: #3fcf8e; --warn: #f5b942; }
+   tools/wifi-setup/page.py. A phone's sign-in window may be an old web view: no flex gaps, and
+   word-wrap before overflow-wrap. */
+:root { --bg: #101112; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3; --accent: #4cc2ff; --ok: #3fcf8e; --warn: #f5b942; }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --ok: #1c9a63; --warn: #a86a00; }
+  :root { --bg: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --accent: #0a7fc2; --ok: #1c9a63; --warn: #a86a00; }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 640px; margin: 0 auto; padding: 16px; }
-h1 { flex: 1; margin: 0; font-size: 1.4rem; }
-h2 { margin: 16px 0 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
+main { max-width: 440px; margin: 0 auto; padding: 0 16px 24px; }
+.top, .pass, .go, button.net { display: flex; align-items: center; }
+.top { min-height: 56px; border-bottom: 1px solid var(--border); }
+h1 { flex: 1; margin: 0; font-size: 1rem; }
+h2, .msg { margin: 16px 0 0; font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+h2, .msg, .name, .addr { word-wrap: break-word; overflow-wrap: anywhere; }
+h2:focus { outline: 0; }
 p { margin: 12px 0 0; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }
 button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button.primary { min-width: 160px; min-height: 52px; background: var(--text); color: var(--bg); font-size: 1.1rem; font-weight: 600; }
-button.small { padding: 4px 12px; }
-button.small[aria-pressed="true"] { background: var(--border); font-weight: 600; }
-button:disabled { opacity: 0.4; cursor: default; }
+button.primary { display: block; width: 100%; min-height: 52px; margin-top: 20px; background: var(--text); color: var(--bg); font-size: 1.1rem; font-weight: 600; }
+button.small { margin-top: 12px; padding: 4px 12px; }
+#cancel { margin: 0; }
+button:disabled, input:disabled { opacity: 0.4; cursor: default; }
 button:not(:disabled):active { filter: brightness(0.85); }
-input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 1.05rem; }
-.msg { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-weight: 600; }
-.msg.warn { border-color: var(--warn); font-weight: 400; }
-.msg.ok { border-color: var(--ok); }
-ul { list-style: none; margin: 8px 0 0; padding: 0; border-bottom: 1px solid var(--border); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Amber, in a box: what went wrong. */
+.msg.warn { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; font-size: 1rem; font-weight: 400; line-height: 1.45; }
+.msg.ok::before { content: ""; display: inline-block; width: 0.4em; height: 0.75em; margin: 0 0.55em 0 0.15em; border: solid var(--ok); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+ul { list-style: none; margin: 12px 0 0; padding: 0; border-bottom: 1px solid var(--border); }
 li { border-top: 1px solid var(--border); }
-button.net { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 2px; border: 0; border-radius: 0; background: none; text-align: left; }
-.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kind { flex: none; color: var(--muted); font-size: 0.875rem; }
-.other .name { color: var(--muted); }
-.bars { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
-.bars i { width: 4px; border-radius: 1px; background: var(--border); }
-.bars i:nth-child(1) { height: 4px; }
-.bars i:nth-child(2) { height: 8px; }
-.bars i:nth-child(3) { height: 12px; }
-.bars i:nth-child(4) { height: 16px; }
+button.net { width: 100%; min-height: 52px; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; }
+.name { flex: 1; min-width: 0; }
+.kind, .lock, .bars { flex: none; margin-left: 10px; }
+.kind { color: var(--muted); font-size: 0.875rem; }
+/* A network that cannot be joined: its row says why, so it stays readable. */
+button.net:disabled { opacity: 1; }
+.net:disabled .name { color: var(--muted); }
+.net:disabled .on { background: var(--muted); }
+.other::after { content: "\203A"; color: var(--muted); font-size: 1.25rem; line-height: 1; }
+.lock { width: 12px; height: 15px; border: 2px solid var(--muted); border-bottom-width: 8px; border-radius: 6px 6px 2px 2px; }
+.bars { display: inline-flex; align-items: flex-end; height: 16px; }
+.bars i { width: 4px; margin-left: 2px; border-radius: 1px; background: var(--border); }
 .bars i.on { background: var(--text); }
-label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: 0.875rem; }
-.pass { display: flex; gap: 8px; align-items: center; }
-button.back { padding-left: 0; background: none; color: var(--muted); }
-.addr { font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.lab { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; color: var(--muted); font-size: 0.875rem; }
+.short { color: var(--text); font-weight: 600; }
+.pass button { min-width: 68px; min-height: 48px; margin: 0 0 0 8px; }
+input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--muted); background: transparent; color: var(--text); font: inherit; font-size: 1.05rem; }
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button.back { margin: 4px 0 -12px; padding-left: 0; background: none; color: var(--muted); }
+button.tog { padding-left: 0; background: none; }
+.tog::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; border: 1px solid var(--muted); border-radius: 4px; vertical-align: -4px; }
+.tog[aria-pressed="true"]::before { border-color: var(--text); background: var(--text); box-shadow: inset 0 0 0 3px var(--bg); }
+.go { margin-top: 12px; padding: 6px 6px 6px 12px; border: 1px solid var(--muted); border-radius: 8px; }
+.go button { min-width: 80px; margin-left: 8px; }
+.addr { flex: 1; min-width: 0; margin: 0; font-size: 1.25rem; font-weight: 600; -webkit-user-select: all; user-select: all; }
 .wait::before { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.5em; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; vertical-align: -0.08em; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wait::before { animation: none; } }
@@ -58,7 +72,7 @@ button.back { padding-left: 0; background: none; color: var(--muted); }
 </head>
 <body>
 <main>
-<div class="row"><h1>Wi-Fi setup</h1><button class="small" id="cancel" type="button">Cancel</button></div>
+<div class="top"><h1>Wi-Fi setup</h1><button class="small" id="cancel" type="button">Cancel</button></div>
 <div class="msg" id="msg" role="status" aria-live="polite" hidden></div>
 <div id="body"><p class="muted wait">Asking the device&hellip;</p></div>
 <noscript><p>This page needs JavaScript. On the device: Networking &gt; WiFi, to type the network by hand.</p></noscript>
@@ -124,6 +138,7 @@ var note = '';      // why the last attempt failed
 var misses = 0;     // answers in a row that did not come
 var sent = 0;       // when a join was sent whose outcome has not been seen yet
 var shownKey = '';
+var shownView = '';
 var last = null;    // the network joined: { ssid, ip }
 
 function ask(path, form) {
@@ -153,7 +168,7 @@ function keyOk(k) { return /^[0-9a-fA-F]{64}$/.test(k) || (k.length >= 8 && k.le
 function bars(rssi) {
   var n = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
   var el = h('span.bars', { role: 'img', 'aria-label': ['', 'weak signal', 'fair signal', 'good signal', 'strong signal'][n] });
-  for (var i = 1; i <= 4; i++) el.appendChild(h(i <= n ? 'i.on' : 'i'));
+  for (var i = 1; i <= 4; i++) el.appendChild(h(i <= n ? 'i.on' : 'i', { style: 'height:' + 4 * i + 'px' }));
   return el;
 }
 
@@ -260,14 +275,21 @@ function cancel() {
 // ---- the steps ----
 
 function passBox() {
-  var input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 64, 'aria-label': 'Password' });
-  var show = h('button.small', { type: 'button', text: 'Show', 'aria-pressed': 'false', onclick: function () {
+  var input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', maxlength: 64, 'aria-label': 'Password' });
+  var show = h('button', { type: 'button', text: 'Show', onclick: function () {
     var on = input.type === 'password';
     input.type = on ? 'text' : 'password';
-    show.setAttribute('aria-pressed', String(on));
     show.textContent = on ? 'Hide' : 'Show';
   } });
-  return { input: input, row: h('div.pass', null, input, show) };
+  // The rule is always there, and stands out while what is typed is too short for it.
+  var hint = h('span', { text: '8 to 63 characters' });
+  input.addEventListener('input', function () { hint.className = input.value && !keyOk(input.value) ? 'short' : ''; });
+  return { input: input, hint: hint, label: h('div.lab', null, h('label', { text: 'Password' }), hint), row: h('div.pass', null, input, show) };
+}
+
+// The keyboard's own key joins, where Join would.
+function enter(input, btn) {
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !btn.disabled) btn.click(); });
 }
 
 function listView() {
@@ -281,7 +303,7 @@ function listView() {
     h('ul', null, nets.map(function (n) {
       return h('li', null, h('button.net', { type: 'button', disabled: n.sec === 'unsupported', onclick: function () { choose(n); } },
         h('span.name', { text: n.ssid }),
-        n.sec === 'psk' ? null : h('span.kind', { text: n.sec === 'open' ? 'open' : TEXT.old }),
+        n.sec === 'psk' ? h('span.lock', { role: 'img', 'aria-label': 'password needed' }) : h('span.kind', { text: n.sec === 'open' ? 'open' : TEXT.old }),
         bars(n.rssi)));
     }), h('li', null, h('button.net.other', { type: 'button', onclick: function () {
       pick = { ssid: '', sec: 'psk', other: true };
@@ -289,7 +311,7 @@ function listView() {
       view = 'other';
       render();
     } }, h('span.name', { text: 'Other network…' })))),
-    h('div.row', null, h('button.small', { type: 'button', text: 'Look again', disabled: scanning, onclick: scan })),
+    h('button.small', { type: 'button', text: 'Look again', disabled: scanning, onclick: scan }),
     st.partial ? h('p.small.muted', { text: TEXT.partial }) : null,
     h('p.small.muted', { text: TEXT.band })
   ];
@@ -307,24 +329,24 @@ function passView() {
   var p = pick;
   if (p.sec === 'open') {
     return [backBtn(), h('h2', { text: p.ssid }), h('p', { text: TEXT.open }), replaces(p.ssid),
-      h('div.row', null, h('button.primary', { type: 'button', text: 'Join', onclick: function () { join(p.ssid, ''); } }))];
+      h('button.primary', { type: 'button', text: 'Join', onclick: function () { join(p.ssid, ''); } })];
   }
   var box = passBox();
   var btn = h('button.primary', { type: 'button', text: 'Join', disabled: true, onclick: function () { join(p.ssid, box.input.value, box.input); } });
   box.input.addEventListener('input', function () { btn.disabled = !keyOk(box.input.value); });
-  box.input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !btn.disabled) btn.click(); });
-  return [backBtn(), h('h2', { text: p.ssid }), h('label', { text: 'Password' }), box.row, replaces(p.ssid),
-    h('div.row', null, btn), h('p.small.muted', { text: TEXT.secret })];
+  enter(box.input, btn);
+  return [backBtn(), h('h2', { text: p.ssid }), box.label, box.row, replaces(p.ssid),
+    btn, h('p.small.muted', { text: TEXT.secret })];
 }
 
 function otherView() {
-  var name = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 32, value: pick.ssid || '', 'aria-label': 'Network name' });
+  var name = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', maxlength: 32, value: pick.ssid || '', 'aria-label': 'Network name' });
   var box = passBox();
-  var none = h('button.small', { type: 'button', text: 'No password', 'aria-pressed': 'false', onclick: function () {
+  var none = h('button.tog', { type: 'button', text: 'No password', 'aria-pressed': 'false', onclick: function () {
     var on = none.getAttribute('aria-pressed') !== 'true';
     none.setAttribute('aria-pressed', String(on));
     box.input.disabled = on;
-    if (on) box.input.value = '';
+    if (on) box.input.value = box.hint.className = '';
     check();
   } });
   var btn = h('button.primary', { type: 'button', text: 'Join', disabled: true, onclick: function () {
@@ -338,18 +360,25 @@ function otherView() {
   };
   name.addEventListener('input', check);
   box.input.addEventListener('input', check);
+  name.addEventListener('keydown', function (e) { if (e.key === 'Enter') (box.input.disabled ? btn : box.input).focus(); });
+  enter(box.input, btn);
   return [backBtn(), h('h2', { text: 'Other network' }),
-    h('label', { text: 'Network name, exactly as it is written' }), h('div.pass', null, name),
-    h('label', { text: 'Password' }), box.row, h('div.row', null, none), replaces(''),
-    h('div.row', null, btn), h('p.small.muted', { text: TEXT.secret })];
+    h('label.lab', { text: 'Network name, exactly as it is written' }), h('div.pass', null, name),
+    box.label, box.row, none, replaces(''),
+    btn, h('p.small.muted', { text: TEXT.secret })];
 }
 
+// The address is text to copy, not a link: this phone is not on that network yet. Where a page
+// may not copy, the address is left marked for the phone's own Copy.
 function joinedView() {
-  return [
-    h('p', { text: TEXT.next }),
-    h('p.addr', { text: (/^https:/.test(last.ip) ? '' : 'http://') + last.ip }),
-    h('p.small.muted', { text: TEXT.same })
-  ];
+  var addr = h('p.addr', { text: (/^https:/.test(last.ip) ? '' : 'http://') + last.ip });
+  var copy = h('button', { type: 'button', text: 'Copy', onclick: function () {
+    getSelection().selectAllChildren(addr);
+    try {
+      if (document.execCommand('copy')) copy.textContent = 'Copied';
+    } catch (e) {}
+  } });
+  return [h('p', { text: TEXT.next }), h('div.go', null, addr, copy), h('p.small.muted', { text: TEXT.same })];
 }
 
 function render() {
@@ -364,7 +393,7 @@ function render() {
   var msg = $('msg');
   msg.textContent = text;
   msg.hidden = !text;
-  msg.className = 'msg' + (cls ? ' ' + cls : '');
+  msg.className = 'msg' + (cls ? ' ' + cls : view === 'joining' ? ' wait' : '');
   $('cancel').hidden = view === 'ended' || view === 'joined' || lost;
 
   var key = view + (lost ? ':lost' : '');
@@ -380,9 +409,17 @@ function render() {
     : view === 'list' ? listView()
     : view === 'pass' ? passView()
     : view === 'other' ? otherView()
-    : view === 'joining' ? [h('p.small.muted', { text: TEXT.joining })]
+    : view === 'joining' ? [h('p.muted', { text: TEXT.joining })]
     : joinedView();
   parts.forEach(function (c) { if (c) body.appendChild(c); });
+  // For a screen reader: a new step starts at its heading, and what went wrong belongs to the boxes.
+  var head = view !== shownView && body.querySelector('h2');
+  shownView = view;
+  if (head) {
+    head.tabIndex = -1;
+    head.focus();
+  }
+  if (note) [].forEach.call(body.querySelectorAll('input'), function (i) { i.setAttribute('aria-describedby', 'msg'); });
 }
 
 $('cancel').addEventListener('click', cancel);
