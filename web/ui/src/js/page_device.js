@@ -76,6 +76,8 @@ const ACC_TEXT = {
   locked: 'The controls were locked',
   busy: 'The device was busy. Try again',
 };
+// A chip that the port's search found and nothing here knows: '<Unknown 0x3C - 0>'.
+const accName = (d) => d.name.replace(/^<Unknown (0x\w+) - \d+>$/, 'Unknown device ($1)');
 const accText = (code) => ACC_TEXT[code] || ERR_TEXT[code] || code;
 
 const accessories = {
@@ -86,9 +88,8 @@ const accessories = {
       const p = Object.assign({ now: null, have: [] }, d);
       p.line = h('p.small.muted', { role: 'status', hidden: true });
       p.lists = h('div');
-      p.near = h('div');
       p.go = h('button.small', { type: 'button', text: 'Search', onclick: (e) => this.press(e, p, () => this.search(p), 'Search') });
-      p.el = h('div', { hidden: true }, h('h3', { text: p.title }), p.lists, h('div.row', null, p.go), p.line, p.near);
+      p.el = h('div', { hidden: true }, h('div.row', null, h('h3.grow', { text: p.title }), p.go), p.line, p.lists);
       return p;
     });
     this.help = h('details.fhelp', null, h('summary', { text: 'Only toys that an installed plugin can drive are found.' }),
@@ -157,7 +158,7 @@ const accessories = {
     const at = c && c.state === 'connecting';
     const found = n.devices.filter((d) => !p.have.some((x) => x.address === d.address));
     const line = noBt ? (s.btOn ? 'Bluetooth is on in settings, but not running. Restart the device.' : 'Bluetooth is off. Turn it on at the device: Networking > Enable Bluetooth.')
-      : at ? 'Connecting to ' + c.name + '. The device\'s STOP button does nothing until it is done; STOP on this page works.'
+      : at ? 'Connecting to ' + accName(c) + '. The device\'s STOP button does nothing until it is done; STOP on this page works.'
         : n.scanning ? 'Searching...'
           : p.asked && n.ended && n.ended !== 'done' && ACC_TEXT[n.ended] ? 'The search ended. ' + accText(n.ended) + '.'
             : p.asked && n.ended === 'done' && !n.devices.length ? 'Nothing found.' : '';
@@ -169,22 +170,20 @@ const accessories = {
     p.go.setAttribute('aria-label', (stop ? 'Stop: ' : 'Search: ') + p.title);
     if (!p.go.dataset.busy) p.go.disabled = !stop && (off || noBt);
     // Drawn again only when it changed: a list that is being read or tapped stays.
-    const key = JSON.stringify([p.have, found, c, off, noBt]);
+    const key = JSON.stringify([p.have, found, c, off, noBt, !!line]);
     if (key === p.key) return;
     p.key = key;
     if (p.el.contains(document.activeElement)) this.focus = document.activeElement.dataset.k;
-    const button = (word, d, disabled, fn) => h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + d.name, 'data-k': d.address, disabled, onclick: (e) => this.press(e, p, fn, word) });
-    const row = (d, text, cls, b) => h('li', null, h('div.grow', null, h('div.fname', { text: d.name }), h('div.small.' + cls, { text })), b);
-    clear(p.lists,
-      p.have.length ? h('ul.files', { 'aria-label': 'Connected' }, p.have.map((d) => row(d, d.answers === false ? 'No answer. Is it plugged in?' : 'Connected', d.answers === false ? 'warn-text' : 'muted',
-        toys ? button('Disconnect', d, false, () => this.disconnect(d)) : null)))
-        : h('p.small.muted', { text: 'Nothing connected.' }),
-      !toys && p.have.length ? h('p.small.muted', { text: 'Unplug it to disconnect. Press STOP first.' }) : null);
-    clear(p.near,
-      found.length ? h('ul.files', { 'aria-label': 'Found' }, found.map((d) => {
-        const mine = c && c.address === d.address && c.state !== 'connected';
-        return row(d, !mine ? 'Not connected' : at ? 'Connecting...' : accText(c.state), mine && !at ? 'warn-text' : 'muted', button('Connect', d, off || noBt, () => this.connect(p, d)));
-      })) : null);
+    const button = (word, d, disabled, fn) => h('button.small', { type: 'button', text: word, 'aria-label': word + ' ' + accName(d), 'data-k': d.address, disabled, onclick: (e) => this.press(e, p, fn, word) });
+    const row = (d, text, warn, b) => h('li', null, h('div.grow', null, h('div.fname', { text: accName(d) }), text ? h('div.small.' + (warn ? 'warn-text' : 'muted'), { text }) : null), b);
+    const rows = p.have.map((d) => (toys ? row(d, 'Connected', false, button('Disconnect', d, false, () => this.disconnect(d)))
+      : row(d, d.answers === false ? 'No answer. Is it plugged in?' : 'Connected. To disconnect, press STOP, then unplug it.', d.answers === false)));
+    // Found: the second line only for the one that is being connected, or was tried last.
+    for (const d of found) {
+      const mine = c && c.address === d.address && c.state !== 'connected';
+      rows.push(row(d, !mine ? '' : at ? 'Connecting...' : accText(c.state), mine && !at, button('Connect', d, off || noBt, () => this.connect(p, d))));
+    }
+    clear(p.lists, rows.length ? h('ul.files', null, rows) : line ? null : h('p.small.muted', { text: 'Nothing connected.' }));
   },
   async press(e, p, fn, what) {
     const b = e.currentTarget;

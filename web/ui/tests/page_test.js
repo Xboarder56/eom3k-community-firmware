@@ -1229,13 +1229,13 @@ const TOY = 'LVS-Hush';
 
 test('accessories: a toy, from Search to Disconnect', async () => {
   const { dev, page } = await accOpen('accwait=2500');
-  check('accessories: nothing yet', /Bluetooth toys \| Nothing connected\. \| Search \| Accessory port \| Nothing connected\. \| Search/.test(await accText(page)), await accText(page));
+  check('accessories: nothing yet', /Bluetooth toys \| Search \| Nothing connected\. \| Accessory port \| Search \| Nothing connected\./.test(await accText(page)), await accText(page));
   const since = await dev.now();
   await accBtn(page, 'Search: Bluetooth toys').focus();
   await page.keyboard.press('Enter');
   check('accessories: Search becomes Stop, and says so', await accWait(page, /Stop \| Searching\.\.\./) && (await accBtn(page, 'Stop: Bluetooth toys').isEnabled()), await accText(page));
   check('accessories: the button keeps the keyboard', (await page.evaluate(() => document.activeElement.getAttribute('aria-label'))) === 'Stop: Bluetooth toys');
-  check('accessories: what was found, each with Connect', await accWait(page, /LVS-Hush \| Not connected \| Connect \| 47L121000 \| Not connected \| Connect/), await accText(page));
+  check('accessories: what was found, each with Connect', await accWait(page, /LVS-Hush \| Connect \| 47L121000 \| Connect/), await accText(page));
 
   await accBtn(page, 'Connect ' + TOY).click();
   check('accessories: connecting: the row and the line say so', await accWait(page, /Connecting to LVS-Hush\..*STOP on this page works\. \| LVS-Hush \| Connecting\.\.\./, 1500), await accText(page));
@@ -1245,13 +1245,13 @@ test('accessories: a toy, from Search to Disconnect', async () => {
   let stopped = false;
   while (!stopped && Date.now() - t0 < 2000) stopped = (await dev.frames(since)).some((f) => 'stop' in f);
   check('accessories: STOP goes out while the device connects', stopped && Date.now() - t0 < 1500, Date.now() - t0);
-  check('accessories: connected, with Disconnect', await accWait(page, /Bluetooth toys \| LVS-Hush \| Connected \| Disconnect \| Search/), await accText(page));
+  check('accessories: connected, with Disconnect', await accWait(page, /Bluetooth toys \| Search \| LVS-Hush \| Connected \| Disconnect \| 47L121000 \| Connect/), await accText(page));
 
   await dev.set('mode=auto');
   check('accessories: a session: off, with the reason', await accWait(page, /need manual mode with the motor off/) && !(await accBtn(page, 'Connect 47L121000').isEnabled()) && !(await accBtn(page, 'Search: Accessory port').isEnabled()), await accText(page));
   check('accessories: a session: Disconnect works', await accBtn(page, 'Disconnect ' + TOY).isEnabled());
   await accBtn(page, 'Disconnect ' + TOY).click();
-  check('accessories: disconnected', await accWait(page, /Bluetooth toys \| Nothing connected\./), await accText(page));
+  check('accessories: disconnected', await accWait(page, /Bluetooth toys \| Search \| LVS-Hush \| Connect \| 47L121000/), await accText(page));
   const sent = await dev.frames(since);
   check('accessories: the page stopped and started nothing by itself', sent.filter((f) => 'stop' in f).length >= 1 && !sent.some((f) => 'setMotor' in f || 'setMode' in f) && (await dev.state()).mode !== 'MANUAL_CONTROL', (await dev.state()).mode);
   check('accessories: no script errors', !page.errors.length, page.errors);
@@ -1274,9 +1274,29 @@ test('accessories: the accessory port', async () => {
   await accBtn(page, 'Search: Accessory port').click();
   check('accessories: port: searching, and everything waits', await accWait(page, /Accessory port .*Searching\.\.\./) && (await page.locator(ACC + ' button:not([disabled])').count()) === 0, await accText(page));
   await accWait(page, /Mercury 1000/);
-  check('accessories: port: a name with < > is shown as it is', /<Unknown 0x3C - 0>/.test(await accText(page)));
+  check('accessories: port: a chip nobody knows, in words', /\| Unknown device \(0x3C\) \| Connect/.test(await accText(page)) && (await accBtn(page, 'Connect Unknown device (0x3C)').isEnabled()), await accText(page));
   await accBtn(page, 'Connect Mercury 1000').click();
-  check('accessories: port: connected, no Disconnect, how to do it', await accWait(page, /Accessory port \| Mercury 1000 \| Connected \| Unplug it to disconnect\. Press STOP first\./) && !(await page.locator(ACC + ' button:has-text("Disconnect")').count()), await accText(page));
+  check('accessories: port: connected, no Disconnect, how to do it', await accWait(page, /Accessory port \| Search \| Mercury 1000 \| Connected\. To disconnect, press STOP, then unplug it\./) && !(await page.locator(ACC + ' button:has-text("Disconnect")').count()), await accText(page));
+});
+
+test('accessories: on a phone the button is beside the name', async () => {
+  const dev = await mockDevice();
+  await dev.set('cfg_bt_on=1');
+  for (const width of [320, 390]) {
+    const page = await open(dev, { hash: '#device', vp: { width, height: 800 } });
+    await page.locator(ACC).waitFor({ timeout: 5000 });
+    if (width === 320) await accBtn(page, 'Search: Bluetooth toys').click();
+    await accWait(page, /47L121000/);
+    const m = await page.evaluate(() => {
+      const li = document.querySelector('#device-acc li');
+      li.querySelector('.fname').textContent = 'A very long name of a toy that does not fit on one line';
+      const n = li.querySelector('.fname').getBoundingClientRect();
+      const b = li.querySelector('button').getBoundingClientRect();
+      const s = document.querySelector('#device-acc .row button').getBoundingClientRect();
+      return { beside: n.right <= b.left && b.top < n.bottom && b.bottom > n.top, wraps: n.height > 30, right: Math.abs(b.right - s.right) < 2, fits: document.documentElement.scrollWidth <= innerWidth };
+    });
+    check('accessories: ' + width + ' px: a long name wraps, the button stays at the right', m.beside && m.wraps && m.right && m.fits, m);
+  }
 });
 
 test('accessories: when they are off', async () => {
