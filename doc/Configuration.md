@@ -781,7 +781,7 @@ Leave it off when you do not need it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `phone_link_on` | false | Control from a phone or computer over Bluetooth LE: the device advertises and a paired one can connect. Applies at once while Bluetooth runs (no restart): off ends a phone's link and stops advertising. Networking > Bluetooth Remote > Enable Bluetooth Remote. |
+| `phone_link_on` | false | Control from a phone or computer over Bluetooth LE: the device advertises and a paired one can connect. Applies at once while Bluetooth runs (no restart): off ends a phone's link and stops advertising. Networking > Bluetooth Remote > Enable Remote. |
 | `phone_link_lease_ms` | 3000 | While the phone drives the motor (it set the motor in manual mode), the device stops the motor if the phone sends nothing for this long, or at once if its link is lost. 2000 to 10000; a value outside is held to the nearest end. Applies at once. There is no menu item for it. |
 
 Since 2.1.3; tried with Chrome on a Mac, not yet with an Android phone or on Windows. An automatic session the phone started keeps running when
