@@ -123,10 +123,12 @@ the firmware's tasks as amounts of work): with the control loop on core 0, the t
 steps, 0.03 s, grew to as much as 0.12 s while a page was loaded and 0.39 s while a network was joined. With
 the cores as in the table it stays 0.03 s.
 
-**A task of the idle priority is slow at the SD card.** The SD driver waits for an interrupt several times for every
-512 bytes. ESP-IDF's idle task does not yield to its equals (`configIDLE_SHOULD_YIELD` 0, 4.4 and 6.1), and an
-interrupt does not switch to a task of the same priority: such a task goes on at the next tick, up to 10 ms later,
-unless something else runs on the core meanwhile. Read in the code, not measured. For the helpers above, that write
+**A task of the idle priority is slow at the SD card.** The SD driver waits for an interrupt at every
+512 bytes, written or read. ESP-IDF's idle task does not yield to its equals (`configIDLE_SHOULD_YIELD` 0, 4.4 and 6.1), and an
+interrupt does not switch to a task of the same priority: such a task goes on at the next tick or the one after,
+10 to 20 ms later, unless something else runs on the core meanwhile. Formatting a card at the idle priority took
+28 ms for every 512 bytes written and read back (measured on a device, 2026-12-29); a model of the scheduler gives 30,
+and about 1 with priority 1. For the helpers above, that write
 little at a time, it stays so. Format SD Card writes more and has priority 1 on core 0.
 
 **The plugin task is on the main task's core** because the main task waits for it: a toy plugin's handler
