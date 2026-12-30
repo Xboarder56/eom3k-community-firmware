@@ -6,7 +6,7 @@ git log.
 
 | Version | Released | In one line | Read |
 |---|---|---|---|
-| **2.1.3** | not yet; release candidates are on the test channel | Safer stops, firmware updates and plugins on the web page, a faster start | [short notes](#2.1.3), [every change](doc/changes/2.1.3.md) |
+| **2.1.3** | 2026-12-29 | Safer stops, firmware updates and plugins on the web page, a faster start | [short notes](#2.1.3), [every change](doc/changes/2.1.3.md) |
 | 2.1.2 | 2026-12-07 | A crash no longer leaves the motor running; the freeze when Wi-Fi drops is fixed | [notes](#212-2026-12-07-crash-motor-stop-wi-fi-drop-fix) |
 | 2.1.1 | 2026-12-07 | A web page on the device, reorganised menus, plugin safety, fixes | [notes](#211-2026-12-07-live-page-menus-plugin-safety-and-fixes) |
 | 2.1.0 | 2026-12-02 | The first stable release of this fork | [notes](#210-2026-12-02-first-stable-release-of-this-fork) |
@@ -26,7 +26,7 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 
 <a name="2.1.3"></a>
 
-## 2.1.3 (unreleased): safer stops, updates and plugins on the web page, a faster start
+## 2.1.3 (2026-12-29): safer stops, updates and plugins on the web page, a faster start
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** Please report problems

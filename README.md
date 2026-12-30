@@ -7,8 +7,9 @@ stops, more plugins, and regular updates.
 **Not an official Maus-Tec release.** The project is not affiliated with or endorsed by Maus-Tec. Report
 problems [on this repository](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
-**Versions:** the stable release is 2.1.2. 2.1.3 is in preparation; its release candidates are on the test
-channel. What each version brought is in [CHANGELOG.md](CHANGELOG.md).
+**Versions:** the stable release is
+[2.1.3](https://github.com/Xboarder56/eom3k-community-firmware/releases/tag/v2.1.3). What each version brought is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ![The Live page during an automatic session: arousal against the limit, motor speed and a chart of the last two minutes](doc/images/webui-live.png)
 *The control page, shown with the development mock device and its simulated session ([more screenshots](doc/WebUI.md)).*
@@ -34,7 +35,7 @@ On top of Maus-Tec's firmware ("stock"). The full list, with every caveat, is in
 - **Calibrate Limit** measures your squeezes and suggests an Arousal Limit (tried on a device).
 - **Plugins** install over the network (tried on a device with one plugin).
 
-**New in 2.1.3,** which is not released yet. Not all of it was tried on a device
+**New in 2.1.3.** Not all of it was tried on a device
 ([what was tested](doc/changes/2.1.3.md#what-was-tested)).
 
 - STOP works as soon as the button goes down. The motor stops by itself if the pressure sensor gives no
@@ -95,7 +96,7 @@ Test versions come over the beta channel and may have problems
 - **[Replay page](https://xboarder56.github.io/eom3k-community-firmware/replay/):** try other settings on a
   recording in your browser. No device needed.
 - **[Home page](https://xboarder56.github.io/eom3k-community-firmware/start/):** what this firmware is, how to
-  install it, and the way to Bluetooth Remote and the replay. It opens once 2.1.3 is released.
+  install it, and the way to Bluetooth Remote and the replay.
 - **A problem?** [Report it here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support. Say which version you run, what you did
   and what happened. Never post your Wi-Fi password, or a `config.json` that still has it.
 
