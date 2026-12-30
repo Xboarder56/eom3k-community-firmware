@@ -92,7 +92,8 @@ And that Check for Updates says so when the online check failed (`check_update_m
 And that Update Plugins ends no session and no recording, says why an update is not made, and how it ended
 (`check_update_plugins()`).
 And that Format SD Card is refused while something runs, and that no double click, no waiting and no push from before the
-question erases (`check_sd_format()`).
+question erases; that it says so when the settings in use are not the card's; and that a restart that is called off gives only
+the lock it holds (`check_sd_format()`).
 And the rows that make the device wait, Check for Updates, Connect to ... (`check_menu_wait()`) and the
 Accessory Port's Start Scan (`check_port_scan()`):
 toys and wired accessories must have been sent speed 0 before the wait begins.

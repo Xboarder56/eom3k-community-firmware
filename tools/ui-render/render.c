@@ -36,6 +36,7 @@
 #include "update_manager.h"
 #include "esp_err.h"
 #include "host.h"
+#include <errno.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -1802,7 +1803,47 @@ static void format_ask(void) { /* up to the question */
     format_reset(); press_row("Format SD Card"); host_format = host_card; run_ms(100);
     if (!format_page_open()) PROBLEM("Format SD Card: no page");
 }
+/* The settings come from the card, or are saved to it: with the firmware's own code (config_defs.c), on a folder. */
+static char sdf_dir[256];
+static const char* sdf_file(void) { static char path[300]; snprintf(path, sizeof path, "%s/config.json", sdf_dir); return path; }
+/* Two tasks about to restart (a client's `restart`, and Format SD Card): each gives only the lock it holds. */
+extern int host_task, host_wrong_gives;
+extern esp_err_t config_init(void);
+static void check_restart_lock(void) {
+    config_init(); dismiss_toast();
+    host_task = 2; config_flush_for_restart(0); /* SDFORMAT */
+    host_task = 3; config_restart_dropped(); /* ws_restart, which held nothing */
+    if (host_wrong_gives) PROBLEM("a dropped restart gives the lock of the task that formats");
+    if (config_flush_for_restart(0)) PROBLEM("two tasks hold the settings file");
+    host_task = 2; config_restart_dropped();
+    host_task = 3; if (!config_flush_for_restart(0) || !config_flush_for_restart(0)) PROBLEM("the settings file is not free after a dropped restart, or not held twice by one task");
+    host_task = 2; config_restart_dropped(); /* the other order */
+    host_task = 3; config_restart_dropped();
+    host_task = 1; if (host_wrong_gives || !config_flush_for_restart(0)) PROBLEM("the settings file's lock went wrong in the other order");
+    config_restart_dropped();
+}
+extern bool host_updating;
 static void check_sd_format(void) {
+    const char* root = host_sd_root;
+    config_t was = Config;
+    const char* tmp = getenv("TMPDIR");
+    snprintf(sdf_dir, sizeof sdf_dir, "%s/ui-render-sd", tmp && strlen(tmp) < 200 ? tmp : "/tmp"); /* one folder, used again */
+    if (mkdir(sdf_dir, 0755) != 0 && errno != EEXIST) { PROBLEM("no folder for Format SD Card's settings"); return; }
+    host_sd_root = sdf_dir;
+    check_restart_lock();
+    /* a start without the card's settings: it says that they are lost */
+    config_load_default(&Config); dismiss_toast();
+    if (config_is_on_card()) PROBLEM("the default settings count as the card's");
+    format_ask(); shot(SDF, "The question after a start that could not read the settings");
+    if (config_load_from_sd("/nonexistent-sd/config.json", &Config) == ESP_OK || config_is_on_card()) PROBLEM("settings that could not be read count as the card's");
+    if (config_save_to_sd(sdf_file(), &Config) != ESP_OK || !config_is_on_card()) PROBLEM("saved settings do not count as the card's");
+    config_load_default(&Config); dismiss_toast();
+    if (config_is_on_card() || config_load_from_sd(sdf_file(), &Config) != ESP_OK || !config_is_on_card()) PROBLEM("loaded settings do not count as the card's");
+    dismiss_toast(); Config = was;
+    /* a client's calibration, accepted before update mode came on */
+    format_ask(); host_updating = true; calibration_request(CALIBRATION_REQUEST_START_LIMIT); calibration_tick();
+    if (!format_page_open()) PROBLEM("a client's calibration opens its page during an update");
+    host_updating = false;
     static const struct { const char* what; int mode, motor; bool recording; const char* says; } no[] = {
         { "in automatic mode", 1, 0, false, "Stop the motor" }, { "with the motor on", 0, 90, false, "Stop the motor" },
         { "during a recording", 0, 0, true, "Stop the recording" },
@@ -1834,7 +1875,7 @@ static void check_sd_format(void) {
     format_ask(); turn(1); host_mode = 1; run_ms(50);
     if (format_page_open() || host_format_starts) PROBLEM("Format SD Card: the question stays during a session");
     /* no card */
-    static const sd_format_why_t whys[] = { SD_FORMAT_NO_CARD, SD_FORMAT_CARD_GONE, SD_FORMAT_BAD_SIZE, SD_FORMAT_NO_MEMORY };
+    static const sd_format_why_t whys[] = { SD_FORMAT_NO_CARD, SD_FORMAT_CARD_GONE, SD_FORMAT_BAD_SIZE, SD_FORMAT_BAD_CARD, SD_FORMAT_NO_MEMORY };
     for (size_t i = 0; i < sizeof whys / sizeof whys[0]; i++) {
         format_reset(); press_row("Format SD Card"); host_format = (sd_format_view_t){ .state = SD_FORMAT_REFUSED, .why = whys[i] }; run_ms(50);
         if (format_page_open() || !ui_toast_is_active()) PROBLEM("Format SD Card: no word on why not (%d)", whys[i]);
@@ -1856,6 +1897,7 @@ static void check_sd_format(void) {
     if (!host_restarts) PROBLEM("Format SD Card: no restart at the end");
     shot(SDF, "Done");
     ui_toast_clear(); format_reset(); update_session_end(UPDATE_BY_FORMAT);
+    host_sd_root = root;
 }
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 

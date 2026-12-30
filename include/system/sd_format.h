@@ -36,6 +36,7 @@ typedef enum {
     SD_FORMAT_NO_CARD,
     SD_FORMAT_CARD_GONE, // it was there at the start and does not answer now
     SD_FORMAT_BAD_SIZE,
+    SD_FORMAT_BAD_CARD, // does not keep what is written at its end
     SD_FORMAT_NO_MEMORY,
 } sd_format_why_t;
 

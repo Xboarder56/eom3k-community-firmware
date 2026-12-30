@@ -14,6 +14,8 @@ void host_deny(void) { if (denial_handler) denial_handler(EVT_ORGASM_DENIAL, NUL
 /* The settings saver (system/config_saver.h), without its task: render.c says how a save ended. */
 int host_save_ended;
 WEAK bool config_saver_take_changed(esp_err_t* result) { int e = host_save_ended; host_save_ended = 0; *result = e < 0 ? ESP_FAIL : ESP_OK; return e != 0; }
+WEAK bool config_saver_flush(uint32_t timeout_ms) { return true; }
+WEAK bool sd_writer_flush(uint32_t timeout_ms) { return true; }
 WEAK const char* _(const char* s) { return s; }
 /* No update is ever found, unless render.c says otherwise. */
 int host_online_update = UM_UPDATE_NOT_AVAILABLE;

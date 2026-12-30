@@ -38,6 +38,8 @@ WEAK bool data_logger_is_recording(void) { return host_recording; }
 WEAK bool data_logger_file_open(void) { return host_recording; }
 WEAK void data_logger_start_recording(void) { host_recording = true; }
 WEAK void data_logger_stop_recording(void) { host_recording = false; }
+bool host_updating;
+WEAK bool update_mode_active(void) { return host_updating; }
 WEAK bool update_mode_enter(void) { host_wait(); return true; }
 WEAK accessory_halt_t accessory_driver_halt(void) { return ACCESSORY_HALT_OK; }
 WEAK void accessory_driver_list(void (*each)(const char*, void*), void* arg) {}

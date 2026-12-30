@@ -11,7 +11,11 @@ WEAK uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t ticks) { return 0; }
 WEAK void xTaskNotifyGive(TaskHandle_t t) {}
 WEAK void vTaskDelete(TaskHandle_t t) {}
 WEAK UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t t) { return 1000; }
-WEAK TaskHandle_t xTaskGetCurrentTaskHandle(void) { return (TaskHandle_t)1; }
+/* Static mutexes know who has them, for check_restart_lock() in render.c. */
+int host_task = 1, host_wrong_gives;
+static int* holder(SemaphoreHandle_t s) { static int none; return s == NULL || s == (SemaphoreHandle_t)1 ? &none : &((StaticSemaphore_t*)s)->unused; }
+WEAK void* xSemaphoreGetMutexHolder(SemaphoreHandle_t s) { return (void*)(intptr_t)*holder(s); }
+WEAK TaskHandle_t xTaskGetCurrentTaskHandle(void) { return (TaskHandle_t)(intptr_t)host_task; }
 WEAK SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t* b) { return (SemaphoreHandle_t)b; }
-WEAK BaseType_t xSemaphoreTake(SemaphoreHandle_t s, TickType_t t) { return pdTRUE; }
-WEAK BaseType_t xSemaphoreGive(SemaphoreHandle_t s) { return pdTRUE; }
+WEAK BaseType_t xSemaphoreTake(SemaphoreHandle_t s, TickType_t t) { int* h = holder(s); if (*h != 0 && *h != host_task) return pdFALSE; *h = host_task; return pdTRUE; }
+WEAK BaseType_t xSemaphoreGive(SemaphoreHandle_t s) { int* h = holder(s); if (s != NULL && s != (SemaphoreHandle_t)1 && *h != host_task) { host_wrong_gives++; return pdFALSE; } *h = 0; return pdTRUE; }

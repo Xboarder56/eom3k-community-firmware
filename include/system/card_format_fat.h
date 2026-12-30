@@ -17,6 +17,9 @@ extern "C" {
  * settings on it: sector 0, without which no file system is found, is emptied first and written last. In
  * between it is kept in memory. Otherwise a cut just before the settings are written would leave a good,
  * empty card, and the next start would put the default settings on it.
+ *
+ * Every write is read back and compared: ESP-IDF 6.1's sdmmc_write_sectors() can say yes to a write of
+ * several sectors that failed (sdmmc_cmd.c: the answer to "how many were written?" replaces the error).
  */
 
 /** The card: whole 512-byte sectors. Both return false on an error. */
@@ -30,12 +33,13 @@ typedef struct {
 
 typedef enum {
     CARD_FORMAT_OK = 0,
-    // Nothing was written:
+    // Nothing was erased:
     CARD_FORMAT_SIZE,   // too small, or too large
     CARD_FORMAT_MEMORY,
+    CARD_FORMAT_FALSE, // it has no memory of its own at the end of the size it claims, or cannot be written
     // The card is empty now, or cannot be read:
     CARD_FORMAT_WRITE,  // the card refused a write or a read
-    CARD_FORMAT_VERIFY, // what was written does not read back: a worn or a false card
+    CARD_FORMAT_VERIFY, // what was written does not read back
 } card_format_result_t;
 
 /**

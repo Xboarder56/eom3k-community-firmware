@@ -11,6 +11,7 @@
  * this page goes on being drawn. A restart follows, whatever comes of it: the card that was read at the start
  * is gone. Only if nothing was written (no card, no memory) does the device go on as before.
  */
+#include "config.h"
 #include "data_logger.h"
 #include "menus/common.h"
 #include "menus/index.h"
@@ -69,6 +70,7 @@ static void say_refused(sd_format_why_t why) {
     switch (why) {
     case SD_FORMAT_NO_CARD: ui_toast("%s", _("No SD card found.")); break;
     case SD_FORMAT_CARD_GONE: ui_toast("%s", _("SD card is gone:\nput it in and restart.")); break;
+    case SD_FORMAT_BAD_CARD: ui_toast("%s", _("Not erased: a worn\ncard, or a false\nsize.")); break;
     case SD_FORMAT_BAD_SIZE: ui_toast("%s", _("This card's size\ncannot be used.")); break;
     default: ui_toast("%s", _("Not formatted:\nlow memory.")); break;
     }
@@ -110,9 +112,14 @@ static void draw_choice(u8g2_t* d, int x, int w, const char* text, bool chosen) 
 }
 
 static void draw_question(u8g2_t* d) {
-    char size[16], text[96];
+    char size[16], text[104];
     card_format_size_text(size, sizeof(size), page.view.sectors);
-    snprintf(text, sizeof(text), _("Erases everything on the\n%s card, recordings\nand plugins too. The\nsettings are kept."), size);
+    const char* what =
+        config_is_on_card()
+            ? _("Erases everything on the\n%s card, recordings\nand plugins too. The\nsettings are kept.")
+            // The start could not read the card's settings: the user's own may still be on it.
+            : _("Erases all: %s card.\nDEFAULT settings are\nwritten. Your settings on\nthe card are lost.");
+    snprintf(text, sizeof(text), what, size);
     draw_lines(d, 0, text);
     draw_choice(d, 4, 54, _("CANCEL"), !page.erase);
     draw_choice(d, 70, 54, _("ERASE"), page.erase);

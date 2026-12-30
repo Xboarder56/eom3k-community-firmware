@@ -345,6 +345,11 @@ void config_save_promised(void);
  */
 bool config_flush_for_restart(uint32_t timeout_ms);
 void config_restart_dropped(void);
+/**
+ * The settings in memory were read from the card or have been saved to it since. False: they are the
+ * defaults, because no card or no settings file could be read, and the card may hold the user's own.
+ */
+bool config_is_on_card(void);
 bool get_config_value(const char* option, char* buffer, size_t len);
 bool set_config_value(const char* option, const char* value, bool* require_reboot);
 // Shortest od_auto_rezero_ms other than 0 that the config check accepts for these settings.

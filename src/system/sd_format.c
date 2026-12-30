@@ -236,7 +236,8 @@ static bool _format(bool again, bool* ok, sd_format_why_t* why) {
         card_format_result_t result =
             card_format_fat(&media, CONFIG_FILENAME, text, strlen(text), work, work_len);
         *ok = result == CARD_FORMAT_OK;
-        begun = result != CARD_FORMAT_SIZE && result != CARD_FORMAT_MEMORY;
+        begun = result != CARD_FORMAT_SIZE && result != CARD_FORMAT_MEMORY && result != CARD_FORMAT_FALSE;
+        if (result == CARD_FORMAT_FALSE) *why = SD_FORMAT_BAD_CARD;
         if (result == CARD_FORMAT_SIZE) *why = SD_FORMAT_BAD_SIZE;
         if (result == CARD_FORMAT_MEMORY) *why = SD_FORMAT_NO_MEMORY;
         ESP_LOGI(

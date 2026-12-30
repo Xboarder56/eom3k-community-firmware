@@ -988,14 +988,17 @@ on the card, recordings and plugins included.** The settings the device is using
    files are erased too.
 2. In manual mode, with the motor off and no recording, choose Main Menu > Format SD Card.
 3. Turn the knob to **ERASE** and press OK. CANCEL is chosen at first, and waiting erases nothing.
-4. Leave the power on until the device has restarted by itself. This should take a few seconds for 8 GB, up to half a
+4. Leave the power on until the device has restarted by itself. This should take about 10 seconds for 8 GB, up to half a
    minute for 32 or 64 GB and up to a minute for 128 GB; a slow card, or little free memory, takes
    longer. (Estimated from the code, not measured.)
 
 - Toys are disconnected first, and the motor cannot start while it formats. The web page and apps get
   nothing done meanwhile.
-- If the device had started without a usable card, the settings it is using are the default ones, and those are
-  what it writes to the new card.
+- **"DEFAULT settings are written. Your settings on the card are lost."** The device could not read the card or its
+  `config.json` when it started, so it is using the default settings, and those go on the card. If you want your own
+  back, press BACK, and copy `config.json` from the card on a computer first.
+- "Not erased: a worn card, or a false size.": the card does not keep what is written at its end.
+  Some cards are sold with a false size.
 - **If the power goes while it formats, your settings are lost with the card's old content.** The device then starts with
   "No usable SD card: default settings.": format again, and set the Arousal Limit and Motor Max Speed before a session.
 - If formatting fails, the settings are still in memory: RETRY tries again, also with another card, which is

@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #define SETTINGS "/config.json"
+#define OLD_SETTINGS "{\"old\": true}"
 static char settings[5000];
 static uint8_t work[16384];
 static int problems;
@@ -38,6 +39,9 @@ typedef struct {
     uint32_t sectors;
     long left;       // writes until the power goes, or the card refuses; -1: never
     bool lies;       // says yes to every write and keeps nothing
+    long lie_at;     // says yes to this one write (counted from 1) and keeps the old data; 0: none
+    uint32_t real;   // a false size: this many sectors are there; 0: all
+    bool folds;      // and behind them it starts again from the beginning; else it drops what is written
     long writes;
     uint64_t written;
     uint8_t percent;
@@ -46,6 +50,11 @@ typedef struct {
 static bool card_read(void* ctx, uint8_t* data, uint32_t sector, uint32_t count) {
     card_t* c = ctx;
     if ((uint64_t)sector + count > c->sectors) return false; // junk that is taken for a partition table
+    if (c->real != 0 && c->folds) {
+        for (uint32_t i = 0; i < count; i++)
+            if (pread(c->fd, data + i * 512, 512, (off_t)((sector + i) % c->real) * 512) != 512) return false;
+        return true;
+    }
     return pread(c->fd, data, (size_t)count * 512, (off_t)sector * 512) == (ssize_t)count * 512;
 }
 
@@ -56,7 +65,14 @@ static bool card_write(void* ctx, const uint8_t* data, uint32_t sector, uint32_t
     if (c->left > 0) c->left--;
     c->writes++;
     c->written += count;
-    if (c->lies) return true;
+    if (c->lies || c->writes == c->lie_at) return true;
+    if (c->real != 0) {
+        for (uint32_t i = 0; i < count; i++) {
+            if (sector + i >= c->real && !c->folds) continue;
+            if (pwrite(c->fd, data + i * 512, 512, (off_t)((sector + i) % c->real) * 512) != 512) return false;
+        }
+        return true;
+    }
     return pwrite(c->fd, data, (size_t)count * 512, (off_t)sector * 512) == (ssize_t)count * 512;
 }
 
@@ -96,7 +112,7 @@ static DRESULT d_ioctl(unsigned char n, unsigned char cmd, void* v) {
     return cmd == GET_BLOCK_SIZE ? RES_ERROR : RES_OK;
 }
 
-typedef enum { START_UNREADABLE, START_COMPLETE, START_OTHER } start_t;
+typedef enum { START_UNREADABLE, START_COMPLETE, START_OLD, START_OTHER } start_t;
 
 static start_t next_start(card_t* c, FATFS* fs) {
     static const ff_diskio_impl_t disk = { d_status, d_status, d_read, d_write, d_ioctl };
@@ -115,6 +131,7 @@ static start_t next_start(card_t* c, FATFS* fs) {
     if (f_open(&f, "0:" SETTINGS, FA_READ) != FR_OK) return START_OTHER;
     f_read(&f, text, sizeof(text) - 1, &n);
     f_close(&f);
+    if (strcmp(text, OLD_SETTINGS) == 0) return START_OLD;
     return strcmp(text, settings) == 0 ? START_COMPLETE : START_OTHER;
 }
 
@@ -186,42 +203,84 @@ static void dirty(card_t* c) {
     c->written = 0;
 }
 
-static void test_power_cut(const char* dir) {
-    // At every single write, on a card that was good before, with settings of its own.
-    card_t c = card_new(dir, "cut.img", 400000);
-    char before[sizeof(settings)];
-    memcpy(before, settings, sizeof(before));
-    long whole = 0;
-    int unreadable = 0, complete = 0;
-    for (long cut = 0; whole == 0 || cut <= whole; cut++) {
-        c.left = -1;
-        strcpy(settings, "{\"old\": true}");
-        CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the good card before the cut");
-        memcpy(settings, before, sizeof(before));
-        if (whole == 0) {
-            c.writes = 0;
-            CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the whole run");
-            whole = c.writes;
-            cut = 0;
-            continue;
-        }
-        c.left = cut;
+// The writes before anything is erased: the mark at the card's end, and what was there.
+#define PROBE_WRITES 2
+
+static void test_every_write(const char* dir, bool lie) {
+    // At every single write, on a card that was good before, with settings of its own: the power goes, or
+    // the card says yes and keeps the old data.
+    const char* what = lie ? "lie at" : "cut after";
+    card_t c = card_new(dir, lie ? "lie.img" : "cut.img", 400000);
+    static char new[sizeof(settings)];
+    memcpy(new, settings, sizeof(new));
+    CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the whole run");
+    long whole = c.writes;
+    int counts[4] = { 0 }, passed = 0;
+    for (long i = lie ? 1 : 0; i <= whole; i++) {
+        strcpy(settings, OLD_SETTINGS);
+        CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the good card before");
+        memcpy(settings, new, sizeof(new));
+        c.writes = 0;
+        if (lie) c.lie_at = i; else c.left = i;
         card_format_result_t result = format(&c, sizeof(work));
-        CHECK((result == CARD_FORMAT_OK) == (cut >= whole), "cut after %ld of %ld writes: result %d", cut, whole, result);
         c.left = -1;
+        c.lie_at = 0;
         FATFS fs;
         start_t start = next_start(&c, &fs);
         stop();
-        CHECK(start != START_OTHER, "cut after %ld of %ld writes: a readable card without the settings", cut, whole);
-        CHECK(start == (cut >= whole ? START_COMPLETE : START_UNREADABLE), "cut after %ld of %ld writes: start %d", cut, whole, start);
-        unreadable += start == START_UNREADABLE;
-        complete += start == START_COMPLETE;
-        // And again, as RETRY does.
-        CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK && next_start(&c, &fs) == START_COMPLETE, "retry after a cut at %ld", cut);
+        counts[start]++;
+        CHECK(start != START_OTHER, "%s %ld of %ld writes: a readable card with neither settings", what, i, whole);
+        CHECK((result == CARD_FORMAT_OK) == (start == START_COMPLETE), "%s %ld of %ld writes: result %d, start %d", what, i, whole, result, start);
+        CHECK((result == CARD_FORMAT_FALSE) <= (start == START_OLD), "%s %ld: \"not erased\", start %d", what, i, start);
+        // A cut in the first write that erases: nothing changed. A lie there: the old card, but no "OK".
+        if (start == START_OLD) CHECK(i <= PROBE_WRITES + 1, "%s %ld of %ld writes: still the old card", what, i, whole);
+        // A lie about a write that changes nothing (zeros on zeros) does no harm, and is no failure.
+        if (!lie) CHECK((result == CARD_FORMAT_OK) == (i >= whole), "cut after %ld of %ld writes: result %d", i, whole, result);
+        passed += result == CARD_FORMAT_OK;
+        CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK && next_start(&c, &fs) == START_COMPLETE, "retry after %ld", i); // as RETRY does
         stop();
     }
-    printf("power cut at each of %ld writes: %d times unreadable, %d times complete\n", whole, unreadable, complete);
+    printf("%s each of %ld writes: %d times unreadable, %d times the old card, %d times complete, %d times \"ready\"\n",
+           lie ? "a lie about" : "power cut at", whole, counts[START_UNREADABLE], counts[START_OLD], counts[START_COMPLETE], passed);
     close(c.fd);
+}
+
+// The same lies on a card full of junk, where every kept sector is a wrong one: none may pass.
+static void test_lies_on_junk(const char* dir) {
+    card_t c = card_new(dir, "junk.img", 400000);
+    dirty(&c);
+    CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the whole run on junk");
+    long whole = c.writes;
+    for (long i = PROBE_WRITES + 1; i <= whole; i++) {
+        dirty(&c);
+        c.lie_at = i;
+        card_format_result_t result = format(&c, sizeof(work));
+        c.lie_at = 0;
+        FATFS fs;
+        CHECK(result == CARD_FORMAT_VERIFY && next_start(&c, &fs) == START_UNREADABLE, "lie at %ld of %ld on junk: result %d", i, whole, result);
+        stop();
+    }
+    printf("a lie about each of %ld writes on a card full of junk: each found\n", whole - PROBE_WRITES);
+    close(c.fd);
+}
+
+static void test_false_size(const char* dir) {
+    static const uint32_t real[] = { 1u << 17, 15523840, 1u << 24, 1u << 26 };
+    for (int folds = 0; folds < 2; folds++) {
+        for (size_t i = 0; i < sizeof(real) / sizeof(real[0]); i++) {
+            if (folds && (real[i] & (real[i] - 1))) continue; // it folds at powers of two only
+            card_t c = card_new(dir, "false.img", 249737216);
+            c.real = real[i];
+            c.folds = folds;
+            uint8_t before[512], after[512];
+            memset(before, 0x5A, sizeof(before));
+            card_write(&c, before, (c.sectors - 1) % (folds ? c.real : c.sectors), 1);
+            CHECK(format(&c, sizeof(work)) == CARD_FORMAT_FALSE, "128 GB claimed, %u sectors there, folds %d", real[i], folds);
+            card_read(&c, after, c.sectors - 1, 1);
+            if (folds) CHECK(memcmp(before, after, 512) == 0, "the mark is left on the card");
+            close(c.fd);
+        }
+    }
 }
 
 int main(int argc, char** argv) {
@@ -254,7 +313,7 @@ int main(int argc, char** argv) {
 
     c.lies = true; // a worn card: it takes every write and keeps nothing
     dirty(&c);
-    CHECK(format(&c, sizeof(work)) > CARD_FORMAT_MEMORY, "a card that keeps nothing passes");
+    CHECK(format(&c, sizeof(work)) == CARD_FORMAT_FALSE, "a card that keeps nothing passes");
     c.lies = false;
     close(c.fd);
 
@@ -264,7 +323,10 @@ int main(int argc, char** argv) {
     CHECK(format(&c, sizeof(work)) == CARD_FORMAT_SIZE && c.writes == 0, "a card that is too large");
     close(c.fd);
 
-    test_power_cut(argv[1]);
+    test_false_size(argv[1]);
+    test_every_write(argv[1], false);
+    test_every_write(argv[1], true);
+    test_lies_on_junk(argv[1]);
     printf("%s: %d problems\n", problems ? "FAILED" : "OK", problems);
     return problems != 0;
 }

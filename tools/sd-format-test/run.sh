@@ -9,8 +9,9 @@
 #
 # It formats cards of 64 MB to 1 TB, a card with an exFAT file system, one that keeps nothing and ones of
 # the wrong size, mounts each again as the device does at its start, writes a recording of an hour, and
-# cuts the power at every single write: the card must then be unreadable or complete, never readable without
-# the settings. Not in CI: the job for the host tests has no ESP-IDF.
+# cuts the power at every single write: the card must then be unreadable, complete or not touched, never
+# readable without settings. The same with a card that says yes to one write and keeps the old data, and with
+# cards that are smaller than they claim. Not in CI: the job for the host tests has no ESP-IDF.
 set -eu
 H="$(cd "$(dirname "$0")" && pwd)"
 W="$(cd "$H/../.." && pwd)"

@@ -43,8 +43,8 @@ static const char* TAG = "config_defs";
 
 static StaticSemaphore_t sFileMutexStatic;
 static SemaphoreHandle_t sFileMutex = NULL;
-// The restart task holds sFileMutex from config_flush_for_restart() on (config_restart_dropped()).
-static bool sRestartHoldsFile = false;
+// Config came from the card, or was saved to it since (config_is_on_card).
+static volatile bool sOnCard = false;
 
 // time_zone as last validated for Config, applied to the C library on the control loop
 // (_apply_pending_time_zone): setenv() and tzset() are not for the WebSocket and plugin tasks'
@@ -831,6 +831,10 @@ void config_enqueue_save(long delay) {
 // The result of the last save, in the words clients get. Written by the settings saver's task.
 static const char* volatile sNotSaved = NULL;
 
+bool config_is_on_card(void) {
+    return sOnCard;
+}
+
 const char* config_not_saved(void) {
     return sNotSaved;
 }
@@ -852,6 +856,12 @@ esp_err_t config_saver_write(bool changed) {
     return err;
 }
 
+// The calling task holds the settings file from config_flush_for_restart() on. Asked of the lock itself:
+// two tasks can be about to restart, and the one that gives up must not give the other's lock.
+static bool _holds_file(void) {
+    return sFileMutex != NULL && xSemaphoreGetMutexHolder(sFileMutex) == xTaskGetCurrentTaskHandle();
+}
+
 bool config_flush_for_restart(uint32_t timeout_ms) {
     int64_t begin = esp_timer_get_time();
     bool idle = config_saver_flush(timeout_ms);
@@ -860,10 +870,8 @@ bool config_flush_for_restart(uint32_t timeout_ms) {
 
     // Held into the restart: no save starts from here on, so none is cut short by it. Without a
     // card there is no lock (config_init never ran) and nothing to cut short.
-    bool held = sFileMutex == NULL;
-    if (sFileMutex != NULL && !sRestartHoldsFile) {
-        held = sRestartHoldsFile = xSemaphoreTake(sFileMutex, pdMS_TO_TICKS(left)) == pdTRUE;
-    }
+    bool held = sFileMutex == NULL || _holds_file();
+    if (!held) held = xSemaphoreTake(sFileMutex, pdMS_TO_TICKS(left)) == pdTRUE;
     if (!idle || !held) {
         // The card hangs. The restart goes ahead: config_init() falls back to config.json.bak
         // if config.json was left unwritten.
@@ -879,9 +887,7 @@ bool config_flush_for_restart(uint32_t timeout_ms) {
 }
 
 void config_restart_dropped(void) {
-    if (!sRestartHoldsFile) return;
-    sRestartHoldsFile = false;
-    xSemaphoreGive(sFileMutex);
+    if (_holds_file()) xSemaphoreGive(sFileMutex);
 }
 
 /**
@@ -986,6 +992,7 @@ static esp_err_t _load_from_sd(const char* path, config_t* cfg) {
     strlcpy(cfg->_filename, path, CONFIG_PATH_MAX);
 
     if (&Config == cfg) {
+        sOnCard = true;
         _store_last_filename();
     }
 
@@ -1059,6 +1066,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     sd_display_bus_writing(false);
     free(json);
     sd_card_watch_used(err == ESP_OK);
+    if (err == ESP_OK && &Config == cfg) sOnCard = true;
 
     // Update config path:
     if (err == ESP_OK && strcmp(path, cfg->_filename)) {
@@ -1076,6 +1084,7 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
 
 void config_load_default(config_t* cfg) {
     ESP_LOGI(TAG, "Loading default config...");
+    if (cfg == &Config) sOnCard = false;
     cJSON* root = cJSON_CreateObject();
     cJSON_AddNumberToObject(root, "$version", SYSTEM_CONFIG_FILE_VERSION);
     json_to_config(root, cfg);

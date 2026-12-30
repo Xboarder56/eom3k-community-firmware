@@ -312,6 +312,9 @@ static void take_request(void) {
     switch (r) {
     case CALIBRATION_REQUEST_START:
     case CALIBRATION_REQUEST_START_LIMIT: {
+        // Accepted before update mode came on (toys were being disconnected): its page would cover that of
+        // the update or of Format SD Card.
+        if (update_mode_active()) break;
         // The client checked calibration_client_blocked(); a change since then shows as FAILED on
         // the page, with the reason.
         bool scale = r == CALIBRATION_REQUEST_START;

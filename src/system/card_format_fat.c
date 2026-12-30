@@ -11,6 +11,9 @@ enum {
     // Emptied before formatting, so that nothing of an older file system or partition table is left
     // where a computer looks for one (GPT, exFAT, ext4 and Btrfs without a partition).
     HEAD_SECTORS = 256,
+    CHECK_SECTORS = 8, // read back at a time
+    // Where a card of a false size starts again from the beginning: from 64 MB (2 to the 17th sectors) up.
+    FIRST_FOLD = 17,
 };
 
 #if FF_DEFINED == 86604 // the FatFs of ESP-IDF 4.4: always one
@@ -27,7 +30,9 @@ typedef struct {
     const card_format_media_t* media;
     uint32_t align_sectors;
     uint32_t done, work;
-    uint8_t first[SECTOR]; // sector 0, until the end
+    card_format_result_t error; // the first one; nothing after it counts (f_mkfs passes over some)
+    uint8_t first[SECTOR];      // sector 0, until the end
+    uint8_t check[CHECK_SECTORS * SECTOR];
 } job_t;
 
 // FatFs gives its disk functions a drive number only. One card is formatted at a time.
@@ -35,10 +40,42 @@ static job_t* job;
 
 static bool _write(const uint8_t* data, uint32_t sector, uint32_t count) {
     const card_format_media_t* m = job->media;
-    if (!m->write(m->ctx, data, sector, count)) return false;
+    if (job->error != CARD_FORMAT_OK) return false;
+    if (!m->write(m->ctx, data, sector, count)) job->error = CARD_FORMAT_WRITE;
+    for (uint32_t at = 0, n; job->error == CARD_FORMAT_OK && at < count; at += n) {
+        n = count - at < CHECK_SECTORS ? count - at : CHECK_SECTORS;
+        if (!m->read(m->ctx, job->check, sector + at, n)) {
+            job->error = CARD_FORMAT_WRITE;
+        } else if (memcmp(job->check, data + at * SECTOR, n * SECTOR) != 0) {
+            job->error = CARD_FORMAT_VERIFY;
+        }
+    }
+    if (job->error != CARD_FORMAT_OK) return false;
     job->done += count;
     if (m->progress != NULL) m->progress(m->ctx, card_format_percent(job->done, job->work));
     return true;
+}
+
+// Whether the card has its last sector. One of a false size drops what is written there, or starts again
+// from the beginning at its real size, a power of two as a rule. The sector is put back as it was.
+static bool _is_whole(void) {
+    const card_format_media_t* m = job->media;
+    uint8_t* old = job->first;
+    uint8_t* mark = job->check;
+    uint8_t* seen = job->check + SECTOR;
+    const uint32_t last = m->sectors - 1;
+    if (!m->read(m->ctx, old, last, 1)) return false;
+    for (int i = 0; i < SECTOR; i++)
+        mark[i] = (uint8_t)(i * 7 + i / 256 + 0xA5);
+    mark[0] = (uint8_t)(old[0] + 1); // the mark of an earlier try, cut short, does not count
+    bool whole = m->write(m->ctx, mark, last, 1) && m->read(m->ctx, seen, last, 1) &&
+                 memcmp(seen, mark, SECTOR) == 0;
+    for (int fold = FIRST_FOLD; whole && fold < 32 && last >= (1u << fold); fold++) {
+        whole = m->read(m->ctx, seen, last - (1u << fold), 1) && memcmp(seen, mark, SECTOR) != 0;
+    }
+    whole = m->write(m->ctx, old, last, 1) && whole;
+    memset(job->first, 0, SECTOR);
+    return whole;
 }
 
 static DSTATUS _disk_status(unsigned char drive) {
@@ -130,27 +167,27 @@ _fill(const char* drive, FATFS* fs, FIL* file, const char* name, const char* tex
 static card_format_result_t
 _run(const char* drive, FATFS* fs, FIL* file, const card_format_plan_t* plan, const char* name,
      const char* text, size_t len, uint8_t* work, size_t work_len) {
-    const card_format_media_t* m = job->media;
+    if (!_is_whole()) return CARD_FORMAT_FALSE;
     // From here on the old card is gone. Sector 0 first.
     memset(work, 0, work_len);
-    if (!_write(work, 0, 1)) return CARD_FORMAT_WRITE;
+    if (!_write(work, 0, 1)) return job->error;
     for (uint32_t at = 1; at < HEAD_SECTORS;) {
         uint32_t n = HEAD_SECTORS - at;
         if (n > work_len / SECTOR) n = work_len / SECTOR;
-        if (!_write(work, at, n)) return CARD_FORMAT_WRITE;
+        if (!_write(work, at, n)) return job->error;
         at += n;
     }
 
-    if (_make(drive, plan, work, work_len) != FR_OK) return CARD_FORMAT_WRITE;
+    if (_make(drive, plan, work, work_len) != FR_OK) {
+        return job->error != CARD_FORMAT_OK ? job->error : CARD_FORMAT_WRITE;
+    }
     card_format_result_t result = _fill(drive, fs, file, name, text, len, work, work_len);
+    if (job->error != CARD_FORMAT_OK) return job->error;
     if (result != CARD_FORMAT_OK) return result;
 
     // All of it is there: now the card can be read.
     memcpy(work, job->first, SECTOR);
-    if (!_write(work, 0, 1)) return CARD_FORMAT_WRITE;
-    memset(work, 0, SECTOR);
-    if (!m->read(m->ctx, work, 0, 1)) return CARD_FORMAT_WRITE;
-    return memcmp(work, job->first, SECTOR) == 0 ? CARD_FORMAT_OK : CARD_FORMAT_VERIFY;
+    return _write(work, 0, 1) ? CARD_FORMAT_OK : job->error;
 }
 
 card_format_result_t card_format_fat(
