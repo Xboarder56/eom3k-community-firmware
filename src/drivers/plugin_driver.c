@@ -388,8 +388,10 @@ typedef struct {
 static void dispatch_all_cb(mta_driver_instance_t* instance, void* arg) {
     const dispatch_all_t* d = (const dispatch_all_t*)arg;
     const ble_conn_ctx_t* ctx = (const ble_conn_ctx_t*)mta_driver_instance_get_device(instance);
-    // Being disconnected: its last speed is the 0 of leave_begin_cb.
-    if (ctx != NULL && ctx->leave_asked && strcmp(d->event, "speed_change") == 0) return;
+    // Being disconnected: no speed above 0 after the 0 of leave_begin_cb.
+    if (ctx != NULL && strcmp(d->event, "speed_change") == 0 && toy_leave_drops(ctx->leave_asked, d->arg)) {
+        return;
+    }
     dispatch_to(instance, d->event, d->arg);
 }
 
@@ -822,6 +824,7 @@ static void tell_speed_cb(mta_driver_instance_t* instance, void* arg) {
         return;
     }
     uint8_t speed = motor_output_told_speed();
+    if (toy_leave_drops(ctx->leave_asked, speed)) return;
     dispatch_to(instance, "speed_change", speed);
     // Changed meanwhile: the control step's own event may have come before this one. Again, then.
     ctx->tell_speed = motor_output_told_speed() != speed;

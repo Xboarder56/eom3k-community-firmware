@@ -1724,7 +1724,7 @@ Refused with `code`: as `bluetoothScan`, and with `not_found` and `phone_slot`.
 Since 2.1.3 (feature `bluetoothScan`). Disconnects a toy. `{"address"}`: as in `getDevices`; another is refused with
 `not_found`. At any time, also in a session, with the controls locked and while another toy is being connected. The
 reply, `disconnecting` `true`, comes at once; the event `device_disconnect` and `getDevices` show when the toy is gone.
-Its plugin gets speed 0 first, and the connection ends once that is sent, after 1 second at most. If its plugin has
+Its plugin gets speed 0 first, and the connection ends 0.6 to 1 second later. If its plugin has
 the device's motor, that stops.
 ```json
 "bluetoothDisconnect": {"address": "c0:11:22:33:44:5e"}

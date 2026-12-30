@@ -81,6 +81,9 @@ While the device connects a toy or searches the accessory port, `request_motor_c
 `start_automatic_control` do nothing: the control loop does not run then. Ask again later. The `connect` handler of
 the new toy comes after that, and may take the motor.
 
+A toy that is being disconnected (from the menu, the web page or an app) gets a last `speed_change` 0, and no speed
+above 0 after it. Its connection ends 0.6 to 1 second later: send what the toy still needs within 0.6 seconds.
+
 For a `ble_driver` plugin this is per toy: with two toys on the same plugin, only the one whose handler
 took the motor has it.
 
