@@ -423,7 +423,7 @@ The plugin's `match` object says it, with one of these or both:
 * **Only toys that an installed `ble_driver` plugin takes are listed,** in the device's menu and on the web page. The
   same rule picks the plugin when a toy is connected; if several take the name, the first one loaded gets it.
 * Since 2.1.3 the device asks for the scan response too, the only place where some toys give their name.
-  (Not tried on a device.) A toy that first gives a shortened name is listed by it if a plugin takes it, and then by
+  (Tried on a device, but not yet with such a toy.) A toy that first gives a shortened name is listed by it if a plugin takes it, and then by
   its whole name, which is the one that counts when it is connected.
 * `ble_peer_name()` (since 2.1.3, below) tells a plugin for several toys which one it has.
 

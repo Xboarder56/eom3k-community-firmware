@@ -69,7 +69,8 @@ a real session.
 - WiFi Setup: scan the code on the device's screen with a phone and choose your network.
 - Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
   accessories: not tried on a device)
-- More Bluetooth toys are found, and one plugin can take toys with different names. (not tried on a device)
+- More Bluetooth toys are found, and one plugin can take toys with different names. (tried
+  with one real toy and a computer that acted as another)
 - System Info (Main Menu) also shows the IP address and the MAC address.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card.
 - Press STOP twice quickly to end the automatic recording too. (not tried on a device)
@@ -113,6 +114,8 @@ a real session.
   cancelled and with the power pulled; STOP on the device, on the web page and from apps; all vibration modes and
   automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac; WiFi Setup
   with a phone; Format SD Card with a 64 GB card.
+- Tried with the files of 30 December: installing by file on the web page; the search for toys; one toy connected, run and
+  stopped.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
 - Not tried at all: wired accessories and the double STOP on a device, and Bluetooth Remote on an Android phone, on Windows or

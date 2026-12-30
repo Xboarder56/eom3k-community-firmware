@@ -1007,7 +1007,7 @@ int bluetooth_manager_start_scan(bluetooth_manager_scan_callback_t on_result, vo
 
     /**
      * Perform an active scan: ask each advertiser for its scan response, the only place where some
-     * toys (The Handy) give their name. The two come as two reports, and either may be without a name
+     * toys give their name. The two come as two reports, and either may be without a name
      * or have a shortened one; the lists sort that out (bluetooth_scan_menu.c, accessory_link.c).
      */
     disc_params.passive = 0;
