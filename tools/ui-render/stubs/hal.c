@@ -34,3 +34,10 @@ WEAK uint16_t eom_hal_get_pressure_reading(void) { return host_pressure; }
 const char* host_sd_root = "/nonexistent-sd";
 WEAK const char* eom_hal_get_sd_mount_point(void) { return host_sd_root; }
 WEAK long long int eom_hal_get_sd_size_bytes(void) { return 1000000; }
+
+#include "esp_mac.h"
+WEAK esp_err_t esp_read_mac(uint8_t* mac, esp_mac_type_t type) {
+    static const uint8_t MAC[6] = { 0x02, 0x00, 0x5E, 0xAB, 0xCD, 0xEF };
+    for (int i = 0; i < 6; i++) mac[i] = MAC[i];
+    return ESP_OK;
+}

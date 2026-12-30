@@ -1,17 +1,36 @@
 #include "config.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
+#if ESP_IDF_VERSION_MAJOR >= 5
+#include "esp_mac.h"
+#else
+#include "esp_system.h"
+#endif
 #include "menus/index.h"
 #include "system/sd_format.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "util/i18n.h"
 #include "version.h"
+#include "wifi_manager.h"
 #include <string.h>
 
 static const char* TAG = "main_menu";
 
 // todo: probably we can statically allocate this whole menu but right now let's just do a dynamic
 // allocator
+
+// The address of the web page, and what a router lists the device by. Two of the four lines a message
+// shows at once; a test build's "Build" comes below them, by the knob.
+static void add_network(void) {
+    bool connected = wifi_manager_get_status() == WIFI_MANAGER_CONNECTED;
+    ui_toast_append("IP: %s", connected ? wifi_manager_get_local_ip() : _("not connected"));
+
+    uint8_t mac[6];
+    if (esp_read_mac(mac, ESP_MAC_WIFI_STA) != ESP_OK) return;
+    // The MAC address, as routers write it. With a word before it, it would not fit on one line (20 characters).
+    ui_toast_append("%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
 
 static void on_info(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE menu_arg) {
     const char* serial = eom_hal_get_device_serial_const();
@@ -43,6 +62,7 @@ static void on_info(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
         }
 
         ui_toast("S/N: %s\nVer: %s", serial, ver_core);
+        add_network();
 
         if (EOM_PARSED_VERSION.metadata != NULL) {
             ui_toast_append("Build: %s", EOM_PARSED_VERSION.metadata);
@@ -50,6 +70,7 @@ static void on_info(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
     } else {
         // Fallback: version string is not valid SemVer (e.g. a non-standard internal build).
         ui_toast("S/N: %s\nVer: %s", serial, EOM_VERSION);
+        add_network();
     }
 }
 

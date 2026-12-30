@@ -67,6 +67,7 @@ a real session.
   device)
 - Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
   accessories: not tried on a device)
+- System Info (Main Menu) also shows the IP address and the MAC address.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card. (not tried on a device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
