@@ -45,7 +45,7 @@ int phone_link_paired_count(void);
 /** Whether phone `index` (0 or 1, in pairing order) is the one connected now. */
 bool phone_link_paired_connected(int index);
 
-/** The name phone `index` gave itself (phoneName), "" without one. */
+/** What phone `index` is called: its own name, else what its page said (phoneName), "" without one. */
 void phone_link_paired_name(int index, char* name, size_t size);
 
 /** Forget phone `index` (list, bond, link), or every phone (-1). Main task. */
@@ -105,8 +105,8 @@ void phone_link_mode_command(const struct websocket_client* client, bool manual)
 bool phone_link_command_stopped(const struct websocket_client* client);
 
 /**
- * phoneName: the name of the connected phone for Paired Phones, as phone_policy_name() left it ("":
- * none). The main task stores it. False: not from a phone that is connected and on the list.
+ * phoneName: what the connected phone's page calls it, as phone_policy_name() left it ("": nothing).
+ * Used in Paired Phones unless the phone's own name could be read. The main task stores it. False: not from a phone that is connected and on the list.
  */
 bool phone_link_set_name(const struct websocket_client* client, const char* name);
 

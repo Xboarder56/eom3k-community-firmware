@@ -333,7 +333,8 @@ static const websocket_command_t cmd_client_list_s = {
 
 /**
  * {"phoneName": {"name": "Pixel 8"}} -> {"phoneName": {"name": "Pixel 8"}}: what the connected phone is
- * called in Paired Phones; the reply has the name as kept. Phone Link only: a phone names itself.
+ * called in Paired Phones if its own name cannot be read. The reply has it as cleaned up, never the name that was read.
+ * Phone Link only: a phone names itself.
  */
 static command_err_t cmd_phone_name(cJSON* command, cJSON* response, websocket_client_t* client) {
     if (client == NULL || client->transport != WS_TRANSPORT_BLE) {

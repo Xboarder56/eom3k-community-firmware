@@ -701,7 +701,6 @@ void test_phone_name_untrusted(void) {
     _name_is("", "");
     _name_is("", " \t\r\n ");
     _name_is("", "\xe6\x89\x8b\xe6\x9c\xba");
-    _name_is("Tlphone", "T\xc3\xa9l\xc3\xa9phone");
     _name_is("Two lines", "Two\nlines");
     // The menu draws a first byte below 0x10 as a check box.
     _name_is("Mac", "\x07Mac\x7f\x1b");
@@ -709,9 +708,92 @@ void test_phone_name_untrusted(void) {
 }
 
 void test_phone_name_is_cut(void) {
-    _name_is("Pixel 9 Pro Fold", "Pixel 9 Pro Fold");
-    _name_is("ABCDEFGHIJKLMNOP", "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    // Not cut right after a space.
-    _name_is("ABCDEFGHIJKLMNO", "ABCDEFGHIJKLMNO PQR");
-    _name_is("ABCDEFGHIJKLMN P", "ABCDEFGHIJKLMN PQR");
+#define N30 "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"
+    _name_is(N30 "45", N30 "45");
+    _name_is(N30 "45", N30 "456789");
+    // Not cut right after a space, nor inside a character.
+    _name_is(N30 "4", N30 "4 56");
+    _name_is(N30 " 5", N30 " 56");
+    _name_is(N30 "\xc3\xa9", N30 "\xc3\xa9z");
+    _name_is(N30 "4", N30 "4\xc3\xa9");
+}
+
+void test_phone_name_utf8(void) {
+    // Typographic apostrophe, quotes and dashes; a no-break space.
+    _name_is("Kim's MacBook Pro", "Kim\xe2\x80\x99s MacBook Pro");
+    _name_is("\"Den\" - Mac", "\xe2\x80\x9c" "Den\xe2\x80\x9d \xe2\x80\x93 Mac");
+    _name_is("MacBook de Kim", "MacBook\xc2\xa0" "de\xe2\x80\xaf" "Kim");
+    // The font has Western European letters; a combining accent, an emoji and Japanese go.
+    _name_is("Zo\xc3\xab", "Zo\xc3\xab");
+    _name_is("Zoe", "Zoe\xcc\x88");
+    _name_is("Kitchen", "\xf0\x9f\x93\xb1 Kitchen \xe5\x8f\xb0\xe6\x89\x80");
+    // Not UTF-8, cut inside a character, an overlong form, a control character of U+0080 to U+009F.
+    _name_is("Mac", "M\xff" "ac\xe2\x80");
+    _name_is("Mac", "Mac\xc3");
+    _name_is("Mac", "Mac\xc0\xaf\xc2\x85");
+}
+
+void test_phone_name_generic(void) {
+    TEST_ASSERT_TRUE(phone_policy_name_generic("Android"));
+    TEST_ASSERT_TRUE(phone_policy_name_generic("iPhone"));
+    TEST_ASSERT_TRUE(phone_policy_name_generic("IPAD"));
+    TEST_ASSERT_FALSE(phone_policy_name_generic(""));
+    TEST_ASSERT_FALSE(phone_policy_name_generic("iPhon"));
+    TEST_ASSERT_FALSE(phone_policy_name_generic("Kim's iPhone"));
+    TEST_ASSERT_FALSE(phone_policy_name_generic("iPhone 2"));
+}
+
+void test_phone_name_order(void) {
+    phone_name_t n = { 0 };
+    // The page's name first, then the one read.
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Mac", false));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "Mac", false));
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Kitchen Mac", true));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "Kitchen Mac", true));
+    // The page's never replaces it, nor does an empty or generic answer.
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "Mac", false));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "", false));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "", true));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "iPhone", true));
+    TEST_ASSERT_EQUAL_STRING("Kitchen Mac", phone_name_of(&n, 7));
+    // Renamed on the phone.
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Den Mac", true));
+    TEST_ASSERT_EQUAL_STRING("Den Mac", phone_name_of(&n, 7));
+    // The same text read after the page said it counts as read.
+    memset(&n, 0, sizeof(n));
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Pixel 8", false));
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Pixel 8", true));
+    TEST_ASSERT_FALSE(phone_name_take(&n, 7, "Other", false));
+}
+
+void test_phone_name_belongs_to_its_entry(void) {
+    phone_name_t n = { 0 };
+    TEST_ASSERT_TRUE(phone_name_take(&n, 7, "Kitchen Mac", true));
+    TEST_ASSERT_TRUE(phone_name_keep(&n, 7));
+    // Another phone in its place, paired since.
+    TEST_ASSERT_EQUAL_STRING("", phone_name_of(&n, 8));
+    TEST_ASSERT_FALSE(phone_name_keep(&n, 8));
+    TEST_ASSERT_TRUE(phone_name_take(&n, 8, "Pixel 8", false));
+    TEST_ASSERT_EQUAL_STRING("Pixel 8", phone_name_of(&n, 8));
+}
+
+void test_phone_name_is_not_asked_for_without_end(void) {
+    phone_name_t n = { 0 };
+    TEST_ASSERT_TRUE(phone_name_may_ask(&n, 7));
+    // Two links in a row that ended with the question open.
+    TEST_ASSERT_TRUE(phone_name_asked(&n, 7, PHONE_ASK_LINK_LOST));
+    TEST_ASSERT_TRUE(phone_name_may_ask(&n, 7));
+    TEST_ASSERT_TRUE(phone_name_asked(&n, 7, PHONE_ASK_ANSWERED));
+    TEST_ASSERT_FALSE(phone_name_asked(&n, 7, PHONE_ASK_ANSWERED));
+    phone_name_asked(&n, 7, PHONE_ASK_LINK_LOST);
+    phone_name_asked(&n, 7, PHONE_ASK_LINK_LOST);
+    TEST_ASSERT_FALSE(phone_name_may_ask(&n, 7));
+    // Kept, also without a name; gone with the pairing.
+    TEST_ASSERT_TRUE(phone_name_keep(&n, 7));
+    TEST_ASSERT_TRUE(phone_name_may_ask(&n, 8));
+    // A time-out has already cost the link: once is enough. The page's name still counts.
+    TEST_ASSERT_TRUE(phone_name_asked(&n, 8, PHONE_ASK_TIMEOUT));
+    TEST_ASSERT_FALSE(phone_name_may_ask(&n, 8));
+    TEST_ASSERT_TRUE(phone_name_take(&n, 8, "Mac", false));
+    TEST_ASSERT_FALSE(phone_name_may_ask(&n, 8));
 }

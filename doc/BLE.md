@@ -557,10 +557,10 @@ Pair a Phone (a page; the control loop keeps running):
 | Pairing failed or the phone left | "Pairing failed." |
 | A phone on the list tried to pair again | "Already paired. Forget it in Paired Phones first." |
 
-- Paired Phones lists the phones in pairing order by the name each gave itself (`phoneName`, 11.3), such
-  as "Mac" or "Pixel 8", with its number if both have the same ("Mac 1", "Mac 2"), or "Phone 1",
-  "Phone 2" without a name; "(connected)" after the one that is. Selecting one asks "Forget this
-  phone?", with the row "Forget Pixel 8".
+- Paired Phones lists the phones in pairing order by name (13.6), such as "Kitchen Tablet" or "Mac", with
+  the number if both have the same ("Mac 1", "Mac 2"), or "Phone 1", "Phone 2" without a name. A
+  Bluetooth sign stands in front of the one that is connected. Selecting one asks "Forget this
+  phone?", with the row "Forget Kitchen Tablet".
 - The status bar's Bluetooth icon gets a mark while a phone is connected. No message when a paired
   phone connects or leaves.
 
@@ -750,11 +750,26 @@ number for the menu's order. Written only by the knob click; removed by Forget (
 an entry without a NimBLE bond is removed. The store is read and changed only on the host task
 (the toy trim of 13.5 included); the NVS writes are the main task's.
 
-A phone's name (`phoneName`) is kept beside its entry, under a key of its own (`n0`, `n1`) together with
-the entry's pairing number: a name whose number is not the entry's is not used. The entries (`p0`,
-`p1`) are as they were before there were names, so pairings survive an update and the way back. The
-name is not trusted: only printable ASCII, at most 16 characters. It is written only when it
-changed, and removed with the entry.
+Names, for Paired Phones. In this order: the phone's own name, read from it; what its page said
+(`phoneName`, 11.3); "Phone 1".
+
+- Once per connection, after link state 0, the device reads the phone's GAP Device Name (`0x2A00`) as a
+  GATT client on the same link (Read By Type over all handles). A phone that waits for the knob or is
+  refused is not asked. Which phones and computers answer, and with what, is not known yet. An error, an
+  empty name, or one that is only "Android", "iPhone" or "iPad" changes nothing.
+- Nothing waits for the answer. But NimBLE closes a link on which a GATT client procedure stays
+  unanswered for 30 s, as the ATT protocol asks for (then the link-loss rule of section 10 applies). So a phone that let it
+  run out once, or whose link ended twice in a row with the question open, is not asked again until it is
+  forgotten and paired anew.
+- The question takes one of NimBLE's GATT client procedures; there are 5 instead of 4, so that it takes
+  none from the toys.
+- Neither name is trusted: only what the screen's font has (ASCII and U+00A1 to U+00FF), typographic quotes and
+  dashes made plain, at most 32 bytes. The name read from the phone is shown on the screen and kept in the device's flash,
+  nowhere else: not in the log, a reply, an event or a recording.
+- Kept beside the entry under a key of its own (`n0`, `n1`) with the entry's pairing number: a name
+  whose number is not the entry's is not used. The entries (`p0`, `p1`) are as they were before there were
+  names, so pairings survive an update and the way back. Written only when something changed, and
+  removed with the entry.
 
 ### 13.7 Where commands run, and other rules
 

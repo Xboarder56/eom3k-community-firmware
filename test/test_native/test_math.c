@@ -58,6 +58,11 @@ void test_phone_addr_eq(void);
 void test_phone_name_plain(void);
 void test_phone_name_untrusted(void);
 void test_phone_name_is_cut(void);
+void test_phone_name_utf8(void);
+void test_phone_name_generic(void);
+void test_phone_name_order(void);
+void test_phone_name_belongs_to_its_entry(void);
+void test_phone_name_is_not_asked_for_without_end(void);
 // end of test_phone_link.c
 
 // test_update_feed.c
@@ -1652,6 +1657,11 @@ int main(void) {
     RUN_TEST(test_phone_name_plain);
     RUN_TEST(test_phone_name_untrusted);
     RUN_TEST(test_phone_name_is_cut);
+    RUN_TEST(test_phone_name_utf8);
+    RUN_TEST(test_phone_name_generic);
+    RUN_TEST(test_phone_name_order);
+    RUN_TEST(test_phone_name_belongs_to_its_entry);
+    RUN_TEST(test_phone_name_is_not_asked_for_without_end);
 
     // test_wifi_join.c
     RUN_TEST(test_wifi_join_a_full_name_and_key_are_copied_whole);

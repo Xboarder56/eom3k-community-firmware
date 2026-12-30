@@ -159,3 +159,8 @@ CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
 # The kernel counts how long each task runs (getState `cpu`, src/system/diagnostics.c): one read of the
 # microsecond clock at every change of task, and 4 bytes per task.
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+
+# One more GATT client procedure than the default 4: two toys can have two open each, and the question for a
+# paired phone's name (src/system/phone_link.c) must not take the place of a toy's write. The 4.4 build has
+# it in platformio.ini.
+CONFIG_BT_NIMBLE_GATT_MAX_PROCS=5

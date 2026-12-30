@@ -21,15 +21,55 @@ bool phone_policy_command_allowed(const char* name);
 
 /* ---- The phone's name (section 13.6) ---- */
 
-// Longest name kept: "Pixel 9 Pro Fold". The menu's row has 20 characters and also says "(connected)".
-#define PHONE_NAME_MAX 16
+// Longest name kept, in bytes of UTF-8. The menu's row has 20 characters; a longer one scrolls.
+#define PHONE_NAME_MAX 32
 
 /**
- * The name a phone gives itself (phoneName), made safe to store and to draw: printable ASCII only
- * (white space becomes one space, anything else is left out), no space at either end, at most
- * PHONE_NAME_MAX characters. raw may be NULL. Returns the length; 0: no name.
+ * A name from the phone (its own, or the page's phoneName) made safe to store and to draw: what the
+ * screen's font has (printable ASCII and U+00A1 to U+00FF, as UTF-8). Typographic quotes and dashes become
+ * plain ones, white space becomes one space, anything else is left out. No space at either end, at
+ * most PHONE_NAME_MAX bytes, whole characters. raw may be NULL. Returns the length; 0: no name.
  */
 size_t phone_policy_name(const char* raw, char out[PHONE_NAME_MAX + 1]);
+
+/** A name that says no more than the kind of phone ("Android", "iPhone", "iPad"). */
+bool phone_policy_name_generic(const char* name);
+
+/** What is known about one listed phone's name; it belongs to the entry with this pairing number. */
+typedef struct {
+    uint32_t number;
+    uint8_t read;       // the phone's own name, read from it; else what its page said
+    uint8_t unanswered; // links that ended with the question for the name open, in a row
+    char name[PHONE_NAME_MAX + 1];
+} phone_name_t;
+
+/**
+ * Whether to ask the phone for its name. An answer that never comes costs the link (NimBLE closes it
+ * after 30 s), so a phone that let the question run out, or whose link ended twice with it open, is
+ * not asked again until it is forgotten and paired anew.
+ */
+bool phone_name_may_ask(const phone_name_t* n, uint32_t number);
+
+typedef enum {
+    PHONE_ASK_ANSWERED = 0, // with a name or with an error
+    PHONE_ASK_LINK_LOST,
+    PHONE_ASK_TIMEOUT,
+} phone_ask_t;
+
+/** How the question ended. True: n has changed. */
+bool phone_name_asked(phone_name_t* n, uint32_t number, phone_ask_t how);
+
+/**
+ * A name as phone_policy_name() left it, read from the phone or from its page. The page's never
+ * replaces one that was read; an empty or generic one that was read changes nothing. True: n has changed.
+ */
+bool phone_name_take(phone_name_t* n, uint32_t number, const char* name, bool read);
+
+/** The name for the entry with this number, "" without one. */
+const char* phone_name_of(const phone_name_t* n, uint32_t number);
+
+/** Whether n holds anything to store for the entry with this number. */
+bool phone_name_keep(const phone_name_t* n, uint32_t number);
 
 /* ---- Errors (sections 6.1, 7, 11.4) ---- */
 

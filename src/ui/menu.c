@@ -549,6 +549,11 @@ _render_menu_item(u8g2_t* d, uint8_t y, const char* label, struct _menu_item_ren
         u8g2_DrawLine(d, 2, 16 + text_y, 6, 12 + text_y);
         // fall through
     case MENU_ICON_CHECKBOX_OFF: u8g2_DrawFrame(d, 1, 11 + text_y, 7, 7); break;
+    case MENU_ICON_BLUETOOTH: {
+        static const uint8_t rune[] = { 0x04, 0x0c, 0x15, 0x0e, 0x15, 0x0c, 0x04 }; // bit 0: left
+        u8g2_DrawXBM(d, 1, 11 + text_y, 5, 7, rune);
+        break;
+    }
     default: break;
     }
 }

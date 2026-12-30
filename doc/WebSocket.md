@@ -1085,14 +1085,15 @@ else.
 
 ### `phoneName`
 Since 2.1.3 (feature `phoneName`), over Phone Link only. What the phone or computer that sends it is called in
-Networking > Phone Link > Paired Phones on the device. It names only itself, never the other paired phone. The
+Networking > Phone Link > Paired Phones on the device, unless the device could read the phone's own name over
+Bluetooth, which is then shown instead. It names only itself, never the other paired phone. The
 page for phone control sends it once per connection: `"Mac"`, `"Windows PC"`, or the model of an Android phone.
 
 |Argument|Type|Description|
 |---|---|---|
-|name|String|Kept as printable ASCII: white space becomes one space, other characters are left out, and it is cut to 16. `""`: no name, the menu says "Phone 1" again|
+|name|String|What the screen's font has is kept (ASCII and Western European letters); white space becomes one space, typographic quotes and dashes plain ones, other characters are left out, and it is cut to 32 bytes. `""`: no name|
 
-The reply has `name` as it was kept. The device stores it until the phone is forgotten. Supports `nonce`.
+The reply has `name` after that clean-up. No reply, event or recording ever has the name read from the phone. Supports `nonce`.
 
 |Code|Meaning|
 |---|---|

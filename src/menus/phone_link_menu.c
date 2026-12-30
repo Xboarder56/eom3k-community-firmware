@@ -213,7 +213,10 @@ static void on_pair(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
 // Item and menu argument: 1 or 2 for a phone, PHONES_ALL for all of them.
 #define PHONES_ALL ((void*)(intptr_t)3)
 
-// What phone `index` is called here: the name it gave itself, with its number if both have the same,
+// A name, a space and a number, or "Phone 1" in another language.
+#define PHONE_TITLE_SIZE (PHONE_NAME_MAX + 14)
+
+// What phone `index` is called here: its name (phone_link_paired_name), with its number if both have the same,
 // or "Phone 1" without one.
 static void phone_title(int index, char* title, size_t size) {
     char name[PHONE_NAME_MAX + 1] = "";
@@ -241,7 +244,7 @@ static void on_forget_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         ui_menu_add_item(m, _("Forget All"), on_forget, arg);
         return;
     }
-    char title[UI_MENU_TITLE_MAX / 2];
+    char title[PHONE_TITLE_SIZE];
     char label[UI_MENU_TITLE_MAX];
     phone_title((int)(intptr_t)arg - 1, title, sizeof(title));
     snprintf(label, sizeof(label), "%s %s", _("Forget"), title);
@@ -259,11 +262,11 @@ static void on_phone(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
 static void on_paired_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     int n = phone_link_paired_count();
     for (int i = 0; i < n; i++) {
-        char title[UI_MENU_TITLE_MAX / 2];
-        char label[UI_MENU_TITLE_MAX];
-        phone_title(i, title, sizeof(title));
+        // The connected one is marked in front: behind a long name the mark would be off the screen.
+        char label[PHONE_TITLE_SIZE + 1];
         bool connected = phone_link_paired_connected(i);
-        snprintf(label, sizeof(label), connected ? "%s %s" : "%s", title, _("(connected)"));
+        if (connected) label[0] = MENU_ICON_BLUETOOTH;
+        phone_title(i, label + connected, PHONE_TITLE_SIZE);
         ui_menu_item_t* item = ui_menu_add_item(m, label, on_phone, (void*)(intptr_t)(i + 1));
         if (item != NULL) item->flags.translate_title = 0;
     }
