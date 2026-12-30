@@ -980,6 +980,11 @@ void test_knob_light_report_rate(void);
 void test_knob_light_show_runs_through(void);
 void test_knob_light_show_yields(void);
 void test_knob_light_no_direct_hal_calls(void);
+// test_ble_name_match.c
+void test_ble_name_match_one_name_or_a_prefix(void);
+void test_ble_name_match_several_names(void);
+void test_ble_name_match_spaces_count_and_empty_parts_do_not(void);
+
 // test_name_cut.c
 void test_name_cut_short_names_are_copied_whole(void);
 void test_name_cut_long_names_end_at_the_limit(void);
@@ -1596,6 +1601,10 @@ int main(void) {
     RUN_TEST(test_knob_light_show_runs_through);
     RUN_TEST(test_knob_light_show_yields);
     RUN_TEST(test_knob_light_no_direct_hal_calls);
+    // test_ble_name_match.c
+    RUN_TEST(test_ble_name_match_one_name_or_a_prefix);
+    RUN_TEST(test_ble_name_match_several_names);
+    RUN_TEST(test_ble_name_match_spaces_count_and_empty_parts_do_not);
     RUN_TEST(test_name_cut_short_names_are_copied_whole);
     RUN_TEST(test_name_cut_long_names_end_at_the_limit);
     RUN_TEST(test_name_cut_never_splits_a_character);

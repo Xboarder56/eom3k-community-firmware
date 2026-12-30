@@ -9,6 +9,7 @@
 #include "bluetooth_manager.h"
 #include "system/motor_output.h"
 #include "system/phone_link_ble.h"
+#include "util/ble_name_match.h"
 #include "util/ble_tx_retry.h"
 #include "util/phone_policy.h"
 #include "util/toy_leave.h"
@@ -517,15 +518,7 @@ static bool try_claim(peer_t* peer) {
         // Check BLE name match
         const char* ble_name = mta_plugin_get_match_ble_name(plugin);
         const char* ble_prefix = mta_plugin_get_match_ble_name_prefix(plugin);
-        bool matched = false;
-
-        if (ble_name && strcmp(peer->name, ble_name) == 0) {
-            matched = true;
-        } else if (ble_prefix && strncmp(peer->name, ble_prefix, strlen(ble_prefix)) == 0) {
-            matched = true;
-        }
-
-        if (!matched) continue;
+        if (!ble_name_match(peer->name, ble_name, ble_prefix)) continue;
 
         ESP_LOGI(
             TAG,
@@ -928,8 +921,7 @@ bool plugin_driver_can_handle_name(const char* name) {
         const char* ble_name = mta_plugin_get_match_ble_name(plugin);
         const char* ble_prefix = mta_plugin_get_match_ble_name_prefix(plugin);
 
-        if (ble_name && strcmp(name, ble_name) == 0) found = true;
-        if (ble_prefix && strncmp(name, ble_prefix, strlen(ble_prefix)) == 0) found = true;
+        found = ble_name_match(name, ble_name, ble_prefix);
     }
     action_manager_read_end();
 
