@@ -278,9 +278,17 @@ async function main() {
   await page.keyboard.press('Escape');
   check('menu: Escape closes it', !(await menu()));
   await page.click('.sitebar-menu summary');
-  await page.mouse.click(60, 700);
-  check('menu: a tap beside it closes it', !(await menu()));
-  if (page.url() !== base + 'start/') await page.goto(base + 'start/');
+  // Beside it, and on nothing that leads elsewhere: where the links are depends on the system's fonts.
+  const free = await page.evaluate(() => {
+    for (let y = 800; y > 400; y -= 5) {
+      const el = document.elementFromPoint(20, y);
+      if (el && !el.closest('a, button, summary, label, input, .sitebar')) return y;
+    }
+    return 0;
+  });
+  await page.mouse.click(20, free);
+  check('menu: a tap beside it closes it', free > 0 && !(await menu()), free);
+  check('menu: that tap leads nowhere', page.url() === base + 'start/', page.url());
   await page.click('.sitebar-menu summary');
   await page.click('.sitebar-menu a[data-part="install"]');
   await sleep(300);
