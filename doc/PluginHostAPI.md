@@ -8,7 +8,7 @@ with its arguments.
 
 On this page:
 
-- **New or changed in 2.1.3:** [`delay(ms)`: at most 100 ms](#delayms-at-most-100-ms-since-213), [`speed_change` can repeat](#speed_change-can-repeat-since-213), [`mode_set` and `user_stop` for toys](#mode_set-and-user_stop-for-toys-since-213), [Only the plugin that has the motor drives it](#only-the-plugin-that-has-the-motor-drives-it-since-213), [Raising the limit for a session](#raising-the-limit-for-a-session-since-213), [Lowering automatic mode's speed](#lowering-automatic-modes-speed-since-213), [Pulses on the motor output](#pulses-on-the-motor-output-since-213), [`session_start`: a person starts automatic mode](#session_start-a-person-starts-automatic-mode-since-213), [`round_start`: automatic mode starts the motor](#round_start-automatic-mode-starts-the-motor-since-213), [The knob while a plugin has the motor](#the-knob-while-a-plugin-has-the-motor-since-213), [Losing the motor](#losing-the-motor-since-213).
+- **New or changed in 2.1.3:** [`delay(ms)`: at most 100 ms](#delayms-at-most-100-ms-since-213), [`speed_change` can repeat](#speed_change-can-repeat-since-213), [`mode_set` and `user_stop` for toys](#mode_set-and-user_stop-for-toys-since-213), [Only the plugin that has the motor drives it](#only-the-plugin-that-has-the-motor-drives-it-since-213), [Raising the limit for a session](#raising-the-limit-for-a-session-since-213), [Lowering automatic mode's speed](#lowering-automatic-modes-speed-since-213), [Pulses on the motor output](#pulses-on-the-motor-output-since-213), [`session_start`: a person starts automatic mode](#session_start-a-person-starts-automatic-mode-since-213), [`round_start`: automatic mode starts the motor](#round_start-automatic-mode-starts-the-motor-since-213), [The knob while a plugin has the motor](#the-knob-while-a-plugin-has-the-motor-since-213), [Losing the motor](#losing-the-motor-since-213), [Several names in `ble_name`, and `ble_peer_name()`](#which-toys-a-plugin-gets).
 - **Older and general:** [Traps in the plugin language](#traps-in-the-plugin-language), [HTTP and HTTPS (`net:http`)](#http-and-https-nethttp), [Bluetooth (`ble_driver` plugins)](#bluetooth-ble_driver-plugins), [Bytes and crypto (no permission)](#bytes-and-crypto-no-permission), [Additions in 2.1.0-rc.5](#additions-in-210-rc5), [Testing](#testing).
 
 Calls use the usual mt-actions forms: `{"fn": arg}` or `{"fn": [arg1, arg2]}`, with the result in
@@ -402,6 +402,33 @@ so `smarttimer.local` may also work, but that has not been tested on a device.
 
 ## Bluetooth (`ble_driver` plugins)
 
+### Which toys a plugin gets
+
+The plugin's `match` object says it, with one of these or both:
+
+| Field | Takes |
+| --- | --- |
+| `ble_name` | A toy with exactly this name. Since 2.1.3 also several names with `\|` between them |
+| `ble_name_prefix` | Every toy whose name begins with this. One only: a `\|` in it is a character like any other |
+
+```json
+"match": {"ble_name": "Nova|Nova 2|Wand|4 Plus"}
+```
+
+* Upper and lower case differ, and spaces count: write none beside a `|`. An empty name between two `|` takes
+  nothing.
+* An empty `ble_name_prefix` takes nothing (before, it took every device nearby).
+* Older firmware, and a 2.1.3 installed before the update of 30 December 2026, take the whole text for one name, so
+  there a list finds no toy, and there is no `ble_peer_name()`.
+* **Only toys that an installed `ble_driver` plugin takes are listed,** in the device's menu and on the web page. The
+  same rule picks the plugin when a toy is connected; if several take the name, the first one loaded gets it.
+* Since 2.1.3 the device asks for the scan response too, the only place where some toys give their name.
+  (Not tried on a device.) A toy that first gives a shortened name is listed by it if a plugin takes it, and then by
+  its whole name, which is the one that counts when it is connected.
+* `ble_peer_name()` (since 2.1.3, below) tells a plugin for several toys which one it has.
+
+### Functions and events
+
 Writes still go to the first writable characteristic found unless the plugin calls
 `ble_use_characteristic`. Everything below applies only to the calling plugin's own connection.
 
@@ -416,6 +443,7 @@ Writes still go to the first writable characteristic found unless the plugin cal
 | `ble_secure()` | `ble:secure` | `0` started (result: `ble_secured` event) |
 | `ble_is_secure()` | `ble:secure` | `1` if the link is encrypted |
 | `ble_rx_length()`, `ble_rx_byte(i)`, `ble_rx_copy(array)`, `ble_rx_string()`, `ble_rx_uuid()` | none | Data being delivered (inside `ble_read` / `ble_notify`) |
+| `ble_peer_name()` | none | Since 2.1.3: the connected toy's name, as it was matched. In `connect` and every later handler of the connection, `disconnect` included; `""` in a call that is not made for a connection |
 
 | Event | Permission | Payload |
 | --- | --- | --- |

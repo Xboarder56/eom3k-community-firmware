@@ -1668,7 +1668,7 @@ Every action has the same reply, at once: how it stands. Ask with `status` about
 |---|---|---|
 |scanning|Boolean|A search that a client began is running, or begins in a moment|
 |ended|String or null|Why the last one ended, see below; `null` while one runs and before the first|
-|devices|Array|What the last search found, each with `name` and `address`: only toys that a loaded driver plugin can take, each once, 16 at most. Kept for 5 minutes after the search|
+|devices|Array|What the last search found, each with `name` and `address`: only toys that a loaded driver plugin can take, each once, 16 at most. A `name` can change while the search runs, from a shortened one to the whole one, and a toy whose whole name no plugin takes goes from the list: go by `address`. Kept for 5 minutes after the search|
 |connection|Object or null|The last `bluetoothConnect`: `name`, `address` and `state`, see there|
 
 |`ended`|Why|

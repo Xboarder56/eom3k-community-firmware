@@ -474,6 +474,25 @@ host_ble_rx_uuid(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint
     return mta_return_string(plugin, scope, plugin_driver_rx_uuid(get_ble_ctx(scope), buf));
 }
 
+/**
+ * Name of the connected device, as it was matched with the plugin's ble_name or ble_name_prefix. In
+ * connect and every later handler of the connection, disconnect included.
+ *
+ * @plugin ble_peer_name
+ * @module ble
+ * @returns string Name, "" if the call is not made for a connection
+ */
+static int
+host_ble_peer_name(mta_plugin_t* plugin, mta_scope_t* scope, mta_arg_t* args, uint8_t arg_count) {
+    int ret = mta_read_args(plugin, scope, args, arg_count, NULL, 0, NULL, "ble_peer_name");
+    if (ret != 0) return ret;
+
+    // The peer is freed only after its driver instance, which waits for the handler that calls this,
+    // and its name does not change once it is being connected.
+    ble_conn_ctx_t* ctx = get_ble_ctx(scope);
+    return mta_return_string(plugin, scope, ctx != NULL ? ctx->peer->name : "");
+}
+
 void action_ble_init(void) {
     mta_register_system_function("ble_write", host_ble_write, "ble:write");
     mta_register_system_function("ble_write_no_response", host_ble_write_no_response, "ble:write");
@@ -493,6 +512,9 @@ void action_ble_init(void) {
     mta_register_system_function("ble_rx_copy", host_ble_rx_copy, NULL);
     mta_register_system_function("ble_rx_string", host_ble_rx_string, NULL);
     mta_register_system_function("ble_rx_uuid", host_ble_rx_uuid, NULL);
+
+    // Only ever this plugin's own connection's name.
+    mta_register_system_function("ble_peer_name", host_ble_peer_name, NULL);
 
     /**
      * Fires when a ble_read finishes. Get the value with ble_rx_* inside the handler.

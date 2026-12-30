@@ -32,6 +32,9 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 **Community firmware, not an official Maus-Tec release.** Please report problems
 [here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
+**The files were updated on 30 December 2026.** A device with the earlier 2.1.3 is not offered them: install
+`eom3k-firmware-2.1.3.bin` once by file (Device > Firmware on the web page).
+
 **Not everything in this version was tried on a device:** see "Not tested yet". A test version (rc.4) was used in
 a real session.
 
@@ -66,6 +69,7 @@ a real session.
 - WiFi Setup: scan the code on the device's screen with a phone and choose your network.
 - Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
   accessories: not tried on a device)
+- More Bluetooth toys are found, and one plugin can take toys with different names. (not tried on a device)
 - System Info (Main Menu) also shows the IP address and the MAC address.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card.
 - Press STOP twice quickly to end the automatic recording too. (not tried on a device)
