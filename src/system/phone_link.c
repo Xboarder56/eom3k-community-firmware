@@ -1,5 +1,6 @@
 /**
- * Phone Link: phone control over Bluetooth LE (doc/BLE.md, protocol 1.0).
+ * Phone Link: phone control over Bluetooth LE (doc/BLE.md, protocol 1.0). Users see it as "Bluetooth
+ * Remote".
  *
  * Threads. Everything that touches the phone's connection runs on the NimBLE host task: the GAP
  * callback, the GATT access callbacks, a 250 ms timer (lease, advertising, the deferred check
@@ -52,7 +53,7 @@ static const char* TAG = "phone_link";
 
 extern uint16_t edging_stats_page_get_denial_count(void);
 
-const char* const PHONE_LINK_LOCK_OWNER = "Phone Link";
+const char* const PHONE_LINK_LOCK_OWNER = "Bluetooth Remote";
 
 // Below this much free heap a message is answered no_memory unparsed (doc/BLE.md 11.1).
 #define PHONE_MIN_FREE_HEAP (16 * 1024)

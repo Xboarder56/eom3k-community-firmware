@@ -162,7 +162,7 @@ async function main() {
   let page = await open('start/', PHONE, bt);
   const t = await text(page, 'body');
   check('home: says what this is, and that it is unofficial', /Community firmware for the Edge/.test(t) && /Not an official Maus-Tec release/.test(t));
-  check('home: phone control says what it needs', /2\.1\.3 or later \(not released yet\) with Phone Link turned on/.test(t) && /Chrome on Android or a computer, not on iPhone/.test(t) && /experimental/.test(t));
+  check('home: phone control says what it needs', /2\.1\.3 or later \(not released yet\) with Bluetooth Remote turned on/.test(t) && /Chrome on Android or a computer, not on iPhone/.test(t) && /experimental/.test(t));
   check('home: the replay needs no device and keeps the files', /No device needed\. Your file stays in your browser/.test(t));
   check('home: the device\'s own page is the usual way at home', /On your home network, use the device's own control page instead/.test(t));
   check('home: the control page has no password, said before the install', /The control page has no password/.test(t));
@@ -180,7 +180,7 @@ async function main() {
   const outside = await page.$$eval('a', (as) => as.map((a) => a.getAttribute('href')).filter((u) => /^https?:/.test(u)));
   check('home: outside links lead to this project and to Maus-Tec\'s guide only', outside.length > 10 && outside.every((u) => u.startsWith('https://github.com/Xboarder56/') || u === 'https://maustec.io/eom'), outside);
   check('home: every picture has a text and is inside the page', await page.evaluate(() => document.images.length === 4 && [...document.images].every((i) => i.alt.length > 40 && i.src.startsWith('data:'))));
-  for (const [name, to] of [['Open phone control', 'phone/'], ['Open the replay', 'replay/']]) {
+  for (const [name, to] of [['Open Bluetooth Remote', 'phone/'], ['Open the replay', 'replay/']]) {
     await page.goto(base + 'start/');
     await page.getByRole('link', { name }).click();
     check('home: "' + name + '" leads to ' + to, page.url() === base + to, page.url());
@@ -299,7 +299,7 @@ async function main() {
   for (const [name, opts, init, want] of [
     ['a browser with Bluetooth', {}, bt, null],
     ['a browser without', {}, noBt, /^This browser does not support Bluetooth\. Use Chrome on Android or a computer\.$/],
-    ['an iPhone', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }, noBt, /^Phone control does not work on iPhone or iPad\.$/],
+    ['an iPhone', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }, noBt, /^Bluetooth Remote does not work on iPhone or iPad\.$/],
   ]) {
     page = await open('start/', opts, init);
     const said = (await page.isVisible('#bt-no')) ? await text(page, '#bt-no') : null;
@@ -332,7 +332,7 @@ async function main() {
   await done();
   feeds('2.1.3\n', '2.1.3\n');
   await says('2.1.3 comes out: numbers and links follow, the marks and the "Beta" line go', '2.1.3', 'none', 0);
-  check('versions: and the sentences read right', /Needs firmware 2\.1\.3 or later with Phone Link turned on\./.test(await text(page, '.entry .need')) && !/not finished yet/.test(await text(page, '#install')));
+  check('versions: and the sentences read right', /Needs firmware 2\.1\.3 or later with Bluetooth Remote turned on\./.test(await text(page, '.entry .need')) && !/not finished yet/.test(await text(page, '#install')));
   await done();
   for (const [name, stable, beta, wantStable, wantBeta, marks] of [
     ['a test build as beta: no link, as it has no release', '2.1.3', '2.1.4-dev.12', '2.1.3', '2.1.4-dev.12 null', 0],
@@ -373,7 +373,7 @@ async function main() {
   feeds('2.1.2\n', '2.1.3-rc.4\n');
 
   // ---- phone control: the bar on its start screen (ble_page_test.js: gone with a device), what is missing ----
-  for (const [url, here, about] of [['phone/', 'Phone control', 'firmware 2.1.3.'], ['phone/test/', 'Phone, test', 'firmware 2.1.3-rc.1.']]) {
+  for (const [url, here, about] of [['phone/', 'Bluetooth Remote', 'firmware 2.1.3.'], ['phone/test/', 'Remote, test', 'firmware 2.1.3-rc.1.']]) {
     page = await open(url, { viewport: { width: 1280, height: 800 } }, bt);
     check(url + ': the bar says which page it is', (await text(page, '.sitebar-here')) === here && (await text(page, '.sitebar-name')) === 'EOM3000', await text(page, '.sitebar'));
     check(url + ': it stands in for the page\'s own top line', !(await page.isVisible('header.top')));
@@ -391,7 +391,7 @@ async function main() {
     await done();
   }
   page = await open('/elsewhere/', {}, bt);
-  check('phone page opened from elsewhere: no bar, no way to a page that is not there', !(await page.isVisible('.sitebar')) && (await page.isVisible('header.top')) && (await text(page, 'header .brand')).startsWith('Edge-o-Matic phone') && (await page.locator('#ble-start a').count()) === 0);
+  check('phone page opened from elsewhere: no bar, no way to a page that is not there', !(await page.isVisible('.sitebar')) && (await page.isVisible('header.top')) && (await text(page, 'header .brand')).startsWith('Edge-o-Matic Bluetooth Remote') && (await page.locator('#ble-start a').count()) === 0);
   await done();
   // A browser without Bluetooth, and one that has it: what is missing is in view without scrolling.
   for (const [script, no] of [[noBt, true], [bt, false]]) {
@@ -404,13 +404,13 @@ async function main() {
     const box = await need.boundingBox();
     const said = await need.innerText();
     check('phone page: the needs are in view at once' + (no ? ' (no Bluetooth)' : ''), box && box.y + box.height < 664, box);
-    check('phone page: names the firmware and Phone Link' + (no ? ' (no Bluetooth)' : ''), /2\.1\.3 or later/.test(said) && /Phone Link on/.test(said), said);
+    check('phone page: names the firmware and Bluetooth Remote' + (no ? ' (no Bluetooth)' : ''), /2\.1\.3 or later/.test(said) && /Bluetooth Remote on/.test(said), said);
     check('phone page: says whether this browser will do' + (no ? ' (no Bluetooth)' : ''), no ? /this one cannot/.test(said) : /this one can\./.test(said), said);
     check('phone page: Connect only if it can work' + (no ? ' (no Bluetooth)' : ''), (await page.locator('button.ble-connect').count()) === (no ? 0 : 1));
     if (!no) {
       await page.click('button.ble-connect');
       await page.waitForTimeout(200);
-      check('phone page: an empty list says what the device needs', /If the list was empty: the device needs firmware 2\.1\.3/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
+      check('phone page: an empty list says what the device needs', /If the list was empty: the EOM needs firmware 2\.1\.3/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
     }
     await ctx.close();
   }

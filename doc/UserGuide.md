@@ -21,7 +21,7 @@ Most of what 2.1.3 brings was tested on a computer only, not on a device:
 | tune the orgasm detection | [How orgasm detection works](#how-orgasm-detection-works) |
 | record a session and look at it | [Recording](#recording), and [Replay.md](Replay.md) |
 | connect a Bluetooth toy or a wired accessory | [Bluetooth accessories](#bluetooth-accessories) |
-| use a phone without Wi-Fi | [Phone Link](#phone-link-experimental) |
+| use a phone or computer as a remote, without Wi-Fi | [Bluetooth Remote](#bluetooth-remote-experimental) |
 | install, update or set up a plugin | [Plugins](#plugins) |
 | dim the screen or change the language | [Screen, language and denial count](#screen-language-and-denial-count) |
 | look up one setting, with its range and default | [Configuration.md](Configuration.md) |
@@ -825,7 +825,7 @@ the cable in again, press STOP on this device, and start again.
 (Update Plugins does the same as Check for Updates here.)
 
 Turning Bluetooth off (Networking > Enable Bluetooth) and Check for Updates both **disconnect
-your accessories first** (and a phone connected over Phone Link). You see "Disconnecting
+your accessories first** (and a phone or computer connected as Bluetooth Remote). You see "Disconnecting
 accessories..." for a moment. Losing the
 connection is what stops an accessory that runs patterns on its own. If accessories are
 connected, the motor, the toys and wired accessories stop and the device switches to manual first,
@@ -839,18 +839,23 @@ accessory off and retry.
 from Networking > Accessory Port does not answer the stop that is sent before the update. If you have
 unplugged it, choose Check for Updates again: it goes on. If it is still plugged in, switch it off first.
 
-### Phone Link (experimental)
+<a name="phone-link-experimental"></a>
 
-Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Phone Link lets a paired
-phone control the device over Bluetooth, without Wi-Fi, for control at close range. It needs Bluetooth
-on, and on the phone the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome
-or Edge on a computer (a release candidate has its page at `/phone/test/` instead). No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#phone-link).
+### Bluetooth Remote (experimental)
+
+Since 2.1.3. **Experimental: it has not been tried with a real phone yet.** Bluetooth Remote lets a paired
+phone or computer control the device over Bluetooth, without Wi-Fi, at close range. (It was called Phone Link in the test
+versions rc.1 to rc.4.) It needs Bluetooth on, and on the phone or computer the page <https://xboarder56.github.io/eom3k-community-firmware/phone/> in Chrome on Android, or in Chrome or
+Edge on a computer (a release candidate has its page at `/phone/test/` instead). No iPhone browser can do it. More about the page: [WebUI.md](WebUI.md#bluetooth-remote).
+
+Below, "phone" stands for the phone or the computer, and on the device's screen "device" does; there the
+Edge-o-Matic is called "EOM".
 
 **Know what stops when the phone is lost** (out of range, battery empty, page closed):
 
 - **A speed you set on the phone: the motor stops,** at once or within about 3 s
   (`phone_link_lease_ms`), also when the page goes to the background or the phone's screen goes off.
-  The device says "Motor stopped: phone link lost."
+  The device says "Motor stopped: remote link lost."
 - **An automatic session: goes on,** and stops at the Arousal Limit as always.
 - **Automatic, then Manual on the phone: the motor runs on** at the speed it had, without a limit, until
   someone stops it. Set the speed on the page once after switching to Manual, or press STOP, before
@@ -859,24 +864,24 @@ or Edge on a computer (a release candidate has its page at `/phone/test/` instea
 
 Keep the device's own STOP button within reach.
 
-Main Menu > Networking > **Phone Link**:
+Main Menu > Networking > **Bluetooth Remote**:
 
-- **Enable Phone Link**: off by default. While it is on, people nearby can see the device's Bluetooth
+- **Enable Bluetooth Remote**: off by default. While it is on, people nearby can see the device's Bluetooth
   name, and one of the three Bluetooth links is kept for the phone: at most two
-  accessories connect ("Phone Link keeps a link free: two toys at most.").
-- **Pair a Phone...**: for 60 s the device accepts a new phone. On the phone, open the page, tap
+  accessories connect ("Bluetooth Remote keeps a link free: two toys at most.").
+- **Pair a Device...**: for 60 s the device accepts a new phone. On the phone, open the page, tap
   Connect, pick the device and accept the system's pairing request. The device then asks
-  **"Allow this phone?"**: click the knob or ALLOW within 30 s to allow it; BACK, or no click,
+  **"Allow this device?"**: click the knob or ALLOW within 30 s to allow it; BACK, or no click,
   refuses. A long push does not allow it, nor does one that began before the question. If the controls
   are locked, unlock them first. There is no code: only allow a phone when you have just tapped
-  Connect on it. Two phones can be paired.
-- **Paired Phones**: each one by its own Bluetooth name, such as "Kitchen Tablet", if it tells the device;
-  else what it is, such as "Mac", "Windows PC" or "Pixel 8", or "Phone 1". A Bluetooth sign marks the one
+  Connect on it. Two can be paired.
+- **Devices**: the paired ones, each one by its own Bluetooth name, such as "Kitchen Tablet", if it tells the device;
+  else what it is, such as "Mac", "Windows PC" or "Pixel 8", or "Device 1". A Bluetooth sign marks the one
   connected now. The name stays on the device: its screen shows it, the web page does not. Choose one to Forget it (or Forget All). Also forget the device in the phone's Bluetooth
   settings: both sides must forget each other before that phone can pair again.
 
 The Bluetooth icon gets a mark while a phone is connected, and Networking > Connection Status
-says "Phone connected". A lock the phone set is released when its link is lost. The STOP button and
+says "Remote connected". A lock the phone set is released when its link is lost. The STOP button and
 the knob work as always: a speed set with the knob takes the motor over from the phone.
 
 ## Plugins

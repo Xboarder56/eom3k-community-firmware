@@ -14,7 +14,7 @@ const EVENT_TEXT = {
   lock_changed: (e) => (e.locked || e.value ? 'Device buttons locked' + (e.reason ? ': ' + e.reason : '') : 'Device buttons unlocked'),
   config_changed: (e) => 'Settings changed' + (e.notSaved ? ', not saved' : ''),
   user_stop: (e) => 'STOP' + (e.source === 'button' ? ' (button on the device)' : e.source === 'remote' ? ' (a web page or app)'
-    : e.source === 'link' ? ' (by the device: the phone link went quiet or was lost)' : ''),
+    : e.source === 'link' ? ' (by the device: the remote\'s link went quiet or was lost)' : ''),
   sensor_fault: (e) => (e.value ? 'Pressure sensor fault: motor stopped' : 'Pressure sensor working again'),
   mark: (e) => 'Mark ' + e.value + (e.recording ? '' : ' (no recording running)'),
   plugin_installed: (e) => 'Plugin installed: ' + (e.plugin || '') + (e.version ? ' ' + e.version : ''),

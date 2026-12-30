@@ -1,5 +1,5 @@
 // ble_ui.js: what the Bluetooth build (build_page.py --pages) changes in the page: the connection
-// (BleConn instead of the WebSocket), the start screen with pairing, the Device page's Phone Link
+// (BleConn instead of the WebSocket), the start screen with pairing, the Device page's Bluetooth Remote
 // card, and the few things that work over Wi-Fi only. The other files are shared with the
 // firmware's page unchanged; this one adjusts them from outside, once they are defined (it comes
 // right before app.js):
@@ -8,19 +8,19 @@
 //   calib.poll                  waits while the link is busy
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
 //   pagePlugins.build           no Install card, a note instead (and no Remove: pluginCfg.form)
-//   pageDevice.build            the Phone Link card
-// It also tells the device what this phone or computer is, for its Paired Phones menu.
+//   pageDevice.build            the Bluetooth Remote card
+// It also tells the device what this phone or computer is, for its Paired Devices menu.
 // And at the top: the project site's bar on the start screen, else the page's own line (bleTop).
 
 const BLE_TEXT = {
   chooser: 'The browser could not open its list of Bluetooth devices',
-  version: 'This device speaks a newer Phone Link than this page. Reload the page (it may be an old copy), or update the page.',
-  refused: 'Not allowed. The device did not allow this phone (BACK was pressed, or the knob was not clicked in time). To try again: on the device open Networking > Phone Link > Pair a Phone; on this phone forget "Edge-o-Matic 3000" in the Bluetooth settings; then Connect.',
-  knobTimeout: 'The device did not allow this phone in time. Open Pair a Phone on the device again, then Connect.',
-  pairFailed: 'Pairing did not work. On the device open Networking > Phone Link > Pair a Phone, then Connect again. If it still fails: forget "Edge-o-Matic 3000" in this phone\'s Bluetooth settings, and if this phone was paired before, Forget it on the device too (Networking > Phone Link > Paired Phones).',
-  connectFailed: 'Could not connect. Check that the device is on and near, with Bluetooth and Phone Link on (Networking > Phone Link). A new phone needs Pair a Phone on the device first.',
-  lease: 'Keep this page in front while this phone sets the motor speed by hand: when the page is in the background or the screen is off, the device stops the motor within a few seconds. Automatic mode and plugins carry on.',
-  wifiOnly: 'over Wi-Fi only: open the page the device serves on your network for this.',
+  version: 'This EOM speaks a newer Bluetooth Remote than this page. Reload the page (it may be an old copy), or update the page.',
+  refused: 'Not allowed. The EOM did not allow this phone (BACK was pressed, or the knob was not clicked in time). To try again: on the EOM open Networking > Bluetooth Remote > Pair a Device; on this phone forget "Edge-o-Matic 3000" in the Bluetooth settings; then Connect.',
+  knobTimeout: 'The EOM did not allow this phone in time. Open Pair a Device on the EOM again, then Connect.',
+  pairFailed: 'Pairing did not work. On the EOM open Networking > Bluetooth Remote > Pair a Device, then Connect again. If it still fails: forget "Edge-o-Matic 3000" in this phone\'s Bluetooth settings, and if this phone was paired before, Forget it on the EOM too (Networking > Bluetooth Remote > Devices).',
+  connectFailed: 'Could not connect. Check that the EOM is on and near, with Bluetooth and Bluetooth Remote on (Networking > Bluetooth Remote). A new phone or computer needs Pair a Device on the EOM first.',
+  lease: 'Keep this page in front while this phone sets the motor speed by hand: when the page is in the background or the screen is off, the EOM stops the motor within a few seconds. Automatic mode and plugins carry on.',
+  wifiOnly: 'over Wi-Fi only: open the page the EOM serves on your network for this.',
 };
 
 // @pages-begin
@@ -28,8 +28,8 @@ const conn = new BleConn();
 // @pages-end
 
 Object.assign(ERR_TEXT, {
-  not_over_ble: 'Not available over Bluetooth: use the page the device serves over Wi-Fi.',
-  ble_busy: 'The device was busy: try again.',
+  not_over_ble: 'Not available over Bluetooth: use the page the EOM serves over Wi-Fi.',
+  ble_busy: 'The EOM was busy: try again.',
   ble_frame_error: 'A Bluetooth message arrived incomplete: try again.',
   reply_too_large: 'The reply was too large for Bluetooth.',
   stopped: 'Not done: STOP came first.',
@@ -59,8 +59,8 @@ const bleTop = {
   built: false,
   build() {
     this.built = true;
-    setText($('.brand .b-long'), 'Edge-o-Matic phone control' + (BLE_TEST ? ', test version' : ''));
-    setText($('.brand .b-short'), BLE_TEST ? 'Phone, test' : 'Phone control');
+    setText($('.brand .b-long'), 'Edge-o-Matic Bluetooth Remote' + (BLE_TEST ? ', test version' : ''));
+    setText($('.brand .b-short'), BLE_TEST ? 'Remote, test' : 'Bluetooth Remote');
     siteBar.setTheme = (t) => setTheme(t, true);
   },
   // The bar (web/site) leads away from this page, so it is there only while there is no device: with one
@@ -82,8 +82,8 @@ function bleUnsupported() {
   if (navigator.bluetooth) return '';
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   return ios
-    ? 'iPhone and iPad: no browser there can use Bluetooth from a web page, so Phone Link does not work on them yet. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the device serves works in any browser.'
-    : 'This browser cannot use Bluetooth from a web page. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the device serves works in any browser.';
+    ? 'iPhone and iPad: no browser there can use Bluetooth from a web page, so Bluetooth Remote does not work on them yet. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the EOM serves works in any browser.'
+    : 'This browser cannot use Bluetooth from a web page. Use Chrome on an Android phone, or Chrome or Edge on a computer. Over Wi-Fi, the page the EOM serves works in any browser.';
 }
 
 const bleStart = {
@@ -92,20 +92,20 @@ const bleStart = {
   build() {
     this.msg = h('div.ble-msg', { role: 'status', 'aria-live': 'polite' });
     this.btn = h('button.primary.ble-connect', { type: 'button', text: 'Connect', onclick: () => this.connect() });
-    this.forgetBtn = h('button.small', { type: 'button', text: 'Forget this device', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') });
+    this.forgetBtn = h('button.small', { type: 'button', text: 'Forget this EOM', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') });
     this.steps = h('ol.ble-steps', null,
-      h('li', null, 'On the device: ', h('b', { text: 'Networking > Phone Link > Pair a Phone' }), '.'),
-      h('li', null, 'Here: ', h('b', { text: 'Connect' }), ', pick ', h('b', { text: 'Edge-o-Matic 3000' }), ', and accept if this phone asks to pair.'),
-      h('li', null, 'On the device: ', h('b', { text: 'click the knob' }), ' to allow this phone.'));
+      h('li', null, 'On the EOM: ', h('b', { text: 'Networking > Bluetooth Remote > Pair a Device' }), '.'),
+      h('li', null, 'Here: ', h('b', { text: 'Connect' }), ', pick ', h('b', { text: 'Edge-o-Matic 3000' }), ', and accept the request to pair.'),
+      h('li', null, 'On the EOM: ', h('b', { text: 'click the knob' }), ' to allow this phone or computer.'));
     const unsup = bleUnsupported();
-    this.el = h('section.ble-start', { id: 'ble-start', 'aria-label': 'Phone Link' },
+    this.el = h('section.ble-start', { id: 'ble-start', 'aria-label': 'Bluetooth Remote' },
       h('div.card', null,
-        h('h1', { text: 'Phone control over Bluetooth' }),
-        h('p', null, 'For the Edge-o-Matic 3000. ', h('b', { text: BLE_TEST ? 'A test version, for firmware release candidates.' : 'Experimental.' })),
+        h('h1', { text: 'Bluetooth Remote' }),
+        h('p', null, 'Control your Edge-o-Matic 3000 (EOM) from a phone or computer, without Wi-Fi. ', h('b', { text: BLE_TEST ? 'A test version, for firmware release candidates.' : 'Experimental.' })),
         unsup ? h('p.ble-msg.warn', { text: unsup }) : null,
         h('h2', { text: 'You need' }),
         h('ul.ble-need', null,
-          h('li', { text: 'On the device: firmware 2.1.3 or later, with Bluetooth and Phone Link on (Networking > Phone Link).' }),
+          h('li', { text: 'On the EOM: firmware 2.1.3 or later, with Bluetooth and Bluetooth Remote on (Networking > Bluetooth Remote).' }),
           h('li' + (unsup ? '.no' : '.yes'), { text: unsup ? 'A browser that can use Bluetooth: this one cannot.' : 'A browser that can use Bluetooth: this one can.' })),
         unsup ? null : [
           this.msg,
@@ -156,19 +156,19 @@ const bleStart = {
     document.body.classList.toggle('ble-off', on);
     if (!on || !this.msg) return;
     const ph = conn.link.phase;
-    const name = conn.url || 'the device';
+    const name = conn.url || 'the EOM';
     let text = '';
     let warn = false;
     if (this.noRadio) {
       text = 'Bluetooth is off on this phone or computer: turn it on, then Connect.';
       warn = true;
     } else if (ph === 'connecting') text = 'Connecting to ' + name + '...';
-    else if (ph === 'pairing') text = 'Pairing. If this phone asks, accept. The device must show Pair a Phone.';
-    else if (ph === 'knob') text = 'Click the knob on the device to allow this phone.';
+    else if (ph === 'pairing') text = 'Pairing. If you are asked to pair, accept. The EOM must show Pair a Device.';
+    else if (ph === 'knob') text = 'Click the knob on the EOM to allow this phone or computer.';
     else if (ph === 'refused' || ph === 'error') {
       text = conn.link.text;
       warn = true;
-    } else if (ph === 'forgotten') text = 'Forgotten on this phone. To take this phone off the device\'s list too: Networking > Phone Link > Paired Phones > Forget.';
+    } else if (ph === 'forgotten') text = 'Forgotten on this phone. To take this phone off the EOM\'s list too: Networking > Bluetooth Remote > Devices > Forget.';
     else if (ph === 'lost') text = 'Connecting again to ' + name + '...';
     else if (ph === 'notFound') {
       text = 'Could not reach ' + name + ': it may be off, out of range, or with Bluetooth off. Connect to try again.';
@@ -178,7 +178,7 @@ const bleStart = {
       warn = true;
     } else if (this.empty) {
       // The browser's list was closed without a choice, or had nothing in it.
-      text = 'No device chosen. If the list was empty: the device needs firmware 2.1.3 or later with Bluetooth and Phone Link on, and must be near.';
+      text = 'No device chosen. If the list was empty: the EOM needs firmware 2.1.3 or later with Bluetooth and Bluetooth Remote on, and must be near.';
       warn = true;
     }
     setText(this.msg, text);
@@ -193,8 +193,8 @@ const bleStart = {
 };
 
 async function bleForget() {
-  const ok = await confirmDialog('Forget this device?',
-    'This browser forgets the device: Connect then asks to choose it again. To take this phone off the device\'s list too: Networking > Phone Link > Paired Phones > Forget, and forget the device in this phone\'s Bluetooth settings.',
+  const ok = await confirmDialog('Forget this EOM?',
+    'This browser forgets the EOM: Connect then asks to choose it again. To take this phone off the EOM\'s list too: Networking > Bluetooth Remote > Devices > Forget, and forget the EOM in this phone\'s Bluetooth settings.',
     'Forget', true);
   if (ok) await conn.forget();
 }
@@ -213,7 +213,7 @@ renderBanners = function () {
   for (const b of $('#banners').children) {
     const t = b.firstChild;
     if (b.classList.contains('danger') && t) {
-      setText(t, 'Bluetooth link lost, connecting again. If this phone was setting the motor speed, the device has stopped the motor; anything else carries on as it was. Use the STOP button on the device if you need to stop it.');
+      setText(t, 'Bluetooth link lost, connecting again. If this phone was setting the motor speed, the EOM has stopped the motor; anything else carries on as it was. Use the STOP button on the EOM if you need to stop it.');
     } else if (t && /another tab/.test(t.textContent)) {
       setText(t, 'This page is open in another tab too. Only one tab can use the Bluetooth link: close the others.');
     }
@@ -236,18 +236,18 @@ pagePlugins.build = function (fs, free) {
   clear(card, h('h2', { text: 'Install or remove a plugin' }), h('p.small.muted', { text: 'Installing and removing plugins work ' + BLE_TEXT.wifiOnly + ' Plugin settings work here.' }));
 };
 
-// ---- the Device page: Phone Link ----
+// ---- the Device page: Bluetooth Remote ----
 
 const blePhoneCard = {
   build(root) {
     this.facts = h('dl.facts');
     this.card = h('div.card', { id: 'phone-link' },
-      h('h2', { text: 'Phone Link' }),
+      h('h2', { text: 'Bluetooth Remote' }),
       this.facts,
       h('p.small.muted', { text: BLE_TEXT.lease }),
       h('div.row', null,
         h('button.small', { type: 'button', text: 'Disconnect', onclick: () => bleStart.leave() }),
-        h('button.small.danger', { type: 'button', text: 'Forget this device', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') })));
+        h('button.small.danger', { type: 'button', text: 'Forget this EOM', onclick: (e) => busy(e.currentTarget, bleForget, 'Forget') })));
     root.insertBefore(this.card, root.firstChild ? root.firstChild.nextSibling : null);
     conn.on('state', () => this.render());
     this.render();
@@ -266,7 +266,7 @@ pageDevice.build = function (fs, free) {
   blePhoneCard.build(fs);
 };
 
-// ---- this phone's name in the device's Paired Phones menu ----
+// ---- this phone's name in the device's Paired Devices menu ----
 
 // Once per link, after info says the firmware knows the command. Only the kind of device or its model
 // (blePhoneName), and only to the device. Nobody waits for it: a failure is not shown.
@@ -323,7 +323,7 @@ document.addEventListener('visibilitychange', () => {
 // A stop by the lease or a lost link: the user_stop event (source "link") when this page hears
 // it; when it could not (the link was down, the page hidden), the first reading after a connect
 // says so (Live flag linkStop) and the events list gets it here.
-const BLE_LINK_STOP = 'The device stopped the motor: this phone stopped keeping it on (page in the background, screen off, or the link lost).';
+const BLE_LINK_STOP = 'The EOM stopped the motor: this phone stopped keeping it on (page in the background, screen off, or the link lost).';
 let bleFresh = false;
 conn.on('open', () => {
   bleFresh = true;

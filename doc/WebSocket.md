@@ -113,7 +113,7 @@ never for `stop` and the `firmware...` commands),
 `invalid_argument` (`errno` 1), `failed` (`errno` -1), `not_found` (`errno` 255),
 `subcommand_not_found` (253), `subcommand_required` (254), `frame_too_large`,
 `nesting_too_deep`, `too_many_values`, `too_many_commands` (since 2.1.3), `no_memory` (the device
-ran short of memory; see **Memory** below). Over Phone Link (Bluetooth, feature `phoneLink`) a
+ran short of memory; see **Memory** below). Over Bluetooth Remote (feature `phoneLink`) a
 message can also be answered `ble_frame_error`, `ble_busy` or `reply_too_large`, a command
 not offered there `not_over_ble`, and a message the phone sent before a Stop characteristic write
 `stopped`: see [BLE.md](BLE.md) section 11.4.
@@ -202,7 +202,7 @@ accepted, so a client that sends back everything `configList` gave it keeps work
 
 `remote_update_url`, the address firmware updates come from, is taken only from the device's own page or from a
 program that is no browser (since 2.1.3; see `firmwareInfo`, "Only from the device's own page"), and from a phone over
-Phone Link. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
+Bluetooth Remote. From any other page it is left out and listed in `ignored`, `ignoredReasons` is
 `{"remote_update_url": "not_own_page"}`, and `address` names the page to use. The other values of the same `configSet` are
 in use. Sending the value it already has is no change and not listed.
 
@@ -553,7 +553,7 @@ is not a whole number in the range or `timeZone` is not a TZ string; nothing is 
 
 
 ### `firmwareInfo`
-Since 2.1.3 (`info.features` has `firmwareUpdate`; not over Phone Link, nor are the two commands
+Since 2.1.3 (`info.features` has `firmwareUpdate`; not over Bluetooth Remote, nor are the two commands
 below). How a firmware update goes, asked for by this client or another; also answered during the
 update. Takes `{}`.
 
@@ -581,7 +581,7 @@ update. Takes `{}`.
 
 **What an update does,** for both commands below. The reply only says that it was accepted
 (`state` `preparing`); then the device prepares, which takes up to about 15 seconds while toys
-disconnect: it disconnects every Bluetooth accessory and a Phone Link phone, stops wired accessories,
+disconnect: it disconnects every Bluetooth accessory and Bluetooth Remote, stops wired accessories,
 and pauses Bluetooth. From then until the restart nothing can start the motor, plugins stand still and
 every other command but `stop` and unlocking (`setLock` false) is answered `busy`. Ask `firmwareInfo` about once a second. When the
 new firmware is in place `state` is `restarting` for about 3 seconds, then the device closes the
@@ -736,11 +736,11 @@ any value (`{}`; an object may carry a `nonce`). The reply:
 |fwVersion|String|Firmware version, as in `getState`|
 |apiLevel|Numeric|1. Goes up by one with each set of additions|
 |features|Array|What this build supports; the list is under "Compatibility, errors and limits" above|
-|readingsMaxHz|Numeric|Highest `hz` for `streamReadings` (50; 2 over Phone Link)|
-|maxFrame|Numeric|Largest message the device takes, bytes (4096; 2048 over Phone Link)|
+|readingsMaxHz|Numeric|Highest `hz` for `streamReadings` (50; 2 over Bluetooth Remote)|
+|maxFrame|Numeric|Largest message the device takes, bytes (4096; 2048 over Bluetooth Remote)|
 |maxDepth|Numeric|Deepest nesting of objects and arrays the device takes (8)|
-|transport|String|Feature `phoneLink`: `"ws"` over a WebSocket, `"ble"` over Phone Link|
-|ble|Object|Feature `phoneLink`, over Phone Link only: `proto`, `mtu`, `maxReply`, `liveMaxHz`, `leaseMs` of this link ([BLE.md](BLE.md) section 11.1)|
+|transport|String|Feature `phoneLink`: `"ws"` over a WebSocket, `"ble"` over Bluetooth Remote|
+|ble|Object|Feature `phoneLink`, over Bluetooth Remote only: `proto`, `mtu`, `maxReply`, `liveMaxHz`, `leaseMs` of this link ([BLE.md](BLE.md) section 11.1)|
 
 ```json
 "info": {"nonce": 1}
@@ -904,7 +904,7 @@ for every client, so a `stop` waits for whatever the server is doing when it arr
   the load, then up to 20 s for the load itself;
 - a reply to a client that has stopped reading: up to 3 s (the server's send timeout).
 
-A command from Phone Link that runs on its own task (doc [BLE.md](BLE.md) 13.7) does not hold a
+A command from Bluetooth Remote that runs on its own task (doc [BLE.md](BLE.md) 13.7) does not hold a
 `stop` up: `stop` takes no lock. A `setMotor` or `setMode` that was running when the `stop` came
 does not end the hold: the stop is made again after it.
 
@@ -958,7 +958,7 @@ reply carries the rate used. Each reading is a new sample, so the rate is also l
 control loop (about 33-35 Hz on current firmware, lower if `update_frequency_hz` is set below
 that, which then also caps `true`); asking for more gives every sample. Firmware
 without rate support treats the object as `true`, so it is always safe to send. A non-numeric
-`hz` fails with `"code": "invalid_argument"`. Over Phone Link the rate is at most 2 Hz (`true`
+`hz` fails with `"code": "invalid_argument"`. Over Bluetooth Remote the rate is at most 2 Hz (`true`
 gives 2 Hz) and the reply always carries it.
 
 **Examples:**
@@ -1040,7 +1040,7 @@ by one client also resets it for every other.
 |cpu|Object or null|Since 2.1.3: how busy the processor is, in percent of one core, over the last 5 s: `core0` (Wi-Fi, Bluetooth, the web server), `core1` (the control loop and the plugins), and of `core1` the tasks `main` (the control loop, the screen and most plugins' handlers) and `plugin` (the toys' plugins). `core0Max`, `core1Max`, `mainMax` and `pluginMax` are the highest of these since power-on or the last `resetControlGap`. `null` in the first seconds. A `core1` near 100 means that the control loop no longer keeps its pace: see `controlGapMaxMs`|
 |readingsDropped|Numeric|Since 2.1.1 (feature `readingsDropped`): `readings` frames that were due to this connection at its rate but not sent, because the network had not yet taken the earlier ones or free heap was below 20480 bytes. Counted from when the connection opened. See `readings`, "Memory and dropped readings"|
 |readingsSkipped|Numeric|Since 2.1.1 (feature `readingsDropped`): control samples since power-on for which no `readings` frame was built at all while a client was subscribed (free heap below 20480 bytes, or the device still busy sending the previous one). These are lost for every subscriber|
-|clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included, and a phone connected over Phone Link (feature `phoneLink`). Plain HTTP requests are not counted. `clientList` says who they are|
+|clients|Numeric|Since 2.1.1 (feature `clientList`): WebSocket connections open now, this one included, and a phone connected over Bluetooth Remote (feature `phoneLink`). Plain HTTP requests are not counted. `clientList` says who they are|
 |readingsSubscribers|Numeric|Since 2.1.1 (feature `clientList`): how many of them are subscribed to `readings`|
 |fwVersion|String|Firmware version|
 |millis|Numeric|Millisecond timestamp|
@@ -1060,7 +1060,7 @@ readings. Supports `nonce`. The reply is `{"clients": [...]}`, one object per co
 |---|---|---|
 |id|Numeric|The connection's number: no other connection since power-on has had it|
 |you|Boolean|Only on your own connection: `true`|
-|transport|String|Feature `phoneLink`: `"ws"`, or `"ble"` for a phone connected over Phone Link (listed while it is allowed, with `ip` `""` and `port` 0)|
+|transport|String|Feature `phoneLink`: `"ws"`, or `"ble"` for a phone connected over Bluetooth Remote (listed while it is allowed, with `ip` `""` and `port` 0)|
 |ip, port|String, Numeric|The other end's address and port (`ip` is `""` if it could not be read)|
 |connectedMs|Numeric|How long it has been connected, ms|
 |readingsHz|Numeric|The `readings` rate it asked for (`streamReadings`), to 0.1 Hz; 0 if not subscribed|
@@ -1084,10 +1084,10 @@ else.
 ```
 
 ### `phoneName`
-Since 2.1.3 (feature `phoneName`), over Phone Link only. What the phone or computer that sends it is called in
-Networking > Phone Link > Paired Phones on the device, unless the device could read the phone's own name over
+Since 2.1.3 (feature `phoneName`), over Bluetooth Remote only. What the phone or computer that sends it is called in
+Networking > Bluetooth Remote > Devices on the device, unless the device could read the phone's own name over
 Bluetooth, which is then shown instead. It names only itself, never the other paired phone. The
-page for phone control sends it once per connection: `"Mac"`, `"Windows PC"`, or the model of an Android phone.
+page of Bluetooth Remote sends it once per connection: `"Mac"`, `"Windows PC"`, or the model of an Android phone.
 
 |Argument|Type|Description|
 |---|---|---|
@@ -1293,7 +1293,7 @@ same moment, an extra `lock_changed` may come; the last one always matches the l
 |locked|Boolean|Required|
 |reason|String|Optional, shown with the lock (default `Remote lock`). At most 63 bytes are kept; since 2.1.3 never cut inside a character|
 
-A lock taken over Phone Link is released when that phone's link is lost.
+A lock taken over Bluetooth Remote is released when that phone's link is lost.
 
 ```json
 "setLock": {"locked": true, "reason": "Session running"}
@@ -1655,7 +1655,7 @@ Since 2.1.0-rc.5. Bluetooth devices currently bound to a driver plugin:
 ```
 
 ### `bluetoothScan`
-Since 2.1.3 (`info.features` has `bluetoothScan`; not over Phone Link, nor are the five commands below). Searches
+Since 2.1.3 (`info.features` has `bluetoothScan`; not over Bluetooth Remote, nor are the five commands below). Searches
 for Bluetooth toys, as Scan for Devices does on the device. Not yet tried on a device.
 
 |Argument|Type|Description|
@@ -1716,7 +1716,7 @@ accepted; a running search ends. `connection` in `bluetoothScan` says how it goe
 |`no_driver`|Connected and dropped again: no driver plugin could take it|
 |`already_connected`|It was connected before|
 |`still_disconnecting`|Its last connection is not over yet: try again in a moment|
-|`phone_slot`|Phone Link is on and keeps the last connection free for the phone: two toys at most. Mostly said at once, as an error code|
+|`phone_slot`|Bluetooth Remote is on and keeps the last connection free for the phone: two toys at most. Mostly said at once, as an error code|
 |`failed`|No connection|
 |`session_active`, `locked`, `bluetooth_off`, `updating`, `busy`, `no_memory`|It was accepted, but not begun: this came up before the device got to it|
 
@@ -1994,7 +1994,7 @@ contraction-series detector; see [Configuration.md](Configuration.md#series-mode
 |notSaved|String|`config_changed` (2.1.3+), only when the save did not work: `"no_sd"` or `"save_failed"` (see `configSet`). Plugins receive the event unchanged.|
 |reason|String|`orgasm_denial` (2.1.1+, `info.features` has `denialReason`): `"limit"` when arousal was over the limit (`threshold` in `readings`), `"earlyStop"` when it was not yet, and the motor was stopped because the squeeze still rising would take it over (`arousal_early_stop`). Plugins receive the event unchanged.|
 |source|String|`orgasm_start` (2.1.1-dev.17+): which rule of the orgasm detector reported: `"rhythm"` (rhythmic contractions), `"sustained"` (a long clench) or `"series"` (`od_mode` 3, experimental). `readings` `detectMode` says `"R"` for a series report too. Plugins receive the event unchanged.|
-|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). `"link"` (feature `phoneLink`): Phone Link stopped the motor because the phone that drives it went silent or its link was lost ([BLE.md](BLE.md) section 10). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Plugins receive it too (`user_stop`, value 0; `ble_driver` plugins since 2.1.3).|
+|source|String|`user_stop` (2.1.1-dev.18+): a user stopped a running session (automatic or plugin control, or the motor on). `"button"`: the device's STOP button (MID on the main screen). `"remote"`: the `stop` command, `setMotor` 0 while in automatic or plugin control, or (2.1.3+) turning off the plugin that has the motor (`pluginConfigSet`, or Plugin Settings on the device). `"link"` (feature `phoneLink`): the device stopped the motor because the phone that drives it went silent or its link was lost ([BLE.md](BLE.md) section 10). Sent after the stop has acted (the stop itself is unchanged); a `stop` that found nothing running, and its resends, send none. A remote stop is reported by the main loop at its next pass. The recording's `events` column gets `user_stop`. Plugins receive it too (`user_stop`, value 0; `ble_driver` plugins since 2.1.3).|
 |value|Numeric|`sensor_fault` (2.1.3+): 1 when the pressure sensor has given no reading for about 300 ms and the motor was stopped for it (as by `stop`: manual mode, motor 0, plugins held off until a user action; the recording's `events` column has `sensor_fault` on each step without a reading), once per fault: automatic or plugin control started again before the fault has cleared is stopped again without another event; 0 when it clears (the readings have been back for about 1 s). Nothing restarts at 0. Only the ESP-IDF 6.1 build can detect it. Not reported as `user_stop`. Plugins receive it too (`sensor_fault`, same value).|
 |device, plugin|String|`device_connect` / `device_disconnect` only: device name and driver plugin (2.1.0-rc.5+)|
 |plugin, version, loaded|String, String, Boolean|`plugin_installed` only (2.1.1+): a plugin file was put on the card with `pluginInstall`; its name and `"version"` (empty if it has none). Sent once the load that follows has ended: `loaded` (2.1.1-dev.17+) is `true` if the plugin runs now, `false` if it loads at the next restart (before dev.17 there is no `loaded` and it always loads at the restart). Not a plugin event.|

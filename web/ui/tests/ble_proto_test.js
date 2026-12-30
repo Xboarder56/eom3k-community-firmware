@@ -163,7 +163,7 @@ for (const c of V.commands) {
   } else check('passed on (fake): ' + c.name, r.reply === null && same(r.rest, JSON.parse(c.request)));
 }
 
-// ---- the name for Paired Phones ----
+// ---- the name for Paired Devices ----
 const CHROME = (os) => 'Mozilla/5.0 (' + os + ') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 for (const [platform, model, os, want] of [
   ['Android', 'Pixel 8', 'Linux; Android 10; K', 'Pixel 8'],

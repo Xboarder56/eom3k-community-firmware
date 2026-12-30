@@ -9,7 +9,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <meta name="eom-page" content="start">
-<meta name="description" content="Unofficial community firmware for the Edge-o-Matic 3000: phone control over Bluetooth, the replay of recordings, what the firmware adds, and how to install it.">
+<meta name="description" content="Unofficial community firmware for the Edge-o-Matic 3000: a remote over Bluetooth, the replay of recordings, what the firmware adds, and how to install it.">
 <link rel="icon" href="data:,">
 <title>Edge-o-Matic 3000 community firmware</title>
 <!--@theme-->
@@ -190,12 +190,12 @@ footer strong { color: var(--text); }
       <p class="lede">A control page in your browser, extra safety stops, more plugins, and regular updates.</p>
       <div class="entries">
         <section class="entry" aria-labelledby="e-phone">
-          <h2 id="e-phone">Phone control <span class="tag exp">experimental</span></h2>
-          <p>Control the motor, change settings and press STOP over Bluetooth, without Wi&#8209;Fi.</p>
-          <p class="need">Works in Chrome on Android or a computer, not on iPhone. Needs firmware 2.1.3 or later<span data-since="2.1.3"> (not released yet)</span> with Phone Link turned on.</p>
+          <h2 id="e-phone">Bluetooth Remote <span class="tag exp">experimental</span></h2>
+          <p>Control the motor, change settings and press STOP from a phone or computer, without Wi&#8209;Fi.</p>
+          <p class="need">Works in Chrome on Android or a computer, not on iPhone. Needs firmware 2.1.3 or later<span data-since="2.1.3"> (not released yet)</span> with Bluetooth Remote turned on.</p>
           <p class="bt" id="bt-no" hidden>This browser does not support Bluetooth. Use Chrome on Android or a computer.</p>
           <div class="gap"></div>
-          <a class="btn" href="../phone/">Open phone control</a>
+          <a class="btn" href="../phone/">Open Bluetooth Remote</a>
         </section>
         <section class="entry" aria-labelledby="e-replay">
           <h2 id="e-replay">Replay</h2>
@@ -242,8 +242,8 @@ footer strong { color: var(--text); }
           <p>Connect Bluetooth toys and lock timers, or add new kinds of sessions. You can install plugins over your network, without a restart.</p>
         </li>
         <li class="fade">
-          <h3>Control from an Android phone without Wi-Fi</h3>
-          <p>Phone Link connects your phone over Bluetooth, for use close to the device.</p>
+          <h3>Control without Wi-Fi</h3>
+          <p>Bluetooth Remote connects a phone or computer over Bluetooth, for use close to the device.</p>
           <p class="tags"><span class="tag" data-since="2.1.3">2.1.3: not released yet</span> <span class="tag exp">experimental</span></p>
         </li>
         <li class="fade">
@@ -330,11 +330,11 @@ footer strong { color: var(--text); }
 <script>
 /*@bar-js*/
 (function () {
-  // Phone control needs Web Bluetooth: say so before the tap when this browser cannot do it.
+  // Bluetooth Remote needs Web Bluetooth: say so before the tap when this browser cannot do it.
   if (!navigator.bluetooth) {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     var no = document.getElementById('bt-no');
-    if (ios) no.textContent = 'Phone control does not work on iPhone or iPad.';
+    if (ios) no.textContent = 'Bluetooth Remote does not work on iPhone or iPad.';
     no.hidden = false;
   }
 

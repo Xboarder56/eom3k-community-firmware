@@ -42,7 +42,7 @@ More: [the Live page on a computer](images/webui-live.png),
 | know whether a setting was saved | [Saved, or only in use](#saved-or-only-in-use) |
 | install or update a plugin | [Browse plugins](#browse-plugins) |
 | update the firmware from the page | [Firmware updates](#firmware-updates) |
-| use a phone over Bluetooth | [Phone Link](#phone-link) |
+| use a phone or computer over Bluetooth, without Wi-Fi | [Bluetooth Remote](#bluetooth-remote) |
 | read a chart | [Charts](#charts) |
 | change or build the page | [Developing](#developing), [Notes for restyling](#notes-for-restyling) |
 
@@ -264,7 +264,7 @@ began last goes on and the other says that its upload is no longer open.
 The device can update its plugins by itself too ([Update > Update Plugins](UserGuide.md#updating-the-plugins)),
 by the same rules.
 
-Phone Link does not have it: that page reaches no network, and plugins are not installed over
+Bluetooth Remote does not have it: that page reaches no network, and plugins are not installed over
 Bluetooth. How the list is made: the plugin repository's README.
 
 ## Firmware updates
@@ -325,9 +325,11 @@ After the restart the page connects again and says how it ended:
 
 The commands behind it, and what makes it safe: [WebSocket.md](WebSocket.md), `firmwareInfo` and the two after it.
 
-## Phone Link
+<a name="phone-link"></a>
 
-**Experimental**, and not yet tried with a real phone. Firmware with Phone Link (since 2.1.3, the
+## Bluetooth Remote
+
+**Experimental**, and not yet tried with a real phone. Firmware with Bluetooth Remote (since 2.1.3, the
 `phoneLink` feature, [BLE.md](BLE.md)) can also be controlled over Bluetooth, from the same page on
 this project's website:
 
@@ -336,7 +338,7 @@ https://xboarder56.github.io/eom3k-community-firmware/phone/
 ```
 
 The [home page](https://xboarder56.github.io/eom3k-community-firmware/start/) of the project's website leads there, and to the
-replay. Each final release publishes the page that matches it; before the first release with Phone Link
+replay. Each final release publishes the page that matches it; before the first release with Bluetooth Remote
 the address says "404". Release candidates have theirs at `/phone/test/`
 ([Building.md](Building.md#the-projects-web-pages)). The start screen has the bar of the
 project's website at the top, with the page's name and the way to the other pages. The bar is gone while a
@@ -351,21 +353,21 @@ device over Bluetooth alone.
 
 | Start screen | Pairing: waiting for the knob |
 |---|---|
-| ![Phone Link start screen](images/phone-link-start.png) | ![Pairing, waiting for the knob](images/phone-link-pairing.png) |
+| ![Bluetooth Remote start screen](images/phone-link-start.png) | ![Pairing, waiting for the knob](images/phone-link-pairing.png) |
 
 **Browsers.** Chrome on an Android phone, and Chrome or Edge on a computer (Windows, macOS, Linux,
 ChromeOS). No browser on an iPhone or iPad can use Bluetooth from a page (Apple allows none), and
 neither can Firefox or Safari: the page says so instead of the Connect button.
 
-**The first time.** On the device: Networking > Phone Link > Pair a Phone. On the page: Connect,
+**The first time.** On the device: Networking > Bluetooth Remote > Pair a Device. On the page: Connect,
 pick "Edge-o-Matic 3000" in the browser's list, accept the phone's pairing request, then click the
 knob on the device when the page asks. The page shows each step as it happens (the step that waits
 on you is highlighted), and what to do when the device says no (BACK, or the knob not clicked in
 time). After that, Connect is all it takes; a reload connects by itself in browsers that remember
-Bluetooth devices for a page (otherwise tap Connect). The Device page has a Phone Link card: the link, Disconnect, and **Forget
-this device** (this browser forgets it; to remove the phone on the device: Networking > Phone Link >
-Paired Phones > Forget). The page tells the device what it runs on ("Mac", "Windows PC", an Android phone's
-model), which Paired Phones then shows. That goes to the device only.
+Bluetooth devices for a page (otherwise tap Connect). The Device page has a Bluetooth Remote card: the link, Disconnect, and **Forget
+this EOM** (this browser forgets it; to remove the phone on the device: Networking > Bluetooth Remote >
+Devices > Forget). The page tells the device what it runs on ("Mac", "Windows PC", an Android phone's
+model), which the device's list shows if it cannot read the phone's own name. That goes to the device only.
 
 **What is the same.** Every page: Live with its chart and events (the chart's readings come from the
 Live characteristic, as fast as the page asks, up to the device's limit of 20 a second; the rest of
@@ -384,7 +386,7 @@ Until then use the STOP button on the device.
 **The motor by hand needs the page in front.** While this phone sets the motor speed in manual mode,
 the device stops the motor when it hears nothing from the phone for its lease time (3 s by default),
 and at once if the link is lost; the page then says the device stopped it, and the events list shows
-"STOP (by the device: the phone link went quiet or was lost)". Automatic mode and plugins carry on
+"STOP (by the device: the remote's link went quiet or was lost)". Automatic mode and plugins carry on
 without the phone. **So does a motor left running by switching from Automatic to Manual**, until you
 set a speed on the page: only a speed set by the phone counts as the phone driving. Stay close, and
 press STOP before you go. The page sends a keepalive every second while it is shown, and holds a screen
@@ -474,7 +476,7 @@ Start and stop the SD-card recording, marks 1 to 9 (shown while a recording runs
 
 - **Device buttons** first (locked or not, with the reason; Lock, with a confirm, and Unlock: `setLock`), then the firmware (with **Check for updates** and **Install a file**, see "Firmware updates"), Wi-Fi with its signal, the radios (firmware 2.1.3 and later: Bluetooth "on in settings, not running" when it is set on but did not start or is paused for Check for Updates) and the SD card, the clock (set it from the browser when the device has no time server), **Accessories** (firmware 2.1.3 and later, below), the connections to the device, save the settings file now, restart, and, folded, **Diagnostics**: memory, why it last started, the longest control-loop gap (with a reset) and the longest wait of the plugin task (firmware 2.1.3 and later), how busy the two processor cores are and were at most (firmware 2.1.3 and later; a warning above 85 % on the control loop's), the processor core of the control loop, the plugins and the web server (firmware 2.1.3 and later; a warning when one is on the wrong core), free stack per task, readings and recording rows dropped.
 
-- **Accessories** (features `bluetoothScan` and `accessoryPort`; not on the Phone Link page): the Bluetooth toys and the wired accessories
+- **Accessories** (features `bluetoothScan` and `accessoryPort`; not on the Bluetooth Remote page): the Bluetooth toys and the wired accessories
   that are connected, **Search**, and **Connect** for what was found; **Disconnect** for a toy. Search and Connect are off, with the
   reason, while a session or the motor runs or the buttons are locked: the page stops nothing to be able to search. While the
   device connects, its own STOP button does nothing; STOP on the page works. The card shows only what the device answers, asked
@@ -574,12 +576,12 @@ python3 web/ui/build_page.py                 # build into web/ui/build (sizes pr
 python3 web/ui/build_page.py --out /tmp/ui   # build elsewhere
 python3 web/ui/build_page.py --dev           # development build, into web/ui/build-dev
 python3 web/ui/build_page.py --demo          # standalone demo page, web/ui/dist/demo.html
-python3 web/ui/build_page.py --pages         # the Bluetooth page (Phone Link), web/ui/dist/phone/index.html
+python3 web/ui/build_page.py --pages         # the Bluetooth page (Bluetooth Remote), web/ui/dist/phone/index.html
 ```
 
 **The Bluetooth build** (`--pages`) adds `js/ble_proto.js` (the frames and binary readings of
 [BLE.md](BLE.md)), `js/ble_conn.js` (`BleConn`, the connection, with the same interface as the
-WebSocket's `Conn`) and `js/ble_ui.js` (start screen, pairing, the Phone Link card, Wi-Fi-only
+WebSocket's `Conn`) and `js/ble_ui.js` (start screen, pairing, the Bluetooth Remote card, Wi-Fi-only
 notes), `style_ble.css`, and the bar of the project's website with its font (`web/site/`, shown by `bleTop`
 in `ble_ui.js`). In the shared files the WebSocket connection is kept between
 `// @ws-begin` and `// @ws-end`, which only the Bluetooth build removes, and that build's own
@@ -705,7 +707,7 @@ as for any connection.)
 
 Since 2.1.3 a load that keeps nobody waiting may take up to 8 seconds (`WEB_UI_ALONE_DEADLINE_MS`):
 over a weak link the page does not arrive in 2, as one lost packet alone costs 1.5 s. Nobody waits
-while the server has no other connection (no other page, no app), no phone has a link to Phone Link,
+while the server has no other connection (no other page, no app), no phone is connected over Bluetooth,
 and the server is not being stopped. The server looks at that before every write and at least every
 20 ms, and it is woken at once when somebody connects. From then on the load has its 2 seconds as
 before: if they are not over, it goes on until they are; if they are, it ends at once, and that

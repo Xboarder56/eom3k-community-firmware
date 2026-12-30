@@ -168,7 +168,7 @@ static void show_stop_cause(orgasm_stop_cause_t cause) {
         break;
     case OC_STOP_PHONE_LOST:
         ESP_LOGW(TAG, "The phone that ran the motor went silent or is gone: motor stopped");
-        ui_toast("%s", _("Motor stopped:\nphone link lost."));
+        ui_toast("%s", _("Motor stopped:\nremote link lost."));
         break;
     default: break;
     }

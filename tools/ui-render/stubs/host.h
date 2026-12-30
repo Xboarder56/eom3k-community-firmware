@@ -26,7 +26,7 @@ extern int host_toy;              /* the speed toys and wired accessories were t
 extern int host_waits, host_wait_toy; /* waits of the main task, and the highest host_toy at one */
 void host_wait(void);
 extern bool host_bt_linked;       /* a toy is connected */
-extern uint32_t host_phone_question; /* the phone that asks "Allow this phone?", 0: none does */
+extern uint32_t host_phone_question; /* the phone that asks "Allow this device?", 0: none does */
 extern const char* host_phone_names[2]; /* the paired phones: "" is one without a name, NULL none */
 extern int host_phone_connected;  /* which of them is connected, -1: none */
 extern int host_phone_answer;     /* what it was answered: 1 allowed, 0 refused, -1 nothing */

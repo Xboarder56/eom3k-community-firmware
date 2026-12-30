@@ -34,7 +34,7 @@ static command_err_t _refused(cJSON* response, accessory_code_t why) {
     case ACCESSORY_NOT_FOUND:
         return _fail(response, "The last search did not find this address", "not_found");
     case ACCESSORY_PHONE_SLOT:
-        return _fail(response, "Phone Link keeps a link free: two toys at most", "phone_slot");
+        return _fail(response, "Bluetooth Remote keeps a link free: two toys at most", "phone_slot");
     default: return _fail(response, "Out of memory", "no_memory");
     }
 }

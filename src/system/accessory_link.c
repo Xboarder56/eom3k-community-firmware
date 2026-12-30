@@ -158,7 +158,7 @@ void accessory_link_pair_toast(accessory_code_t result, int error) {
     case ACCESSORY_STILL_DISCONNECTING: ui_toast("%s", _("Still disconnecting. Try again.")); break;
     case ACCESSORY_PHONE_SLOT:
         // Phone Link keeps one link free for the phone (doc/BLE.md 13.5).
-        ui_toast("%s", _("Phone Link keeps a\nlink free: two toys\nat most."));
+        ui_toast("%s", _("Bluetooth Remote\nkeeps a link free:\ntwo toys at most."));
         break;
     default:
         if (error != 0) {

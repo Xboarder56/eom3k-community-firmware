@@ -40,7 +40,7 @@ Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
 | Page | What it is | Published by |
 |---|---|---|
 | [`/start/`](https://xboarder56.github.io/eom3k-community-firmware/start/) | The home page (`web/start/`): what the firmware is, how to install it, and the way to the other two | a final release |
-| [`/phone/`](https://xboarder56.github.io/eom3k-community-firmware/phone/) | Phone Link: the control page over Bluetooth ([WebUI.md](WebUI.md#phone-link)) | a final release |
+| [`/phone/`](https://xboarder56.github.io/eom3k-community-firmware/phone/) | Bluetooth Remote: the control page over Bluetooth ([WebUI.md](WebUI.md#bluetooth-remote)) | a final release |
 | `/phone/test/` | The same for the newest release candidate; its top line says "test version" | a release candidate |
 | [`/replay/`](https://xboarder56.github.io/eom3k-community-firmware/replay/), `/replay/test/` | The replay of recordings ([Replay.md](Replay.md#on-github-pages)) | a final release; a test build or release candidate |
 
@@ -52,7 +52,7 @@ Next to the update channels, on the same GitHub Pages site (branch `gh-pages`):
   and home page", "Run workflow", choose the page, tick "publish". Build `/phone/` from the tag of the latest
   final release. Unticked, the run only builds and tests, and keeps the pages as a file to download.
 - **The bar at the top** of the three pages comes from one place, `web/site/` (`sitebar.py`, which the three
-  builders use). Phone control shows it on its start screen only, never next to STOP. The device's own page has none of
+  builders use). Bluetooth Remote shows it on its start screen only, never next to STOP. The device's own page has none of
   it. Its font, Instrument Sans, is inside each page (licence: `web/site/OFL.txt`).
 - **The versions on the home page.** `web/start/build.py` writes them into the page, so that it is right without
   script: the stable one is the release being published or, if that is newer, the one in the site's stable feed; the

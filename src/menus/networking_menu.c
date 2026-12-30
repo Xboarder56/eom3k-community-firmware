@@ -113,9 +113,9 @@ on_connection_status(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
     if (Config.bt_on) {
         ui_toast_append("%s", _("Bluetooth On"));
         if (phone_link_connected()) {
-            ui_toast_append("%s", _("Phone connected"));
+            ui_toast_append("%s", _("Remote connected"));
         } else if (phone_link_running()) {
-            ui_toast_append("%s", _("Phone Link waiting"));
+            ui_toast_append("%s", _("Remote waiting"));
         }
     }
 }

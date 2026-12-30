@@ -1261,7 +1261,7 @@ test('accessories: how a connection ends', async () => {
   const { dev, page } = await accOpen('accwait=200');
   await accBtn(page, 'Search: Bluetooth toys').click();
   await accWait(page, /47L121000/);
-  for (const [code, words] of [['no_driver', 'No plugin for this device'], ['already_connected', 'Already connected'], ['still_disconnecting', 'Still disconnecting. Try again'], ['phone_slot', 'Phone Link keeps a connection free: two toys at most'], ['failed', 'Not connected']]) {
+  for (const [code, words] of [['no_driver', 'No plugin for this device'], ['already_connected', 'Already connected'], ['still_disconnecting', 'Still disconnecting. Try again'], ['phone_slot', 'Bluetooth Remote keeps a connection free: two toys at most'], ['failed', 'Not connected']]) {
     await dev.set('accresult=' + code);
     await accBtn(page, 'Connect ' + TOY).click();
     const ok = await accWait(page, new RegExp(TOY + ' \\| ' + words + ' \\| Connect'));

@@ -85,7 +85,7 @@ bool phone_name_keep(const phone_name_t* n, uint32_t number);
     "{\"error\":\"" PHONE_ERR_STOPPED_TEXT "\",\"code\":\"" PHONE_ERR_STOPPED_CODE "\"}"
 #define PHONE_ERR_NOT_OVER_BLE_TEXT "Not available over Bluetooth"
 #define PHONE_ERR_NOT_OVER_BLE_CODE "not_over_ble"
-#define PHONE_ERR_ONLY_OVER_BLE_TEXT "Only over Phone Link"
+#define PHONE_ERR_ONLY_OVER_BLE_TEXT "Only over Bluetooth Remote"
 #define PHONE_ERR_ONLY_OVER_BLE_CODE "only_over_ble"
 
 /* ---- Access (section 4.1) ---- */

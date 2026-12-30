@@ -1,6 +1,7 @@
 /**
- * Networking > Phone Link (doc/BLE.md 12.2): the setting, Pair a Phone (a page: the 60 s window
- * and the "Allow this phone?" prompt) and Paired Phones (Forget, Forget All).
+ * Networking > Bluetooth Remote, "Phone Link" in the code (doc/BLE.md 12.2): the setting, Pair a Device
+ * (a page: the 60 s window and the "Allow this device?" prompt) and Paired Devices (Forget, Forget All).
+ * In these texts the phone or computer is the "device", and this one the "EOM".
  *
  * Everything goes through system/phone_link.h: no Bluetooth stack calls here.
  */
@@ -23,7 +24,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* ---- Pair a Phone (a page; the control loop keeps running) ---- */
+/* ---- Pair a Device (a page; the control loop keeps running) ---- */
 
 #define LINE_Y0 10
 #define LINE_PITCH 9
@@ -54,7 +55,7 @@ static void pair_ask_shown(uint32_t question) {
     pair_page.allow_down = 0;
 }
 
-// Back to Networking > Phone Link (opening a page closed the menus).
+// Back to Networking > Bluetooth Remote (opening a page closed the menus).
 static void phone_link_menu_return(void) {
     ui_open_page(&PAGE_EDGING_STATS, NULL);
     ui_open_menu(&MAIN_MENU, NULL);
@@ -81,10 +82,10 @@ static ui_render_flag_t pair_on_loop(void* arg) {
     phone_pair_state_t st = phone_link_pair_state(&seconds, &question);
     const char* done = NULL;
     switch (st) {
-    case PHONE_PAIR_DONE: done = _("Phone paired."); break;
-    case PHONE_PAIR_REFUSED: done = _("Not allowed. On the\nphone, forget the\ndevice."); break;
+    case PHONE_PAIR_DONE: done = _("Device paired."); break;
+    case PHONE_PAIR_REFUSED: done = _("Not allowed. On the\nphone or PC, forget\nthe EOM."); break;
     case PHONE_PAIR_FAILED: done = _("Pairing failed."); break;
-    case PHONE_PAIR_ALREADY: done = _("Already paired.\nForget it in Paired\nPhones first."); break;
+    case PHONE_PAIR_ALREADY: done = _("Already paired. In\nPaired Devices,\nforget it first."); break;
     case PHONE_PAIR_TIMEOUT: done = ""; break;
     default: break;
     }
@@ -111,7 +112,7 @@ static void draw_line(u8g2_t* d, int row, const char* text) {
 
 static void pair_on_render(u8g2_t* d, void* arg) {
     char text[LINE_CHARS];
-    ui_draw_status(d, _("Pair a Phone"));
+    ui_draw_status(d, _("Pair a Device"));
     bool ask = pair_page.shown == PHONE_PAIR_ASK;
     if (ask) {
         ui_draw_button_labels(d, _("REFUSE"), NULL, _("ALLOW"));
@@ -125,7 +126,7 @@ static void pair_on_render(u8g2_t* d, void* arg) {
     u8g2_SetFont(d, UI_FONT_SMALL);
     u8g2_SetFontPosTop(d);
     if (ask) {
-        draw_line(d, 0, _("Allow this phone?"));
+        draw_line(d, 0, _("Allow this device?"));
         // While the controls are locked no button answers: the question runs out, and refuses.
         draw_line(d, 2, pair_page.locked ? _("Unlock first.") : _("Click knob: allow"));
         snprintf(
@@ -134,8 +135,8 @@ static void pair_on_render(u8g2_t* d, void* arg) {
         );
         draw_line(d, 3, text);
     } else {
-        draw_line(d, 0, _("On the phone, open"));
-        draw_line(d, 1, _("the page, tap"));
+        draw_line(d, 0, _("On the phone or PC,"));
+        draw_line(d, 1, _("open the page, tap"));
         draw_line(d, 2, _("Connect, then Pair."));
         snprintf(text, sizeof(text), _("Waiting...     %2d s"), pair_page.seconds);
         draw_line(d, 3, text);
@@ -153,7 +154,7 @@ pair_on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg)
             }
             phone_link_menu_return();
             if (pair_page.shown == PHONE_PAIR_ASK) {
-                ui_toast("%s", _("Not allowed. On the\nphone, forget the\ndevice."));
+                ui_toast("%s", _("Not allowed. On the\nphone or PC, forget\nthe EOM."));
             }
             return RENDER;
         }
@@ -182,7 +183,7 @@ static ui_render_flag_t pair_on_encoder(int delta, void* arg) {
 }
 
 const ui_page_t PAGE_PAIR_PHONE = {
-    .title = "Pair a Phone",
+    .title = "Pair a Device",
     .on_open = pair_on_open,
     .on_render = pair_on_render,
     .on_loop = pair_on_loop,
@@ -197,9 +198,9 @@ static void on_pair(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
         ui_open_page(&PAGE_PAIR_PHONE, NULL);
         ui_close_all_menu();
         break;
-    case PHONE_PAIR_LIST_FULL: ui_toast("%s", _("Two phones are\npaired. Forget one\nfirst.")); break;
+    case PHONE_PAIR_LIST_FULL: ui_toast("%s", _("Two devices are\npaired. Forget one\nfirst.")); break;
     case PHONE_PAIR_PHONE_CONNECTED:
-        ui_toast("%s", _("A phone is connected.\nDisconnect it first."));
+        ui_toast("%s", _("Disconnect the other\ndevice first."));
         break;
     case PHONE_PAIR_NO_LINK:
         ui_toast("%s", _("No free Bluetooth\nlink. Disconnect a\ntoy first."));
@@ -208,23 +209,23 @@ static void on_pair(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
     }
 }
 
-/* ---- Paired Phones ---- */
+/* ---- Paired Devices ---- */
 
 // Item and menu argument: 1 or 2 for a phone, PHONES_ALL for all of them.
 #define PHONES_ALL ((void*)(intptr_t)3)
 
-// A name, a space and a number, or "Phone 1" in another language.
+// A name, a space and a number, or "Device 1" in another language.
 #define PHONE_TITLE_SIZE (PHONE_NAME_MAX + 14)
 
 // What phone `index` is called here: its name (phone_link_paired_name), with its number if both have the same,
-// or "Phone 1" without one.
+// or "Device 1" without one.
 static void phone_title(int index, char* title, size_t size) {
     char name[PHONE_NAME_MAX + 1] = "";
     char other[PHONE_NAME_MAX + 1] = "";
     phone_link_paired_name(index, name, sizeof(name));
     phone_link_paired_name(1 - index, other, sizeof(other));
     if (name[0] == '\0') {
-        snprintf(title, size, _("Phone %d"), index + 1);
+        snprintf(title, size, _("Device %d"), index + 1);
     } else if (strcmp(name, other) == 0) {
         snprintf(title, size, "%s %d", name, index + 1);
     } else {
@@ -236,7 +237,7 @@ static void on_forget(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_AR
     intptr_t which = (intptr_t)item->arg;
     phone_link_forget(item->arg == PHONES_ALL ? -1 : (int)which - 1);
     ui_close_menu();
-    ui_toast("%s", _("Forgotten. Forget the\ndevice on the phone\ntoo."));
+    ui_toast("%s", _("Forgotten. Now\nforget the EOM on\nthe phone or PC too."));
 }
 
 static void on_forget_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
@@ -251,9 +252,9 @@ static void on_forget_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_item(m, label, on_forget, arg);
 }
 
-// "Forget this phone?" / "Forget all phones?" (title set from the argument).
-DYNAMIC_MENU(PHONE_FORGET_MENU, "Forget this phone?", on_forget_open);
-DYNAMIC_MENU(PHONES_FORGET_ALL_MENU, "Forget all phones?", on_forget_open);
+// "Forget this device?" / "Forget all devices?" (title set from the argument).
+DYNAMIC_MENU(PHONE_FORGET_MENU, "Forget this device?", on_forget_open);
+DYNAMIC_MENU(PHONES_FORGET_ALL_MENU, "Forget all devices?", on_forget_open);
 
 static void on_phone(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     ui_open_menu(item->arg == PHONES_ALL ? &PHONES_FORGET_ALL_MENU : &PHONE_FORGET_MENU, item->arg);
@@ -271,10 +272,10 @@ static void on_paired_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
         if (item != NULL) item->flags.translate_title = 0;
     }
     if (n > 1) ui_menu_add_item(m, _("Forget All"), on_phone, PHONES_ALL);
-    if (n == 0) ui_menu_add_item(m, _("No phone paired."), NULL, NULL);
+    if (n == 0) ui_menu_add_item(m, _("No device paired."), NULL, NULL);
 }
 
-DYNAMIC_MENU(PHONE_LINK_PAIRED_MENU, "Paired Phones", on_paired_open);
+DYNAMIC_MENU(PHONE_LINK_PAIRED_MENU, "Paired Devices", on_paired_open);
 
 /* ---- Phone Link ---- */
 
@@ -287,19 +288,19 @@ static void on_phone_link_save(int value, int final, UI_INPUT_ARG_TYPE arg) {
 }
 
 static const ui_input_toggle_t PHONE_LINK_ON_INPUT = {
-    ToggleInputValues("Enable Phone Link", &Config.phone_link_on, on_phone_link_save),
+    ToggleInputValues("Enable Bluetooth Remote", &Config.phone_link_on, on_phone_link_save),
     .input.help = PHONE_LINK_ON_HELP,
 };
 
 static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_input(m, (ui_input_t*)&PHONE_LINK_ON_INPUT);
     if (!Config.phone_link_on) return;
-    ui_menu_add_item(m, _("Pair a Phone..."), on_pair, NULL);
+    ui_menu_add_item(m, _("Pair a Device..."), on_pair, NULL);
     ui_menu_item_t* item = ui_menu_add_menu(m, &PHONE_LINK_PAIRED_MENU);
     if (item != NULL) {
-        snprintf(item->label, sizeof(item->label), _("Paired Phones (%d)"), phone_link_paired_count());
+        snprintf(item->label, sizeof(item->label), _("Devices (%d)"), phone_link_paired_count());
         item->flags.translate_title = 0;
     }
 }
 
-DYNAMIC_MENU(PHONE_LINK_MENU, "Phone Link", on_open);
+DYNAMIC_MENU(PHONE_LINK_MENU, "Bluetooth Remote", on_open);

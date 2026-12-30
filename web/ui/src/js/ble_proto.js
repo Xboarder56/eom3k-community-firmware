@@ -187,7 +187,7 @@ function bleLiveWrite(hz) {
 }
 
 /*
- * What this phone or computer is, for the device's Paired Phones menu (phoneName, section 11.3):
+ * What this phone or computer is, for the device's Paired Devices menu (phoneName, section 11.3):
  * "Mac", "Windows PC", an Android phone's model. platform and model: from navigator.userAgentData,
  * '' where the browser has none; ua: navigator.userAgent. '' if it cannot be told. Browsers do not
  * give a page the computer's or the user's name.

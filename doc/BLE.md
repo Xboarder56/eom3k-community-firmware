@@ -1,5 +1,7 @@
 # Phone Link: control over Bluetooth LE
 
+Users see Phone Link as "Bluetooth Remote", on the device, the web pages and in the other documents.
+
 Protocol version 1.0, in the firmware since 2.1.3. **Experimental:** tested on a computer against a
 simulated phone and device, not yet tried on a device with a real phone. This
 document is the authoritative contract between the firmware and any phone client (the web page

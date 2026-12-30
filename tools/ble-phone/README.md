@@ -1,7 +1,7 @@
-# Phone Link tools
+# Bluetooth Remote tools
 
-Bench tools for Phone Link, the device's Bluetooth LE link to a phone
-([doc/BLE.md](../../doc/BLE.md) protocol 1.0; the page: [doc/WebUI.md](../../doc/WebUI.md#phone-link)).
+Bench tools for Bluetooth Remote ("Phone Link" in the code and in doc/BLE.md), the device's Bluetooth LE link to a phone
+([doc/BLE.md](../../doc/BLE.md) protocol 1.0; the page: [doc/WebUI.md](../../doc/WebUI.md#bluetooth-remote)).
 
 ```
 python3 tools/ble-phone/ble_check.py --selftest          # the codec against test/ble_vectors; no Bluetooth
@@ -33,11 +33,11 @@ Bluetooth); macOS shows addresses as UUIDs, not MAC addresses, and `--address` t
 
 The device only talks to a paired, allowed phone, and a computer counts as one (two at most):
 
-1. On the device: Networking > Phone Link > Pair a Phone (Phone Link must be on).
+1. On the device: Networking > Bluetooth Remote > Pair a Device (Bluetooth Remote must be on).
 2. Run `ble_check.py`. The system's pairing dialog appears on the first read; accept it.
 3. When the tool says "Click the knob", click the device's knob.
 
-To remove it: on the device Networking > Phone Link > Paired Phones > Forget, and forget the device
+To remove it: on the device Networking > Bluetooth Remote > Devices > Forget, and forget the device
 in the computer's Bluetooth settings too.
 
 ## The lease test

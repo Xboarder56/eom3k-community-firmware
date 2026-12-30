@@ -119,7 +119,7 @@ async function main() {
     ({ ctx, page } = await open({ set: { knobMs: 2500 } }));
     await page.waitForSelector('#ble-start');
     const t = await text(page, '#ble-start');
-    check('start: Connect and the three steps', (await visible(page, 'button.ble-connect')) && /Pair a Phone/.test(t) && /click the knob/.test(t), t);
+    check('start: Connect and the three steps', (await visible(page, 'button.ble-connect')) && /Pair a Device/.test(t) && /click the knob/.test(t), t);
     check('start: the lease note', /background or the screen is off/.test(t));
     check('start: Wi-Fi-only note', /over Wi-Fi only/.test(t));
     const r = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
@@ -127,7 +127,7 @@ async function main() {
     const bh = await page.locator('button.ble-connect').boundingBox();
     check('start: Connect is a large tap target', bh && bh.height >= 44, bh);
     await page.click('button.ble-connect');
-    const knob = await waitFor(async () => /Click the knob on the device/.test(await text(page, '.ble-msg')), 5000);
+    const knob = await waitFor(async () => /Click the knob on the EOM/.test(await text(page, '.ble-msg')), 5000);
     check('pairing: asks for the knob (link state 1)', knob, await text(page, '.ble-msg'));
     if (shots) await page.screenshot({ path: path.join(shots, 'phone-link-pairing.png') });
     await sleep(1200);
@@ -146,7 +146,7 @@ async function main() {
     check('Live rate written', (await fake(page, 'log("liveWrite")')).some((e) => e.rate >= 10));
   }
 
-  // ---- this phone's name, for the device's Paired Phones ----
+  // ---- this phone's name, for the device's Paired Devices ----
   const names = async (p) => (await fake(p, 'messages()')).filter((x) => /"phoneName"/.test(x)).map((x) => JSON.parse(x).phoneName.name);
   {
     const want = { darwin: 'Mac', win32: 'Windows PC', linux: 'Linux PC' }[process.platform];
@@ -272,7 +272,7 @@ async function main() {
     // The events list is drawn again when Live is shown.
     await page.goto(url + '#device');
     await page.goto(url + '#live');
-    const ev = await waitFor(async () => /STOP \(by the device: the phone link went quiet or was lost\)/.test(await text(page, '#p-live ul.events')), 4000);
+    const ev = await waitFor(async () => /STOP \(by the device: the remote's link went quiet or was lost\)/.test(await text(page, '#p-live ul.events')), 4000);
     check('lease: the events list says the link stopped it', ev, await text(page, '#p-live ul.events'));
   }
 
@@ -308,8 +308,8 @@ async function main() {
     // The Device page's card, then Forget.
     await page.goto(url + '#device');
     const card = await text(page, '#phone-link');
-    check('Device page: the Phone Link card with the lease note', /Bluetooth, connected/.test(card) && /background/.test(card), card);
-    const conns = await waitFor(async () => /Phone, over Bluetooth . this page/.test(await text(page, '#p-device')), 5000);
+    check('Device page: the Bluetooth Remote card with the lease note', /Bluetooth, connected/.test(card) && /background/.test(card), card);
+    const conns = await waitFor(async () => /Bluetooth Remote . this page/.test(await text(page, '#p-device')), 5000);
     check('Device page: this phone in the list of connections', conns, await text(page, '#p-device'));
     await page.click('#phone-link button.danger');
     await page.locator('#modal-root button.danger, #modal-root button.primary').last().click();
@@ -356,18 +356,18 @@ async function main() {
     ({ ctx, page } = await open({ set: { knob: 'refuse', knobMs: 500 } }));
     await page.click('button.ble-connect');
     const no = await waitFor(async () => /Not allowed/.test(await text(page, '.ble-msg')), 6000);
-    check('refused: "Not allowed" with what to do', no && /Pair a Phone/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
+    check('refused: "Not allowed" with what to do', no && /Pair a Device/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
     await sleep(2500);
     check('refused: not tried again by itself', (await fake(page, 'log("connect")')).length === 1);
     await ctx.close();
   }
 
-  // ---- outside Pair a Phone: the device does not allow a new phone ----
+  // ---- outside Pair a Device: the device does not allow a new phone ----
   {
     ({ ctx, page } = await open({ set: { pairWindow: false } }));
     await page.click('button.ble-connect');
     const no = await waitFor(async () => /Not allowed|Pairing did not work/.test(await text(page, '.ble-msg')), 6000);
-    check('no Pair a Phone on the device: says to open it', no && /Pair a Phone/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
+    check('no Pair a Device on the device: says to open it', no && /Pair a Device/.test(await text(page, '.ble-msg')), await text(page, '.ble-msg'));
     await ctx.close();
   }
 

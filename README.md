@@ -40,7 +40,8 @@ On top of Maus-Tec's firmware ("stock"). The full list, with every caveat, is in
   readings, or if something holds the device up for 5 seconds.
 - Firmware updates and plugins from the control page.
 - WiFi Setup: the device gets its network from any phone or computer, with a QR code and without an app.
-- Phone Link (experimental, off by default): control from an Android phone over Bluetooth, without Wi-Fi.
+- Bluetooth Remote (experimental, off by default): control from a phone or computer over
+  Bluetooth, without Wi-Fi.
 - Four more vibration modes (experimental).
 - [All of 2.1.3](CHANGELOG.md#2.1.3)
 
@@ -93,7 +94,7 @@ Test versions come over the beta channel and may have problems
 - **[Replay page](https://xboarder56.github.io/eom3k-community-firmware/replay/):** try other settings on a
   recording in your browser. No device needed.
 - **[Home page](https://xboarder56.github.io/eom3k-community-firmware/start/):** what this firmware is, how to
-  install it, and the way to phone control and the replay. It opens once 2.1.3 is released.
+  install it, and the way to Bluetooth Remote and the replay. It opens once 2.1.3 is released.
 - **A problem?** [Report it here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support. Say which version you run, what you did
   and what happened. Never post your Wi-Fi password, or a `config.json` that still has it.
 
@@ -106,7 +107,7 @@ Test versions come over the beta channel and may have problems
 - **Building:** [doc/Building.md](doc/Building.md), which also has the update channels, the test builds and
   the project's web pages. 2.1.3 is built on ESP-IDF 6.1.1 ([doc/IDF61.md](doc/IDF61.md)).
 - **Apps and plugins:** the [WebSocket API](doc/WebSocket.md), the
-  [plugin functions](doc/PluginHostAPI.md), the [Phone Link protocol](doc/BLE.md) and the
+  [plugin functions](doc/PluginHostAPI.md), the [Bluetooth Remote protocol](doc/BLE.md) and the
   [plugin repository](https://github.com/Xboarder56/eom3k-community-plugins). All documents: [doc/README.md](doc/README.md).
 - **Tools that need no device:** [the replay](doc/Replay.md) runs the device's own control code over a
   recording, and [ui-render](tools/ui-render/README.md) draws every menu of the device as a picture.

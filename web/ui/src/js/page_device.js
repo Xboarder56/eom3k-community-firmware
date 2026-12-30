@@ -68,7 +68,7 @@ const ACC_TEXT = {
   unsupported: 'This device is not supported',
   already_connected: 'Already connected',
   still_disconnecting: 'Still disconnecting. Try again',
-  phone_slot: 'Phone Link keeps a connection free: two toys at most',
+  phone_slot: 'Bluetooth Remote keeps a connection free: two toys at most',
   failed: 'Not connected',
   session_active: 'A session began',
   device_menu: 'A search began on the device',
@@ -321,7 +321,7 @@ const pageDevice = {
     const list = r.clients || [];
     clear(this.clients, h('ul.files', null, list.map((c) => h('li', null,
       h('div.grow', null,
-        h('div.fname', { text: (c.transport === 'ble' ? 'Phone, over Bluetooth' : (c.ip || '?') + ':' + c.port) + (c.you ? ' \u00b7 this page' : '') }),
+        h('div.fname', { text: (c.transport === 'ble' ? 'Bluetooth Remote' : (c.ip || '?') + ':' + c.port) + (c.you ? ' \u00b7 this page' : '') }),
         h('div.small.muted', { text: 'Open for ' + fmtDur(c.connectedMs) + ' \u00b7 readings ' + (c.readingsHz ? c.readingsHz + '/s' : 'off') + (c.readingsDropped ? ', ' + c.readingsDropped + ' dropped' : '') +
           ' \u00b7 events ' + (c.events ? 'on' : 'off') + ' \u00b7 last command ' + (c.lastCommandAgoMs != null ? fmtMs(c.lastCommandAgoMs) + ' ago' : 'none') }))))));
   },

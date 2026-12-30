@@ -46,8 +46,10 @@
   .sitebar-menu { display: block; }
 }
 @media (max-width: 760px) { .sitebar-in { padding: 0 16px; } }
+@media (max-width: 380px) { .sitebar-here { margin-left: 0; padding-left: 8px; } }
 /* The narrowest phones: the short name only, and closer together. */
 @media (max-width: 350px) {
   .sitebar-in { gap: 4px; padding: 0 12px; }
   .sitebar-long { display: none; }
+  .sitebar-here { font-size: .8125rem; }
 }

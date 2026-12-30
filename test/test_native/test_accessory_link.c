@@ -507,7 +507,7 @@ void test_accessory_link_connect(void) {
         { 0, true, false, "no_driver", "Unable to find suitable driver." },
         { BLE_HS_EDONE, false, true, "already_connected", "Already connected." },
         { BLE_HS_EDONE, false, false, "still_disconnecting", "Still disconnecting. Try again." },
-        { BLUETOOTH_CONNECT_PHONE_SLOT, false, false, "phone_slot", "Phone Link keeps a\nlink free: two toys\nat most." },
+        { BLUETOOTH_CONNECT_PHONE_SLOT, false, false, "phone_slot", "Bluetooth Remote\nkeeps a link free:\ntwo toys at most." },
         { BLUETOOTH_CONNECT_NO_RESULT, false, false, "failed", "Failed to connect." },
         { 13, false, false, "failed", "Failed to connect: 13" },
     };

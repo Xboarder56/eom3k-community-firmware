@@ -20,8 +20,8 @@ keeps it with keepalives for a few seconds, then sends nothing: the device must 
 between the lease time and the lease time + 0.25 s after the last write, with Live flag 6 (stopped
 by the link). If it does not, the tool writes Stop. Do it with the toy off the body.
 
-The computer must be paired with the device first, as a phone: on the device Networking > Phone
-Link > Pair a Phone, then run this tool (the system's pairing dialog appears on the first read;
+The computer must be paired with the device first, as a phone: on the device Networking > Bluetooth
+Remote > Pair a Device, then run this tool (the system's pairing dialog appears on the first read;
 click the knob on the device when it asks). The device holds two phones at most. Requires
 `pip install bleak` (not for --selftest).
 """
@@ -292,7 +292,7 @@ async def scan(seconds):
     for dev, adv in found.values():
         print("%s  %-24s RSSI %s" % (dev.address, adv.local_name or dev.name or "?", adv.rssi))
     if not found:
-        print("No device advertising Phone Link. On the device: Networking > Phone Link (on).")
+        print("No device advertising Bluetooth Remote. On the device: Networking > Bluetooth Remote (on).")
     return 0 if found else 1
 
 
@@ -310,7 +310,7 @@ async def run(args):
     else:
         dev = await BleakScanner.find_device_by_filter(lambda d, a: SERVICE in [u.lower() for u in a.service_uuids], timeout=10.0)
         if not dev:
-            print("No device advertising Phone Link found.")
+            print("No device advertising Bluetooth Remote found.")
             return 1
         target = dev
     async with BleakClient(target, timeout=20.0) as client:
@@ -330,7 +330,7 @@ async def run(args):
                 continue
             break
         if not info:
-            print("Info could not be read: pair first (Networking > Phone Link > Pair a Phone).")
+            print("Info could not be read: pair first (Networking > Bluetooth Remote > Pair a Device).")
             return 1
         print("Info:", json.dumps(info))
         say(info["major"] == 1, "protocol major 1 (minor %d)" % info["minor"])

@@ -1104,7 +1104,7 @@ static void check_hold(void) {
     if (!it || strcmp(it->select_str, "START") || ui_menu_get_nth_item(&BLUETOOTH_SCAN_MENU, 0) != it) PROBLEM("holding START starts the scan");
     reset_device();
 }
-/* "Allow this phone?" lets a phone control the motor: only a click that began on the question allows it,
+/* "Allow this device?" lets a phone control the motor: only a click that began on the question allows it,
  * never a long push, a push from before it, one for another phone's question or one on a message. */
 static void phone_asks(uint32_t question) { host_phone_question = question; host_phone_answer = -1; run_ms(50); }
 static void down(eom_hal_button_t b) { host_button_cb(b, EOM_HAL_BUTTON_DOWN); run_ms(50); }
@@ -1115,52 +1115,52 @@ static void check_phone_question(void) {
         const char* b = i ? "the knob" : "ALLOW";
         reset_device(); phone_asks(0); open_main_screen();
         down(allow[i]); ui_open_page(&PAGE_PAIR_PHONE, NULL); phone_asks(1); up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, pushed on the main screen, answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: %s, pushed on the main screen, answers it", b);
         phone_asks(0); down(allow[i]); phone_asks(2); run_ms(600); up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, pushed before the question, answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: %s, pushed before the question, answers it", b);
         phone_asks(0); phone_asks(3); click(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s answers it before it could be read", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: %s answers it before it could be read", b);
         run_ms(600); hold(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: holding %s answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: holding %s answers it", b);
         up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: the release after holding %s answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: the release after holding %s answers it", b);
         down(allow[i]); phone_asks(4); up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: a push of %s on one phone's question answers another's", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: a push of %s on one phone's question answers another's", b);
         run_ms(600); down(allow[i]); ui_toast("%s", "Message"); run_ms(50); up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: %s, let go under a message, answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: %s, let go under a message, answers it", b);
         click(allow[i]);
-        if (host_phone_answer != -1 || ui_toast_is_active()) PROBLEM("Allow this phone?: %s on a message: answer %d", b, host_phone_answer);
+        if (host_phone_answer != -1 || ui_toast_is_active()) PROBLEM("Allow this device?: %s on a message: answer %d", b, host_phone_answer);
         down(allow[1 - i]); up(allow[i]);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: another button's push with %s's release answers it", b);
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: another button's push with %s's release answers it", b);
         run_ms(30000);
-        if (host_phone_answer != -1) PROBLEM("Allow this phone?: answers itself");
-        if (!i) shot("phone-link", "Phone Link", "Pair a Phone  a phone asks");
+        if (host_phone_answer != -1) PROBLEM("Allow this device?: answers itself");
+        if (!i) shot("phone-link", "Bluetooth Remote", "Pair a Device  a phone asks");
         click(allow[i]);
-        if (host_phone_answer != 1) PROBLEM("Allow this phone?: a click of %s does not allow it", b);
+        if (host_phone_answer != 1) PROBLEM("Allow this device?: a click of %s does not allow it", b);
     }
     for (int i = 0; i < 2; i++) {
         reset_device(); phone_asks(5); ui_open_page(&PAGE_PAIR_PHONE, NULL); run_ms(50);
         if (i) hold(EOM_HAL_BUTTON_BACK); else click(EOM_HAL_BUTTON_BACK);
-        if (host_phone_answer != 0 || uitest_current_page() == &PAGE_PAIR_PHONE) PROBLEM("Allow this phone?: %s BACK does not refuse", i ? "holding" : "pressing");
+        if (host_phone_answer != 0 || uitest_current_page() == &PAGE_PAIR_PHONE) PROBLEM("Allow this device?: %s BACK does not refuse", i ? "holding" : "pressing");
         dismiss_toast();
     }
     reset_device(); phone_asks(6); ui_open_page(&PAGE_PAIR_PHONE, NULL); run_ms(600);
     control_lock_engage("Test"); run_ms(600);
     click(EOM_HAL_BUTTON_OK); click(EOM_HAL_BUTTON_MENU);
-    if (host_phone_answer != -1) PROBLEM("Allow this phone?: answered while the controls are locked");
-    dismiss_toast(); shot("phone-link", "Phone Link", "Pair a Phone  a phone asks, controls locked");
+    if (host_phone_answer != -1) PROBLEM("Allow this device?: answered while the controls are locked");
+    dismiss_toast(); shot("phone-link", "Bluetooth Remote", "Pair a Device  a phone asks, controls locked");
     control_lock_release(); phone_asks(0);
     reset_device();
 }
-/* Paired Phones: a phone's name, "Phone 1" without one, the Bluetooth sign in front of the connected one, a number behind two equal names; the
+/* Paired Devices: a phone's name, "Device 1" without one, the Bluetooth sign in front of the connected one, a number behind two equal names; the
  * row that forgets one says which. */
 static void check_paired_phones(void) {
     static const struct { const char* names[2]; int connected; const char *rows[2], *forget; } t[] = {
         { { "Mac", "Pixel 8" }, 0, { "\x08" "Mac", "Pixel 8" }, "Forget Mac" },
         { { "Kitchen MacBook Pro 16 inch 2024", "Zo\xc3\xab's Pixel" }, 0, { "\x08" "Kitchen MacBook Pro 16 inch 2024", "Zo\xc3\xab's Pixel" }, "Forget Kitchen MacBook Pro 16 inch 2024" },
         { { "Mac", "Mac" }, 1, { "Mac 1", "\x08" "Mac 2" }, "Forget Mac 1" },
-        { { "", "Mac" }, 0, { "\x08" "Phone 1", "Mac" }, "Forget Phone 1" },
-        { { "", "" }, 1, { "Phone 1", "\x08" "Phone 2" }, "Forget Phone 1" },
+        { { "", "Mac" }, 0, { "\x08" "Device 1", "Mac" }, "Forget Device 1" },
+        { { "", "" }, 1, { "Device 1", "\x08" "Device 2" }, "Forget Device 1" },
     };
     for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
         reset_device();
@@ -1168,15 +1168,15 @@ static void check_paired_phones(void) {
         open_main_screen(); ui_open_menu(&PHONE_LINK_PAIRED_MENU, NULL); run_ms(50);
         for (int r = 0; r < 2; r++) {
             const ui_menu_item_t* it = ui_menu_get_nth_item(&PHONE_LINK_PAIRED_MENU, r);
-            if (!it || strcmp(it->label, t[i].rows[r])) PROBLEM("Paired Phones: row %d is \"%s\", not \"%s\"", r + 1, it ? it->label : "missing", t[i].rows[r]);
+            if (!it || strcmp(it->label, t[i].rows[r])) PROBLEM("Paired Devices: row %d is \"%s\", not \"%s\"", r + 1, it ? it->label : "missing", t[i].rows[r]);
         }
-        shot("paired-phones", "Paired Phones", "connected: %d", t[i].connected + 1);
-        cursor_to(1); shot("paired-phones", "Paired Phones", "the same, on the second");
+        shot("paired-phones", "Paired Devices", "connected: %d", t[i].connected + 1);
+        cursor_to(1); shot("paired-phones", "Paired Devices", "the same, on the second");
         cursor_to(0); click(EOM_HAL_BUTTON_OK);
         const ui_menu_t* m = uitest_current_menu();
         const ui_menu_item_t* it = m ? ui_menu_get_nth_item(m, 0) : NULL;
-        if (!it || strcmp(it->label, t[i].forget)) PROBLEM("Paired Phones: the row that forgets is \"%s\", not \"%s\"", it ? it->label : "missing", t[i].forget);
-        shot("paired-phones", "Paired Phones", "%s", t[i].forget);
+        if (!it || strcmp(it->label, t[i].forget)) PROBLEM("Paired Devices: the row that forgets is \"%s\", not \"%s\"", it ? it->label : "missing", t[i].forget);
+        shot("paired-phones", "Paired Devices", "%s", t[i].forget);
     }
     host_phone_names[0] = ""; host_phone_names[1] = NULL; host_phone_connected = -1;
     reset_device();

@@ -93,13 +93,13 @@ DEVICE_JS = ["plugin_store.js", "page_update.js"]
 PAGES_JS = ["ble_proto.js", "ble_conn.js", "ble_ui.js"]
 PAGES_CSS = "style_ble.css"
 PAGES_OUT = os.path.join(HERE, "dist", "phone", "index.html")
-PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Phone Link"
+PAGES_TITLE = "Edge-o-Matic 3000 \u00b7 Bluetooth Remote"
 # Web Bluetooth is not governed by connect-src: 'none' keeps the page from reaching any server. The font of
 # the site's bar is inside the page.
 PAGES_CSP = DEMO_CSP + "; font-src data:"
 # The site's bar (only for --pages): the page's name on it, and its place in the page.
 SITE = os.path.join(os.path.dirname(HERE), "site")
-PAGES_NAME, PAGES_NAME_TEST = "Phone control", "Phone, test"
+PAGES_NAME, PAGES_NAME_TEST = "Bluetooth Remote", "Remote, test"
 PAGES_BAR_BEFORE = '<header class="top">'
 
 # Budget for the gzipped page: so that it does not grow unnoticed. It is no limit of the device: the app

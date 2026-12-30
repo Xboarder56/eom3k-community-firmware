@@ -92,8 +92,9 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
 * *2.1.0* Updates: a test channel for numbered test builds, and online updates with Bluetooth on.
 * *2.1.3* Four experimental vibration modes: Tide, Staircase, Heartbeat and Surge. They stop at the limit
   like Ramp/Stop.
-* *2.1.3* Phone Link, experimental and off by default: control from a phone over Bluetooth, without Wi-Fi
-  ([doc/UserGuide.md](UserGuide.md#phone-link-experimental)).
+* *2.1.3* Bluetooth Remote, experimental and off by default: control from a phone or computer over
+  Bluetooth, without Wi-Fi
+  ([doc/UserGuide.md](UserGuide.md#bluetooth-remote-experimental)).
 * *2.1.3* Firmware updates can be started from the web page, and the device can update its plugins.
 * *2.1.3* Built on ESP-IDF 6.1.1 instead of the unmaintained 4.4: Wi-Fi channels 12 and 13 are found only passively (joining can take longer), a
   custom update server must give `https://` image addresses, and a plugin's HTTPS request may be
