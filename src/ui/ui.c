@@ -103,10 +103,16 @@ static bool is_stop_button(eom_hal_button_t button) {
     return UI.current_page == &PAGE_EDGING_STATS;
 }
 
-// Input from before a stop does not count (util/input_gate.h).
+// Input from before a stop or from during a wait does not count (util/input_gate.h).
 static input_gate_t input_gate;
+static bool reading_inputs; // a handler has been called since ui_inputs_polled()
+
+void ui_inputs_wait(void) {
+    input_gate_wait(&input_gate, reading_inputs, eom_hal_get_button_state());
+}
 
 void ui_inputs_polled(void) {
+    reading_inputs = false;
     input_gate_polled(&input_gate, orgasm_control_stop_count(), eom_hal_get_button_state());
 }
 
@@ -172,6 +178,7 @@ static press_screen_id_t screen_now(void) {
 
 static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event) {
     ui_render_flag_t rf = PASS;
+    reading_inputs = true;
     if (input_gate_button_is_old(
             &input_gate, orgasm_control_stop_count(), (uint8_t)button, event == EOM_HAL_BUTTON_DOWN,
             is_stop_button(button)
@@ -292,6 +299,7 @@ static void handle_button(eom_hal_button_t button, eom_hal_button_event_t event)
 
 static void handle_encoder(int delta) {
     ui_render_flag_t rf = PASS;
+    reading_inputs = true;
     bool old = input_gate_turn_is_old(&input_gate, orgasm_control_stop_count());
     ui_reset_idle_timer();
 

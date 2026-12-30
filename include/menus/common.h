@@ -14,7 +14,8 @@ void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg);
 // toy, scanning the accessory port, Check for Updates): the UI and the control loop stop meanwhile, so nothing would react to arousal, a denial
 // could be missed and the knob is dead. Stops the motor, goes to manual mode and sends speed 0 to
 // toys and wired accessories; returns once it has gone out (at most 1 s, only with a toy
-// connected). Only for actions the user starts here, never for a reconnection.
+// connected). What is turned or pressed from here on does nothing until the wait is over. Only for
+// actions the user starts here or a client asks for, never for a reconnection.
 void menu_stop_before_wait(void);
 
 // The message to show during that wait (blocking): `text`, after "Motor stopped, now in manual." if

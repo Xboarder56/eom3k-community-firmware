@@ -1125,7 +1125,8 @@ motor stays off), on the device's screen. Since 2.1.3 (feature `calibrateLimit`)
 - `"start"`: open the calibration page on the device and start measuring. Refused with `code`
   `cal_disabled` (`cal_enabled` is off), `not_manual` (automatic or plugin mode), `motor_on`,
   `locked` (controls locked), `installing` (a `pluginInstall` is under way), `updating`, or `busy`
-  (a calibration is measuring, or an earlier request has not been taken yet).
+  (a calibration is measuring, an earlier request has not been taken yet, or the device is connecting or
+  searching for an accessory).
 - `"abort"`: while measuring, stop (the page shows the failure, `failure` `aborted`); otherwise
   close the page. Not an error when nothing is open. Any button on the device also stops a run that a
   client started.
@@ -1709,7 +1710,11 @@ nothing can start the motor:
 - `stop`, `setMotor` 0 and manual mode work and are answered at once. The motor is off already; the `stop` holds
   afterwards as always.
 - `recordingStart`, `recordingStop`, `pluginInstall`, `pluginRemove`, `pluginConfig`, `pluginConfigSet` and firmware updates would have to
-  wait for the main task, and every client's `stop` behind them: they are refused with `busy`.
+  wait for the main task, and every client's `stop` behind them: they are refused with `busy`. So is
+  `calibrate` `start`, which would begin by itself afterwards.
+- What is turned or pressed on the device meanwhile does nothing afterwards. The first turn or press after it
+  counts.
+- A `stop` sent just before it is told to plugins, toys and accessories first (`user_stop`, `mode_set` 0, speed 0).
 - A running recording has a gap, and `getState` `controlGapMaxMs` shows the pause.
 
 Once the toy is connected, its plugin may take the motor, as with one connected at the device.

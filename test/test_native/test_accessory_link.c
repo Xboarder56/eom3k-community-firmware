@@ -26,6 +26,7 @@
 #define __util__i_n_h
 #define __calibration_h
 #define __esp_timer_h
+#define __system__stop_report_h
 
 #include "util/accessory_remote.h"
 #include <setjmp.h>
@@ -54,13 +55,28 @@ static struct {
     void (*while_waiting)(void); // other tasks, whenever the main task waits
     int waits;                   // how often it did, for a toy or the port
     void (*while_looking)(void); // another task, while the main task looks whether it may begin
+    bool stop_due;               // a stop that plugins and toys have not heard of
+    bool inputs_marked;          // ui_inputs_wait, in this pass
 } dev;
 
 static bool orgasm_control_session_running(void) { return dev.mode != 0 || dev.motor > 0; }
 static void orgasm_control_hold_starts(bool hold) { dev.held = hold; }
 static void orgasm_control_stop_before_wait(void) { dev.motor = dev.mode = dev.toys_told = 0; }
 static void orgasm_control_report_speed(void) { dev.toys_told = dev.motor; }
-static void menu_stop_before_wait(void) { orgasm_control_stop_before_wait(); }
+static bool orgasm_control_stop_due(void) { return dev.stop_due; }
+static void stop_report_before_wait(void) {
+    orgasm_control_stop_before_wait();
+    dev.stop_due = false;
+}
+static void menu_stop_before_wait(void) { // menus/common.c
+    dev.inputs_marked = true;
+    stop_report_before_wait();
+}
+// A client's stop.
+static void stop_comes(void) {
+    dev.motor = dev.mode = 0;
+    dev.stop_due = true;
+}
 // A client's setMotor or setMode.
 static bool start_motor(void) {
     if (dev.held) return false;
@@ -100,6 +116,8 @@ static void main_waits(void) {
     TEST_ASSERT_TRUE_MESSAGE(lock_free(), "waits with the lock");
     TEST_ASSERT_TRUE_MESSAGE(dev.held, "waits without the hold");
     TEST_ASSERT_TRUE(waits_flag());
+    TEST_ASSERT_TRUE_MESSAGE(dev.inputs_marked, "what is turned during the wait counts after it");
+    TEST_ASSERT_FALSE_MESSAGE(dev.stop_due, "plugins hear of a stop only after the wait");
     if (dev.while_waiting) dev.while_waiting();
     TEST_ASSERT_FALSE_MESSAGE(start_motor(), "the motor starts while the main task waits");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, dev.motor, "waits with the motor on");
@@ -290,6 +308,7 @@ static void port_status(void) { SEND("", "accessoryScan", "{\"action\":\"status\
 
 static void pass(int ms) {
     now_us += ms * 1000LL;
+    dev.inputs_marked = false;
     accessory_link_poll();
     TEST_ASSERT_FALSE_MESSAGE(dev.held, "the hold outlives the wait");
     TEST_ASSERT_FALSE(_waits);
@@ -626,6 +645,39 @@ void test_accessory_link_nothing_slips_in_before_the_wait(void) {
     device();
 }
 
+// A stop just before the wait, whenever it comes: plugins and toys hear of it first.
+void test_accessory_link_a_stop_just_before_the_wait(void) {
+    for (int looking = 0; looking < 2; looking++) {
+        for (int port = 0; port < 2; port++) {
+            device();
+            bus.plugged = 1;
+            if (port) {
+                SEND("", "accessoryScan", "{\"action\":\"start\"}");
+            } else {
+                search_finds_a_toy();
+                SEND("", "bluetoothConnect", TOY);
+            }
+            dev.motor = 0;
+            if (looking) dev.while_looking = stop_comes;
+            else stop_comes();
+            pass(30);
+            TEST_ASSERT_EQUAL_INT(1, dev.waits > 0); // main_waits() has looked
+        }
+    }
+    // The menus: between their stop, which waits for toys, and the hold.
+    device();
+    ble_addr_t address = { .val = { 9 } };
+    int error;
+    menu_stop_before_wait();
+    stop_comes();
+    accessory_link_pair(accessory_link_peer(&address, "Toy M"), &error);
+    TEST_ASSERT_TRUE(dev.waits > 0);
+    menu_stop_before_wait();
+    stop_comes();
+    accessory_link_port_search(NULL, NULL);
+    device();
+}
+
 void test_accessory_link_the_main_task_was_held_up(void) {
     device();
     search_finds_a_toy();
@@ -682,6 +734,7 @@ void test_accessory_link_port(void) {
     port_status();
     HAS("\"ended\":\"device_menu\",\"devices\":[]");
     SEND("not_found", "accessoryConnect", "{\"address\":\"50\"}");
+    menu_stop_before_wait();
     accessory_link_port_search(on_device_found, NULL); // the menu's; nothing of it is the client's
     port_status();
     HAS("\"devices\":[]");

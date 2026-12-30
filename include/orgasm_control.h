@@ -166,6 +166,8 @@ void orgasm_control_report_speed(void);
  * (menus/common.h), which also waits for the toys' writes to go out.
  */
 void orgasm_control_stop_before_wait(void);
+/** A stop came that plugins, toys and accessories have not been told of: the next pass does. Main task. */
+bool orgasm_control_stop_due(void);
 /**
  * While the main task waits for a toy or searches the accessory port, no control step runs: until the
  * hold ends, nothing starts the motor, automatic mode or plugin control, whoever asks (a client, a

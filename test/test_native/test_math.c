@@ -23,6 +23,9 @@ void test_input_gate_a_push_under_way_at_a_stop_is_ignored(void);
 void test_input_gate_stop_held_across_a_stop_counts(void);
 void test_input_gate_the_stop_buttons_own_stop(void);
 void test_input_gate_stop_let_go_on_another_screen(void);
+void test_input_gate_wait_between_two_readings(void);
+void test_input_gate_wait_in_a_buttons_handler(void);
+void test_input_gate_stop_counts_right_after_a_wait(void);
 void test_phone_frame_size(void);
 void test_phone_frame_encode_vectors(void);
 void test_phone_frame_decode_vectors(void);
@@ -867,6 +870,9 @@ void test_motor_control_a_pulsed_motor_taken_in_a_control_step_is_off(void);
 void test_motor_control_stop_button_holds(void);
 void test_motor_control_only_a_stop_holds(void);
 void test_motor_control_stop_button_keeps_the_devices_message(void);
+void test_motor_control_a_stop_is_told_before_a_wait(void);
+void test_motor_control_a_wait_ends_the_session_itself(void);
+void test_motor_control_a_stop_and_a_new_start_before_a_wait(void);
 void test_press_screen_same_screen_counts(void);
 void test_press_screen_any_change_is_seen(void);
 void test_press_screen_buttons_are_apart(void);
@@ -924,6 +930,7 @@ void test_accessory_link_connect(void);
 void test_accessory_link_a_plugin_may_take_the_motor_when_connected(void);
 void test_accessory_link_refused_by_command_and_again_by_the_main_task(void);
 void test_accessory_link_nothing_slips_in_before_the_wait(void);
+void test_accessory_link_a_stop_just_before_the_wait(void);
 void test_accessory_link_the_main_task_was_held_up(void);
 void test_accessory_link_port(void);
 void test_accessory_link_is_it_still_there(void);
@@ -1793,6 +1800,9 @@ int main(void) {
     RUN_TEST(test_input_gate_stop_held_across_a_stop_counts);
     RUN_TEST(test_input_gate_the_stop_buttons_own_stop);
     RUN_TEST(test_input_gate_stop_let_go_on_another_screen);
+    RUN_TEST(test_input_gate_wait_between_two_readings);
+    RUN_TEST(test_input_gate_wait_in_a_buttons_handler);
+    RUN_TEST(test_input_gate_stop_counts_right_after_a_wait);
 
     // test_motor_output.c
     RUN_TEST(test_motor_output_passes_speeds);
@@ -1835,6 +1845,9 @@ int main(void) {
     RUN_TEST(test_motor_control_stop_button_holds);
     RUN_TEST(test_motor_control_only_a_stop_holds);
     RUN_TEST(test_motor_control_stop_button_keeps_the_devices_message);
+    RUN_TEST(test_motor_control_a_stop_is_told_before_a_wait);
+    RUN_TEST(test_motor_control_a_wait_ends_the_session_itself);
+    RUN_TEST(test_motor_control_a_stop_and_a_new_start_before_a_wait);
 
     // test_accessory_remote.c
     RUN_TEST(test_accessory_remote_refusals);
@@ -1854,6 +1867,7 @@ int main(void) {
     RUN_TEST(test_accessory_link_a_plugin_may_take_the_motor_when_connected);
     RUN_TEST(test_accessory_link_refused_by_command_and_again_by_the_main_task);
     RUN_TEST(test_accessory_link_nothing_slips_in_before_the_wait);
+    RUN_TEST(test_accessory_link_a_stop_just_before_the_wait);
     RUN_TEST(test_accessory_link_the_main_task_was_held_up);
     RUN_TEST(test_accessory_link_port);
     RUN_TEST(test_accessory_link_is_it_still_there);

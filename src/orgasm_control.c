@@ -1313,7 +1313,17 @@ bool orgasm_control_starts_held(void) {
     return motor_output_held();
 }
 
+bool orgasm_control_stop_due(void) {
+    portENTER_CRITICAL(&stop_lock);
+    bool due = stop_latch.seq != stop_applied_seq;
+    portEXIT_CRITICAL(&stop_lock);
+    return due;
+}
+
 void orgasm_control_stop_before_wait(void) {
+    // A stop since the last pass has set manual mode already: the lines below find nothing to change,
+    // and plugins would hear of the mode only at the next control step, after the wait.
+    _apply_stop();
     orgasm_control_set_motor_speed(0);
     if (output_state.output_mode != OC_MANUAL_CONTROL) {
         orgasm_control_set_output_mode(OC_MANUAL_CONTROL);

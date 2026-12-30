@@ -107,3 +107,43 @@ void test_input_gate_stop_let_go_on_another_screen(void) {
     // A menu or a page has opened meanwhile: the same button is no STOP there.
     TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 1, STOP, false, false));
 }
+
+// A wait of the main task: what is turned and pressed meanwhile comes with the next reading, or with the
+// present one if a button's handler waited (the HAL reads the buttons first, then the knob).
+void test_input_gate_wait_between_two_readings(void) {
+    input_gate_t gate = { 0 };
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, BACK, true, false));
+    input_gate_polled(&gate, 0, BACK);
+    input_gate_wait(&gate, false, BACK);
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, OK, true, false));
+    TEST_ASSERT_TRUE(input_gate_turn_is_old(&gate, 0));
+    input_gate_polled(&gate, 0, BACK | OK);
+    // The first turn after it counts, and the first push; the rest of those from before does not.
+    TEST_ASSERT_FALSE(input_gate_turn_is_old(&gate, 0));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, STOP, true, false));
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, BACK, false, false));
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, OK, false, false));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, OK, true, false));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, OK, false, false));
+}
+
+void test_input_gate_wait_in_a_buttons_handler(void) {
+    input_gate_t gate = { 0 };
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, OK, false, false)); // ENTER, and its row waits
+    input_gate_wait(&gate, true, OK);
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, BACK, true, false)); // read after OK in this reading
+    TEST_ASSERT_TRUE(input_gate_turn_is_old(&gate, 0));
+    input_gate_polled(&gate, 0, BACK);
+    TEST_ASSERT_FALSE(input_gate_turn_is_old(&gate, 0)); // the knob has been read since the wait
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, 8, true, false)); // read before OK: only now
+    input_gate_polled(&gate, 0, BACK | 8);
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, OK, true, false));
+    TEST_ASSERT_TRUE(input_gate_button_is_old(&gate, 0, BACK, false, false));
+}
+
+void test_input_gate_stop_counts_right_after_a_wait(void) {
+    input_gate_t gate = { 0 };
+    input_gate_wait(&gate, false, STOP);
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, STOP, true, true));
+    TEST_ASSERT_FALSE(input_gate_button_is_old(&gate, 0, STOP, false, true));
+}

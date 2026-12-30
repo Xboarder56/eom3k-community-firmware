@@ -2,6 +2,7 @@
  * stubs use plain types. */
 #include "host.h"
 #include "orgasm_control.h"
+#include "system/stop_report.h"
 #include "ui/control_lock.h"
 int host_pause_ms = -1;
 WEAK void orgasm_control_get_sample_info(orgasm_control_sample_info_t* info) {
@@ -26,3 +27,4 @@ WEAK void orgasm_control_stop_for(orgasm_stop_cause_t cause) {
 WEAK uint32_t orgasm_control_stop_count(void) { return latch.seq; }
 WEAK bool orgasm_control_stop_latched(void) { return latch.latched; }
 WEAK void orgasm_control_user_input(stop_input_t input, int value) { stop_latch_input(&latch, input, value, control_lock_is_locked()); }
+WEAK void stop_report_before_wait(void) { orgasm_control_stop_before_wait(); }

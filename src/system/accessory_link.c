@@ -10,6 +10,7 @@
 #include "menus/common.h"
 #include "orgasm_control.h"
 #include "system/action_manager.h"
+#include "system/stop_report.h"
 #include "ui/control_lock.h"
 #include "ui/toast.h"
 #include "update_mode.h"
@@ -54,8 +55,8 @@ static accessory_remote_t* remote(bool wired) {
 static void wait_begins(void) {
     _waits = true;
     orgasm_control_hold_starts(true);
-    // Something started between the caller's stop and the hold.
-    if (orgasm_control_session_running()) orgasm_control_stop_before_wait();
+    // Something started or stopped between the caller's stop and the hold.
+    if (orgasm_control_session_running() || orgasm_control_stop_due()) stop_report_before_wait();
 }
 
 static void wait_ends(void) {

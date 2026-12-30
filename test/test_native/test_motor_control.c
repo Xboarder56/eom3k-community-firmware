@@ -21,6 +21,15 @@ static void ui_redraw_all(void) {}
 #include "../../src/orgasm_control.c"
 #include "../../src/util/running_average.c"
 
+// The report of a stop (src/system/stop_report.c) with it, and what that asks of others.
+#define __api_index_h
+#define __calibration_h
+static bool client_set_0, button_ended; // a setMotor 0 or the STOP button ended a session
+static bool api_edging_take_remote_stop(void) { bool was = client_set_0; client_set_0 = false; return was; }
+static bool ui_take_stop_button(void) { bool was = button_ended; button_ended = false; return was; }
+static void calibration_stop_motor(void) {}
+#include "../../src/system/stop_report.c"
+
 #include <unity.h>
 
 int64_t motor_test_clock(void);
@@ -50,9 +59,16 @@ static uint32_t alive_ms;
 static bool release_asked; // accessory_driver_release, for the next report
 static int releases;       // 0s reported with it
 static int modes, last_mode = -1;  // mode_set
+static int user_stops; // user_stop
+static const char* stopped_by_whom;
 static void (*on_event)(const char* event, int arg); // a plugin that hears of a stop
 void control_test_event(const char* event, EVENT_HANDLER_ARG_TYPE ptr, int arg) {
     if (on_event != NULL) on_event(event, arg);
+    if (event == EVT_USER_STOP) {
+        user_stops++;
+        stopped_by_whom = ptr;
+        return;
+    }
     if (event == EVT_MODE_SET) {
         modes++;
         last_mode = arg;
@@ -754,5 +770,127 @@ void test_motor_control_nothing_starts_while_the_main_task_waits(void) {
     TEST_ASSERT_TRUE(orgasm_control_stop_latched());
     TEST_ASSERT_FALSE(orgasm_control_request_plugin_control("a", &a));
     check_off();
+    done();
+}
+
+// ---- a stop just before the main task waits (menu_stop_before_wait, accessory_link_poll) ----
+
+static orgasm_stop_cause_t shown;
+static int shows;
+static void show(orgasm_stop_cause_t cause) {
+    shown = cause;
+    shows++;
+}
+// The main loop's pass, up to what may wait.
+static void look(void) {
+    stop_report(show);
+}
+static void press_stop(void) { // ui_stop_button()
+    button_ended = orgasm_control_session_running();
+    orgasm_control_stop_for(OC_STOP_BUTTON);
+}
+static void client_sets_0(void) { // cmd_edging_set_motor()
+    client_set_0 = true;
+    orgasm_control_set_output_mode(OC_MANUAL_CONTROL);
+    orgasm_control_set_motor_speed(0);
+}
+static void phone_lost(void) {
+    orgasm_control_stop_for(OC_STOP_PHONE_LOST);
+}
+static void held_up(void) {
+    orgasm_control_stop_for(OC_STOP_WATCHDOG);
+}
+
+// Plugins, and so toys with patterns of their own, hear of a stop before a wait that follows it, not after:
+// whether the main loop had looked for stops already in that pass or not.
+void test_motor_control_a_stop_is_told_before_a_wait(void) {
+    static const struct {
+        void (*stop)(void);
+        const char* by; // NULL: no user's
+    } c[] = { { orgasm_control_stop, "remote" }, { press_stop, "button" }, { client_sets_0, "remote" }, { phone_lost, "link" }, { held_up, NULL } };
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        for (int looked = 0; looked < 2; looked++) {
+            begin();
+            stop_report_init();
+            automatic();
+            look();
+            steps(1);
+            shows = 0;
+            if (looked) look();
+            c[i].stop();
+            TEST_ASSERT_EQUAL(c[i].stop != client_sets_0, orgasm_control_stop_due());
+            modes = user_stops = releases = 0;
+            told = 200;
+            TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, output_state.output_mode);
+
+            stop_report_before_wait();
+            if (c[i].stop != client_sets_0) { // that one has said so itself, on the server's task
+                TEST_ASSERT_EQUAL_INT_MESSAGE(1, modes, "mode_set before the wait");
+                TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, last_mode);
+            }
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, told, "toys told before the wait");
+            TEST_ASSERT_EQUAL_INT_MESSAGE(c[i].by != NULL, user_stops, "user_stop before the wait");
+            if (c[i].by != NULL) TEST_ASSERT_EQUAL_STRING(c[i].by, stopped_by_whom);
+            TEST_ASSERT_FALSE(orgasm_control_stop_due());
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, shows, "its message would be gone with the wait's");
+
+            // After it nothing more, but the reason of the device's own stop, once.
+            modes = user_stops = 0;
+            look();
+            steps(1);
+            look();
+            TEST_ASSERT_EQUAL_INT(0, modes);
+            TEST_ASSERT_EQUAL_INT(0, user_stops);
+            bool own = c[i].stop == phone_lost || c[i].stop == held_up;
+            TEST_ASSERT_EQUAL_INT(own, shows);
+            if (own) TEST_ASSERT_EQUAL_INT(c[i].stop == held_up ? OC_STOP_WATCHDOG : OC_STOP_PHONE_LOST, shown);
+            done();
+        }
+    }
+}
+
+// A menu that ends the session for its wait: no user's stop, and a client's stop during the wait ends
+// nothing any more. It holds afterwards, and plugins hear of it then.
+void test_motor_control_a_wait_ends_the_session_itself(void) {
+    for (int stopped = 0; stopped < 2; stopped++) {
+        begin();
+        stop_report_init();
+        TEST_ASSERT_TRUE(orgasm_control_request_plugin_control("a", &a));
+        orgasm_control_set_motor_speed_direct(&a, 150);
+        steps(2);
+        look();
+        modes = user_stops = 0;
+        stop_report_before_wait();
+        TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+        TEST_ASSERT_EQUAL_INT(1, modes);
+        TEST_ASSERT_EQUAL_INT(0, told);
+        TEST_ASSERT_FALSE(orgasm_control_stop_latched());
+        if (stopped) orgasm_control_stop();
+        look();
+        steps(1);
+        look();
+        TEST_ASSERT_EQUAL_INT(0, user_stops);
+        TEST_ASSERT_EQUAL_INT(1 + stopped, modes);
+        TEST_ASSERT_EQUAL_INT(stopped, orgasm_control_stop_latched());
+        done();
+    }
+}
+
+// What a user did after the stop, before the wait: the wait ends it, and everybody is told once.
+void test_motor_control_a_stop_and_a_new_start_before_a_wait(void) {
+    begin();
+    stop_report_init();
+    automatic();
+    look();
+    orgasm_control_stop();
+    orgasm_control_user_input(STOP_INPUT_SET_MODE, 1);
+    orgasm_control_start_session(true);
+    modes = user_stops = 0;
+    stop_report_before_wait();
+    TEST_ASSERT_EQUAL_UINT8(0, motor_test_out());
+    TEST_ASSERT_EQUAL_INT(OC_MANUAL_CONTROL, output_state.output_mode);
+    TEST_ASSERT_EQUAL_INT(1, modes);
+    TEST_ASSERT_EQUAL_INT(1, user_stops); // the client's stop
+    TEST_ASSERT_EQUAL_INT(0, told);
     done();
 }

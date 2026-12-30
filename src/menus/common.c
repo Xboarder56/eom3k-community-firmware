@@ -2,7 +2,9 @@
 #include "bluetooth_manager.h"
 #include "drivers/plugin_driver.h"
 #include "orgasm_control.h"
+#include "system/stop_report.h"
 #include "ui/toast.h"
+#include "ui/ui.h"
 #include "update_session.h"
 #include "util/i18n.h"
 
@@ -10,8 +12,9 @@
 static bool stopped_session;
 
 void menu_stop_before_wait(void) {
+    ui_inputs_wait();
     if (orgasm_control_session_running()) stopped_session = true;
-    orgasm_control_stop_before_wait();
+    stop_report_before_wait();
     plugin_driver_wait_sent(1000);
 }
 

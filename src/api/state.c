@@ -627,6 +627,11 @@ static command_err_t cmd_calibrate(cJSON* command, cJSON* response, websocket_cl
     if (start) {
         calibrate_failure_t blocked = calibration_client_blocked(!plain);
         if (blocked != CALIBRATE_FAIL_NONE) return calibrate_refused(response, blocked);
+        // It would begin by itself when the wait is over, up to 42 s later.
+        if (accessory_link_waits()) {
+            websocket_add_error(response, ACCESSORY_LINK_WAITS_TEXT, "busy");
+            return CMD_FAIL;
+        }
         if (measuring || !calibration_request(
                              plain ? CALIBRATION_REQUEST_START_LIMIT : CALIBRATION_REQUEST_START
                          )) {

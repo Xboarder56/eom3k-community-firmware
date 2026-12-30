@@ -48,6 +48,8 @@ bool ui_stop_button(eom_hal_button_event_t event);
 bool ui_take_stop_button(void);
 /** The main loop has just read the knob and the buttons (eom_hal_tick). */
 void ui_inputs_polled(void);
+/** The main task is about to wait: what is turned or pressed until it is over does nothing. Main task. */
+void ui_inputs_wait(void);
 
 #ifdef __cplusplus
 }

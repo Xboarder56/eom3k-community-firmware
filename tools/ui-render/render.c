@@ -30,6 +30,7 @@
 #include "ui/ui.h"
 #include "calibration.h"
 #include "orgasm_control.h"
+#include "menus/common.h"
 #include "config_defs.h"
 #include "system/plugin_update.h"
 #include "update_manager.h"
@@ -790,6 +791,57 @@ static void check_menu_wait(const char* label, const char* set) {
     if (!press_row(label)) { PROBLEM("%s: no such row", label); return; }
     if (!host_waits || host_wait_toy || host_motor) PROBLEM("%s: %d waits, toys at %d meanwhile, motor %d", label, host_waits, host_wait_toy, host_motor);
     host_toy = 0;
+    reset_device();
+}
+/* What is turned or pressed while the main task waits is read after the wait, all at once: it does nothing.
+ * The first press or turn after it does. The HAL reads the buttons, then the knob. */
+static void check_inputs_of_a_wait(void) {
+    /* A client's search or connection: the main screen, between two readings. */
+    reset_device(); open_main_screen(); run_ms(50);
+    menu_stop_before_wait(); host_encoder_cb(40); pass();
+    if (host_motor) PROBLEM("turns made during a client's wait start the motor at %d", host_motor);
+    turn(3);
+    if (!host_motor) PROBLEM("a turn after a client's wait does nothing");
+    for (int before = 0; before < 2; before++) {
+        reset_device(); open_main_screen(); run_ms(50);
+        if (before) { host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_OK; run_ms(50); }
+        menu_stop_before_wait();
+        if (!before) { host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); host_buttons = EOM_HAL_BUTTON_OK; }
+        run_ms(100);
+        host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS); host_buttons = 0; run_ms(50);
+        if (host_mode) PROBLEM("AUTO pressed %s a client's wait starts automatic mode after it", before ? "before" : "during");
+        click(EOM_HAL_BUTTON_OK);
+        if (host_mode != 1) PROBLEM("AUTO after a client's wait does nothing");
+    }
+    /* STOP is never old. */
+    reset_device(); open_main_screen(); run_ms(50);
+    menu_stop_before_wait(); host_mode = 1; host_motor = 100;
+    host_button_cb(EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_DOWN);
+    if (host_mode || host_motor) PROBLEM("STOP right after a wait does not stop");
+    host_buttons = 0; run_ms(50);
+
+    /* A menu's: the wait is in the handler of its button, the turns come in the same reading. */
+    reset_device(); Config.wifi_on = true; strlcpy(Config.wifi_ssid, "HomeNetwork", sizeof Config.wifi_ssid);
+    open_main_screen(); ui_open_menu(&NETWORKING_MENU, NULL); run_ms(50);
+    int row = -1;
+    const ui_menu_item_t* it;
+    for (int r = 0; row < 0 && (it = ui_menu_get_nth_item(&NETWORKING_MENU, r)); r++) if (!strncmp(it->label, "Connect to", 10)) row = r;
+    if (row < 0) { PROBLEM("no row \"Connect to\""); return; }
+    cursor_to(row);
+    host_waits = 0;
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); run_ms(80);
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS);
+    if (!host_waits) PROBLEM("Connect to: no wait");
+    ui_toast_clear();
+    host_encoder_cb(-row); pass();
+    if ((int)ui_menu_get_idx() != row) PROBLEM("turns made during a menu's wait move the cursor");
+    host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_DOWN); pass(); /* down since the wait */
+    host_button_cb(EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_PRESS); run_ms(50);
+    if (uitest_current_menu() != &NETWORKING_MENU) PROBLEM("BACK pressed during a menu's wait counts after it");
+    ui_toast_clear(); turn(-1);
+    if ((int)ui_menu_get_idx() != row - 1) PROBLEM("a turn after a menu's wait does nothing");
+    click(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_menu() == &NETWORKING_MENU) PROBLEM("BACK after a menu's wait does nothing");
     reset_device();
 }
 /* Check for Updates tells a failed online check from an answer that there is nothing newer. */
@@ -1783,6 +1835,7 @@ int main(int argc, char** argv) {
         check_menu_wait("Check for Updates", "");
         check_menu_wait("Check for Updates", "bt_on=1 host:toy=1");
         check_menu_wait("Connect to HomeNetwork", "wifi_on=1 wifi_ssid=HomeNetwork");
+        check_inputs_of_a_wait();
         check_connect_message();
         check_connection_status();
     } else PROBLEM("no PAGE_EDGING_STATS: main screen not drawn");
