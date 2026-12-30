@@ -13,11 +13,15 @@
  */
 #include "config.h"
 #include "data_logger.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "menus/common.h"
 #include "menus/index.h"
 #include "orgasm_control.h"
 #include "system/motor_output.h"
 #include "system/sd_format.h"
+#include "system/websocket_handler.h"
 #include "ui/control_lock.h"
 #include "ui/graphics.h"
 #include "ui/page.h"
@@ -177,9 +181,14 @@ static void on_close(void* arg) {
     if (!erased()) update_session_end(UPDATE_BY_FORMAT);
 }
 
+// Not update_session_restart(): that waits 3 seconds for settings on their way to the card. Here they are on
+// it already, or it cannot be used, and nothing else can write to it.
 static void restart(const char* message) {
     ui_toast_blocking("%s", message);
-    update_session_restart();
+    vTaskDelay(pdMS_TO_TICKS(1000)); // to read it
+    websocket_close_all(500);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    esp_restart();
 }
 
 static ui_render_flag_t on_loop(void* arg) {

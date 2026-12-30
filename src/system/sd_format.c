@@ -18,12 +18,18 @@
 
 static const char* TAG = "sd_format";
 
+// Above the idle priority, on the network's core, below all of its tasks. The SD driver waits for an interrupt
+// several times for every 512 bytes, and a task of the idle priority goes on after one only at the next tick:
+// ESP-IDF's idle task does not yield to its equals (configIDLE_SHOULD_YIELD 0). Up to 10 ms each, minutes
+// for a card's tables.
+#define FORMAT_PRIORITY (tskIDLE_PRIORITY + 1)
+
 enum {
     // The FAT and SD-over-SPI path with a card error logged under it, as the SD writer's (sd_writer.c), and
     // like the settings saver it makes the settings' text. The large things are on the heap.
     FORMAT_STACK_BYTES = 5120,
     // The buffer for the writes: the largest of these that leaves the rest of the device its room.
-    WORK_BYTES_MAX = 16384,
+    WORK_BYTES_MAX = 32768,
     WORK_BYTES_MIN = 2048,
     HEAP_LEFT_BYTES = 16384,
     // For the settings, recordings and plugin settings that still wait for the card.
@@ -174,7 +180,7 @@ void sd_format_look(void) {
     portEXIT_CRITICAL(&lock);
     if (!start) return; // the task that is there answers
     if (xTaskCreatePinnedToCore(
-            look_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, tskIDLE_PRIORITY, NULL, tskNO_AFFINITY
+            look_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, FORMAT_PRIORITY, NULL, 0
         ) == pdPASS) {
         return;
     }
@@ -186,19 +192,50 @@ void sd_format_look(void) {
 
 /* ---- formatting ---- */
 
-static bool _read(void* card, uint8_t* data, uint32_t sector, uint32_t count) {
+static bool _read(void* ctx, uint8_t* data, uint32_t sector, uint32_t count) {
+    sdmmc_card_t* card = ((card_t*)ctx)->card;
+    if (card == NULL) return false;
     esp_err_t err = sdmmc_read_sectors(card, data, sector, count);
     if (err != ESP_OK) ESP_LOGE(TAG, "Reading at %u: %s", (unsigned)sector, esp_err_to_name(err));
     return err == ESP_OK;
 }
 
-static bool _write(void* card, const uint8_t* data, uint32_t sector, uint32_t count) {
+static bool _write(void* ctx, const uint8_t* data, uint32_t sector, uint32_t count) {
+    sdmmc_card_t* card = ((card_t*)ctx)->card;
+    if (card == NULL) return false;
     esp_err_t err = sdmmc_write_sectors(card, data, sector, count);
     if (err != ESP_OK) ESP_LOGE(TAG, "Writing at %u: %s", (unsigned)sector, esp_err_to_name(err));
     return err == ESP_OK;
 }
 
-static void _progress(void* card, uint8_t percent) {
+static uint32_t _now_ms(void* ctx) {
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+#if ESP_IDF_VERSION_MAJOR >= 6
+// The card must say that erased sectors read as 0, which ESP-IDF 4.4 does not keep.
+static bool _erases_to_zero(const card_t* c) {
+    return !c->card->is_mmc && c->card->scr.erase_mem_state == 0;
+}
+
+static bool _erase(void* ctx, uint32_t sector, uint32_t count) {
+    card_t* c = ctx;
+    esp_err_t err = sdmmc_erase_sectors(c->card, sector, count, SDMMC_ERASE_ARG);
+    if (err != ESP_OK) ESP_LOGW(TAG, "Erasing: %s", esp_err_to_name(err));
+    // "It was observed that card requires re-init after erase operation" over SPI (sdmmc_cmd.h). If that
+    // fails, the next write says so.
+    int size = c->card->csd.capacity;
+    _close(c);
+    if (_start_card(c) != SD_FORMAT_WHY_NONE || c->card->csd.capacity != size) {
+        ESP_LOGE(TAG, "The card does not start again after erasing");
+        c->card = NULL; // not started, or another card: nothing more is asked of it
+        return false;
+    }
+    return err == ESP_OK;
+}
+#endif
+
+static void _progress(void* ctx, uint8_t percent) {
     portENTER_CRITICAL(&lock);
     view.percent = percent;
     portEXIT_CRITICAL(&lock);
@@ -226,24 +263,43 @@ static bool _format(bool again, bool* ok, sd_format_why_t* why) {
     if (*why == SD_FORMAT_WHY_NONE) {
         _show(SD_FORMAT_RUNNING, SD_FORMAT_WHY_NONE, sectors);
         int64_t start_us = esp_timer_get_time();
+#if ESP_IDF_VERSION_MAJOR >= 6
+        int khz = card.card->real_freq_khz;
+#else
+        int khz = card.card->max_freq_khz;
+#endif
         const card_format_media_t media = {
             .read = _read,
             .write = _write,
+#if ESP_IDF_VERSION_MAJOR >= 6
+            .erase = _erases_to_zero(&card) ? _erase : NULL,
+#endif
             .progress = _progress,
-            .ctx = card.card,
+            .now_ms = _now_ms,
+            .ctx = &card,
             .sectors = sectors,
         };
+        card_format_report_t report;
         card_format_result_t result =
-            card_format_fat(&media, CONFIG_FILENAME, text, strlen(text), work, work_len);
+            card_format_fat(&media, CONFIG_FILENAME, text, strlen(text), work, work_len, &report);
         *ok = result == CARD_FORMAT_OK;
         begun = result != CARD_FORMAT_SIZE && result != CARD_FORMAT_MEMORY && result != CARD_FORMAT_FALSE;
         if (result == CARD_FORMAT_FALSE) *why = SD_FORMAT_BAD_CARD;
         if (result == CARD_FORMAT_SIZE) *why = SD_FORMAT_BAD_SIZE;
         if (result == CARD_FORMAT_MEMORY) *why = SD_FORMAT_NO_MEMORY;
         ESP_LOGI(
-            TAG, "Formatting %u sectors: result %d, %lld ms, %u bytes a write; stack: %u bytes never used",
-            (unsigned)sectors, (int)result, (long long)((esp_timer_get_time() - start_us) / 1000),
-            (unsigned)work_len, (unsigned)uxTaskGetStackHighWaterMark(NULL)
+            TAG, "Formatting %u sectors: result %d, %lld ms; zeros %s", (unsigned)sectors, (int)result,
+            (long long)((esp_timer_get_time() - start_us) / 1000), report.zeros
+        );
+        ESP_LOGI(
+            TAG, "check %u ms, erase %u, tables %u, folders and settings %u, sector 0 %u",
+            (unsigned)report.check_ms, (unsigned)report.erase_ms, (unsigned)report.tables_ms,
+            (unsigned)report.files_ms, (unsigned)report.end_ms
+        );
+        ESP_LOGI(
+            TAG, "%u writes of %u sectors, %u skipped, %u bytes at most; bus %d kHz; stack: %u bytes never used",
+            (unsigned)report.writes, (unsigned)report.written, (unsigned)report.skipped, (unsigned)work_len,
+            khz, (unsigned)uxTaskGetStackHighWaterMark(NULL)
         );
         _close(&card);
     }
@@ -290,11 +346,10 @@ void sd_format_start(void) {
     if (again) xTaskNotifyGive(task);
     if (!start) return;
 
-    // Lowest priority, either core, like the other tasks that write to the card. Made on the main task, the
-    // only one that asks for it: `formatter` is set before anybody can ask again.
+    // Made on the main task, the only one that asks for it: `formatter` is set before anybody can ask again.
     TaskHandle_t made = NULL;
     if (xTaskCreatePinnedToCore(
-            format_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, tskIDLE_PRIORITY, &made, tskNO_AFFINITY
+            format_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, FORMAT_PRIORITY, &made, 0
         ) != pdPASS) {
         _show(SD_FORMAT_REFUSED, SD_FORMAT_NO_MEMORY, 0);
         return;

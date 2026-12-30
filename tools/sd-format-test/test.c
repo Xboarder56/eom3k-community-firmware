@@ -20,7 +20,7 @@
 #define SETTINGS "/config.json"
 #define OLD_SETTINGS "{\"old\": true}"
 static char settings[5000];
-static uint8_t work[16384];
+static uint8_t work[32768];
 static int problems;
 #define CHECK(c, ...)                                                                                        \
     do {                                                                                                     \
@@ -34,8 +34,12 @@ static int problems;
 
 /* ---- a card: a sparse file, or for the power cuts a file and a number of writes that still work ---- */
 
+typedef enum { ERASE_NONE, ERASE_TO_0, ERASE_TO_1, ERASE_REFUSED, ERASE_LIES, ERASE_HALF, ERASE_WAYS } erase_t;
+static const char* const erase_names[] = { "no erase", "erases to 0", "erases to 1", "refuses", "says yes, does nothing", "leaves the last quarter" };
+
 typedef struct {
     int fd;
+    erase_t erase;
     uint32_t sectors;
     long left;       // writes until the power goes, or the card refuses; -1: never
     bool lies;       // says yes to every write and keeps nothing
@@ -76,6 +80,23 @@ static bool card_write(void* ctx, const uint8_t* data, uint32_t sector, uint32_t
     return pwrite(c->fd, data, (size_t)count * 512, (off_t)sector * 512) == (ssize_t)count * 512;
 }
 
+static bool card_erase(void* ctx, uint32_t sector, uint32_t count) {
+    card_t* c = ctx;
+    static uint8_t fill[1 << 20];
+    assert((uint64_t)sector + count <= c->sectors && sector > 0);
+    if (c->left == 0 || c->erase == ERASE_REFUSED) return false;
+    if (c->left > 0) c->left--;
+    c->writes++;
+    if (c->erase == ERASE_LIES || c->writes == c->lie_at) return true;
+    if (c->erase == ERASE_HALF) count -= count / 4;
+    memset(fill, c->erase == ERASE_TO_1 ? 0xFF : 0, sizeof(fill));
+    for (uint32_t at = 0, n; at < count; at += n) {
+        n = count - at < sizeof(fill) / 512 ? count - at : sizeof(fill) / 512;
+        if (pwrite(c->fd, fill, (size_t)n * 512, (off_t)(sector + at) * 512) != (ssize_t)n * 512) return false;
+    }
+    return true;
+}
+
 static void card_progress(void* ctx, uint8_t percent) {
     card_t* c = ctx;
     CHECK(percent >= c->percent && percent < 100, "progress goes from %d to %d", c->percent, percent);
@@ -92,12 +113,15 @@ static card_t card_new(const char* dir, const char* name, uint32_t sectors) {
     return (card_t){ .fd = fd, .sectors = sectors, .left = -1 };
 }
 
+static card_format_report_t report;
+
 static card_format_result_t format(card_t* c, size_t work_len) {
     const card_format_media_t media = {
-        .read = card_read, .write = card_write, .progress = card_progress, .ctx = c, .sectors = c->sectors
+        .read = card_read, .write = card_write, .erase = c->erase == ERASE_NONE ? NULL : card_erase,
+        .progress = card_progress, .ctx = c, .sectors = c->sectors
     };
     c->percent = 0;
-    return card_format_fat(&media, SETTINGS, settings, strlen(settings), work, work_len);
+    return card_format_fat(&media, SETTINGS, settings, strlen(settings), work, work_len, &report);
 }
 
 /* ---- the device's next start: ESP-IDF's mount, on the drive the HAL's card has ---- */
@@ -142,10 +166,27 @@ static void stop(void) {
 
 /* ---- the tests ---- */
 
+// What stands on a new card, or came from elsewhere: garbage where its file system begins.
+static void dirty(card_t* c) {
+    static uint8_t junk[64 * 512];
+    for (size_t i = 0; i < sizeof(junk); i++)
+        junk[i] = (uint8_t)(i * 31 + i / 512);
+    for (uint32_t at = 0; at < 70000 && at + 64 <= c->sectors; at += 64)
+        card_write(c, junk, at, 64);
+    memcpy(junk, "\xEB\x76\x90" "EXFAT   ", 11); // an exFAT volume without a partition
+    junk[510] = 0x55;
+    junk[511] = 0xAA;
+    card_write(c, junk, 0, 1);
+    c->writes = 0;
+    c->written = 0;
+}
+
 static uint32_t rd32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-static void test_size(const char* dir, const char* name, uint32_t sectors, uint32_t cluster) {
+static void test_size(const char* dir, const char* name, uint32_t sectors, uint32_t cluster, erase_t erase) {
     card_t c = card_new(dir, name, sectors);
+    c.erase = erase;
+    dirty(&c);
     CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "%s: not formatted", name);
     long writes = c.writes;
     uint64_t written = c.written;
@@ -183,34 +224,20 @@ static void test_size(const char* dir, const char* name, uint32_t sectors, uint3
     stop();
     char text[16];
     card_format_size_text(text, sizeof(text), sectors);
-    printf("%-11s \"%s\": clusters of %g KB, partition at %u, files at %u, %ld writes, %.1f MB, progress to %d %%, %.2f GB free\n",
-           name, text, cluster / 1024.0, begin, (unsigned)fs.database, writes, written * 512 / 1e6, percent, free_gb);
+    printf("%-11s %-11s \"%s\": clusters of %g KB, partition at %u, files at %u, %ld writes, %.1f MB, progress to %d %%, %.2f GB free\n",
+           name, erase_names[erase], text, cluster / 1024.0, begin, (unsigned)fs.database, writes, written * 512 / 1e6, percent, free_gb);
     close(c.fd);
-}
-
-// What stands on a new card, or came from elsewhere: garbage where its file system begins.
-static void dirty(card_t* c) {
-    static uint8_t junk[64 * 512];
-    for (size_t i = 0; i < sizeof(junk); i++)
-        junk[i] = (uint8_t)(i * 31 + i / 512);
-    for (uint32_t at = 0; at < 70000 && at + 64 <= c->sectors; at += 64)
-        card_write(c, junk, at, 64);
-    memcpy(junk, "\xEB\x76\x90" "EXFAT   ", 11); // an exFAT volume without a partition
-    junk[510] = 0x55;
-    junk[511] = 0xAA;
-    card_write(c, junk, 0, 1);
-    c->writes = 0;
-    c->written = 0;
 }
 
 // The writes before anything is erased: the mark at the card's end, and what was there.
 #define PROBE_WRITES 2
 
-static void test_every_write(const char* dir, bool lie) {
+static void test_every_write(const char* dir, bool lie, erase_t erase) {
     // At every single write, on a card that was good before, with settings of its own: the power goes, or
     // the card says yes and keeps the old data.
     const char* what = lie ? "lie at" : "cut after";
     card_t c = card_new(dir, lie ? "lie.img" : "cut.img", 400000);
+    c.erase = erase;
     static char new[sizeof(settings)];
     memcpy(new, settings, sizeof(new));
     CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the whole run");
@@ -240,27 +267,85 @@ static void test_every_write(const char* dir, bool lie) {
         CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK && next_start(&c, &fs) == START_COMPLETE, "retry after %ld", i); // as RETRY does
         stop();
     }
-    printf("%s each of %ld writes: %d times unreadable, %d times the old card, %d times complete, %d times \"ready\"\n",
-           lie ? "a lie about" : "power cut at", whole, counts[START_UNREADABLE], counts[START_OLD], counts[START_COMPLETE], passed);
+    printf("%s: %s each of %ld commands: %d times unreadable, %d times the old card, %d times complete, %d times \"ready\"\n",
+           erase_names[erase], lie ? "a lie about" : "power cut at", whole, counts[START_UNREADABLE], counts[START_OLD], counts[START_COMPLETE], passed);
     close(c.fd);
 }
 
+// Both tables say the same, and that all but the few clusters in use are free.
+static void check_tables(card_t* c, FATFS* fs) {
+    static uint8_t a[64 * 512], b[64 * 512];
+    long used = 0, differ = 0;
+    for (uint32_t at = 0, n; at < fs->fsize; at += n) {
+        n = fs->fsize - at < 64 ? fs->fsize - at : 64;
+        card_read(c, a, fs->fatbase + at, n);
+        card_read(c, b, fs->fatbase + at + (fs->n_fats > 1 ? fs->fsize : 0), n);
+        differ += memcmp(a, b, n * 512) != 0;
+        for (uint32_t i = 0; i < n * 128; i++)
+            used += rd32(a + i * 4) != 0;
+    }
+    CHECK(differ == 0, "the two tables differ");
+    CHECK(used == 2 + 3 + (long)((strlen(settings) + fs->csize * 512 - 1) / (fs->csize * 512)), "%ld entries in use", used);
+}
+
+// Each way of erasing, on a card full of junk.
+static void test_ways(const char* dir) {
+    for (int way = 0; way < ERASE_WAYS; way++) {
+        card_t c = card_new(dir, "way.img", 15523840);
+        c.erase = (erase_t)way;
+        dirty(&c);
+        FATFS fs;
+        CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK && next_start(&c, &fs) == START_COMPLETE, "%s", erase_names[way]);
+        CHECK((strcmp(report.zeros, "erased") == 0) == (way == ERASE_TO_0), "%s: zeros %s", erase_names[way], report.zeros);
+        check_tables(&c, &fs);
+        uint8_t zeros[512];
+        for (uint32_t at = 0; at < fs.csize; at++) { // the first folder: three names, then nothing
+            card_read(&c, zeros, fs.database + at, 1);
+            for (int i = at == 0 ? 8 * 32 : 0; i < 512; i++)
+                if (zeros[i] != 0) { CHECK(false, "%s: junk in the first folder", erase_names[way]); at = fs.csize; break; }
+        }
+        stop();
+        printf("%-24s zeros %s: %u writes, %.2f MB, %.2f MB skipped\n", erase_names[way], report.zeros,
+               (unsigned)report.writes, report.written * 512 / 1e6, report.skipped * 512 / 1e6);
+        close(c.fd);
+    }
+}
+
 // The same lies on a card full of junk, where every kept sector is a wrong one: none may pass.
-static void test_lies_on_junk(const char* dir) {
+static void fill(card_t* c, bool junk) {
+    if (junk) {
+        dirty(c);
+        return;
+    }
+    int cut = ftruncate(c->fd, 0) | ftruncate(c->fd, (off_t)c->sectors * 512);
+    assert(cut == 0);
+    c->writes = 0;
+}
+
+static void test_lies_on_junk(const char* dir, erase_t erase, bool junk) {
     card_t c = card_new(dir, "junk.img", 400000);
-    dirty(&c);
+    c.erase = erase;
+    fill(&c, junk);
     CHECK(format(&c, sizeof(work)) == CARD_FORMAT_OK, "the whole run on junk");
     long whole = c.writes;
+    int passed = 0;
     for (long i = PROBE_WRITES + 1; i <= whole; i++) {
-        dirty(&c);
+        fill(&c, junk);
         c.lie_at = i;
         card_format_result_t result = format(&c, sizeof(work));
         c.lie_at = 0;
         FATFS fs;
-        CHECK(result == CARD_FORMAT_VERIFY && next_start(&c, &fs) == START_UNREADABLE, "lie at %ld of %ld on junk: result %d", i, whole, result);
+        // A lie about the erase itself is found, and the zeros are written. On an empty card one about a write of
+        // zeros is no harm. What passes must be right in every entry of the tables.
+        start_t start = next_start(&c, &fs);
+        bool ok = result == CARD_FORMAT_VERIFY ? start == START_UNREADABLE : result == CARD_FORMAT_OK && start == START_COMPLETE;
+        if (junk && result == CARD_FORMAT_OK) ok = ok && erase == ERASE_TO_0 && strcmp(report.zeros, "erased") != 0;
+        CHECK(ok, "%s, %s: lie at %ld of %ld: result %d, start %d", erase_names[erase], junk ? "junk" : "empty", i, whole, result, start);
+        passed += result == CARD_FORMAT_OK;
+        if (result == CARD_FORMAT_OK) check_tables(&c, &fs);
         stop();
     }
-    printf("a lie about each of %ld writes on a card full of junk: each found\n", whole - PROBE_WRITES);
+    printf("%s: a lie about each of %ld commands on a card %s: %d did no harm, the others found\n", erase_names[erase], whole - PROBE_WRITES, junk ? "full of junk" : "that is empty", passed);
     close(c.fd);
 }
 
@@ -296,7 +381,8 @@ int main(int argc, char** argv) {
         { "1tb.img", 1953525168, 65536 },
     };
     for (size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++)
-        test_size(argv[1], cards[i].name, cards[i].sectors, cards[i].cluster);
+        for (int erase = ERASE_NONE; erase <= ERASE_TO_0; erase++)
+            test_size(argv[1], cards[i].name, cards[i].sectors, cards[i].cluster, (erase_t)erase);
 
     FATFS fs;
     card_t c = card_new(argv[1], "dirty.img", 15523840);
@@ -324,9 +410,15 @@ int main(int argc, char** argv) {
     close(c.fd);
 
     test_false_size(argv[1]);
-    test_every_write(argv[1], false);
-    test_every_write(argv[1], true);
-    test_lies_on_junk(argv[1]);
+    test_ways(argv[1]);
+    for (int way = 0; way < ERASE_WAYS; way++) {
+        test_every_write(argv[1], false, (erase_t)way);
+        if (way <= ERASE_TO_0) {
+            test_every_write(argv[1], true, (erase_t)way);
+            test_lies_on_junk(argv[1], (erase_t)way, true);
+            test_lies_on_junk(argv[1], (erase_t)way, false);
+        }
+    }
     printf("%s: %d problems\n", problems ? "FAILED" : "OK", problems);
     return problems != 0;
 }
