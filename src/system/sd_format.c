@@ -19,9 +19,9 @@
 static const char* TAG = "sd_format";
 
 // Above the idle priority, on the network's core, below all of its tasks. The SD driver waits for an interrupt
-// several times for every 512 bytes, and a task of the idle priority goes on after one only at the next tick:
-// ESP-IDF's idle task does not yield to its equals (configIDLE_SHOULD_YIELD 0). Up to 10 ms each, minutes
-// for a card's tables.
+// at every 512 bytes, and a task of the idle priority goes on after it only at the next tick or the one after:
+// ESP-IDF's idle task does not yield to its equals (configIDLE_SHOULD_YIELD 0). On a device that was 28 ms for
+// 512 bytes written and read back, minutes for a card's tables.
 #define FORMAT_PRIORITY (tskIDLE_PRIORITY + 1)
 
 enum {
