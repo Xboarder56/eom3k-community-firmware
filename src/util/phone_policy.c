@@ -61,8 +61,14 @@ uint8_t phone_policy_after_encryption(const phone_gate_in_t* in) {
     if (in->had_bond && in->on_list) return PHONE_LINK_ALLOWED;
     // A new pairing that came out with a listed phone's identity: another device claims it.
     if (!in->had_bond && in->on_list) return PHONE_LINK_REFUSED;
-    if (!in->had_bond && in->window_open && !in->other_waiting) return PHONE_LINK_WAITING;
+    // Not on the list: a new pairing, or an old bond that nobody allowed. Its key is right, but it gives no
+    // rights: only the click of the knob does.
+    if (in->window_open && !in->other_waiting) return PHONE_LINK_WAITING;
     return PHONE_LINK_REFUSED;
+}
+
+bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list) {
+    return window_open && !on_list;
 }
 
 bool phone_policy_delete_bond(bool created_here, bool allowed_here) {

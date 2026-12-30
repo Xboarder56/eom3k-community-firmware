@@ -1187,7 +1187,11 @@ static void _gate_check(void) {
         portEXIT_CRITICAL(&_mux);
         _set_link_state(PHONE_LINK_WAITING);
     } else {
-        ESP_LOGW(TAG, "Phone not allowed");
+        ESP_LOGW(
+            TAG, "Phone not allowed: encrypted %d, key %u, bonded %d, stored %d, new %d, secure %d, old bond %d, "
+            "on the list %d, Pair a Phone open %d", d.sec_state.encrypted, (unsigned)d.sec_state.key_size,
+            d.sec_state.bonded, stored, created, in.sc, _had_bond, in.on_list, window
+        );
         _refuse(PHONE_PAIR_FAILED);
     }
 }
@@ -1349,12 +1353,25 @@ static int _gap_event(struct ble_gap_event* event, void* arg) {
         }
         return 0;
 
-    case BLE_GAP_EVENT_REPEAT_PAIRING:
-        // Always keep the existing bond (13.2 rule 4).
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        struct ble_gap_conn_desc d;
+        bool found = event->repeat_pairing.conn_handle == _conn && ble_gap_conn_find(_conn, &d) == 0;
+        portENTER_CRITICAL(&_mux);
+        bool window = _window;
+        portEXIT_CRITICAL(&_mux);
+        if (found && phone_policy_repeat_pairing_ok(window, _on_list(&d.peer_id_addr)) &&
+            ble_store_util_delete_peer(&d.peer_id_addr) == 0) {
+            // An old bond that nobody allowed: the phone has lost its key, so it pairs as a new one.
+            ESP_LOGI(TAG, "Replacing an old bond that is not on the list");
+            _had_bond = false;
+            return BLE_GAP_REPEAT_PAIRING_RETRY;
+        }
+        // Else always keep the existing bond (13.2 rule 4).
         portENTER_CRITICAL(&_mux);
         if (_window && _pair_state == PHONE_PAIR_WAITING) _pair_state = PHONE_PAIR_ALREADY;
         portEXIT_CRITICAL(&_mux);
         return BLE_GAP_REPEAT_PAIRING_IGNORE;
+    }
 
     case BLE_GAP_EVENT_MTU:
         if (event->mtu.conn_handle == _conn) _mtu = event->mtu.value;

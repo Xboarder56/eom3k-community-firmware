@@ -598,11 +598,15 @@ void test_phone_gate_after_encryption(void) {
     fresh.other_waiting = true;
     TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&fresh));
 
-    // An old bond that is not a phone's (a toy's address), window open or not.
-    phone_gate_in_t toy = ok;
-    toy.on_list = false;
-    toy.window_open = true;
-    TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&toy));
+    // An old bond that is on no list gives no rights: refused, and with the window open asked about like a
+    // new one. (It was refused then too: a computer whose bond was left over could never pair again.)
+    phone_gate_in_t left_over = ok;
+    left_over.on_list = false;
+    TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&left_over));
+    left_over.window_open = true;
+    TEST_ASSERT_EQUAL(PHONE_LINK_WAITING, phone_policy_after_encryption(&left_over));
+    left_over.other_waiting = true;
+    TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&left_over));
 
     // Weak links are refused whatever the list says.
     phone_gate_in_t weak = ok;
@@ -617,6 +621,14 @@ void test_phone_gate_after_encryption(void) {
     weak = ok;
     weak.encrypted = false;
     TEST_ASSERT_EQUAL(PHONE_LINK_REFUSED, phone_policy_after_encryption(&weak));
+}
+
+void test_phone_gate_repeat_pairing(void) {
+    // An old bond may be replaced only with Pair a Phone open, and never a listed phone's.
+    TEST_ASSERT_TRUE(phone_policy_repeat_pairing_ok(true, false));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, false));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(true, true));
+    TEST_ASSERT_FALSE(phone_policy_repeat_pairing_ok(false, true));
 }
 
 void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void) {

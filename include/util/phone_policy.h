@@ -100,6 +100,12 @@ typedef struct {
     bool other_waiting; // another phone already waits for its click
 } phone_gate_in_t;
 
+/**
+ * A device with a bond asks to pair anew (its system has forgotten the key): may the old bond go? Only with
+ * Pair a Phone open, and never a listed phone's.
+ */
+bool phone_policy_repeat_pairing_ok(bool window_open, bool on_list);
+
 /** The deferred check after ENC_CHANGE: PHONE_LINK_ALLOWED, _WAITING or _REFUSED. */
 uint8_t phone_policy_after_encryption(const phone_gate_in_t* in);
 

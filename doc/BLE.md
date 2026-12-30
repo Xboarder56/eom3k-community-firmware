@@ -614,8 +614,10 @@ All of these are required, on both builds:
    `had_bond` = a bond exists for that address (`ble_store_read_peer_sec`).
 3. **Security timer:** a link not encrypted 10 s after connecting is closed (`0x13`); while the
    window is open, when the window closes.
-4. **`BLE_GAP_EVENT_REPEAT_PAIRING`** on the phone link: always return
-   `BLE_GAP_REPEAT_PAIRING_IGNORE`, window open or not; the existing bond stays. Anyone can send a
+4. **`BLE_GAP_EVENT_REPEAT_PAIRING`** on the phone link: for an identity on the phone list, and with the
+   window closed, always return `BLE_GAP_REPEAT_PAIRING_IGNORE`; the existing bond stays. (With the window open a
+   bond that is on no list is deleted and the pairing goes on as a new one: it gave no rights, and without this
+   a computer whose own system had forgotten the EOM could never pair again.) Anyone can send a
    Pairing Request with a paired phone's (or a toy's) address; replacing the bond would delete the
    real phone's key and, after a refused "Allow?", could leave the stranger's key under an address
    on the list. A phone that lost its key is removed with Forget on the device first, then paired
@@ -634,8 +636,9 @@ All of these are required, on both builds:
    - `had_bond`, and the identity is on the list: **link state 0**;
    - `had_bond` false and the identity is on the list: **link state 2**. The pairing handed out
      a listed phone's identity: another device claims it. Never asked about, window open or not;
-   - otherwise, if this connection created the bond (rule 8 saw it written), the window is open
-     and no other phone is waiting: **link state 1**, show "Allow this phone?";
+   - otherwise, if this connection created the bond (rule 8 saw it written) or the identity had one that is
+     on no list, the window is open and no other phone is waiting: **link state 1**, show "Allow this phone?".
+     A left-over bond proves the same device, but only the knob allows it;
    - otherwise: **link state 2**, disconnect.
 
    In the `DISCONNECT` handler delete the bond **if this connection created it and the phone was
