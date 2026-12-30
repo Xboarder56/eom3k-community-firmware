@@ -43,6 +43,11 @@ void test_card_format_plan_by_size(void) {
         TEST_ASSERT_EQUAL_UINT32(cards[i].cluster, plan.cluster_bytes);
         uint32_t clusters = (cards[i].sectors - 2 * plan.align_sectors) / (plan.cluster_bytes / 512);
         TEST_ASSERT_TRUE(clusters > 65525 && clusters < 0x0FFFFFF5);
+        // What is erased holds two tables and four clusters, behind the partition's first sectors.
+        uint32_t area = card_format_area(cards[i].sectors, &plan, 2);
+        uint32_t tables = 2 * (cards[i].sectors / (plan.cluster_bytes / 512) / 128 + 1);
+        TEST_ASSERT_TRUE(area >= plan.align_sectors + tables + 4 * (plan.cluster_bytes / 512));
+        TEST_ASSERT_TRUE(area <= cards[i].sectors);
     }
     card_format_plan_t plan;
     TEST_ASSERT_FALSE(card_format_plan(0, &plan));

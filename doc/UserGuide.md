@@ -988,9 +988,8 @@ on the card, recordings and plugins included.** The settings the device is using
    files are erased too.
 2. In manual mode, with the motor off and no recording, choose Main Menu > Format SD Card.
 3. Turn the knob to **ERASE** and press OK. CANCEL is chosen at first, and waiting erases nothing.
-4. Leave the power on until the device has restarted by itself. This should take about 10 seconds for 8 GB, up to half a
-   minute for 32 or 64 GB and up to a minute for 128 GB; a slow card, or little free memory, takes
-   longer. (Estimated from the code, not measured.)
+4. Leave the power on until the device has restarted by itself. This should take a few seconds; cards without a
+   quick erase take longer.
 
 - Toys are disconnected first, and the motor cannot start while it formats. The web page and apps get
   nothing done meanwhile.

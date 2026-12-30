@@ -54,6 +54,12 @@ bool card_format_plan(uint32_t sectors, card_format_plan_t* plan);
 /** What formatting writes, in sectors, near enough for a progress bar. `tables`: how many copies of the FAT. */
 uint32_t card_format_work(uint32_t sectors, const card_format_plan_t* plan, unsigned tables);
 
+/**
+ * The first sector behind all that formatting writes: the tables, the first folder and those made in it, and
+ * the settings. Rounded up, never beyond the card.
+ */
+uint32_t card_format_area(uint32_t sectors, const card_format_plan_t* plan, unsigned tables);
+
 /** 0 to 99: 100 is only what card_format_fat() returns with. */
 uint8_t card_format_percent(uint32_t done, uint32_t work);
 

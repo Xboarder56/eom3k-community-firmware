@@ -9,7 +9,7 @@ extern "C" {
 #include <stdint.h>
 
 /**
- * Formats the SD card, on a task of its own ("SDFORMAT", idle priority, made for it). The page is in
+ * Formats the SD card, on a task of its own ("SDFORMAT", made for it). The page is in
  * menus/sd_format_menu.c, the formatting in system/card_format_fat.h.
  *
  * The HAL mounts the card once, at power-on, and has no call for this. So its call to ESP-IDF's

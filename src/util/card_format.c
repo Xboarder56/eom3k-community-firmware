@@ -35,6 +35,12 @@ uint32_t card_format_work(uint32_t sectors, const card_format_plan_t* plan, unsi
     return tables * table + 4 * cluster_sectors + 300;             // the folders, and the rest
 }
 
+uint32_t card_format_area(uint32_t sectors, const card_format_plan_t* plan, unsigned tables) {
+    uint32_t end = plan->align_sectors + card_format_work(sectors, plan, tables);
+    end = (end + plan->align_sectors - 1) / plan->align_sectors * plan->align_sectors;
+    return end < sectors ? end : sectors;
+}
+
 uint8_t card_format_percent(uint32_t done, uint32_t work) {
     if (work == 0) return 0;
     uint64_t percent = (uint64_t)done * 100 / work;
