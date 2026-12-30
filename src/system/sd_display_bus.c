@@ -29,6 +29,8 @@ static volatile bool screen_waits = false;
 static StaticSemaphore_t writing_buffer;
 static SemaphoreHandle_t writing = NULL;
 static volatile TaskHandle_t writer = NULL;
+// The only task whose commands reach the card, or NULL: all do (sd_display_bus_only_me).
+static volatile TaskHandle_t only = NULL;
 // How many wait for the card or for the writer just now (sd_display_bus_hurry).
 static int hurried = 0;
 // The writer pauses, and the screen has had its turn meanwhile. And the end of the last pause.
@@ -40,6 +42,7 @@ static volatile TickType_t works_since = 0;
 static volatile TickType_t slow_at = (TickType_t)-SLOW_FOR_TICKS;
 
 static bool _slow_card(void) {
+    if (only != NULL) return false; // no recording runs beside it
     return xTaskGetTickCount() - slow_at < SLOW_FOR_TICKS;
 }
 
@@ -88,6 +91,19 @@ void sd_display_bus_writing(bool begins) {
     writer = xTaskGetCurrentTaskHandle();
 }
 
+void sd_display_bus_only_me(bool begins) {
+    if (lock == NULL) return;
+    // Under the lock: a command of another task that is on its way ends first.
+    xSemaphoreTake(lock, portMAX_DELAY);
+    only = begins ? xTaskGetCurrentTaskHandle() : NULL;
+    xSemaphoreGive(lock);
+}
+
+static bool _shut_out(void) {
+    TaskHandle_t one = only;
+    return one != NULL && one != xTaskGetCurrentTaskHandle();
+}
+
 void sd_display_bus_hurry(bool begins) {
     __atomic_add_fetch(&hurried, begins ? 1 : -1, __ATOMIC_ACQ_REL);
 }
@@ -95,6 +111,7 @@ void sd_display_bus_hurry(bool begins) {
 // Nobody waits for what this task does: no client, no restart and no other writer, and no task of a higher
 // priority for a lock it holds, such as the file system's (that task lends it its priority until then).
 static bool _nobody_waits(void) {
+    if (only != NULL) return true;
     return __atomic_load_n(&hurried, __ATOMIC_ACQUIRE) == 0 &&
            uxTaskPriorityGet(NULL) == tskIDLE_PRIORITY;
 }
@@ -122,7 +139,12 @@ esp_err_t __wrap_sdspi_host_do_transaction(sdspi_dev_handle_t handle, sdmmc_comm
     // The card's own start, in eom_hal_init().
     if (lock == NULL) return __real_sdspi_host_do_transaction(handle, command);
 
+    if (_shut_out()) return ESP_ERR_INVALID_STATE; // without waiting for the lock
     xSemaphoreTake(lock, portMAX_DELAY);
+    if (_shut_out()) {
+        xSemaphoreGive(lock);
+        return ESP_ERR_INVALID_STATE;
+    }
     TickType_t began = xTaskGetTickCount();
     esp_err_t err = __real_sdspi_host_do_transaction(handle, command);
     TickType_t now = xTaskGetTickCount();

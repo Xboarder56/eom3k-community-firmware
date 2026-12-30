@@ -35,6 +35,7 @@ WEAK void orgasm_control_start_recording(void) { host_recording = true; }
 WEAK void orgasm_control_stop_recording(void) { host_recording = false; }
 WEAK bool orgasm_control_is_recording(void) { return host_recording; }
 WEAK bool data_logger_is_recording(void) { return host_recording; }
+WEAK bool data_logger_file_open(void) { return host_recording; }
 WEAK void data_logger_start_recording(void) { host_recording = true; }
 WEAK void data_logger_stop_recording(void) { host_recording = false; }
 WEAK bool update_mode_enter(void) { host_wait(); return true; }

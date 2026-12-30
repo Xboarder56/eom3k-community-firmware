@@ -164,6 +164,7 @@ On this page: [what acts differently](#compatibility-with-stock) (read this firs
 * *2.1.3* A Bluetooth toy no longer misses its last speed (such as stop) when the Bluetooth stack
   is briefly busy, a toy with two motors (Lovense Edge, Nora, Max) no longer keeps one running after STOP,
   and changing a plugin's settings while it runs can no longer crash the device.
+* *2.1.3* Format SD Card in the Main Menu prepares a card, also one that the device cannot read (not yet tried on a device).
 * *2.1.3* The screen says when the SD card cannot be used or a setting could not be saved.
 * *2.1.3* A broken update feed or an oversized WebSocket message can no longer halt the device or
   use up its memory.

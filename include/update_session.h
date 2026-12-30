@@ -17,6 +17,7 @@ typedef enum {
     UPDATE_BY_NOBODY = 0,
     UPDATE_BY_MENU,
     UPDATE_BY_WEB,
+    UPDATE_BY_FORMAT, // no update: Format SD Card (menus/sd_format_menu.c), which needs the same quiet
 } update_session_owner_t;
 
 typedef enum {

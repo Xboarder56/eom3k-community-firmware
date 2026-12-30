@@ -52,8 +52,8 @@ void menu_toast_bluetooth_start_failed(void) {
     }
 }
 
-bool menu_prepare_update(bool (*refuse)(void)) {
-    switch (update_session_prepare(UPDATE_BY_MENU, refuse)) {
+bool menu_prepare_update(update_session_owner_t who, bool (*refuse)(void)) {
+    switch (update_session_prepare(who, refuse)) {
     case UPDATE_PREPARED: return true;
     case UPDATE_ACCESSORY_NO_ANSWER:
         ui_toast("%s", _("No accessory answer.\nUnplugged? Retry,\nor BACK to resume."));

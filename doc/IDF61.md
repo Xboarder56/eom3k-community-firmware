@@ -109,7 +109,7 @@ The ESP32 has two cores. The control side has core 1, the radios and the network
 | 1 | `MAIN` (1): the control loop, the buttons and the knob, the screen and the menus. `PLUGIN` (0, the idle priority): the handlers of a toy's plugin, and the toys' writes | `src/main.c`, `CONTROL_CORE` |
 | 0 | `httpd` (5): the web server, which runs the WebSocket commands. `PHONE` (5): Bluetooth Remote's commands while no web server runs. `ws_restart` (2) | `src/system/http_server.c`, `src/system/phone_link.c`, `src/api/system.c` |
 | 0 | ESP-IDF's own: Wi-Fi (23), the Bluetooth controller (23) and host (21), `esp_timer` (22: the motor's pulse edges, the motor watchdog, the Wi-Fi retry), the event loop (20), mDNS (1), the start-up task (1) | the build's settings; the event loop in ESP-IDF's code |
-| either | lwIP's task (18), as in every release: it runs for a fraction of a millisecond at a time. The helpers of the idle priority, which never interrupt the main task: the recording's writer, the settings saver, the SD writer, a plugin's HTTP request, `serialCmd` | |
+| either | lwIP's task (18), as in every release: it runs for a fraction of a millisecond at a time. The helpers of the idle priority, which never interrupt the main task: the recording's writer, the settings saver, the SD writer, Format SD Card, a plugin's HTTP request, `serialCmd` | |
 
 **Why this is written down.** A task that names no core is placed by the scheduler, and ESP-IDF 4.4 and 6.x
 do that differently. 4.4 started the main task on core 1, which was idle. 6.x starts a new task on the core

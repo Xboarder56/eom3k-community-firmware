@@ -1,0 +1,17 @@
+/* The settings of the firmware's build that FatFs reads (sdkconfig.defaults, sdkconfig.idf61). */
+#pragma once
+#define CONFIG_FATFS_CODEPAGE 437
+#define CONFIG_FATFS_VOLUME_COUNT 2
+#define CONFIG_FATFS_LFN_HEAP 1
+#define CONFIG_FATFS_MAX_LFN 255
+#define CONFIG_FATFS_API_ENCODING_ANSI_OEM 1
+#define CONFIG_FATFS_FS_LOCK 0
+#define CONFIG_FATFS_TIMEOUT_MS 10000
+#define CONFIG_FATFS_PER_FILE_CACHE 1
+#define CONFIG_FATFS_USE_FASTSEEK 0
+#define CONFIG_FATFS_USE_LABEL 0
+#define CONFIG_WL_SECTOR_SIZE 512
+#ifndef IDF_4
+#define CONFIG_FATFS_USE_DYN_BUFFERS 1
+#define CONFIG_FATFS_USE_STRFUNC_NONE 1
+#endif

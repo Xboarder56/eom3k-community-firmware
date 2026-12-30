@@ -73,7 +73,7 @@ static void on_local_update_found(const um_update_info_t* info, void* arg) {
 }
 
 static void prepare_update(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
-    if (!menu_prepare_update(NULL)) return;
+    if (!menu_prepare_update(UPDATE_BY_MENU, NULL)) return;
     ui_menu_clear(m);
 
     um_update_status_t online_status = UM_UPDATE_NOT_CHECKED;

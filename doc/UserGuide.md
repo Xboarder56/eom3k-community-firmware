@@ -23,6 +23,7 @@ Not everything 2.1.3 brings was tried on a device:
 | connect a Bluetooth toy or a wired accessory | [Bluetooth accessories](#bluetooth-accessories) |
 | use a phone or computer as a remote, without Wi-Fi | [Bluetooth Remote](#bluetooth-remote-experimental) |
 | install, update or set up a plugin | [Plugins](#plugins) |
+| prepare a new SD card | [Formatting the SD card](#format-sd-card) |
 | dim the screen or change the language | [Screen, language and denial count](#screen-language-and-denial-count) |
 | look up one setting, with its range and default | [Configuration.md](Configuration.md) |
 | report a problem | [Reporting a problem](#reporting-a-problem) |
@@ -102,7 +103,7 @@ or accessory was driving. A single missed reading changes nothing: the last good
 could not read it. Your settings are on the card, so it runs with
 the default ones: check the Arousal Limit (600 by default) and Motor Max Speed before you start. Changes
 are lost at the next restart. The card is looked for only at the start: put it in, then switch the device
-off and on.
+off and on. A new card that it cannot read can be [formatted in the device](#format-sd-card).
 
 **"Not saved: check the SD card."** (since 2.1.3) A changed setting could not be written to the card: it
 was pulled out, is full or is failing. The new value is in use until the next restart. After putting a
@@ -974,6 +975,35 @@ screen is written: Decimal (the default), 8-Bit (three digits, 000 to 255, then 
 Dimming lowers the panel's contrast, its pre-charge time and its drive voltage together: the
 contrast alone, as before 2.1.1, made the screen only slightly darker, hard to tell apart
 from lit.
+
+<a name="format-sd-card"></a>
+
+## Formatting the SD card
+
+Since 2.1.3 (not tried on a device). Main Menu > **Format SD Card** prepares a card for the device, also
+one that it cannot read: new cards of 64 GB and more are exFAT, which the device does not know. **It erases everything
+on the card, recordings and plugins included.** The settings the device is using are kept.
+
+1. Copy what you want to keep to a computer. Certificates (`cert.pem`, `key.pem`), language files and firmware
+   files are erased too.
+2. In manual mode, with the motor off and no recording, choose Main Menu > Format SD Card.
+3. Turn the knob to **ERASE** and press OK. CANCEL is chosen at first, and waiting erases nothing.
+4. Leave the power on until the device has restarted by itself. This should take a few seconds for 8 GB, up to half a
+   minute for 32 or 64 GB and up to a minute for 128 GB; a slow card, or little free memory, takes
+   longer. (Estimated from the code, not measured.)
+
+- Toys are disconnected first, and the motor cannot start while it formats. The web page and apps get
+  nothing done meanwhile.
+- If the device had started without a usable card, the settings it is using are the default ones, and those are
+  what it writes to the new card.
+- **If the power goes while it formats, your settings are lost with the card's old content.** The device then starts with
+  "No usable SD card: default settings.": format again, and set the Arousal Limit and Motor Max Speed before a session.
+- If formatting fails, the settings are still in memory: RETRY tries again, also with another card, which is
+  erased too. RESTART goes on with the default settings.
+- "SD card is gone: put it in and restart.": the card was changed while the device was on. Restart, then
+  format.
+- The card gets one FAT32 partition, whatever its size, with clusters of 32 KB (64 KB from 32 GiB on, less under 3 GB).
+  Cards under about 50 MB or over 1 TB cannot be used. It can only be done at the device, not from the web page or an app.
 
 ## Settings only in config.json
 

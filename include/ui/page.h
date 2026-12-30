@@ -71,6 +71,8 @@ extern const ui_page_t PAGE_PAIR_PHONE;
 // Networking > WiFi Setup, and its offer at the first start (menus/wifi_setup_menu.c).
 extern const ui_page_t PAGE_WIFI_SETUP;
 extern const ui_page_t PAGE_WIFI_SETUP_OFFER;
+// Main Menu > Format SD Card (menus/sd_format_menu.c).
+extern const ui_page_t PAGE_SD_FORMAT;
 extern const ui_page_t SPLASH_PAGE;
 
 #ifdef __cplusplus

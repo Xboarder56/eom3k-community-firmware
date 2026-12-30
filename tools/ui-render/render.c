@@ -1791,6 +1791,72 @@ static void dump_wifi_frames(const char* dir) {
 static void check_wifi_setup(void) {}
 static void dump_wifi_frames(const char* dir) {}
 #endif
+/* Main Menu > Format SD Card: when it is refused, that no double click and no waiting erases, and its pages. */
+#include "system/sd_format.h"
+extern sd_format_view_t host_card, host_format;
+extern int host_format_starts, host_restarts;
+#define SDF "format-sd-card", "Format SD Card"
+static bool format_page_open(void) { return uitest_current_page() == &PAGE_SD_FORMAT; }
+static void format_reset(void) { reset_device(); open_main_screen(); host_format_starts = host_restarts = 0; memset(&host_format, 0, sizeof host_format); }
+static void format_ask(void) { /* up to the question */
+    format_reset(); press_row("Format SD Card"); host_format = host_card; run_ms(100);
+    if (!format_page_open()) PROBLEM("Format SD Card: no page");
+}
+static void check_sd_format(void) {
+    static const struct { const char* what; int mode, motor; bool recording; const char* says; } no[] = {
+        { "in automatic mode", 1, 0, false, "Stop the motor" }, { "with the motor on", 0, 90, false, "Stop the motor" },
+        { "during a recording", 0, 0, true, "Stop the recording" },
+    };
+    for (size_t i = 0; i < sizeof no / sizeof no[0]; i++) {
+        format_reset(); host_mode = no[i].mode; host_motor = no[i].motor; host_recording = no[i].recording;
+        keep_message = true; press_row("Format SD Card"); keep_message = false;
+        const char* says = ui_toast_is_active() ? ui_toast_get_str() : "";
+        if (format_page_open() || !strstr(says, no[i].says)) PROBLEM("Format SD Card %s: says \"%s\"", no[i].what, says);
+        shot(SDF, "Refused %s", no[i].what);
+    }
+    /* the double click: OK on the row, OK again on the page */
+    format_ask(); shot(SDF, "The question: CANCEL is chosen");
+    click(EOM_HAL_BUTTON_OK);
+    if (host_format_starts || format_page_open()) PROBLEM("Format SD Card: a double click does not cancel");
+    /* a push that began before the question stood */
+    format_reset(); press_row("Format SD Card"); shot(SDF, "Looking for the card");
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_DOWN); run_ms(50); host_format = host_card; run_ms(50); turn(1);
+    host_button_cb(EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_PRESS); run_ms(50);
+    if (host_format_starts || !format_page_open()) PROBLEM("Format SD Card: a push from before the question counts");
+    /* waiting, the other buttons and holding OK erase nothing */
+    run_ms(600000); hold(EOM_HAL_BUTTON_OK); click(EOM_HAL_BUTTON_MID); click(EOM_HAL_BUTTON_MENU);
+    if (host_format_starts || host_motor) PROBLEM("Format SD Card: waiting or another button erases, or the knob sets the motor");
+    turn(-1); click(EOM_HAL_BUTTON_OK);
+    if (host_format_starts || format_page_open()) PROBLEM("Format SD Card: back to CANCEL does not cancel");
+    format_ask(); turn(1); click(EOM_HAL_BUTTON_BACK);
+    if (host_format_starts || format_page_open()) PROBLEM("Format SD Card: BACK does not cancel");
+    /* a client starts a session while the question stands */
+    format_ask(); turn(1); host_mode = 1; run_ms(50);
+    if (format_page_open() || host_format_starts) PROBLEM("Format SD Card: the question stays during a session");
+    /* no card */
+    static const sd_format_why_t whys[] = { SD_FORMAT_NO_CARD, SD_FORMAT_CARD_GONE, SD_FORMAT_BAD_SIZE, SD_FORMAT_NO_MEMORY };
+    for (size_t i = 0; i < sizeof whys / sizeof whys[0]; i++) {
+        format_reset(); press_row("Format SD Card"); host_format = (sd_format_view_t){ .state = SD_FORMAT_REFUSED, .why = whys[i] }; run_ms(50);
+        if (format_page_open() || !ui_toast_is_active()) PROBLEM("Format SD Card: no word on why not (%d)", whys[i]);
+        shot(SDF, "Not possible (%d)", (int)whys[i]);
+    }
+    /* and the whole way, with a toy connected */
+    format_ask(); host_bt_linked = true; turn(1); shot(SDF, "The question: ERASE is chosen"); click(EOM_HAL_BUTTON_OK);
+    if (host_format_starts != 1 || !format_page_open() || host_bt_linked) PROBLEM("Format SD Card: ERASE does not begin, or the toy is still connected");
+    host_format.percent = 37; run_ms(50); shot(SDF, "Formatting");
+    static const eom_hal_button_t all[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) click(all[i]);
+    if (host_format_starts != 1 || !format_page_open() || host_restarts) PROBLEM("Format SD Card: a button does something while it formats");
+    host_format = (sd_format_view_t){ .state = SD_FORMAT_FAILED }; run_ms(50); shot(SDF, "Failed");
+    click(EOM_HAL_BUTTON_OK);
+    if (host_format_starts != 2 || !format_page_open()) PROBLEM("Format SD Card: RETRY does not try again");
+    host_format = (sd_format_view_t){ .state = SD_FORMAT_FAILED }; run_ms(50); click(EOM_HAL_BUTTON_BACK);
+    if (!host_restarts) PROBLEM("Format SD Card: RESTART does not restart");
+    host_restarts = 0; ui_toast_clear(); host_format = (sd_format_view_t){ .state = SD_FORMAT_DONE }; pass();
+    if (!host_restarts) PROBLEM("Format SD Card: no restart at the end");
+    shot(SDF, "Done");
+    ui_toast_clear(); format_reset(); update_session_end(UPDATE_BY_FORMAT);
+}
 static void on_alarm(int s) { fprintf(stderr, "ui-render: timed out\n"); _exit(3); }
 
 int main(int argc, char** argv) {
@@ -1856,6 +1922,7 @@ int main(int argc, char** argv) {
         check_paired_phones();
         check_wifi_setup();
         if (getenv("UIRENDER_WIFI_FRAMES")) dump_wifi_frames(getenv("UIRENDER_WIFI_FRAMES"));
+        check_sd_format();
         check_port_scan();
         check_update_messages();
         check_beta_updates();

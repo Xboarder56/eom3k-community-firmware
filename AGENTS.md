@@ -44,6 +44,7 @@ python3 web/ui/build_page.py --out /tmp/ui     # the page; fails over its size b
 node web/ui/tests/build_test.js && node web/ui/tests/ble_proto_test.js
 PLAYWRIGHT=<playwright package> PYTHON=<python with websockets> node web/ui/tests/page_test.js
 #   the same for live_test, phone_test, store_test, update_test, ble_page_test and web/start/test.js
+tools/sd-format-test/run.sh                    # Format SD Card on card images; cc and an installed ESP-IDF, not in CI
 tools/ui-render/build.sh --check               # every device menu drawn and pressed (cc; submodules, or --deps DIR)
 python3 web/ui/dev/fixtures/make_fixture.py --check     # cc and the submodules
 python3 tools/replay/test_replay.py; python3 tools/replay/test_pages.py   # cc, a git checkout with its tags

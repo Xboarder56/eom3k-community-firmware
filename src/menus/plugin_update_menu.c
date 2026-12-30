@@ -265,7 +265,7 @@ void plugin_update_menu_select(
         ui_toast("%s", _("No Wi-Fi."));
         return;
     }
-    if (!menu_prepare_update(something_runs)) {
+    if (!menu_prepare_update(UPDATE_BY_MENU, something_runs)) {
         if (refusal != NULL) ui_toast("%s", refusal);
         return;
     }

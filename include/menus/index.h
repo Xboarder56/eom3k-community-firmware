@@ -26,6 +26,8 @@ extern const ui_menu_t PHONE_LINK_MENU;
 // why not. Main task.
 bool wifi_setup_menu_start(void);
 void wifi_setup_menu_on_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg);
+// Main Menu > Format SD Card (menus/sd_format_menu.c): opens its page, or says why not. Main task.
+void sd_format_menu_on_select(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg);
 extern const ui_menu_t CONNECTED_ACCESSORIES_MENU;
 extern const ui_menu_t UI_LANGUAGE_MENU;
 extern const ui_menu_t PLUGIN_SETTINGS_MENU;

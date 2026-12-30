@@ -67,6 +67,7 @@ a real session.
   device)
 - Connect Bluetooth toys and wired accessories on the web page (Device > Accessories). (wired
   accessories: not tried on a device)
+- Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card. (not tried on a device)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
   with Chrome on a Mac, not yet with an Android phone.
@@ -107,7 +108,7 @@ a real session.
   automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
-- Not tried at all: WiFi Setup and wired accessories on a device, and Bluetooth Remote on an Android phone, on Windows or
+- Not tried at all: WiFi Setup, Format SD Card and wired accessories on a device, and Bluetooth Remote on an Android phone, on Windows or
   going out of range.
 
 [Every change in full](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md). If you write apps or plugins:

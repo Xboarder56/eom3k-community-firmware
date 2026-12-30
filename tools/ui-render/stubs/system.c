@@ -1,6 +1,7 @@
 /* Settings saves, events, translations, updates: no-ops. The event names are the firmware's own. */
 #include "host.h"
 #include "system/event_manager.h"
+#include "system/sd_format.h"
 #include "update_manager.h"
 EVENTS(EVENT_DEFINE);
 /* Events go nowhere; the turns of the knob that would reach the plugins are counted. */
@@ -17,3 +18,11 @@ WEAK const char* _(const char* s) { return s; }
 /* No update is ever found, unless render.c says otherwise. */
 int host_online_update = UM_UPDATE_NOT_AVAILABLE;
 WEAK um_update_status_t update_manager_check_online_updates(void) { return (um_update_status_t)host_online_update; }
+/* Format SD Card, without the card: render.c sets what the task would say, host_card being what it finds. */
+sd_format_view_t host_card = { .state = SD_FORMAT_FOUND, .sectors = 62333952 }, host_format;
+int host_format_starts, host_restarts;
+WEAK bool sd_format_possible(void) { return true; }
+WEAK void sd_format_look(void) { host_format = (sd_format_view_t){ .state = SD_FORMAT_LOOKING }; }
+WEAK void sd_format_start(void) { host_format_starts++; host_format = (sd_format_view_t){ .state = SD_FORMAT_RUNNING, .sectors = host_card.sectors }; }
+WEAK sd_format_view_t sd_format_view(void) { return host_format; }
+WEAK void esp_restart(void) { host_restarts++; }

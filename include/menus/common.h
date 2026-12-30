@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "ui/input.h"
+#include "update_session.h"
 #include <stdbool.h>
 
 void on_config_save(int value, int final, UI_INPUT_ARG_TYPE arg);
@@ -32,10 +33,10 @@ bool menu_disconnect_accessories(void);
 // "start failed"), as far as bluetooth_manager can tell.
 void menu_toast_bluetooth_start_failed(void);
 
-// Before an update from the Update menu, of the firmware or of plugins: update_session_prepare() for
-// the menu, `refuse` as there. True if it is prepared; otherwise it has said why not, except when
-// `refuse` said no. update_session_end(UPDATE_BY_MENU) when the menu closes, in either case.
-bool menu_prepare_update(bool (*refuse)(void));
+// Before an update from the Update menu, of the firmware or of plugins, or before Format SD Card:
+// update_session_prepare() for `who`, `refuse` as there. True if it is prepared; otherwise it has said why not, except when
+// `refuse` said no. update_session_end(who) when the menu closes, in either case.
+bool menu_prepare_update(update_session_owner_t who, bool (*refuse)(void));
 
 #ifdef __cplusplus
 }

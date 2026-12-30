@@ -35,6 +35,7 @@ sdkconfig.*
 !sdkconfig.defaults
 !sdkconfig.debug
 !sdkconfig.idf61
+!tools/sd-format-test/stubs/sdkconfig.h
 .envrc
 compile_commands.json
 .idea/

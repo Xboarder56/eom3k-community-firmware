@@ -54,6 +54,15 @@ void sd_display_bus_writing(bool begins);
  */
 void sd_display_bus_hurry(bool begins);
 
+/**
+ * true: from here on only the calling task reaches the card, until it calls this with false: it formats
+ * the card (system/sd_format.h). A command of any other task fails at once and is not sent, so that nothing of
+ * the old file system is written over the new one. Call it between sd_display_bus_writing(true) and
+ * (false). The pauses for the screen are made whoever waits and however slow the card is: nobody
+ * else gets anything from it, and a screen that stands still would look like a crash.
+ */
+void sd_display_bus_only_me(bool begins);
+
 /** The screen: true if it may use the bus now; then call sd_display_bus_unlock_display(). */
 bool sd_display_bus_try_lock_for_display(void);
 void sd_display_bus_unlock_display(void);

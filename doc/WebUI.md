@@ -436,7 +436,7 @@ What is on each page, piece by piece. This part is the page's specification: rea
 
 - A device row with no setting of its own is a button to where the page does it, named for where it goes: Calibrate Limit and Set Reference open Live's Calibrate Limit (Set Reference only with Limit Scaling on), Start/Stop Recording opens Recordings, Arousal Chart opens Live, Reset Denial Count asks and resets as on Live, Connection Status and System Info open Device.
 
-- Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (**Accessories** on the Device page) are left out.
+- Plugin Settings (on the Plugins page), Check for Updates (on the Device page), Update Plugins (Browse plugins on the Plugins page), Accessory Port and Accessories (**Accessories** on the Device page) are left out. So is Format SD Card, which can only be done at the device.
 
 - **Basic** (the start) shows each section's own rows, so the Edging Menu's three settings show twice, as on the device; **Advanced** adds the submenus and "Only on this page". The search box looks in all of them from either view.
 

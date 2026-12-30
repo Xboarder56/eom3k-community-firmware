@@ -823,6 +823,7 @@ loop sleeps and then mostly waits for the card:
 | `config.json` (menus, the knob, `configSet`, plugins) | CFGSAVE |
 | Recordings | RECWRITER |
 | A plugin's settings from its menu (`/plugincfg/<name>.json`) and the MENU+BACK screenshot | SDWRITE |
+| Format SD Card (*2.1.3*), and nothing else then: commands of all other tasks to the card fail | SDFORMAT |
 
 One of these tasks at a time has a file under way. The card shares its SPI bus with the screen, and
 while a command to the card runs, the screen skips its updates (and catches up afterwards) instead of

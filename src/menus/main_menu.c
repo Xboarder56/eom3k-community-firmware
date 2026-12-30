@@ -1,6 +1,7 @@
 #include "config.h"
 #include "esp_log.h"
 #include "menus/index.h"
+#include "system/sd_format.h"
 #include "ui/menu.h"
 #include "ui/toast.h"
 #include "util/i18n.h"
@@ -63,6 +64,10 @@ static void on_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     ui_menu_add_menu(m, &NETWORKING_MENU);
     ui_menu_add_menu(m, &UPDATE_MENU);
     ui_menu_add_item(m, _("System Info"), on_info, NULL);
+    // Last: nobody comes by it on the way to something else.
+    if (sd_format_possible()) {
+        ui_menu_add_item(m, _("Format SD Card"), sd_format_menu_on_select, NULL);
+    }
 }
 
 DYNAMIC_MENU(MAIN_MENU, "Main Menu", on_open);
