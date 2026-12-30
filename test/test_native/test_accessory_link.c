@@ -229,6 +229,12 @@ static void maus_bus_free_device_scan(void) { bus.scanned = false; }
 static size_t maus_bus_scan_bus_full(maus_bus_scan_callback_t cb, void* arg) {
     TEST_ASSERT_FALSE_MESSAGE(bus.scanned, "the library adds to its old list");
     bus.scanned = true;
+    // The device's own chip answers every search.
+    for (uint8_t own = 0x2E; own <= 0x2F; own++) {
+        maus_bus_device_t chip = { .product_name = "<Unknown>" };
+        uint8_t path[2] = { own, 0 };
+        cb(&chip, path, arg);
+    }
     for (int i = 0; i < bus.plugged; i++) {
         maus_bus_device_t device;
         snprintf(device.product_name, sizeof(device.product_name), "Device %d", i);

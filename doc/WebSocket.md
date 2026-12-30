@@ -1745,8 +1745,8 @@ the device's motor, that stops.
 ### `accessoryScan`
 Since 2.1.3 (`info.features` has `accessoryPort`). Searches the accessory port, as Accessory Port does on the
 device. Not yet tried on a device. `{"action"}`: `start` or `status`; both reply like `bluetoothScan`, with `scanning`, `ended`,
-`devices` and `connection` (of `accessoryConnect`). `address` is the one on the port's bus, such as `"50"`. The list is not
-filtered: a chip that is no accessory shows as `<Unknown 0x3C - 0>`.
+`devices` and `connection` (of `accessoryConnect`). `address` is the one on the port's bus, such as `"50"`. A chip that
+is no accessory shows as `<Unknown 0x3C - 0>`; the device's own one on this bus (Sensor Sensitivity) is left out.
 
 The search is normally over in a moment, and takes about 6 seconds if the bus hangs. It holds the device up like a
 connection, and all that [`bluetoothConnect`](#bluetoothconnect) says of that goes for it too. It cannot be stopped.

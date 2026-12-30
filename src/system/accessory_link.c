@@ -235,9 +235,28 @@ static void check_registered(void) {
     free(old);
 }
 
+/**
+ * The device's own chip on the port's bus: the one that sets Sensor Sensitivity, at 0x2F or, on some boards,
+ * 0x2E. It answers every search and is no accessory.
+ */
+static bool own_chip(maus_bus_address_t path) {
+    return path != NULL && (path[0] == 0x2E || path[0] == 0x2F) && path[1] == 0;
+}
+
+typedef struct {
+    maus_bus_scan_callback_t on_result;
+    void* arg;
+} port_search_t;
+
+static void on_port_result(maus_bus_device_t* device, maus_bus_address_t path, void* arg) {
+    const port_search_t* search = arg;
+    if (!own_chip(path)) search->on_result(device, path, search->arg);
+}
+
 void accessory_link_port_search(maus_bus_scan_callback_t on_result, void* arg) {
+    port_search_t search = { on_result, arg };
     wait_begins();
-    maus_bus_scan_bus_full(on_result, arg);
+    maus_bus_scan_bus_full(on_port_result, &search);
     wait_ends();
 }
 
