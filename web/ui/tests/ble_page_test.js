@@ -146,6 +146,28 @@ async function main() {
     check('Live rate written', (await fake(page, 'log("liveWrite")')).some((e) => e.rate >= 10));
   }
 
+  // ---- this phone's name, for the device's Paired Phones ----
+  const names = async (p) => (await fake(p, 'messages()')).filter((x) => /"phoneName"/.test(x)).map((x) => JSON.parse(x).phoneName.name);
+  {
+    const want = { darwin: 'Mac', win32: 'Windows PC', linux: 'Linux PC' }[process.platform];
+    await waitFor(async () => (await fake(page, 'state()')).name, 4000);
+    const got = await names(page);
+    check('name: sent once, what this computer is', got.length === 1 && (want ? got[0] === want : !!got[0]), got);
+    await fake(page, 'dropLink()');
+    await waitFor(async () => (await names(page)).length === 2, 12000);
+    await sleep(500);
+    check('name: once more on the next connection', (await names(page)).length === 2, await names(page));
+  }
+  {
+    const o = await open({ set: { knobMs: 200, phoneName: false } });
+    await o.page.click('button.ble-connect');
+    await connected(o.page);
+    await waitFor(async () => (await fake(o.page, 'messages()')).some((x) => /"configSchema"/.test(x)), 8000);
+    await sleep(500);
+    check('name: not sent to firmware without the feature, and no message about it', (await names(o.page)).length === 0 && (await text(o.page, '#toasts')) === '', [await names(o.page), await text(o.page, '#toasts')]);
+    await o.ctx.close();
+  }
+
   // ---- Live: the charts move at Live's rate ----
   {
     const lives0 = (await fake(page, 'state()')).lives;

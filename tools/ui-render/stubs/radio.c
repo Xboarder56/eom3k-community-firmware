@@ -10,11 +10,17 @@ WEAK const char* wifi_manager_get_local_ip(void) { return "192.168.1.50"; }
 WEAK bool bluetooth_manager_deinit(void) { return true; }
 WEAK bool bluetooth_manager_start(void) { return true; }
 WEAK bool bluetooth_manager_disconnect_all(void) { return true; }
-/* Phone Link: one phone paired, the Pair a Phone window open and waiting, or (host_phone_question) a phone that asks. */
+/* Phone Link: the phones of host_phone_names paired (one without a name), the Pair a Phone window open and waiting, or (host_phone_question) a phone that asks. */
 #include "system/phone_link.h"
 WEAK uint32_t host_phone_question;
 WEAK int host_phone_answer = -1;
-WEAK int phone_link_paired_count(void) { return 1; }
+WEAK const char* host_phone_names[2] = { "" };
+WEAK int host_phone_connected = -1;
+WEAK int phone_link_paired_count(void) { return !!host_phone_names[0] + !!host_phone_names[1]; }
+WEAK bool phone_link_paired_connected(int index) { return index == host_phone_connected; }
+WEAK void phone_link_paired_name(int index, char* name, size_t size) {
+    strlcpy(name, index >= 0 && index < 2 && host_phone_names[index] ? host_phone_names[index] : "", size);
+}
 WEAK phone_pair_state_t phone_link_pair_state(int* seconds_left, uint32_t* question) {
     if (seconds_left) *seconds_left = host_phone_question ? 25 : 52;
     if (question) *question = host_phone_question;

@@ -9,6 +9,7 @@
 //   pageRecordings.renderList   no Chart and Download buttons, a note instead
 //   pagePlugins.build           no Install card, a note instead (and no Remove: pluginCfg.form)
 //   pageDevice.build            the Phone Link card
+// It also tells the device what this phone or computer is, for its Paired Phones menu.
 // And at the top: the project site's bar on the start screen, else the page's own line (bleTop).
 
 const BLE_TEXT = {
@@ -264,6 +265,29 @@ pageDevice.build = function (fs, free) {
   bleDeviceBuild.call(this, fs, free);
   blePhoneCard.build(fs);
 };
+
+// ---- this phone's name in the device's Paired Phones menu ----
+
+// Once per link, after info says the firmware knows the command. Only the kind of device or its model
+// (blePhoneName), and only to the device. Nobody waits for it: a failure is not shown.
+let bleNamedGen = -1;
+store.on('info', async (info) => {
+  const gen = conn.gen;
+  if (gen === bleNamedGen || !(info.features || []).includes('phoneName')) return;
+  bleNamedGen = gen;
+  const d = navigator.userAgentData;
+  const platform = (d && d.platform) || '';
+  let model = '';
+  if (platform === 'Android') {
+    try {
+      model = (await d.getHighEntropyValues(['model'])).model || '';
+    } catch (e) {
+      // the browser does not say
+    }
+  }
+  const name = blePhoneName(platform, model, navigator.userAgent);
+  if (name && gen === conn.gen) conn.request('phoneName', { name }).catch(() => undefined);
+});
 
 // ---- while this phone drives the motor ----
 

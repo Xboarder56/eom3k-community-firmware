@@ -19,6 +19,18 @@ extern "C" {
 /** Whether a known API command is offered over Bluetooth. Anything not listed is not. */
 bool phone_policy_command_allowed(const char* name);
 
+/* ---- The phone's name (section 13.6) ---- */
+
+// Longest name kept: "Pixel 9 Pro Fold". The menu's row has 20 characters and also says "(connected)".
+#define PHONE_NAME_MAX 16
+
+/**
+ * The name a phone gives itself (phoneName), made safe to store and to draw: printable ASCII only
+ * (white space becomes one space, anything else is left out), no space at either end, at most
+ * PHONE_NAME_MAX characters. raw may be NULL. Returns the length; 0: no name.
+ */
+size_t phone_policy_name(const char* raw, char out[PHONE_NAME_MAX + 1]);
+
 /* ---- Errors (sections 6.1, 7, 11.4) ---- */
 
 #define PHONE_ERR_FRAME "{\"error\":\"Bluetooth frame error\",\"code\":\"ble_frame_error\"}"
@@ -33,6 +45,8 @@ bool phone_policy_command_allowed(const char* name);
     "{\"error\":\"" PHONE_ERR_STOPPED_TEXT "\",\"code\":\"" PHONE_ERR_STOPPED_CODE "\"}"
 #define PHONE_ERR_NOT_OVER_BLE_TEXT "Not available over Bluetooth"
 #define PHONE_ERR_NOT_OVER_BLE_CODE "not_over_ble"
+#define PHONE_ERR_ONLY_OVER_BLE_TEXT "Only over Phone Link"
+#define PHONE_ERR_ONLY_OVER_BLE_CODE "only_over_ble"
 
 /* ---- Access (section 4.1) ---- */
 

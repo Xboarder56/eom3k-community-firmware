@@ -55,6 +55,9 @@ void test_phone_gate_refuses_a_new_pairing_with_a_listed_identity(void);
 void test_phone_store_guard(void);
 void test_phone_store_delete_guard(void);
 void test_phone_addr_eq(void);
+void test_phone_name_plain(void);
+void test_phone_name_untrusted(void);
+void test_phone_name_is_cut(void);
 // end of test_phone_link.c
 
 // test_update_feed.c
@@ -1646,6 +1649,9 @@ int main(void) {
     RUN_TEST(test_phone_store_guard);
     RUN_TEST(test_phone_store_delete_guard);
     RUN_TEST(test_phone_addr_eq);
+    RUN_TEST(test_phone_name_plain);
+    RUN_TEST(test_phone_name_untrusted);
+    RUN_TEST(test_phone_name_is_cut);
 
     // test_wifi_join.c
     RUN_TEST(test_wifi_join_a_full_name_and_key_are_copied_whole);

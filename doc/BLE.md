@@ -460,6 +460,7 @@ an allow-list: a command added later is `not_over_ble` until it is added there.
 | `pluginList`, `pluginConfig`, `pluginConfigSet`, `pluginEvent` | yes | |
 | `getDevices`, `getSDStatus`, `getWiFiStatus`, `clientList` | yes | |
 | `setLock` | yes | Released when this link is lost |
+| `phoneName` | yes, and only here | Names this phone in Paired Phones (section 13.6). Over a WebSocket: `only_over_ble` |
 | `restart` | yes | The link drops; the phone reconnects |
 | `serialCmd` | yes | Only while Remote Console is on, as on the WebSocket. Output is up to 3072 bytes before JSON escaping; a reply that ends up over 4096 bytes is answered `reply_too_large` |
 | `logGet`, `pluginInstall`, `pluginRemove`, `firmwareInfo`, `firmwareOnline`, `firmwareUpload` | no: `not_over_ble` | Use Wi-Fi |
@@ -556,8 +557,10 @@ Pair a Phone (a page; the control loop keeps running):
 | Pairing failed or the phone left | "Pairing failed." |
 | A phone on the list tried to pair again | "Already paired. Forget it in Paired Phones first." |
 
-- Paired Phones lists "Phone 1", "Phone 2" in pairing order, "(connected)" after the one that is;
-  selecting one asks "Forget this phone?".
+- Paired Phones lists the phones in pairing order by the name each gave itself (`phoneName`, 11.3), such
+  as "Mac" or "Pixel 8", with its number if both have the same ("Mac 1", "Mac 2"), or "Phone 1",
+  "Phone 2" without a name; "(connected)" after the one that is. Selecting one asks "Forget this
+  phone?", with the row "Forget Pixel 8".
 - The status bar's Bluetooth icon gets a mark while a phone is connected. No message when a paired
   phone connects or leaves.
 
@@ -747,6 +750,12 @@ number for the menu's order. Written only by the knob click; removed by Forget (
 an entry without a NimBLE bond is removed. The store is read and changed only on the host task
 (the toy trim of 13.5 included); the NVS writes are the main task's.
 
+A phone's name (`phoneName`) is kept beside its entry, under a key of its own (`n0`, `n1`) together with
+the entry's pairing number: a name whose number is not the entry's is not used. The entries (`p0`,
+`p1`) are as they were before there were names, so pairings survive an update and the way back. The
+name is not trusted: only printable ASCII, at most 16 characters. It is written only when it
+changed, and removed with the entry.
+
 ### 13.7 Where commands run, and other rules
 
 - Commands from the phone run on the web server's task while Wi-Fi is up (`httpd_queue_work`), and
@@ -781,7 +790,8 @@ an entry without a NimBLE bond is removed. The store is read and changed only on
    (retry for up to 60 s). Then follow the link state (section 12.3) until it is 0.
 4. Check the major version; compute the frame size from the MTU.
 5. Subscribe to TX and to Live; optionally write the Live rate.
-6. Send `info`, then `getState`, `setTime`, `"streamEvents": true`, one after another.
+6. Send `info`, then `getState`, `setTime`, `"streamEvents": true`, one after another. If `features`
+   has `phoneName`, send that once too: what the phone is, not its owner's name.
 7. Start the keepalive: one byte `0x00` to RX every second.
 8. On disconnect every pending request fails. Reconnect and start again at step 2; counters start
    at 0 on every connection, and subscriptions and the Live rate are not kept.

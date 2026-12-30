@@ -185,3 +185,25 @@ function bleParseLive(b) {
 function bleLiveWrite(hz) {
   return new Uint8Array([Math.max(1, Math.min(255, Math.round(hz))), 1]);
 }
+
+/*
+ * What this phone or computer is, for the device's Paired Phones menu (phoneName, section 11.3):
+ * "Mac", "Windows PC", an Android phone's model. platform and model: from navigator.userAgentData,
+ * '' where the browser has none; ua: navigator.userAgent. '' if it cannot be told. Browsers do not
+ * give a page the computer's or the user's name.
+ */
+function blePhoneName(platform, model, ua) {
+  const s = platform && platform !== 'Unknown' ? platform : ua;
+  if (/Android/i.test(s)) {
+    if (model) return model;
+    // "(Linux; Android 13; Pixel 7 Build/...)"; Chrome now writes "K" there for every phone.
+    const m = /Android [^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(ua);
+    return m && !/^(K|Mobile|Tablet)$/.test(m[1]) ? m[1] : 'Android phone';
+  }
+  const ios = /iPhone|iPad/.exec(s);
+  if (ios) return ios[0];
+  if (/Chrom(e|ium) ?OS|CrOS/.test(s)) return 'Chromebook';
+  if (/Windows/.test(s)) return 'Windows PC';
+  if (/mac ?OS|Macintosh/i.test(s)) return 'Mac';
+  return /Linux/.test(s) ? 'Linux PC' : '';
+}

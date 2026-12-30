@@ -68,6 +68,7 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Phone Link: control from a phone over Bluetooth, without Wi-Fi. Chrome on Android, not iPhones.
   [How to use it](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/UserGuide.md#phone-link-experimental). (experimental, off by default)
+  - Paired Phones says what each one is, such as "Mac" or "Pixel 8". (not tried on a device)
   - **If the phone is lost, an automatic session goes on.** So does a motor left running by switching from
     Automatic to Manual. Stay close, with the device's STOP button within reach.
 - Wi-Fi networks without a password can be used. **Anyone nearby can then open the control page and run the

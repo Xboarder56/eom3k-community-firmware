@@ -12,6 +12,7 @@ static const char* const ALLOWED[] = {
     "configList",    "configSet",     "configSave",    "configSchema",   "pluginList",
     "pluginConfig",  "pluginConfigSet", "pluginEvent", "getDevices",     "getSDStatus",
     "getWiFiStatus", "clientList",    "setLock",       "restart",        "serialCmd",
+    "phoneName",
 };
 
 bool phone_policy_command_allowed(const char* name) {
@@ -20,6 +21,24 @@ bool phone_policy_command_allowed(const char* name) {
         if (strcmp(ALLOWED[i], name) == 0) return true;
     }
     return false;
+}
+
+size_t phone_policy_name(const char* raw, char out[PHONE_NAME_MAX + 1]) {
+    size_t n = 0;
+    bool space = false; // one waits: written only if something follows it
+    for (const char* p = raw; p != NULL && *p != '\0'; p++) {
+        if (*p == ' ' || (*p >= '\t' && *p <= '\r')) {
+            space = n > 0;
+            continue;
+        }
+        if (*p < 0x21 || *p > 0x7e) continue;
+        if (n + (space ? 1 : 0) >= PHONE_NAME_MAX) break;
+        if (space) out[n++] = ' ';
+        space = false;
+        out[n++] = *p;
+    }
+    out[n] = '\0';
+    return n;
 }
 
 int phone_policy_write_access(uint8_t link_state) {

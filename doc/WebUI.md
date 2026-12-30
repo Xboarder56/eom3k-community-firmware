@@ -364,7 +364,8 @@ on you is highlighted), and what to do when the device says no (BACK, or the kno
 time). After that, Connect is all it takes; a reload connects by itself in browsers that remember
 Bluetooth devices for a page (otherwise tap Connect). The Device page has a Phone Link card: the link, Disconnect, and **Forget
 this device** (this browser forgets it; to remove the phone on the device: Networking > Phone Link >
-Paired Phones > Forget).
+Paired Phones > Forget). The page tells the device what it runs on ("Mac", "Windows PC", an Android phone's
+model), which Paired Phones then shows. That goes to the device only.
 
 **What is the same.** Every page: Live with its chart and events (the chart's readings come from the
 Live characteristic, as fast as the page asks, up to the device's limit of 20 a second; the rest of

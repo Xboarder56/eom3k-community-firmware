@@ -91,6 +91,14 @@ typedef struct {
 // (the prune at the Bluetooth start); the main task saves it to NVS. Any task reads, under _mux.
 static phone_entry_t _list[PHONE_LIST_MAX];
 static uint32_t _next_number = 1;
+// The names the phones gave themselves (phoneName), under _mux. In NVS under keys of their own: the
+// blobs of _list keep the size every version reads. A name counts only for the entry with its pairing
+// number, so one left by an older version, or of a phone forgotten since, is never another phone's.
+typedef struct {
+    uint32_t number;
+    char name[PHONE_NAME_MAX + 1];
+} phone_name_t;
+static phone_name_t _names[PHONE_LIST_MAX];
 // The phone asking "Allow this phone?", kept in NVS while it asks (main task): its new bond is
 // deleted at the next Bluetooth start if the device restarted before the answer (13.2 rule 6).
 static bool _pend_saved;
@@ -238,10 +246,19 @@ static int _list_find_locked(const phone_addr_t* a) {
     return -1;
 }
 
+static bool _named_locked(int i) {
+    return _list[i].used && _names[i].number == _list[i].number && _names[i].name[0] != '\0';
+}
+
+// Main task. NVS writes only what differs from what it has.
 static void _list_save(void) {
     phone_entry_t copy[PHONE_LIST_MAX];
+    phone_name_t names[PHONE_LIST_MAX];
+    bool named[PHONE_LIST_MAX];
     portENTER_CRITICAL(&_mux);
     memcpy(copy, _list, sizeof(copy));
+    memcpy(names, _names, sizeof(names));
+    for (int i = 0; i < PHONE_LIST_MAX; i++) named[i] = _named_locked(i);
     uint32_t next = _next_number;
     portEXIT_CRITICAL(&_mux);
 
@@ -258,6 +275,12 @@ static void _list_save(void) {
         } else {
             nvs_erase_key(nvs, key);
         }
+        char name_key[4] = { 'n', key[1], '\0' };
+        if (named[i]) {
+            nvs_set_blob(nvs, name_key, &names[i], sizeof(names[i]));
+        } else {
+            nvs_erase_key(nvs, name_key);
+        }
     }
     nvs_set_u32(nvs, "next", next);
     nvs_commit(nvs);
@@ -269,12 +292,22 @@ static void _list_load(void) {
     if (nvs_open(PHONE_NVS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) return;
     phone_entry_t loaded[PHONE_LIST_MAX];
     memset(loaded, 0, sizeof(loaded));
+    phone_name_t names[PHONE_LIST_MAX];
+    memset(names, 0, sizeof(names));
     char key[4] = "p0";
     for (int i = 0; i < PHONE_LIST_MAX; i++) {
         key[1] = (char)('0' + i);
         size_t len = sizeof(loaded[i]);
         if (nvs_get_blob(nvs, key, &loaded[i], &len) != ESP_OK || len != sizeof(loaded[i])) {
             memset(&loaded[i], 0, sizeof(loaded[i]));
+        }
+        char name_key[4] = { 'n', key[1], '\0' };
+        phone_name_t stored;
+        len = sizeof(stored);
+        if (nvs_get_blob(nvs, name_key, &stored, &len) == ESP_OK && len == sizeof(stored)) {
+            stored.name[PHONE_NAME_MAX] = '\0';
+            names[i].number = stored.number;
+            phone_policy_name(stored.name, names[i].name);
         }
     }
     uint32_t next = 1;
@@ -289,6 +322,7 @@ static void _list_load(void) {
     if (pending) _pend_addr = pend;
     portENTER_CRITICAL(&_mux);
     memcpy(_list, loaded, sizeof(_list));
+    memcpy(_names, names, sizeof(_names));
     _next_number = next;
     portEXIT_CRITICAL(&_mux);
 }
@@ -391,6 +425,15 @@ bool phone_link_paired_connected(int index) {
                phone_addr_eq(&_list[i].addr, &_peer);
     portEXIT_CRITICAL(&_mux);
     return yes;
+}
+
+void phone_link_paired_name(int index, char* name, size_t size) {
+    phone_name_t n = { 0 };
+    portENTER_CRITICAL(&_mux);
+    int i = _ordered(index);
+    if (i >= 0 && _named_locked(i)) n = _names[i];
+    portEXIT_CRITICAL(&_mux);
+    strlcpy(name, n.name, size);
 }
 
 bool phone_link_forget(int index) {
@@ -996,6 +1039,21 @@ void phone_link_lock_command(const struct websocket_client* client, bool locked)
     // A lock taken by a link that has gone meanwhile is released at once.
     if (_is_phone(client) && locked && _stale_locked()) _lock_release_pending = true;
     portEXIT_CRITICAL(&_mux);
+}
+
+bool phone_link_set_name(const struct websocket_client* client, const char* name) {
+    phone_name_t n = { 0 };
+    strlcpy(n.name, name, sizeof(n.name));
+    portENTER_CRITICAL(&_mux);
+    // Only the entry of the phone this command came from, and only while it is connected.
+    int i = _is_phone(client) && !_stale_locked() ? _list_find_locked(&_peer) : -1;
+    if (i >= 0 && strcmp(_named_locked(i) ? _names[i].name : "", n.name) != 0) {
+        n.number = _list[i].number;
+        _names[i] = n;
+        _list_save_pending = true;
+    }
+    portEXIT_CRITICAL(&_mux);
+    return i >= 0;
 }
 
 static void _lease_write(void) {

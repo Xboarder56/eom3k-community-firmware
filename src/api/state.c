@@ -26,6 +26,7 @@
 #include "update_mode.h"
 #include "util/inflation.h"
 #include "util/name_cut.h"
+#include "util/phone_policy.h"
 #include "util/plugin_title.h"
 #include "util/wall_clock.h"
 #include "version.h"
@@ -328,6 +329,30 @@ static command_err_t cmd_client_list(cJSON* command, cJSON* response, websocket_
 static const websocket_command_t cmd_client_list_s = {
     .command = "clientList",
     .func = &cmd_client_list,
+};
+
+/**
+ * {"phoneName": {"name": "Pixel 8"}} -> {"phoneName": {"name": "Pixel 8"}}: what the connected phone is
+ * called in Paired Phones; the reply has the name as kept. Phone Link only: a phone names itself.
+ */
+static command_err_t cmd_phone_name(cJSON* command, cJSON* response, websocket_client_t* client) {
+    if (client == NULL || client->transport != WS_TRANSPORT_BLE) {
+        websocket_add_error(response, PHONE_ERR_ONLY_OVER_BLE_TEXT, PHONE_ERR_ONLY_OVER_BLE_CODE);
+        return CMD_FAIL;
+    }
+    cJSON* item = cJSON_IsObject(command) ? cJSON_GetObjectItem(command, "name") : NULL;
+    if (!cJSON_IsString(item) || item->valuestring == NULL) return CMD_ARG_ERR;
+
+    char name[PHONE_NAME_MAX + 1];
+    phone_policy_name(item->valuestring, name);
+    if (!phone_link_set_name(client, name)) return CMD_FAIL;
+    cJSON_AddStringToObject(response, "name", name);
+    return CMD_OK;
+}
+
+static const websocket_command_t cmd_phone_name_s = {
+    .command = "phoneName",
+    .func = &cmd_phone_name,
 };
 
 /**
@@ -843,6 +868,7 @@ static const websocket_command_t cmd_get_devices_s = {
 void api_register_state(void) {
     websocket_register_command(&cmd_get_state_s);
     websocket_register_command(&cmd_client_list_s);
+    websocket_register_command(&cmd_phone_name_s);
     websocket_register_command(&cmd_reset_denials_s);
     websocket_register_command(&cmd_mark_s);
     websocket_register_command(&cmd_calibrate_s);

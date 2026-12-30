@@ -507,7 +507,7 @@ void test_phone_command_allow_list(void) {
         "streamEvents", "streamReadings", "resetDenials", "mark", "calibrate", "recordingStart",
         "recordingStop", "logList", "configList", "configSet", "configSave", "configSchema", "pluginList",
         "pluginConfig", "pluginConfigSet", "pluginEvent", "getDevices", "getSDStatus", "getWiFiStatus",
-        "clientList", "setLock", "restart", "serialCmd" };
+        "clientList", "setLock", "restart", "serialCmd", "phoneName" };
     for (size_t i = 0; i < sizeof(YES) / sizeof(YES[0]); i++) {
         TEST_ASSERT_TRUE_MESSAGE(phone_policy_command_allowed(YES[i]), YES[i]);
     }
@@ -679,4 +679,39 @@ void test_phone_addr_eq(void) {
     b = a;
     b.val[5] = 7;
     TEST_ASSERT_FALSE(phone_addr_eq(&a, &b));
+}
+
+static void _name_is(const char* want, const char* raw) {
+    char out[PHONE_NAME_MAX + 1];
+    memset(out, 'x', sizeof(out));
+    size_t n = phone_policy_name(raw, out);
+    TEST_ASSERT_EQUAL_STRING(want, out);
+    TEST_ASSERT_EQUAL(strlen(want), n);
+}
+
+void test_phone_name_plain(void) {
+    _name_is("Mac", "Mac");
+    _name_is("Windows PC", "Windows PC");
+    _name_is("Pixel 8", "  Pixel 8 ");
+    _name_is("moto g(60)", "moto  g(60)");
+}
+
+void test_phone_name_untrusted(void) {
+    _name_is("", NULL);
+    _name_is("", "");
+    _name_is("", " \t\r\n ");
+    _name_is("", "\xe6\x89\x8b\xe6\x9c\xba");
+    _name_is("Tlphone", "T\xc3\xa9l\xc3\xa9phone");
+    _name_is("Two lines", "Two\nlines");
+    // The menu draws a first byte below 0x10 as a check box.
+    _name_is("Mac", "\x07Mac\x7f\x1b");
+    _name_is("%s%n", "%s%n");
+}
+
+void test_phone_name_is_cut(void) {
+    _name_is("Pixel 9 Pro Fold", "Pixel 9 Pro Fold");
+    _name_is("ABCDEFGHIJKLMNOP", "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    // Not cut right after a space.
+    _name_is("ABCDEFGHIJKLMNO", "ABCDEFGHIJKLMNO PQR");
+    _name_is("ABCDEFGHIJKLMN P", "ABCDEFGHIJKLMN PQR");
 }

@@ -18,6 +18,7 @@
 #include "ui/toast.h"
 #include "ui/ui.h"
 #include "util/i18n.h"
+#include "util/phone_policy.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -212,6 +213,22 @@ static void on_pair(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_
 // Item and menu argument: 1 or 2 for a phone, PHONES_ALL for all of them.
 #define PHONES_ALL ((void*)(intptr_t)3)
 
+// What phone `index` is called here: the name it gave itself, with its number if both have the same,
+// or "Phone 1" without one.
+static void phone_title(int index, char* title, size_t size) {
+    char name[PHONE_NAME_MAX + 1] = "";
+    char other[PHONE_NAME_MAX + 1] = "";
+    phone_link_paired_name(index, name, sizeof(name));
+    phone_link_paired_name(1 - index, other, sizeof(other));
+    if (name[0] == '\0') {
+        snprintf(title, size, _("Phone %d"), index + 1);
+    } else if (strcmp(name, other) == 0) {
+        snprintf(title, size, "%s %d", name, index + 1);
+    } else {
+        snprintf(title, size, "%s", name);
+    }
+}
+
 static void on_forget(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG_TYPE arg) {
     intptr_t which = (intptr_t)item->arg;
     phone_link_forget(item->arg == PHONES_ALL ? -1 : (int)which - 1);
@@ -220,7 +237,15 @@ static void on_forget(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_AR
 }
 
 static void on_forget_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
-    ui_menu_add_item(m, arg == PHONES_ALL ? _("Forget All") : _("Forget"), on_forget, arg);
+    if (arg == PHONES_ALL) {
+        ui_menu_add_item(m, _("Forget All"), on_forget, arg);
+        return;
+    }
+    char title[UI_MENU_TITLE_MAX / 2];
+    char label[UI_MENU_TITLE_MAX];
+    phone_title((int)(intptr_t)arg - 1, title, sizeof(title));
+    snprintf(label, sizeof(label), "%s %s", _("Forget"), title);
+    ui_menu_add_item(m, label, on_forget, arg);
 }
 
 // "Forget this phone?" / "Forget all phones?" (title set from the argument).
@@ -234,12 +259,11 @@ static void on_phone(const ui_menu_t* m, const ui_menu_item_t* item, UI_MENU_ARG
 static void on_paired_open(const ui_menu_t* m, UI_MENU_ARG_TYPE arg) {
     int n = phone_link_paired_count();
     for (int i = 0; i < n; i++) {
+        char title[UI_MENU_TITLE_MAX / 2];
         char label[UI_MENU_TITLE_MAX];
-        if (phone_link_paired_connected(i)) {
-            snprintf(label, sizeof(label), _("Phone %d (connected)"), i + 1);
-        } else {
-            snprintf(label, sizeof(label), _("Phone %d"), i + 1);
-        }
+        phone_title(i, title, sizeof(title));
+        bool connected = phone_link_paired_connected(i);
+        snprintf(label, sizeof(label), connected ? "%s %s" : "%s", title, _("(connected)"));
         ui_menu_item_t* item = ui_menu_add_item(m, label, on_phone, (void*)(intptr_t)(i + 1));
         if (item != NULL) item->flags.translate_title = 0;
     }

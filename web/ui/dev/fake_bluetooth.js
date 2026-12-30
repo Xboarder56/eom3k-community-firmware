@@ -282,6 +282,8 @@
   const S = {
     mtu: 256,
     leaseMs: 3000,
+    phoneName: true, // firmware that takes the phone's name (false: older)
+    name: '', // the name it got
     pairWindow: true, // the device's Pair a Phone screen is open
     knob: 'allow', // what the wearer does at "Allow this phone?": allow, refuse or wait (no click)
     knobMs: 1500,
@@ -642,6 +644,13 @@
         if (Object.keys(r).length) this.tx(JSON.stringify({ streamReadings: r }));
         if (!Object.keys(msg).length) return;
       }
+      if ('phoneName' in msg && S.phoneName) {
+        const a = msg.phoneName;
+        delete msg.phoneName;
+        S.name = String(a.name);
+        this.tx(JSON.stringify({ phoneName: { nonce: a.nonce, name: S.name } }));
+        if (!Object.keys(msg).length) return;
+      }
       this.forward(JSON.stringify(msg));
     }
     forward(text) {
@@ -703,7 +712,7 @@
         i.transport = 'ble';
         i.maxFrame = MAX_IN;
         i.readingsMaxHz = 2;
-        i.features = (i.features || []).filter((f) => NOT_OVER_BLE.indexOf(f) < 0).concat(['phoneLink']);
+        i.features = (i.features || []).filter((f) => NOT_OVER_BLE.indexOf(f) < 0).concat(S.phoneName ? ['phoneLink', 'phoneName'] : ['phoneLink']);
         i.ble = { proto: '1.0', mtu: S.mtu, maxReply: MAX_OUT, liveMaxHz: 20, leaseMs: S.leaseMs };
       }
       if (msg.getState && !msg.getState.error) {
@@ -794,7 +803,7 @@
     },
     state: () => ({
       connected: device.gatt.connected, linkState: linkState(), drives: !!(L && L.lease.drives), liveHz: L && L.liveHz,
-      bonded, allowed, permitted, linkStop: !!S.linkStop, forgot: S.forgot, lives: S.lives || 0,
+      bonded, allowed, permitted, linkStop: !!S.linkStop, forgot: S.forgot, lives: S.lives || 0, name: S.name,
     }),
     log: (kind) => S.log.filter((e) => !kind || e.kind === kind),
     messages: () => S.log.filter((e) => e.kind === 'message').map((e) => e.text),

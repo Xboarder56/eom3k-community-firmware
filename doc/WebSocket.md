@@ -17,7 +17,7 @@ arguments to that command. Responses streamed from the device should be handled 
 |---|---|
 | Rules for every client: replies, errors, limits, what changed for old clients | [Compatibility, errors and limits](#compatibility-errors-and-limits) |
 | Stop, motor, mode and lock | [`stop`](#stop), [`setMotor`](#setmotor), [`setMode`](#setmode), [`setLock`](#setlock), [`resetDenials`](#resetdenials) |
-| State, readings and events | [`getState`](#getstate), [`streamReadings`](#streamreadings), [`streamEvents`](#streamevents), [`info`](#info), [`clientList`](#clientlist) |
+| State, readings and events | [`getState`](#getstate), [`streamReadings`](#streamreadings), [`streamEvents`](#streamevents), [`info`](#info), [`clientList`](#clientlist), [`phoneName`](#phonename) |
 | Bluetooth toys and wired accessories | [`getDevices`](#getdevices), [`bluetoothScan`](#bluetoothscan), [`bluetoothConnect`](#bluetoothconnect), [`bluetoothDisconnect`](#bluetoothdisconnect), [`accessoryScan`](#accessoryscan), [`accessoryConnect`](#accessoryconnect), [`accessoryList`](#accessorylist) |
 | Settings | [`configSet`](#configset), [`configList`](#configlist), [`configSave`](#configsave), [`configSchema`](#configschema) |
 | Calibration and recordings | [`calibrate`](#calibrate), [`mark`](#mark), [`recordingStart` and `recordingStop`](#recordingstart-and-recordingstop), [`logList`](#loglist), [`logGet`](#logget) |
@@ -96,7 +96,7 @@ build supports (since 2.1.1):
                  "timeQuery", "restartReply", "configRestart", "stop", "calibrate",
                  "inflation", "knobLight", "statePlugins", "pluginConfig", "configResult",
                  "phoneLink", "firmwareUpdate", "motorPulse", "logGetBinary", "calibrateLimit",
-                 "bluetoothScan", "accessoryPort"],
+                 "bluetoothScan", "accessoryPort", "phoneName"],
     "transport": "ws",
     "readingsMaxHz": 50,
     "maxFrame": 4096,
@@ -1081,6 +1081,26 @@ else.
      "events": false, "readingsDropped": 0, "lastCommandAgoMs": 0},
     {"id": 4, "ip": "192.0.2.23", "port": 50311, "connectedMs": 3604112, "readingsHz": 14.9,
      "events": true, "readingsDropped": 12, "lastCommandAgoMs": 3603990}]}
+```
+
+### `phoneName`
+Since 2.1.3 (feature `phoneName`), over Phone Link only. What the phone or computer that sends it is called in
+Networking > Phone Link > Paired Phones on the device. It names only itself, never the other paired phone. The
+page for phone control sends it once per connection: `"Mac"`, `"Windows PC"`, or the model of an Android phone.
+
+|Argument|Type|Description|
+|---|---|---|
+|name|String|Kept as printable ASCII: white space becomes one space, other characters are left out, and it is cut to 16. `""`: no name, the menu says "Phone 1" again|
+
+The reply has `name` as it was kept. The device stores it until the phone is forgotten. Supports `nonce`.
+
+|Code|Meaning|
+|---|---|
+|`only_over_ble`|Sent over a WebSocket|
+|`invalid_argument`|`name` is missing or not text|
+
+```json
+"phoneName": {"name": "Pixel 8"}
 ```
 
 ### `resetDenials`

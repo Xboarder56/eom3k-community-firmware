@@ -1152,6 +1152,35 @@ static void check_phone_question(void) {
     control_lock_release(); phone_asks(0);
     reset_device();
 }
+/* Paired Phones: the name a phone gave itself, "Phone 1" without one, a number behind two equal names; the
+ * row that forgets one says which. */
+static void check_paired_phones(void) {
+    static const struct { const char* names[2]; int connected; const char *rows[2], *forget; } t[] = {
+        { { "Mac", "Pixel 8" }, 0, { "Mac (connected)", "Pixel 8" }, "Forget Mac" },
+        { { "Pixel 9 Pro Fold", "Windows PC" }, 0, { "Pixel 9 Pro Fold (connected)", "Windows PC" }, "Forget Pixel 9 Pro Fold" },
+        { { "Mac", "Mac" }, 1, { "Mac 1", "Mac 2 (connected)" }, "Forget Mac 1" },
+        { { "", "Mac" }, 0, { "Phone 1 (connected)", "Mac" }, "Forget Phone 1" },
+        { { "", "" }, 1, { "Phone 1", "Phone 2 (connected)" }, "Forget Phone 1" },
+    };
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
+        reset_device();
+        memcpy(host_phone_names, t[i].names, sizeof t[i].names); host_phone_connected = t[i].connected;
+        open_main_screen(); ui_open_menu(&PHONE_LINK_PAIRED_MENU, NULL); run_ms(50);
+        for (int r = 0; r < 2; r++) {
+            const ui_menu_item_t* it = ui_menu_get_nth_item(&PHONE_LINK_PAIRED_MENU, r);
+            if (!it || strcmp(it->label, t[i].rows[r])) PROBLEM("Paired Phones: row %d is \"%s\", not \"%s\"", r + 1, it ? it->label : "missing", t[i].rows[r]);
+        }
+        shot("paired-phones", "Paired Phones", "%s, %s", t[i].rows[0], t[i].rows[1]);
+        cursor_to(1); shot("paired-phones", "Paired Phones", "the same, on the second");
+        cursor_to(0); click(EOM_HAL_BUTTON_OK);
+        const ui_menu_t* m = uitest_current_menu();
+        const ui_menu_item_t* it = m ? ui_menu_get_nth_item(m, 0) : NULL;
+        if (!it || strcmp(it->label, t[i].forget)) PROBLEM("Paired Phones: the row that forgets is \"%s\", not \"%s\"", it ? it->label : "missing", t[i].forget);
+        shot("paired-phones", "Paired Phones", "%s", t[i].forget);
+    }
+    host_phone_names[0] = ""; host_phone_names[1] = NULL; host_phone_connected = -1;
+    reset_device();
+}
 /* Networking: the Wi-Fi row says what it does although the link comes and goes by itself, and a press
  * never does the opposite; a switch leaves the cursor on its row and says "Connecting..." */
 static bool row_reads(int r, const char* text) {
@@ -1824,6 +1853,7 @@ int main(int argc, char** argv) {
         check_save_message();
         check_wifi_row();
         check_phone_question();
+        check_paired_phones();
         check_wifi_setup();
         if (getenv("UIRENDER_WIFI_FRAMES")) dump_wifi_frames(getenv("UIRENDER_WIFI_FRAMES"));
         check_port_scan();

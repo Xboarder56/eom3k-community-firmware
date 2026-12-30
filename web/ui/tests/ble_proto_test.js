@@ -16,7 +16,7 @@ const V = JSON.parse(fs.readFileSync(process.env.BLE_VECTORS || path.join(UI, '.
 const page = (() => {
   const src = fs.readFileSync(path.join(UI, 'src', 'js', 'ble_proto.js'), 'utf8');
   const ctx = vm.createContext({ TextEncoder, TextDecoder });
-  vm.runInContext(src + '\n;this.out = { BLE_UUID, BLE_FRAME_TIMEOUT_MS, bleFrameSize, bleEncode, BleRx, bleParseInfo, bleParseLive, bleLiveWrite, bleUtf8 };', ctx);
+  vm.runInContext(src + '\n;this.out = { BLE_UUID, BLE_FRAME_TIMEOUT_MS, bleFrameSize, bleEncode, BleRx, bleParseInfo, bleParseLive, bleLiveWrite, bleUtf8, blePhoneName };', ctx);
   return ctx.out;
 })();
 const fake = (() => {
@@ -161,6 +161,31 @@ for (const c of V.commands) {
   if (JSON.parse(c.reply)[Object.keys(JSON.parse(c.reply))[0]].code === 'not_over_ble') {
     check('not_over_ble (fake): ' + c.name, r.reply && JSON.stringify(r.reply) === c.reply && r.rest === null, r.reply);
   } else check('passed on (fake): ' + c.name, r.reply === null && same(r.rest, JSON.parse(c.request)));
+}
+
+// ---- the name for Paired Phones ----
+const CHROME = (os) => 'Mozilla/5.0 (' + os + ') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+for (const [platform, model, os, want] of [
+  ['Android', 'Pixel 8', 'Linux; Android 10; K', 'Pixel 8'],
+  ['Android', '', 'Linux; Android 10; K', 'Android phone'],
+  ['macOS', '', 'Macintosh; Intel Mac OS X 10_15_7', 'Mac'],
+  ['Windows', '', 'Windows NT 10.0; Win64; x64', 'Windows PC'],
+  ['Linux', '', 'X11; Linux x86_64', 'Linux PC'],
+  ['Chrome OS', '', 'X11; CrOS x86_64 14541.0.0', 'Chromebook'],
+  ['Chromium OS', '', 'X11; CrOS x86_64 14541.0.0', 'Chromebook'],
+  // No userAgentData: the user agent alone.
+  ['', '', 'Linux; Android 13; Pixel 7 Build/TQ3A.230805.001', 'Pixel 7'],
+  ['', '', 'Linux; Android 13; SM-S918B', 'SM-S918B'],
+  ['', '', 'Linux; Android 10; K', 'Android phone'],
+  ['', '', 'Macintosh; Intel Mac OS X 10_15_7', 'Mac'],
+  ['', '', 'Windows NT 10.0; Win64; x64', 'Windows PC'],
+  ['', '', 'X11; CrOS x86_64 14541.0.0', 'Chromebook'],
+  ['Unknown', '', 'X11; Linux x86_64', 'Linux PC'],
+  ['', '', 'iPhone; CPU iPhone OS 18_0 like Mac OS X', 'iPhone'],
+  ['', '', 'PlayStation 5', ''],
+]) {
+  const got = page.blePhoneName(platform, model, CHROME(os));
+  check('name: ' + [platform, model, os].join(' | '), got === want, got);
 }
 
 console.log(pass + '/' + (pass + fail) + ' passed');
