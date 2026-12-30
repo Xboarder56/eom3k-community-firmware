@@ -18,12 +18,6 @@
 
 static const char* TAG = "sd_format";
 
-// Above the idle priority, on the network's core, below all of its tasks. The SD driver waits for an interrupt
-// at every 512 bytes, and a task of the idle priority goes on after it only at the next tick or the one after:
-// ESP-IDF's idle task does not yield to its equals (configIDLE_SHOULD_YIELD 0). On a device that was 28 ms for
-// 512 bytes written and read back, minutes for a card's tables.
-#define FORMAT_PRIORITY (tskIDLE_PRIORITY + 1)
-
 enum {
     // The FAT and SD-over-SPI path with a card error logged under it, as the SD writer's (sd_writer.c), and
     // like the settings saver it makes the settings' text. The large things are on the heap.
@@ -180,7 +174,7 @@ void sd_format_look(void) {
     portEXIT_CRITICAL(&lock);
     if (!start) return; // the task that is there answers
     if (xTaskCreatePinnedToCore(
-            look_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, FORMAT_PRIORITY, NULL, 0
+            look_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, SD_WRITER_PRIORITY, NULL, 0
         ) == pdPASS) {
         return;
     }
@@ -349,7 +343,7 @@ void sd_format_start(void) {
     // Made on the main task, the only one that asks for it: `formatter` is set before anybody can ask again.
     TaskHandle_t made = NULL;
     if (xTaskCreatePinnedToCore(
-            format_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, FORMAT_PRIORITY, &made, 0
+            format_task, "SDFORMAT", FORMAT_STACK_BYTES, NULL, SD_WRITER_PRIORITY, &made, 0
         ) != pdPASS) {
         _show(SD_FORMAT_REFUSED, SD_FORMAT_NO_MEMORY, 0);
         return;

@@ -10,7 +10,7 @@ extern "C" {
 #include <stdint.h>
 
 /**
- * Writes files the control loop asks for on a task of its own ("SDWRITE", lowest priority, started
+ * Writes files the control loop asks for on a task of its own ("SDWRITE", low priority, started
  * when there is something to write and ended after it), so that the control loop never waits for
  * the SD card. Used for a plugin's settings saved from its menu and for the MENU+BACK screenshot.
  * The settings file has its own task (system/config_saver.h); recordings have theirs.

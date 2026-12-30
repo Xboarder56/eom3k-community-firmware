@@ -328,6 +328,8 @@ static void writer_task(void* arg) {
     const char* first_event = start_event;
 
     int64_t last_sync_us = esp_timer_get_time();
+    int64_t card_us = 0, longest_us = 0; // for the log: rows made and written, and the longest turn
+    long bytes = 0;
     TickType_t sleep = 0; // at first: rows have come in while the file was opened
     for (;;) {
         ulTaskNotifyTake(pdTRUE, sleep);
@@ -340,6 +342,7 @@ static void writer_task(void* arg) {
         // it (opening_tick closes the recording, then sets stop).
         if (file != NULL) {
             sd_display_bus_writing(true);
+            int64_t turn_us = esp_timer_get_time();
             // Behind with the rows, because another file was being written for long (normally some 7 rows
             // wait): no pauses for the screen until they are on the card, or some could be lost.
             bool behind = sample_ring_waiting(&writer.ring) > WRITER_RING_ROWS / 4;
@@ -353,7 +356,11 @@ static void writer_task(void* arg) {
                 // settings save that waits for its turn makes them wait for seconds more.
                 sample_ring_write_csv_first(&writer.ring, file, &ok, &first_event, &writer.settings);
             }
+            if (stopping) bytes = ftell(file);
             if (stopping && fclose(file) != 0) ok = false;
+            turn_us = esp_timer_get_time() - turn_us;
+            card_us += turn_us;
+            if (turn_us > longest_us) longest_us = turn_us;
             if (behind) sd_display_bus_hurry(false);
             sd_display_bus_writing(false);
 
@@ -369,6 +376,12 @@ static void writer_task(void* arg) {
         if (stopping) break;
     }
 
+    if (file != NULL) {
+        ESP_LOGI(
+            TAG, "Recording: %ld bytes in %lld ms of writing, longest turn %lld ms", bytes,
+            (long long)(card_us / 1000), (long long)(longest_us / 1000)
+        );
+    }
     free((void*)writer.ring.words);
     uint32_t stack_free = note_stack();
     portENTER_CRITICAL(&marker_lock);
@@ -450,12 +463,10 @@ static bool writer_start(void) {
     portEXIT_CRITICAL(&marker_lock);
 
     TaskHandle_t task = NULL;
-    // Lowest priority, either core: it runs only when the main loop (priority 1) and the network
-    // tasks leave time, and then mostly waits for the card. The main loop sleeps a tick in every
-    // pass, so there is always time; the ring covers the gaps.
+    // On core 0, below the network's tasks (SD_WRITER_PRIORITY): it runs when they leave time, never on the
+    // control loop's core, and mostly waits for the card. The ring covers the gaps.
     if (xTaskCreatePinnedToCore(
-            writer_task, "RECWRITER", WRITER_STACK_BYTES, NULL, tskIDLE_PRIORITY, &task,
-            tskNO_AFFINITY
+            writer_task, "RECWRITER", WRITER_STACK_BYTES, NULL, SD_WRITER_PRIORITY, &task, 0
         ) != pdPASS) {
         free(rows);
         return false;

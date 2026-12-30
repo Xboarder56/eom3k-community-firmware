@@ -107,9 +107,9 @@ The ESP32 has two cores. The control side has core 1, the radios and the network
 | Core | Tasks (priority) | Where it is named |
 |---|---|---|
 | 1 | `MAIN` (1): the control loop, the buttons and the knob, the screen and the menus. `PLUGIN` (0, the idle priority): the handlers of a toy's plugin, and the toys' writes | `src/main.c`, `CONTROL_CORE` |
-| 0 | `httpd` (5): the web server, which runs the WebSocket commands. `PHONE` (5): Bluetooth Remote's commands while no web server runs. `ws_restart` (2). `SDFORMAT` (1): Format SD Card | `src/system/http_server.c`, `src/system/phone_link.c`, `src/api/system.c`, `src/system/sd_format.c` |
+| 0 | `httpd` (5): the web server, which runs the WebSocket commands. `PHONE` (5): Bluetooth Remote's commands while no web server runs. `ws_restart` (2). The tasks that write to the SD card (1, `SD_WRITER_PRIORITY`): `RECWRITER` a recording, `CFGSAVE` the settings, `SDWRITE` plugin settings and screenshots, `SDFORMAT` Format SD Card | `src/system/http_server.c`, `src/system/phone_link.c`, `src/api/system.c`; `include/system/sd_display_bus.h` |
 | 0 | ESP-IDF's own: Wi-Fi (23), the Bluetooth controller (23) and host (21), `esp_timer` (22: the motor's pulse edges, the motor watchdog, the Wi-Fi retry), the event loop (20), mDNS (1), the start-up task (1) | the build's settings; the event loop in ESP-IDF's code |
-| either | lwIP's task (18), as in every release: it runs for a fraction of a millisecond at a time. The helpers of the idle priority, which never interrupt the main task: the recording's writer, the settings saver, the SD writer, a plugin's HTTP request, `serialCmd` | |
+| either | lwIP's task (18), as in every release: it runs for a fraction of a millisecond at a time. The helpers of the idle priority, which never interrupt the main task: a plugin's HTTP request, `serialCmd` | |
 
 **Why this is written down.** A task that names no core is placed by the scheduler, and ESP-IDF 4.4 and 6.x
 do that differently. 4.4 started the main task on core 1, which was idle. 6.x starts a new task on the core
@@ -128,8 +128,16 @@ the cores as in the table it stays 0.03 s.
 interrupt does not switch to a task of the same priority: such a task goes on at the next tick or the one after,
 10 to 20 ms later, unless something else runs on the core meanwhile. Formatting a card at the idle priority took
 28 ms for every 512 bytes written and read back (measured on a device, 2026-12-29); a model of the scheduler gives 30,
-and about 1 with priority 1. For the helpers above, that write
-little at a time, it stays so. Format SD Card writes more and has priority 1 on core 0.
+and about 1 with priority 1. So since 2.1.3 every task that writes to the card has priority 1, on core 0: below everything of the network
+there, and away from the control loop. (Before, they had the idle priority on either core.)
+- **A stop never waits for them.** It takes no lock of the card (`orgasm_control_stop()`), the web server that carries
+  a client's `stop` out has priority 5 on that core, and the control loop with the STOP button runs on the other one. As before,
+  a client's `stop` waits behind another command that is itself waiting for a save ([WebSocket.md](WebSocket.md), `stop`).
+- **They sleep** in each of those waits. While a card is busy the driver asks it again and again instead, for a few
+  milliseconds as a rule and 5 s at most (then the write fails). Only the idle task of core 0 stands still for that long.
+  After every command of 0.1 s or more the writer sleeps for a tick, so that it gets a turn: a card that hangs for 5 s in one
+  command can bring the task watchdog's message in the log, which does nothing else (`CONFIG_ESP_TASK_WDT_PANIC` is off).
+- mDNS has the same priority there and takes turns with them, tick by tick.
 
 **The plugin task is on the main task's core** because the main task waits for it: a toy plugin's handler
 runs under that plugin's lock, on either task. On core 0 the plugin task would stand still behind a page

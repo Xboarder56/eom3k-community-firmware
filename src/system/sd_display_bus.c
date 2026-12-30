@@ -15,7 +15,7 @@ enum {
     WAIT_TICKS = 2,
     // How long one background writer waits for another before that one no longer pauses for the screen.
     PATIENCE_MS = 1000,
-    // After a command of 0.1 s (36 ms on a normal card) there are no pauses for 20 s: a recording's rows wait in
+    // After a command of 0.1 s (a few ms on a normal card) there are no pauses for 20 s: a recording's rows wait in
     // memory, and a slow card leaves no time. Not only right after it: a short status command follows each write.
     SLOW_TICKS = 10,
     SLOW_FOR_TICKS = 2000,
@@ -110,10 +110,12 @@ void sd_display_bus_hurry(bool begins) {
 
 // Nobody waits for what this task does: no client, no restart and no other writer, and no task of a higher
 // priority for a lock it holds, such as the file system's (that task lends it its priority until then).
+// The main task has the same priority and lends none: while it waits for the file system itself, one pause of
+// ROOM_TICKS can be made for nothing. It asks for no other meanwhile (_make_room).
 static bool _nobody_waits(void) {
     if (only != NULL) return true;
     return __atomic_load_n(&hurried, __ATOMIC_ACQUIRE) == 0 &&
-           uxTaskPriorityGet(NULL) == tskIDLE_PRIORITY;
+           uxTaskPriorityGet(NULL) == SD_WRITER_PRIORITY;
 }
 
 // On the background writer, between two commands to the card. Looks again at every tick: whoever comes to
@@ -151,6 +153,11 @@ esp_err_t __wrap_sdspi_host_do_transaction(sdspi_dev_handle_t handle, sdmmc_comm
     if (now - began >= SLOW_TICKS) slow_at = now;
     xSemaphoreGive(lock);
 
-    if (writer == xTaskGetCurrentTaskHandle()) _make_room();
+    if (writer == xTaskGetCurrentTaskHandle()) {
+        // The driver asks a busy card again and again without sleeping, for up to 5 s: the idle task of this
+        // core, and with it the task watchdog, gets its turn after each long command.
+        if (now - began >= SLOW_TICKS) vTaskDelay(1);
+        _make_room();
+    }
     return err;
 }

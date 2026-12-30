@@ -56,12 +56,10 @@ static void _start(void) {
         if (notify != NULL) xTaskNotifyGive(notify);
         return;
     }
-    // Lowest priority, either core, like the recording's writer: it runs whenever the control
-    // loop (priority 1) sleeps, which it does every pass, and then mostly waits for the card.
+    // On core 0 like the recording's writer (SD_WRITER_PRIORITY), away from the control loop.
     TaskHandle_t created = NULL;
     if (xTaskCreatePinnedToCore(
-            saver_task, "CFGSAVE", SAVER_STACK_BYTES, NULL, tskIDLE_PRIORITY, &created,
-            tskNO_AFFINITY
+            saver_task, "CFGSAVE", SAVER_STACK_BYTES, NULL, SD_WRITER_PRIORITY, &created, 0
         ) != pdPASS) {
         portENTER_CRITICAL(&lock);
         alive = false;

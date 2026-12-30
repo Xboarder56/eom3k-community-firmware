@@ -10,7 +10,7 @@ extern "C" {
 #include <stdint.h>
 
 /**
- * Writes the settings file on a task of its own ("CFGSAVE", lowest priority, started for each
+ * Writes the settings file on a task of its own ("CFGSAVE", low priority, started for each
  * save and ended after it), so that no caller
  * waits for the SD card: not the control loop (menus, the arousal threshold knob, the main loop),
  * not the WebSocket task (configSet, setTime, configSave) and not the plugin task

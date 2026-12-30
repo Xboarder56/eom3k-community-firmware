@@ -10,7 +10,7 @@ extern "C" {
 /**
  * The OLED is on the SD card's SPI bus (eom-hal display.c: both on HSPI). The SD driver holds the
  * bus for the whole of each card command, the card's busy time included: about 1 ms for a read,
- * some 36 ms for many writes, hundreds of milliseconds on a slow card. A screen update in that time
+ * a few for a write, hundreds of milliseconds on a slow card. A screen update in that time
  * would wait for it, and with it the main loop and the control step.
  *
  * So every command to the card is sent under a lock, whoever sends it: a wrapper around the driver's
@@ -38,6 +38,14 @@ extern "C" {
  * not pause; the screen waits for their command, two ticks at most, and else tries again in the
  * next pass.
  */
+
+/**
+ * The priority of every task that writes to the card in the background; all of them on core 0. One above the
+ * idle priority: the SD driver waits for an interrupt at every 512 bytes, and a task of the idle priority goes
+ * on after it only 10 to 20 ms later, as ESP-IDF's idle task does not yield to its equals (doc/IDF61.md,
+ * "Tasks and cores"). Below all of the network's tasks there, and not on the control loop's core.
+ */
+#define SD_WRITER_PRIORITY (tskIDLE_PRIORITY + 1)
 
 /** Once, at start-up, before anything can write to the card (main.c, before storage_init()). */
 void sd_display_bus_init(void);

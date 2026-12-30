@@ -1062,7 +1062,12 @@ esp_err_t config_save_to_sd(const char* path, config_t* cfg) {
     }
 
     sd_display_bus_writing(true); // the screen gets its turn between two card commands
+    int64_t begin = esp_timer_get_time();
     esp_err_t err = _write_settings_file(path, json);
+    ESP_LOGI(
+        TAG, "Settings file: %u bytes in %lld ms", (unsigned)strlen(json),
+        (long long)((esp_timer_get_time() - begin) / 1000)
+    );
     sd_display_bus_writing(false);
     free(json);
     sd_card_watch_used(err == ESP_OK);

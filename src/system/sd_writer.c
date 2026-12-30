@@ -97,7 +97,7 @@ static void writer_task(void* arg) {
             ESP_LOGE(TAG, "Saving %s: %s", job.path, file_replace_name(result));
         }
         ESP_LOGI(
-            TAG, "Wrote %s in %lld ms; stack: %u bytes never used", job.path,
+            TAG, "Wrote %s (%u bytes) in %lld ms; stack: %u bytes never used", job.path, (unsigned)job.len,
             (long long)((esp_timer_get_time() - start_us) / 1000),
             (unsigned)uxTaskGetStackHighWaterMark(NULL)
         );
@@ -120,9 +120,9 @@ static void _start(void) {
     portEXIT_CRITICAL(&lock);
     if (!start) return; // a running task takes the new job before it ends
 
-    // Lowest priority, either core, like the settings save and the recording's writer.
+    // Like the settings save and the recording's writer (SD_WRITER_PRIORITY).
     if (xTaskCreatePinnedToCore(
-            writer_task, "SDWRITE", WRITER_STACK_BYTES, NULL, tskIDLE_PRIORITY, NULL, tskNO_AFFINITY
+            writer_task, "SDWRITE", WRITER_STACK_BYTES, NULL, SD_WRITER_PRIORITY, NULL, 0
         ) != pdPASS) {
         portENTER_CRITICAL(&lock);
         alive = false;

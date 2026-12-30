@@ -816,8 +816,8 @@ It applies at once, without a restart. There is no menu item for it.
 ### Writing to the SD card
 
 The control loop (arousal, the motor, stops, the screen and the buttons) never writes to the SD
-card itself. Each kind of write has a task of its own at the lowest priority, which runs while the
-loop sleeps and then mostly waits for the card:
+card itself. Each kind of write has a task of its own at a low priority, on the core that the
+loop does not use:
 
 | What | Task |
 |---|---|

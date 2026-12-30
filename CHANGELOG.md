@@ -84,6 +84,7 @@ a real session.
 ### Improved
 - The device starts in about 2 seconds and no longer waits for Wi-Fi. Before: 5 to 8 seconds. (calculated)
 - Web page: a calmer look with fewer words, and a better layout on phones.
+- Settings and recordings are written to the SD card faster. (not tried on a device)
 - Bluetooth and Wi-Fi together is the default on a new device. On yours, turn on Bluetooth With WiFi.
 - [All improvements](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#improved)
 
