@@ -79,7 +79,7 @@ all). The rules decide, and are tested:
 
 - One row per name. Where a name is heard with a password and without, the one with the password
   stands, whatever the signals; without a password such a name is not joined.
-- A name once heard with a password keeps that for the whole setup, also when "Look again" no
+- A name once heard with a password keeps that for the whole setup, also when "Scan Again" no
   longer hears it.
 - A result that cannot be had (the driver's event says the scan failed, no memory, a driver
   error): the list from before stays, and the page says that the look failed.

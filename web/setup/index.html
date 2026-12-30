@@ -10,36 +10,38 @@
    (web/ui/src/style.css), cut down to what one small page needs. Built into the firmware by
    tools/wifi-setup/page.py. A phone's sign-in window may be an old web view: no flex gaps, and
    word-wrap before overflow-wrap. */
-:root { --bg: #101112; --surface-2: #232527; --border: #303236; --text: #eeeeef; --muted: #9c9ea3; --accent: #4cc2ff; --ok: #3fcf8e; --warn: #f5b942; }
+:root { --bg: #101112; --surface: #1a1b1d; --surface-2: #26282b; --border: #2c2e32; --text: #eeeeef; --muted: #9c9ea3; --accent: #4cc2ff; --on: #101112; --ok: #3fcf8e; --warn: #f5b942; }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #ffffff; --surface-2: #eff0f2; --border: #dcdee2; --text: #17181a; --muted: #5e6268; --accent: #0a7fc2; --ok: #1c9a63; --warn: #a86a00; }
+  :root { --bg: #f4f5f7; --surface: #ffffff; --surface-2: #e7e9ed; --border: #e2e4e8; --text: #17181a; --muted: #5e6268; --accent: #0b74b3; --on: #ffffff; --ok: #1c9a63; --warn: #a86a00; }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 440px; margin: 0 auto; padding: 0 16px 24px; }
+main { max-width: 440px; margin: 0 auto; padding: 0 20px 32px; }
 .top, .pass, .go, button.net { display: flex; align-items: center; }
-.top { min-height: 56px; border-bottom: 1px solid var(--border); }
-h1 { flex: 1; margin: 0; font-size: 1rem; }
-h2, .msg { margin: 16px 0 0; font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+.top { min-height: 56px; }
+h1 { flex: 1; margin: 0; color: var(--muted); font-size: 0.875rem; }
+h2, .msg { margin: 8px 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
 h2, .msg, .name, .addr { word-wrap: break-word; overflow-wrap: anywhere; }
 h2:focus { outline: 0; }
 p { margin: 12px 0 0; }
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }
-button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button.primary { display: block; width: 100%; min-height: 52px; margin-top: 20px; background: var(--text); color: var(--bg); font-size: 1.1rem; font-weight: 600; }
+button { min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid transparent; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button.primary { display: block; width: 100%; min-height: 56px; margin-top: 24px; border-radius: 14px; background: var(--accent); color: var(--on); font-size: 1.1rem; font-weight: 600; }
 button.small { margin-top: 12px; padding: 4px 12px; }
-#cancel { margin: 0; }
+#cancel { margin: 0; padding-right: 0; background: none; color: var(--muted); font-size: 1rem; }
 button:disabled, input:disabled { opacity: 0.4; cursor: default; }
 button:not(:disabled):active { filter: brightness(0.85); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Amber, in a box: what went wrong. */
-.msg.warn { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; font-size: 1rem; font-weight: 400; line-height: 1.45; }
+.msg.warn { margin-top: 12px; padding: 12px 16px; border: 1px solid var(--warn); border-radius: 14px; background: var(--surface); font-size: 1rem; font-weight: 400; line-height: 1.45; letter-spacing: 0; }
 .msg.ok::before { content: ""; display: inline-block; width: 0.4em; height: 0.75em; margin: 0 0.55em 0 0.15em; border: solid var(--ok); border-width: 0 3px 3px 0; transform: rotate(45deg); }
-ul { list-style: none; margin: 12px 0 0; padding: 0; border-bottom: 1px solid var(--border); }
-li { border-top: 1px solid var(--border); }
-button.net { width: 100%; min-height: 52px; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; }
+ul, .go { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+ul { list-style: none; margin: 20px 0 0; padding: 0; }
+li { margin-left: 16px; }
+li + li { border-top: 1px solid var(--border); }
+button.net { width: 100%; min-height: 56px; padding: 8px 16px 8px 0; border: 0; border-radius: 0; background: none; text-align: left; }
 .name { flex: 1; min-width: 0; }
 .kind, .lock, .bars { flex: none; margin-left: 10px; }
 .kind { color: var(--muted); font-size: 0.875rem; }
@@ -50,23 +52,26 @@ button.net:disabled { opacity: 1; }
 .other::after { content: "\203A"; color: var(--muted); font-size: 1.25rem; line-height: 1; }
 .lock { width: 12px; height: 15px; border: 2px solid var(--muted); border-bottom-width: 8px; border-radius: 6px 6px 2px 2px; }
 .bars { display: inline-flex; align-items: flex-end; height: 16px; }
-.bars i { width: 4px; margin-left: 2px; border-radius: 1px; background: var(--border); }
+.bars i { width: 4px; margin-left: 2px; border-radius: 2px; background: var(--surface-2); }
 .bars i.on { background: var(--text); }
-.lab { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 6px; color: var(--muted); font-size: 0.875rem; }
+.lab { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 0 8px; color: var(--muted); font-size: 0.875rem; }
 .short { color: var(--text); font-weight: 600; }
-.pass button { min-width: 68px; min-height: 48px; margin: 0 0 0 8px; }
-input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--muted); background: transparent; color: var(--text); font: inherit; font-size: 1.05rem; }
-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-button.back { margin: 4px 0 -12px; padding-left: 0; background: none; color: var(--muted); }
+.pass button { min-width: 72px; min-height: 52px; margin: 0 0 0 8px; }
+input { flex: 1; min-width: 0; min-height: 52px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--muted); background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; }
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+button.back { margin: 0 0 -4px; padding-left: 0; background: none; color: var(--muted); }
 button.tog { padding-left: 0; background: none; }
-.tog::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; border: 1px solid var(--muted); border-radius: 4px; vertical-align: -4px; }
-.tog[aria-pressed="true"]::before { border-color: var(--text); background: var(--text); box-shadow: inset 0 0 0 3px var(--bg); }
-.go { margin-top: 12px; padding: 6px 6px 6px 12px; border: 1px solid var(--muted); border-radius: 8px; }
+.tog::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; border: 1px solid var(--muted); border-radius: 6px; vertical-align: -4px; }
+.tog[aria-pressed="true"]::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--bg); }
+.go { margin-top: 16px; padding: 8px 8px 8px 16px; }
 .go button { min-width: 80px; margin-left: 8px; }
 .addr { flex: 1; min-width: 0; margin: 0; font-size: 1.25rem; font-weight: 600; -webkit-user-select: all; user-select: all; }
 .wait::before { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.5em; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; vertical-align: -0.08em; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .wait::before { animation: none; } }
+/* A new step comes in gently. */
+#body > * { animation: in 0.2s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { #body > *, .wait::before { animation: none; } }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -85,9 +90,9 @@ button.tog { padding-left: 0; background: none; }
 'use strict';
 var TEXT = {
   scanning: 'Looking for networks…',
-  none: 'No network found. Move the device closer to the router, then look again.',
-  noscan: 'The device could not look for networks just now. Look again.',
-  unheard: 'The device has not found any network yet. Go back and look again.',
+  none: 'No network found. Move the device closer to the router, then scan again.',
+  noscan: 'The device could not look for networks just now. Scan again.',
+  unheard: 'The device has not found any network yet. Go back and scan again.',
   partial: 'More networks here than the device can check: those without a password are not listed and cannot be joined.',
   band: 'Not listed? The device uses 2.4 GHz only. A hidden network: Other network.',
   secret: 'Sent to the device over its own setup network. This page does not keep it.',
@@ -311,7 +316,7 @@ function listView() {
       view = 'other';
       render();
     } }, h('span.name', { text: 'Other network…' })))),
-    h('button.small', { type: 'button', text: 'Look again', disabled: scanning, onclick: scan }),
+    h('button.small', { type: 'button', text: 'Scan Again', disabled: scanning, onclick: scan }),
     st.partial ? h('p.small.muted', { text: TEXT.partial }) : null,
     h('p.small.muted', { text: TEXT.band })
   ];

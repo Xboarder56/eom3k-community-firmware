@@ -416,27 +416,27 @@ async function browserTests(dir) {
   sim = await begun('nets none');
   page = await open(sim);
   await page.waitForSelector('button.other');
-  check('nothing found: the page says what to do', (await text(page, '#body')).includes('No network found. Move the device closer to the router, then look again.'));
+  check('nothing found: the page says what to do', (await text(page, '#body')).includes('No network found. Move the device closer to the router, then scan again.'));
   await snap(page, 'none');
   await sim.cmd('scan hold');
   await sim.cmd('nets more');
-  await page.locator('button', { hasText: 'Look again' }).click();
+  await page.locator('button', { hasText: 'Scan Again' }).click();
   await page.waitForSelector('.wait');
-  check('looking again: it says so, and the button waits', (await text(page, '.wait')) === 'Looking for networks…' && (await page.locator('button', { hasText: 'Look again' }).isDisabled()));
+  check('looking again: it says so, and the button waits', (await text(page, '.wait')) === 'Looking for networks…' && (await page.locator('button', { hasText: 'Scan Again' }).isDisabled()));
   await sim.cmd('scan report');
   await page.waitForSelector('button.net:not(.other)');
   check('the new list is shown', (await page.locator('ul li').first().innerText()).trim() === 'Garden');
   check('no saved network: nothing is said to be replaced', !(await text(page, '#body')).includes('Replaces'));
   // A look whose result the device cannot have: the list stays, and the page says so.
   await sim.cmd('scan lost');
-  await page.locator('button', { hasText: 'Look again' }).click();
+  await page.locator('button', { hasText: 'Scan Again' }).click();
   await sim.cmd('scan report');
   await page.waitForFunction(() => document.getElementById('body').textContent.includes('could not look'));
-  check('a look that failed: said, and the list from before stays', (await text(page, '#body')).includes('The device could not look for networks just now. Look again.') &&
-    (await page.locator('ul li').first().innerText()).trim() === 'Garden' && (await page.locator('button', { hasText: 'Look again' }).isEnabled()));
+  check('a look that failed: said, and the list from before stays', (await text(page, '#body')).includes('The device could not look for networks just now. Scan again.') &&
+    (await page.locator('ul li').first().innerText()).trim() === 'Garden' && (await page.locator('button', { hasText: 'Scan Again' }).isEnabled()));
   // A busy place: more access points than the device reads.
   await sim.cmd('nets many');
-  await page.locator('button', { hasText: 'Look again' }).click();
+  await page.locator('button', { hasText: 'Scan Again' }).click();
   await sim.cmd('scan report');
   await page.waitForFunction(() => document.getElementById('body').textContent.includes('More networks here'));
   const crowd = await page.locator('ul li').allInnerTexts();
@@ -494,16 +494,16 @@ async function browserTests(dir) {
   sim = await begun('scan lost', 'saved Old place', 'bt 1');
   page = await open(sim);
   await page.waitForSelector('button.other');
-  check('no look has worked yet: the page says so, not "no network found"', (await text(page, '#body')).includes('The device could not look for networks just now. Look again.') && !(await text(page, '#body')).includes('No network found'));
+  check('no look has worked yet: the page says so, not "no network found"', (await text(page, '#body')).includes('The device could not look for networks just now. Scan again.') && !(await text(page, '#body')).includes('No network found'));
   await page.locator('button.other').click();
   check('another network: the saved one is named too', (await text(page, '#body')).includes('Replaces “Old place”, once joined.'));
   await page.locator('input[aria-label="Network name"]').fill('Guests');
   await page.locator('button', { hasText: 'No password' }).click();
   await page.locator('button.primary').click();
   await page.waitForFunction(() => document.getElementById('msg').textContent.includes('not found any network'));
-  check('without a password nothing is joined that the device has not heard', (await text(page, '#msg')) === 'The device has not found any network yet. Go back and look again.' && sim.count('sta_try') === 0, sim.calls.slice(-2));
+  check('without a password nothing is joined that the device has not heard', (await text(page, '#msg')) === 'The device has not found any network yet. Go back and scan again.' && sim.count('sta_try') === 0, sim.calls.slice(-2));
   await page.locator('button.back').click();
-  await page.locator('button', { hasText: 'Look again' }).click();
+  await page.locator('button', { hasText: 'Scan Again' }).click();
   await page.waitForSelector('button.net:not(.other)');
   await page.locator('button.net', { hasText: 'Guests' }).click();
   check('an open network: the saved one is named before Join as well', (await text(page, '#body')).includes('Replaces “Old place”, once joined.'));

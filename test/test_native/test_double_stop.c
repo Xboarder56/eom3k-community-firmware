@@ -56,7 +56,9 @@ void test_double_stop_a_bounce_is_no_second_press(void) {
             TEST_ASSERT_FALSE(push(20, up));
             TEST_ASSERT_FALSE(push(20, 100));
             // The real second press still counts, from the first DOWN on.
-            TEST_ASSERT_EQUAL(now - 5000 <= DOUBLE_STOP_WINDOW_MS, push(80, 100));
+            // `now` before push() moves it: C leaves open which argument of a call is worked out first.
+            bool in_time = now - 5000 <= DOUBLE_STOP_WINDOW_MS;
+            TEST_ASSERT_EQUAL(in_time, push(80, 100));
         }
     }
 }
