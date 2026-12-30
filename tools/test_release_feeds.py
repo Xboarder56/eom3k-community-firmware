@@ -153,6 +153,14 @@ class ReleaseFeedsTest(unittest.TestCase):
         self.assertIn("already offers a newer version", done.stdout)
         self.assertEqual(self.site(), before)
 
+    def test_a_version_published_again_leaves_the_feeds_and_the_job_passes(self):
+        self.assertEqual(self.release("v2.1.3").returncode, 0)
+        before = self.site()
+        again = self.release("v2.1.3")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(again.stdout.count("::notice::"), 2)
+        self.assertEqual(self.site(), before)
+
     def test_a_feed_that_cannot_be_updated_fails(self):
         self.env["PAGES_REMOTE"] = os.path.join(self.dir, "missing", "site.git")
         for tag in ("v2.1.3", "v2.1.3-rc.1"):

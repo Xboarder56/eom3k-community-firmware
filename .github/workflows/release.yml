@@ -157,9 +157,19 @@ jobs:
             notes=(--generate-notes)
           fi
           # bootloader.bin and partitions.bin: the ESP-IDF 4.4 ones (job bootloader-idf44).
-          gh release create "$GITHUB_REF_NAME" $prerelease "${notes[@]}" --repo "$GITHUB_REPOSITORY" \
-            "$image" boot44/bootloader.bin boot44/partitions.bin \
-            "$B/plugin-api.json" "$B/plugin-api.sha256" "$elf"
+          files=("$image" boot44/bootloader.bin boot44/partitions.bin
+            "$B/plugin-api.json" "$B/plugin-api.sha256" "$elf")
+          # A version that is published again keeps its release, and only its files and text are replaced.
+          # Never delete a release: devices up to 2.1.3-rc.4 ask for the 2.1.3 image for good (BRIDGE in
+          # tools/make_feed.py).
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release upload "$GITHUB_REF_NAME" --clobber --repo "$GITHUB_REPOSITORY" "${files[@]}"
+            if [ "${notes[0]}" = --notes-file ]; then
+              gh release edit "$GITHUB_REF_NAME" "${notes[@]}" --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" $prerelease "${notes[@]}" --repo "$GITHUB_REPOSITORY" "${files[@]}"
+          fi
 
   update-feed:
     # Publish the device update feeds on GitHub Pages (tools/publish_release_feeds.sh, make_feed.py):
