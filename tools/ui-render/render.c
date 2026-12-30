@@ -220,7 +220,7 @@ static void row_line(const char* sheet, const ui_menu_t* m, int r, size_t n, con
         PROBLEM("%s: \"%s\" runs into the submenu marker (ends at x=%d, marker at %d)", m->title, l, x + w, UI_MENU_MARKER_X);
     if (check_only) return;
     fprintf(rows_f, "%s\t%s\t%s\t%d\t%zu\t%s\t%s\t%s\t%s\t%s\t%s\t%zu\t%d\t%d\t%s\t%s\t%s\n", state_name, sheet, m->title, r, n,
-            box ? (box == MENU_ICON_CHECKBOX_ON ? "[x]" : "[ ]") : "", l, kind, target ? target : "", key ? key : "",
+            box == MENU_ICON_CHECKBOX_ON ? "[x]" : box == MENU_ICON_CHECKBOX_OFF ? "[ ]" : "", l, kind, target ? target : "", key ? key : "",
             it->on_select == NULL ? "DEAD" : "", strlen(l), w, x + w, it->select_str[0] ? it->select_str : "ENTER",
             it->option_str, result ? result : "");
 }
@@ -1152,15 +1152,15 @@ static void check_phone_question(void) {
     control_lock_release(); phone_asks(0);
     reset_device();
 }
-/* Paired Phones: the name a phone gave itself, "Phone 1" without one, a number behind two equal names; the
+/* Paired Phones: a phone's name, "Phone 1" without one, the Bluetooth sign in front of the connected one, a number behind two equal names; the
  * row that forgets one says which. */
 static void check_paired_phones(void) {
     static const struct { const char* names[2]; int connected; const char *rows[2], *forget; } t[] = {
-        { { "Mac", "Pixel 8" }, 0, { "Mac (connected)", "Pixel 8" }, "Forget Mac" },
-        { { "Pixel 9 Pro Fold", "Windows PC" }, 0, { "Pixel 9 Pro Fold (connected)", "Windows PC" }, "Forget Pixel 9 Pro Fold" },
-        { { "Mac", "Mac" }, 1, { "Mac 1", "Mac 2 (connected)" }, "Forget Mac 1" },
-        { { "", "Mac" }, 0, { "Phone 1 (connected)", "Mac" }, "Forget Phone 1" },
-        { { "", "" }, 1, { "Phone 1", "Phone 2 (connected)" }, "Forget Phone 1" },
+        { { "Mac", "Pixel 8" }, 0, { "\x08" "Mac", "Pixel 8" }, "Forget Mac" },
+        { { "Kitchen MacBook Pro 16 inch 2024", "Zo\xc3\xab's Pixel" }, 0, { "\x08" "Kitchen MacBook Pro 16 inch 2024", "Zo\xc3\xab's Pixel" }, "Forget Kitchen MacBook Pro 16 inch 2024" },
+        { { "Mac", "Mac" }, 1, { "Mac 1", "\x08" "Mac 2" }, "Forget Mac 1" },
+        { { "", "Mac" }, 0, { "\x08" "Phone 1", "Mac" }, "Forget Phone 1" },
+        { { "", "" }, 1, { "Phone 1", "\x08" "Phone 2" }, "Forget Phone 1" },
     };
     for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
         reset_device();
@@ -1170,7 +1170,7 @@ static void check_paired_phones(void) {
             const ui_menu_item_t* it = ui_menu_get_nth_item(&PHONE_LINK_PAIRED_MENU, r);
             if (!it || strcmp(it->label, t[i].rows[r])) PROBLEM("Paired Phones: row %d is \"%s\", not \"%s\"", r + 1, it ? it->label : "missing", t[i].rows[r]);
         }
-        shot("paired-phones", "Paired Phones", "%s, %s", t[i].rows[0], t[i].rows[1]);
+        shot("paired-phones", "Paired Phones", "connected: %d", t[i].connected + 1);
         cursor_to(1); shot("paired-phones", "Paired Phones", "the same, on the second");
         cursor_to(0); click(EOM_HAL_BUTTON_OK);
         const ui_menu_t* m = uitest_current_menu();

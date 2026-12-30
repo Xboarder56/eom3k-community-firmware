@@ -23,22 +23,114 @@ bool phone_policy_command_allowed(const char* name) {
     return false;
 }
 
+// The next character of UTF-8 text; 0 for a byte that is not part of one (skipped).
+static uint32_t _next_char(const unsigned char** p) {
+    uint32_t c = *(*p)++;
+    if (c < 0x80) return c;
+    int more = c >= 0xC2 && c <= 0xDF ? 1 : (c & 0xF0) == 0xE0 ? 2 : c >= 0xF0 && c <= 0xF4 ? 3 : 0;
+    if (more == 0) return 0;
+    c &= 0x3Fu >> more;
+    for (int i = 0; i < more; i++) {
+        if (((*p)[i] & 0xC0) != 0x80) return 0;
+        c = c << 6 | ((*p)[i] & 0x3F);
+    }
+    *p += more;
+    return c;
+}
+
+// As the screen's font can draw it: ' ' for any white space, 0 for what it does not have.
+static uint32_t _drawable(uint32_t c) {
+    if ((c >= '\t' && c <= '\r') || c == 0xA0 || (c >= 0x2000 && c <= 0x200A) || c == 0x202F || c == 0x3000) {
+        return ' ';
+    }
+    if ((c >= 0x2018 && c <= 0x201B) || c == 0x2032) return '\'';
+    if ((c >= 0x201C && c <= 0x201F) || c == 0x2033) return '"';
+    if ((c >= 0x2010 && c <= 0x2015) || c == 0x2212) return '-';
+    if (c == 0xAD) return 0; // a soft hyphen
+    return (c >= 0x20 && c <= 0x7E) || (c > 0xA0 && c <= 0xFF) ? c : 0;
+}
+
 size_t phone_policy_name(const char* raw, char out[PHONE_NAME_MAX + 1]) {
     size_t n = 0;
     bool space = false; // one waits: written only if something follows it
-    for (const char* p = raw; p != NULL && *p != '\0'; p++) {
-        if (*p == ' ' || (*p >= '\t' && *p <= '\r')) {
+    const unsigned char* p = (const unsigned char*)raw;
+    while (p != NULL && *p != '\0') {
+        uint32_t c = _drawable(_next_char(&p));
+        if (c == 0) continue;
+        if (c == ' ') {
             space = n > 0;
             continue;
         }
-        if (*p < 0x21 || *p > 0x7e) continue;
-        if (n + (space ? 1 : 0) >= PHONE_NAME_MAX) break;
+        if (n + (space ? 1 : 0) + (c < 0x80 ? 1 : 2) > PHONE_NAME_MAX) break;
         if (space) out[n++] = ' ';
         space = false;
-        out[n++] = *p;
+        if (c < 0x80) {
+            out[n++] = (char)c;
+        } else {
+            out[n++] = (char)(0xC0 | c >> 6);
+            out[n++] = (char)(0x80 | (c & 0x3F));
+        }
     }
     out[n] = '\0';
     return n;
+}
+
+bool phone_policy_name_generic(const char* name) {
+    static const char* const GENERIC[] = { "android", "iphone", "ipad" };
+    for (size_t i = 0; i < sizeof(GENERIC) / sizeof(GENERIC[0]); i++) {
+        const char* g = GENERIC[i];
+        const char* p = name;
+        while (*g != '\0' && (*p == *g || (*p >= 'A' && *p <= 'Z' && *p + 32 == *g))) {
+            p++;
+            g++;
+        }
+        if (*g == '\0' && *p == '\0') return true;
+    }
+    return false;
+}
+
+#define PHONE_ASK_LOST_MAX 2
+
+bool phone_name_may_ask(const phone_name_t* n, uint32_t number) {
+    return n->number != number || n->unanswered < PHONE_ASK_LOST_MAX;
+}
+
+// What n held of another entry goes.
+static void _name_for(phone_name_t* n, uint32_t number) {
+    if (n->number == number) return;
+    memset(n, 0, sizeof(*n));
+    n->number = number;
+}
+
+bool phone_name_asked(phone_name_t* n, uint32_t number, phone_ask_t how) {
+    _name_for(n, number);
+    uint8_t was = n->unanswered;
+    if (how == PHONE_ASK_ANSWERED) {
+        n->unanswered = 0;
+    } else if (how == PHONE_ASK_TIMEOUT) {
+        n->unanswered = PHONE_ASK_LOST_MAX;
+    } else if (n->unanswered < PHONE_ASK_LOST_MAX) {
+        n->unanswered++;
+    }
+    return n->unanswered != was;
+}
+
+bool phone_name_take(phone_name_t* n, uint32_t number, const char* name, bool read) {
+    _name_for(n, number);
+    if (read ? name[0] == '\0' || phone_policy_name_generic(name) : n->read) return false;
+    if (n->read == read && strcmp(n->name, name) == 0) return false;
+    n->read = read;
+    memset(n->name, 0, sizeof(n->name));
+    strncpy(n->name, name, PHONE_NAME_MAX);
+    return true;
+}
+
+const char* phone_name_of(const phone_name_t* n, uint32_t number) {
+    return n->number == number ? n->name : "";
+}
+
+bool phone_name_keep(const phone_name_t* n, uint32_t number) {
+    return n->number == number && (n->name[0] != '\0' || n->unanswered != 0);
 }
 
 int phone_policy_write_access(uint8_t link_state) {

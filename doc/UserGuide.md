@@ -870,9 +870,9 @@ Main Menu > Networking > **Phone Link**:
   refuses. A long push does not allow it, nor does one that began before the question. If the controls
   are locked, unlock them first. There is no code: only allow a phone when you have just tapped
   Connect on it. Two phones can be paired.
-- **Paired Phones**: what each one is, such as "Mac", "Windows PC" or "Pixel 8", with "(connected)" after
-  the one connected now. The page tells the device when it connects; until then it is "Phone 1" or
-  "Phone 2". Choose one to Forget it (or Forget All). Also forget the device in the phone's Bluetooth
+- **Paired Phones**: each one by its own Bluetooth name, such as "Kitchen Tablet", if it tells the device;
+  else what it is, such as "Mac", "Windows PC" or "Pixel 8", or "Phone 1". A Bluetooth sign marks the one
+  connected now. The name stays on the device: its screen shows it, the web page does not. Choose one to Forget it (or Forget All). Also forget the device in the phone's Bluetooth
   settings: both sides must forget each other before that phone can pair again.
 
 The Bluetooth icon gets a mark while a phone is connected, and Networking > Connection Status

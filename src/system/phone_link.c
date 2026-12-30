@@ -76,6 +76,9 @@ const char* const PHONE_LINK_LOCK_OWNER = "Phone Link";
 // After a disconnect, the advertising interval is fast for 30 s (section 3).
 #define PHONE_NVS_NAMESPACE "phone_link"
 #define PHONE_LIST_MAX 2
+// Tries, 250 ms apart, to ask the phone for its name while NimBLE has no room for one more procedure.
+#define PHONE_NAME_TRIES 20
+#define PHONE_UUID_DEVICE_NAME 0x2A00
 
 /* ---- State (see the top of the file for who touches what) ---- */
 
@@ -91,13 +94,10 @@ typedef struct {
 // (the prune at the Bluetooth start); the main task saves it to NVS. Any task reads, under _mux.
 static phone_entry_t _list[PHONE_LIST_MAX];
 static uint32_t _next_number = 1;
-// The names the phones gave themselves (phoneName), under _mux. In NVS under keys of their own: the
-// blobs of _list keep the size every version reads. A name counts only for the entry with its pairing
-// number, so one left by an older version, or of a phone forgotten since, is never another phone's.
-typedef struct {
-    uint32_t number;
-    char name[PHONE_NAME_MAX + 1];
-} phone_name_t;
+// The phones' names, under _mux: the host task (read from the phone) and the task that runs phoneName
+// change them, the main task saves them. In NVS under keys of their own: the blobs of _list keep the
+// size every version reads. A name counts only for the entry with its pairing number, so one left by an
+// older version, or of a phone forgotten since, is never another phone's.
 static phone_name_t _names[PHONE_LIST_MAX];
 // The phone asking "Allow this phone?", kept in NVS while it asks (main task): its new bond is
 // deleted at the next Bluetooth start if the device restarted before the answer (13.2 rule 6).
@@ -120,6 +120,10 @@ static uint8_t _link_state = PHONE_LINK_REFUSED;
 static uint32_t _connected_ms;
 static uint16_t _mtu = 23;
 static bool _sub_tx, _sub_live;
+// The question for the phone's own name (_name_read), host task only: still to be asked on this
+// connection, how often there was no room for it, and whether a name came.
+static bool _name_due, _name_got;
+static uint8_t _name_tries;
 static bool _closing; // phone_link_on went off: end the link once the replies are out
 static uint32_t _closing_since;
 static uint32_t _fast_adv_until;
@@ -246,19 +250,13 @@ static int _list_find_locked(const phone_addr_t* a) {
     return -1;
 }
 
-static bool _named_locked(int i) {
-    return _list[i].used && _names[i].number == _list[i].number && _names[i].name[0] != '\0';
-}
-
 // Main task. NVS writes only what differs from what it has.
 static void _list_save(void) {
     phone_entry_t copy[PHONE_LIST_MAX];
     phone_name_t names[PHONE_LIST_MAX];
-    bool named[PHONE_LIST_MAX];
     portENTER_CRITICAL(&_mux);
     memcpy(copy, _list, sizeof(copy));
     memcpy(names, _names, sizeof(names));
-    for (int i = 0; i < PHONE_LIST_MAX; i++) named[i] = _named_locked(i);
     uint32_t next = _next_number;
     portEXIT_CRITICAL(&_mux);
 
@@ -276,7 +274,7 @@ static void _list_save(void) {
             nvs_erase_key(nvs, key);
         }
         char name_key[4] = { 'n', key[1], '\0' };
-        if (named[i]) {
+        if (copy[i].used && phone_name_keep(&names[i], copy[i].number)) {
             nvs_set_blob(nvs, name_key, &names[i], sizeof(names[i]));
         } else {
             nvs_erase_key(nvs, name_key);
@@ -307,6 +305,8 @@ static void _list_load(void) {
         if (nvs_get_blob(nvs, name_key, &stored, &len) == ESP_OK && len == sizeof(stored)) {
             stored.name[PHONE_NAME_MAX] = '\0';
             names[i].number = stored.number;
+            names[i].read = stored.read != 0;
+            names[i].unanswered = stored.unanswered;
             phone_policy_name(stored.name, names[i].name);
         }
     }
@@ -428,12 +428,10 @@ bool phone_link_paired_connected(int index) {
 }
 
 void phone_link_paired_name(int index, char* name, size_t size) {
-    phone_name_t n = { 0 };
     portENTER_CRITICAL(&_mux);
     int i = _ordered(index);
-    if (i >= 0 && _named_locked(i)) n = _names[i];
+    strlcpy(name, i >= 0 ? phone_name_of(&_names[i], _list[i].number) : "", size);
     portEXIT_CRITICAL(&_mux);
-    strlcpy(name, n.name, size);
 }
 
 bool phone_link_forget(int index) {
@@ -1042,16 +1040,10 @@ void phone_link_lock_command(const struct websocket_client* client, bool locked)
 }
 
 bool phone_link_set_name(const struct websocket_client* client, const char* name) {
-    phone_name_t n = { 0 };
-    strlcpy(n.name, name, sizeof(n.name));
     portENTER_CRITICAL(&_mux);
     // Only the entry of the phone this command came from, and only while it is connected.
     int i = _is_phone(client) && !_stale_locked() ? _list_find_locked(&_peer) : -1;
-    if (i >= 0 && strcmp(_named_locked(i) ? _names[i].name : "", n.name) != 0) {
-        n.number = _list[i].number;
-        _names[i] = n;
-        _list_save_pending = true;
-    }
+    if (i >= 0 && phone_name_take(&_names[i], _list[i].number, name, false)) _list_save_pending = true;
     portEXIT_CRITICAL(&_mux);
     return i >= 0;
 }
@@ -1186,6 +1178,7 @@ static void _allowed(void) {
     _allowed_here = true;
     portEXIT_CRITICAL(&_mux);
     _set_link_state(PHONE_LINK_ALLOWED);
+    _name_due = true; // the next _service() asks: this may run in an access callback
     // Interval 30-50 ms, latency 0, supervision timeout 2 s (section 10). The phone may refuse.
     struct ble_gap_upd_params up;
     memset(&up, 0, sizeof(up));
@@ -1272,6 +1265,8 @@ static void _connection_reset(void) {
     _encrypted = false;
     _enc_check = false;
     _closing = false;
+    _name_due = _name_got = false;
+    _name_tries = 0;
 }
 
 static void _connected(uint16_t conn) {
@@ -1589,6 +1584,69 @@ static void _uuid(ble_uuid128_t* u, uint8_t id) {
     phone_wire_uuid(id, u->value);
 }
 
+/* ---- The phone's own name (13.6), host task ---- */
+
+// The name itself is never logged.
+static int _name_cb(uint16_t conn, const struct ble_gatt_error* error, struct ble_gatt_attr* attr, void* arg) {
+    // Only for the connection that asked. (When a link ends this comes before its DISCONNECT event.)
+    if (conn != _conn || (uint32_t)(uintptr_t)arg != _gen) return 0;
+    char name[PHONE_NAME_MAX + 1] = "";
+    int status = error->status;
+    if (status == 0) {
+        if (_name_got || attr == NULL || attr->om == NULL) return 0; // a second one
+        _name_got = true;
+        char raw[96]; // longer ones are cut below anyway
+        int len = OS_MBUF_PKTLEN(attr->om);
+        if (len > (int)sizeof(raw) - 1) len = sizeof(raw) - 1;
+        if (os_mbuf_copydata(attr->om, 0, len, raw) != 0) return 0;
+        raw[len] = '\0';
+        size_t kept = phone_policy_name(raw, name);
+        ESP_LOGI(
+            TAG, "Read the phone's name: %d bytes, %u kept%s", OS_MBUF_PKTLEN(attr->om), (unsigned)kept,
+            phone_policy_name_generic(name) ? ", only the kind of phone" : ""
+        );
+    } else if (status != BLE_HS_EDONE) {
+        ESP_LOGI(TAG, "The phone's name was not read: %d", status);
+    } else if (!_name_got) {
+        ESP_LOGI(TAG, "The phone's name was not read: none there");
+    }
+    phone_ask_t how = status == BLE_HS_ETIMEOUT   ? PHONE_ASK_TIMEOUT
+                      : status == BLE_HS_ENOTCONN ? PHONE_ASK_LINK_LOST
+                                                  : PHONE_ASK_ANSWERED;
+    portENTER_CRITICAL(&_mux);
+    int i = _list_find_locked(&_peer);
+    if (i >= 0) {
+        bool changed = phone_name_asked(&_names[i], _list[i].number, how);
+        if (status == 0 && phone_name_take(&_names[i], _list[i].number, name, true)) changed = true;
+        if (changed) _list_save_pending = true;
+    }
+    portEXIT_CRITICAL(&_mux);
+    return 0;
+}
+
+/**
+ * Asks the phone, once per connection and only when it is allowed, what it is called: its GAP Device
+ * Name. Nothing waits for the answer; what the phone writes and what it is sent go on meanwhile. But
+ * NimBLE closes a link whose question stays open for 30 s: phone_name_may_ask() keeps that from
+ * happening again.
+ */
+static void _name_read(void) {
+    portENTER_CRITICAL(&_mux);
+    int i = _list_find_locked(&_peer);
+    bool ask = i >= 0 && phone_name_may_ask(&_names[i], _list[i].number);
+    portEXIT_CRITICAL(&_mux);
+    if (!ask) {
+        _name_due = false;
+        ESP_LOGI(TAG, "The phone is not asked for its name: it did not answer before");
+        return;
+    }
+    static const ble_uuid16_t uuid = BLE_UUID16_INIT(PHONE_UUID_DEVICE_NAME);
+    int rc = ble_gattc_read_by_uuid(_conn, 1, 0xffff, &uuid.u, _name_cb, (void*)(uintptr_t)_gen);
+    if (rc == BLE_HS_ENOMEM && ++_name_tries < PHONE_NAME_TRIES) return; // at the next tick
+    _name_due = false;
+    if (rc != 0) ESP_LOGI(TAG, "The phone was not asked for its name: %d", rc);
+}
+
 /* ---- Timer and events, host task ---- */
 
 static void _toy_trim_check(void);
@@ -1668,6 +1726,8 @@ static void _service(void) {
         if (stuck) _kick();
 
         if (_cur_busy) _pump();
+
+        if (_name_due && _link_state == PHONE_LINK_ALLOWED) _name_read();
     }
 
     // The window closes after 60 s (an asking phone keeps its own 30 s).

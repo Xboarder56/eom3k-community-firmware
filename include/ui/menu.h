@@ -16,6 +16,7 @@ extern "C" {
 #define MENU_ICON_RADIO_OFF '\x05'
 #define MENU_ICON_RADIO_ON '\x06'
 #define MENU_ICON_CHECKBOX_ON '\x07'
+#define MENU_ICON_BLUETOOTH '\x08'
 
 struct ui_menu;
 struct ui_menu_item;
