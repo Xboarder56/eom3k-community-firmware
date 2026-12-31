@@ -727,6 +727,32 @@ static void check_dark_messages(void) {
     reset_device();
 }
 
+/* Every button and the knob wake the screen, also while the controls are locked, dimmed or timed out, with a message or
+ * without. A button does nothing else then; the locked device stays locked, and its motor goes on as it was. */
+static void check_wake(void) {
+    static const eom_hal_button_t b[] = { EOM_HAL_BUTTON_BACK, EOM_HAL_BUTTON_MID, EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MENU };
+    for (int locked = 0; locked < 2; locked++) for (int message = 0; message < 2; message++) for (int dim = 0; dim < 2; dim++) for (int way = 0; way < 6; way++) {
+        reset_device(); open_main_screen(); host_mode = 1; host_motor = 120;
+        if (locked) control_lock_engage("test");
+        if (message) ui_toast("%s", "Message");
+        if (dim) Config.screen_dim_seconds = 1; else Config.screen_timeout_seconds = 1;
+        run_ms(2000);
+        if (!dim && !ui_has_timed_out()) PROBLEM("the screen does not time out");
+        if (!dim && lit() > 0) PROBLEM("the timed out screen is not black");
+        if (way < 4) click(b[way]); else turn(way == 4 ? 1 : -1);
+        char what[80]; snprintf(what, sizeof what, "%s%s, %s", locked ? "locked" : "unlocked", message ? ", a message" : "", ((const char*[]){ "MENU", "STOP", "AUTO", "a click of the knob", "a turn", "a turn back" })[way]);
+        if (ui_has_timed_out() || lit() < 100) PROBLEM("the screen does not wake: %s", what);
+        if (uitest_current_menu()) PROBLEM("waking the screen opens a menu: %s", what);
+        if (locked && (!control_lock_is_locked() || host_mode != 1 || host_motor != 120)) PROBLEM("waking the locked device: mode %d, motor %d: %s", host_mode, host_motor, what);
+        if (!locked && b[way & 3] != EOM_HAL_BUTTON_MID && way < 4 && host_mode != 1) PROBLEM("waking changes the mode: %s", what);
+        run_ms(2000); /* nobody there: dark again */
+        if (!dim && !ui_has_timed_out()) PROBLEM("the woken screen stays on: %s", what);
+        Config.screen_timeout_seconds = Config.screen_dim_seconds = 0; ui_reset_idle_timer();
+        if (locked) control_lock_release();
+    }
+    reset_device();
+}
+
 /* A pressure sensor fault: the main screen shows no pressure (the last one is old: a change of it
  * must not show), and AUTO, which the control loop stops again, says why. */
 static void check_sensor_fault(void) {
@@ -2099,6 +2125,7 @@ int main(int argc, char** argv) {
         check_double_stop();
         check_idle_screen();
         check_dark_messages();
+        check_wake();
         check_sensor_fault();
         check_right_label();
         check_plugin_knob();
