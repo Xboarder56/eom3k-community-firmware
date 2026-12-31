@@ -72,7 +72,6 @@ a real session.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card.
 - Press STOP twice quickly to end the automatic recording too. (not tried on a device)
 - Hold MENU on the main screen for half a second to open the Main Menu. A short press opens the Edging Menu as before.
-  (not tried on an EOM3000 yet)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
   with Chrome on a Mac, not yet with an Android phone.
@@ -105,8 +104,7 @@ a real session.
 - Safety: the screen says when the SD card cannot be read and the device starts with default settings
   (Arousal Limit 600), and when a setting could not be saved.
 - Wi-Fi comes back by itself after a router restart.
-- A message no longer stays lit on the dark screen after Screen Timeout. It is shown when you wake the screen. (tested on a
-  computer)
+- A message no longer stays lit on the dark screen after Screen Timeout. It is shown when you wake the screen.
 - Bluetooth Remote: the first pairing was always refused in rc.4.
 - [More safety changes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#safety) and [about 60 more fixes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#fixed)
 
@@ -115,10 +113,11 @@ a real session.
   cancelled and with the power pulled; STOP on the device, on the web page and from apps; all vibration modes and
   automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac; WiFi Setup
   with a phone; Format SD Card with a 64 GB card.
-- Also tried there: installing by file on the web page; the search for toys; one toy connected, run and stopped.
+- Also tried there: installing by file on the web page; the search for toys; one toy connected, run and stopped; holding
+  MENU; the dark screen with a message.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
-- Not tried at all: wired accessories, the double STOP and holding MENU on an EOM3000, and Bluetooth Remote on an Android phone, on Windows or
+- Not tried at all: wired accessories and the double STOP on a device, and Bluetooth Remote on an Android phone, on Windows or
   going out of range.
 
 [Every change in full](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md). If you write apps or plugins:
