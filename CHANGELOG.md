@@ -32,7 +32,7 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 **Community firmware, not an official Maus-Tec release.** Please report problems
 [here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
 
-**The files were updated on 30 December 2026.** A device with the earlier 2.1.3 is not offered them: install
+**The files were updated on 30 and 31 December 2026.** A device with an earlier 2.1.3 is not offered them: install
 `eom3k-firmware-2.1.3.bin` once by file (Device > Firmware on the web page).
 
 **Not everything in this version was tried on a device:** see "Not tested yet". A test version (rc.4) was used in
@@ -74,6 +74,8 @@ a real session.
 - System Info (Main Menu) also shows the IP address and the MAC address.
 - Format SD Card (Main Menu): prepares a new card, also one the device cannot read. It erases the card.
 - Press STOP twice quickly to end the automatic recording too. (not tried on a device)
+- Hold MENU on the main screen for half a second to open the Main Menu. A short press opens the Edging Menu as before.
+  (not tried on an EOM3000 yet)
 - Four vibration modes: Tide, Staircase, Heartbeat and Surge. (experimental)
 - Bluetooth Remote: control from a phone or computer over Bluetooth, without Wi-Fi. Chrome, not on iPhones. Tried
   with Chrome on a Mac, not yet with an Android phone.
@@ -118,7 +120,7 @@ a real session.
   stopped.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
-- Not tried at all: wired accessories and the double STOP on a device, and Bluetooth Remote on an Android phone, on Windows or
+- Not tried at all: wired accessories, the double STOP and holding MENU on an EOM3000, and Bluetooth Remote on an Android phone, on Windows or
   going out of range.
 
 [Every change in full](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md). If you write apps or plugins:

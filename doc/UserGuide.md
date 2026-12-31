@@ -37,8 +37,8 @@ On the main screen (the one with the arousal bar):
 - **Left button (MENU)** opens the **Edging Menu**, what you change during a session: Arousal
   Limit, Motor Max Speed, Cooldown Delay, Start/Stop Recording, Arousal Chart, Reset Denial Count,
   Auto CSV Record and Knob Marks.
-  **Hold it for half a second** to open the **Main Menu** instead, as a click of the knob does (not in
-  2.1.3 yet: it comes with the next version).
+  **Hold it for half a second** to open the **Main Menu** instead, as a click of the knob does (2.1.3
+  with the files of 31 December 2026).
 - **Middle button (STOP)** stops the motor and switches to manual, as soon as it goes down.
 - **Right button (AUTO / MANUAL)** switches between automatic edging and manual control, and from plugin
   control to manual. The motor keeps its speed when you switch to manual, now without a limit: use
