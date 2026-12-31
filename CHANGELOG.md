@@ -108,6 +108,8 @@ a real session.
 - Safety: the screen says when the SD card cannot be read and the device starts with default settings
   (Arousal Limit 600), and when a setting could not be saved.
 - Wi-Fi comes back by itself after a router restart.
+- A message no longer stays lit on the dark screen after Screen Timeout. It is shown when you wake the screen. (tested on a
+  computer)
 - Bluetooth Remote: the first pairing was always refused in rc.4.
 - [More safety changes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#safety) and [about 60 more fixes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#fixed)
 
