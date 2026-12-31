@@ -650,7 +650,7 @@ before `getState` `sensorFault`);
 **Tests of the page** (`web/ui/tests/`) open it in a browser against a mock device of their own and
 ask nothing of the network: `page_test.js` (single behaviours, each on its own), `live_test.js` (the Live page, STOP, the lock, sessions, Settings, the
 theme; about 3 minutes), `phone_test.js` (the layout at phone widths) `update_test.js` (firmware updates; about 2 minutes) and `store_test.js` (Browse plugins,
-against a fake of the list's site). CI runs them all (build.yml, `web-page`). They need Node, Playwright
+against a fake of the list's site). CI runs them all, side by side (build.yml, `web-page-tests`; `page_test.js --part 1/3` is every third of its tests). They need Node, Playwright
 with its Chromium and the Python package `websockets`; `lib.js` says how to point them at copies you have.
 
 ```

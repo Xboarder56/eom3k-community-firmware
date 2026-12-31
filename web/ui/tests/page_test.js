@@ -1353,8 +1353,16 @@ test('loading: a page cut off part way', async () => {
 
 run(async () => {
   browser = await launch();
-  const words = process.argv.slice(2);
-  for (const [name, fn] of tests) {
+  // Words: only the tests with one of them in their name. --part 2/3: every third test, from the second (build.yml).
+  let words = process.argv.slice(2);
+  let part = 1, parts = 1;
+  if (words[0] === '--part') {
+    [part, parts] = (words[1] || '').split('/').map(Number);
+    if (!(part >= 1 && part <= parts)) throw new Error('--part 1/3, 2/3 or 3/3');
+    words = words.slice(2);
+  }
+  for (const [i, [name, fn]] of tests.entries()) {
+    if (i % parts !== part - 1) continue;
     if (words.length && !words.some((w) => name.includes(w))) continue;
     try {
       await fn();
