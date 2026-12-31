@@ -1118,8 +1118,31 @@ static void check_hold(void) {
     reset_device(); open_main_screen();
     hold(EOM_HAL_BUTTON_OK);
     if (host_mode != 0) PROBLEM("holding AUTO starts automatic mode");
-    hold(EOM_HAL_BUTTON_BACK);
-    if (uitest_current_menu()) PROBLEM("holding MENU opens a menu");
+    /* MENU: a click opens the Edging Menu, a hold the Main Menu, in every mode, and the motor goes on. */
+    for (int m = 0; m < 2; m++) {
+        reset_device(); open_main_screen(); host_mode = m; host_motor = 120;
+        hold(EOM_HAL_BUTTON_BACK);
+        if (uitest_current_menu() != &MAIN_MENU) PROBLEM("holding MENU does not open the Main Menu");
+        if (host_mode != m || host_motor != 120) PROBLEM("holding MENU: mode %d, motor %d", host_mode, host_motor);
+        click(EOM_HAL_BUTTON_BACK);
+        if (uitest_current_menu()) PROBLEM("BACK does not leave the Main Menu that holding MENU opened");
+        click(EOM_HAL_BUTTON_BACK);
+        if (uitest_current_menu() != &EDGING_MODE_MENU) PROBLEM("a click of MENU does not open the Edging Menu");
+    }
+    /* Not over a message, not with a second button, not on a dark screen or with the controls locked. */
+    reset_device(); open_main_screen(); ui_toast("%s", "Message"); run_ms(50); hold(EOM_HAL_BUTTON_BACK);
+    if (ui_toast_is_active() || uitest_current_menu()) PROBLEM("holding MENU over a message does more than close it");
+    static const eom_hal_button_t with[] = { EOM_HAL_BUTTON_OK, EOM_HAL_BUTTON_MID };
+    for (int i = 0; i < 2; i++) {
+        reset_device(); open_main_screen(); both(EOM_HAL_BUTTON_BACK, with[i], EOM_HAL_BUTTON_HOLD);
+        if (uitest_current_menu() || host_mode != 0) PROBLEM("holding MENU with button %d: a menu, or mode %d", with[i], host_mode);
+    }
+    reset_device(); open_main_screen(); control_lock_engage("test"); run_ms(50); hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_menu()) PROBLEM("holding MENU opens a menu while the controls are locked");
+    control_lock_release();
+    reset_device(); open_main_screen(); go_dark(); hold(EOM_HAL_BUTTON_BACK);
+    if (uitest_current_menu()) PROBLEM("holding MENU on a dark screen does more than wake it");
+    reset_device(); open_main_screen();
     ui_toast("%s", "Message"); run_ms(50); hold(EOM_HAL_BUTTON_OK);
     if (ui_toast_is_active() || host_mode != 0) PROBLEM("holding OK over a message: message %s, mode %d", ui_toast_is_active() ? "stays" : "closed", host_mode);
     ui_toast_blocking("%s", "Busy"); run_ms(50); hold(EOM_HAL_BUTTON_OK);

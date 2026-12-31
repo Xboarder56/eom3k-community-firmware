@@ -486,6 +486,12 @@ on_button(eom_hal_button_t button, eom_hal_button_event_t event, void* arg) {
     // The motor stop acts as the button goes down, however long it is then held.
     if (button == EOM_HAL_BUTTON_MID) return ui_stop_button(event) ? RENDER : NORENDER;
 
+    // MENU held for half a second: the main menu, as a click of the knob. Its PRESS does not follow then.
+    if (button == EOM_HAL_BUTTON_BACK && event == EOM_HAL_BUTTON_HOLD) {
+        ui_open_menu(&MAIN_MENU, NULL);
+        return RENDER;
+    }
+
     if (event != EOM_HAL_BUTTON_PRESS) return PASS;
 
     if (button == EOM_HAL_BUTTON_BACK) {
