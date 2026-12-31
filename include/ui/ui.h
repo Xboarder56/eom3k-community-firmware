@@ -32,6 +32,8 @@ void ui_close_all(void);
 bool ui_menu_is_open(const ui_menu_t* menu);
 /** The input is open. */
 bool ui_input_is_open(const ui_input_t* input);
+/** The screen is off, fading out or showing the screensaver (screen_timeout_seconds). Any task. */
+bool ui_has_timed_out(void);
 void ui_reset_idle_timer(void);
 /**
  * The device's motor stop button (MID on the Edging Stats page): the stop that WebSocket "stop" makes

@@ -677,6 +677,56 @@ static void check_idle_screen(void) {
     reset_device();
 }
 
+/* The screen has timed out: every kind of message, on every kind of screen, before and after it went dark, with and
+ * without the screensaver, a recording and the lock. Only the screensaver and the record symbol may be lit, or the
+ * message of an operation going on, and no longer than that lasts. Woken up, the message is there. */
+static bool open_row(const char* label);
+static bool box_is_there(void) { return pixel(8, 32) && pixel(119, 32); }
+static void check_dark_messages(void) {
+    enum { NONE, SHORT, LONG, LATER, LATER_LONG, WORKING, WORKING_LATER, KINDS };
+    static const char* const kind_name[] = { "no message", "a message", "a long message", "a message that comes later", "a long message that comes later", "an operation", "an operation that comes later" };
+    static const char* const screen_name[] = { "main screen", "menu", "input", "chart page" };
+    for (int c = 0; c < 8; c++) for (int s = 0; s < 4; s++) for (int k = 0; k < KINDS; k++) {
+        bool saver = c & 1, recording = c & 2, locked = c & 4;
+        reset_device(); open_main_screen();
+        if (s == 1) click(EOM_HAL_BUTTON_MENU);
+        if (s == 2 && !open_row("Cooldown Delay")) return;
+        if (s == 3) ui_open_page(&EDGING_CHART_PAGE, NULL);
+        if (recording) ui_set_icon(UI_ICON_RECORD, 1);
+        if (locked) control_lock_engage("test");
+        Config.enable_screensaver = saver;
+        run_ms(50);
+#define MESSAGE(kind) do { if ((kind) == SHORT) ui_toast("%s", "Message"); if ((kind) == LONG) ui_toast_multiline("One\ntwo\nthree\nfour\nfive"); if ((kind) == WORKING) ui_toast_blocking("%s", "Busy"); } while (0)
+        MESSAGE(k);
+        Config.screen_timeout_seconds = 1; run_ms(1700);
+        MESSAGE(k == LATER ? SHORT : k == LATER_LONG ? LONG : k == WORKING_LATER ? WORKING : NONE);
+        run_ms(1200);
+        const int most = (saver ? 24 * 24 : 0) + (recording ? 200 : 0);
+        const bool working = k == WORKING || k == WORKING_LATER;
+        char where[200];
+        snprintf(where, sizeof where, "%s on the %s%s%s%s", kind_name[k], screen_name[s], saver ? ", screensaver" : "", recording ? ", recording" : "", locked ? ", locked" : "");
+#define DARK_PROBLEM(what) PROBLEM("timed out screen, %s: %s (%d pixels)", where, what, lit())
+        if (!working && lit() > most) DARK_PROBLEM("something else is lit");
+        if (recording && lit() == 0) DARK_PROBLEM("the record symbol is missing");
+        if (working) {
+            if (!box_is_there()) DARK_PROBLEM("the operation is not said");
+            ui_toast_set_progress(1, 2); run_ms(300);
+            if (!box_is_there()) DARK_PROBLEM("its progress is not shown");
+            ui_toast_clear(); run_ms(700);
+            if (lit() > most) DARK_PROBLEM("its message stays when it is over");
+        }
+        Config.screen_timeout_seconds = 0;
+        ui_reset_idle_timer(); run_ms(100);
+        if (lit() < 20) DARK_PROBLEM("woken up it is blank");
+        if (!working && k != NONE && !ui_toast_is_active()) DARK_PROBLEM("woken up the message is gone");
+        if (recording) ui_set_icon(UI_ICON_RECORD, -1);
+        if (locked) control_lock_release();
+        Config.enable_screensaver = false;
+        ui_toast_clear(); dismiss_toast();
+    }
+    reset_device();
+}
+
 /* A pressure sensor fault: the main screen shows no pressure (the last one is old: a change of it
  * must not show), and AUTO, which the control loop stops again, says why. */
 static void check_sensor_fault(void) {
@@ -2048,6 +2098,7 @@ int main(int argc, char** argv) {
         check_stop_holds();
         check_double_stop();
         check_idle_screen();
+        check_dark_messages();
         check_sensor_fault();
         check_right_label();
         check_plugin_knob();

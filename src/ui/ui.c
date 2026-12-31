@@ -82,6 +82,10 @@ static void set_level(oled_level_t level) {
 
 static void fade_cancel(void);
 
+bool ui_has_timed_out(void) {
+    return UI.idle_state == UI_SCREENSAVER;
+}
+
 void ui_reset_idle_timer(void) {
     UI.last_input_ms = esp_timer_get_time() / 1000UL;
 
@@ -581,28 +585,31 @@ static void render_screensaver_frame() {
 
 /**
  * The screen has timed out with the screensaver off: it stays black, except for the record symbol in
- * the top right corner while a recording runs, so that a recording is never invisible. Sends a
- * frame only when the tag changes (2 per second while recording, one when it ends).
+ * the top right corner while a recording runs, so that a recording is never invisible, and for the
+ * message of an operation going on. Sends a frame only when one of them changes (the tag: 2 per second
+ * while recording, one when it ends).
  */
 // The record dot's phase in the last page frame: 1 dot, 0 ring only, -1 no recording.
 static int8_t page_record_phase = -1;
 
-static int8_t screen_off_shown; // 0 black (as the fade leaves it), 1 ring with dot, 2 ring only
+static int8_t screen_off_shown; // 0 black, 1 ring with dot, 2 ring only; -1: whatever the fade left
+static uint32_t screen_off_message; // the message of an operation going on, 0 for none
 
 static void render_screen_off_frame(void) {
     u8g2_t* display = eom_hal_get_display_ptr();
     int8_t want = 0;
 
     if (ui_icon_is_set(UI_ICON_RECORD)) want = ui_record_blink_on() ? 1 : 2;
-    if (want == screen_off_shown) return;
+    uint32_t message = ui_toast_is_dismissable() ? 0 : ui_toast_get_id();
+    if (want == screen_off_shown && message == screen_off_message) return;
 
     screen_off_shown = want;
+    screen_off_message = message;
     u8g2_ClearBuffer(display);
     if (want != 0) {
         ui_draw_record_tag(display, EOM_DISPLAY_WIDTH - UI_RECORD_TAG_WIDTH, 0, want == 1);
     }
-    // Not ui_send_buffer: no toast here, the screen stayed black before this tag existed.
-    send_frame(display);
+    ui_send_buffer(); // of the messages only one of an operation going on (ui_toast_render)
 }
 
 /**
@@ -639,7 +646,7 @@ static bool fade_tick(uint32_t millis) {
     fade.step--;
     fade.next_ms = millis + FADE_STEP_MS;
     if (fade.step != 0) return true;
-    screen_off_shown = 0;
+    screen_off_shown = -1;
     return false;
 }
 

@@ -344,8 +344,11 @@ static void toast_render_locked(void) {
 
 void ui_toast_render(void) {
     // Drawn under the lock so the text can't change halfway through.
+    // Once the screen has timed out, a message waits until somebody wakes it: it would stay lit over the black
+    // screen. Not one of an operation going on (blocking), such as a firmware update.
+    bool timed_out = ui_has_timed_out();
     SemaphoreHandle_t held = toast_lock();
-    if (toast_state_active(&toast)) toast_render_locked();
+    if (toast_state_active(&toast) && (toast.blocking || !timed_out)) toast_render_locked();
     toast_unlock(held);
 }
 
