@@ -6,7 +6,7 @@ git log.
 
 | Version | Released | In one line | Read |
 |---|---|---|---|
-| **2.1.3** | 2026-12-29 | Safer stops, firmware updates and plugins on the web page, a faster start | [short notes](#2.1.3), [every change](doc/changes/2.1.3.md) |
+| **2.1.3** | 2026-12-31 | Safer stops, firmware updates and plugins on the web page, a faster start | [short notes](#2.1.3), [every change](doc/changes/2.1.3.md) |
 | 2.1.2 | 2026-12-07 | A crash no longer leaves the motor running; the freeze when Wi-Fi drops is fixed | [notes](#212-2026-12-07-crash-motor-stop-wi-fi-drop-fix) |
 | 2.1.1 | 2026-12-07 | A web page on the device, reorganised menus, plugin safety, fixes | [notes](#211-2026-12-07-live-page-menus-plugin-safety-and-fixes) |
 | 2.1.0 | 2026-12-02 | The first stable release of this fork | [notes](#210-2026-12-02-first-stable-release-of-this-fork) |
@@ -26,14 +26,11 @@ For contributors: the short page is the block between `<!-- release-notes -->` a
 
 <a name="2.1.3"></a>
 
-## 2.1.3 (2026-12-29): safer stops, updates and plugins on the web page, a faster start
+## 2.1.3 (2026-12-31): safer stops, updates and plugins on the web page, a faster start
 
 <!-- release-notes -->
 **Community firmware, not an official Maus-Tec release.** Please report problems
 [here](https://github.com/Xboarder56/eom3k-community-firmware/issues), not to Maus-Tec support.
-
-**The files were updated on 30 and 31 December 2026.** A device with an earlier 2.1.3 is not offered them: install
-`eom3k-firmware-2.1.3.bin` once by file (Device > Firmware on the web page).
 
 **Not everything in this version was tried on a device:** see "Not tested yet". A test version (rc.4) was used in
 a real session.
@@ -114,12 +111,11 @@ a real session.
 - [More safety changes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#safety) and [about 60 more fixes](https://github.com/Xboarder56/eom3k-community-firmware/blob/main/doc/changes/2.1.3.md#fixed)
 
 ### Not tested yet
-- Tried on a device (one EOM3000, builds of 29 December): updates from 2.1.2 and rc.4, also refused,
+- Tried on a device (one EOM3000): updates from 2.1.2 and rc.4, also refused,
   cancelled and with the power pulled; STOP on the device, on the web page and from apps; all vibration modes and
   automatic rounds without a person; recording; two Bluetooth toys at once; Bluetooth Remote with Chrome on a Mac; WiFi Setup
   with a phone; Format SD Card with a 64 GB card.
-- Tried with the files of 30 December: installing by file on the web page; the search for toys; one toy connected, run and
-  stopped.
+- Also tried there: installing by file on the web page; the search for toys; one toy connected, run and stopped.
 - Tried with an earlier build: the motor stop on a crash, and SD card installs both ways.
 - **Everything else was tested on a computer only.** Calibrate Limit was only started and stopped on the device.
 - Not tried at all: wired accessories, the double STOP and holding MENU on an EOM3000, and Bluetooth Remote on an Android phone, on Windows or

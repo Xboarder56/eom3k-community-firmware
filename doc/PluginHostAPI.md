@@ -418,7 +418,7 @@ The plugin's `match` object says it, with one of these or both:
 * Upper and lower case differ, and spaces count: write none beside a `|`. An empty name between two `|` takes
   nothing.
 * An empty `ble_name_prefix` takes nothing (before, it took every device nearby).
-* Older firmware, and a 2.1.3 installed before the update of 30 December 2026, take the whole text for one name, so
+* Older firmware takes the whole text for one name, so
   there a list finds no toy, and there is no `ble_peer_name()`.
 * **Only toys that an installed `ble_driver` plugin takes are listed,** in the device's menu and on the web page. The
   same rule picks the plugin when a toy is connected; if several take the name, the first one loaded gets it.
