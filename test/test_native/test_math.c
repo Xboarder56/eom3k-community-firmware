@@ -839,6 +839,17 @@ void test_ws_peer_ipv4_mapped_is_shown_as_ipv4(void);
 void test_ws_peer_other_ipv6_is_left_to_inet_ntop(void);
 void test_ws_peer_too_small_a_buffer_is_refused(void);
 void test_ws_peer_self(void);
+// test_plug_level.c
+void test_plug_level_moves_with_a_squeeze_on_an_inflated_plug(void);
+void test_plug_level_stands_still_at_rest(void);
+void test_plug_level_does_not_flicker_between_two_pictures(void);
+void test_plug_level_finds_the_new_rest_after_pumping(void);
+void test_plug_level_follows_air_that_leaves(void);
+void test_plug_level_hard_squeezes_widen_the_scale_for_a_while(void);
+void test_plug_level_end_of_the_range_is_the_burst(void);
+void test_plug_level_sensor_fault_and_a_long_pause_start_anew(void);
+void test_plug_level_survives_the_clock_running_over(void);
+
 // test_double_stop.c
 void test_double_stop_two_quick_presses(void);
 void test_double_stop_a_later_press_is_a_first_one(void);
@@ -1531,6 +1542,16 @@ int main(void) {
     RUN_TEST(test_ws_peer_other_ipv6_is_left_to_inet_ntop);
     RUN_TEST(test_ws_peer_too_small_a_buffer_is_refused);
     RUN_TEST(test_ws_peer_self);
+    RUN_TEST(test_plug_level_moves_with_a_squeeze_on_an_inflated_plug);
+    RUN_TEST(test_plug_level_stands_still_at_rest);
+    RUN_TEST(test_plug_level_does_not_flicker_between_two_pictures);
+    RUN_TEST(test_plug_level_finds_the_new_rest_after_pumping);
+    RUN_TEST(test_plug_level_follows_air_that_leaves);
+    RUN_TEST(test_plug_level_hard_squeezes_widen_the_scale_for_a_while);
+    RUN_TEST(test_plug_level_end_of_the_range_is_the_burst);
+    RUN_TEST(test_plug_level_sensor_fault_and_a_long_pause_start_anew);
+    RUN_TEST(test_plug_level_survives_the_clock_running_over);
+
     RUN_TEST(test_double_stop_two_quick_presses);
     RUN_TEST(test_double_stop_a_later_press_is_a_first_one);
     RUN_TEST(test_double_stop_a_bounce_is_no_second_press);

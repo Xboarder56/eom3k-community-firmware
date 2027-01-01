@@ -13,6 +13,7 @@
 #include "ui/ui.h"
 #include "util/i18n.h"
 #include "util/inflation.h"
+#include "util/plug_level.h"
 #include <math.h>
 #include <string.h>
 
@@ -38,6 +39,9 @@ volatile static struct {
     // Nonzero while the knob LED shows a mark blink: when to give the LED back.
     uint64_t mark_blink_end_ms;
 } state = { 0 };
+
+// The plug symbol: how far it is squeezed above its resting pressure.
+static plug_level_t plug;
 
 static void _evt_orgasm_denial(
     const char* evt, EVENT_HANDLER_ARG_TYPE eap, int eai, EVENT_HANDLER_ARG_TYPE hap
@@ -161,6 +165,12 @@ static ui_render_flag_t on_loop(void* arg) {
 
     // Arousal and motor speed may both stand still (manual, motor off) while the pressure moves.
     if (_pressure_moved()) render = RENDER;
+
+    const uint8_t plug_was = plug.level;
+    plug_level_update(
+        &plug, orgasm_control_sensor_fault() ? -1 : orgasm_control_get_last_pressure(), (uint32_t)millis
+    );
+    if (plug.level != plug_was) render = RENDER;
 
     static int shown_pause;
     int pause = _pause_seconds();
@@ -357,7 +367,6 @@ static void _draw_pressure_icon(u8g2_t* d) {
     int percent = _pressure_percent();
     bool fault = percent < 0;
     uint16_t pressure = fault ? 0 : orgasm_control_get_last_pressure();
-    uint8_t pressure_idx = pressure / (PRESSURE_MAX / 4);
     float pressure_pct = (float)pressure / PRESSURE_MAX;
     float sensitivity_pct = (float)Config.sensor_sensitivity / 255.0f;
 
@@ -386,7 +395,7 @@ static void _draw_pressure_icon(u8g2_t* d) {
     u8g2_SetDrawColor(d, 1);
     u8g2_SetFont(d, UI_FONT_DEFAULT);
     u8g2_SetFontPosTop(d);
-    u8g2_DrawBitmap(d, 0, 20, 24 / 8, 24, PLUG_ICON[pressure_idx]);
+    u8g2_DrawBitmap(d, 0, 20, 24 / 8, 24, PLUG_ICON[fault ? 0 : plug.level * 4 / PLUG_LEVELS]);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT, pres_str_full);
     u8g2_DrawUTF8(d, BAR_LEFT, MID_HEIGHT + 16, sens_str_full);
 

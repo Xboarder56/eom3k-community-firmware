@@ -30,6 +30,10 @@ Not everything 2.1.3 brings was tried on a device:
 
 ## Finding your way around
 
+The small plug on the main screen swells as you squeeze, and bursts at your hardest squeezes. It counts from
+the pressure at which your plug rests, so it moves with an inflated plug too (not in 2.1.3 yet: it comes with the
+next version).
+
 On the main screen (the one with the arousal bar):
 
 - **Click the knob** to open the **Main Menu** (Edging Settings, Orgasm Detection, UI Settings,

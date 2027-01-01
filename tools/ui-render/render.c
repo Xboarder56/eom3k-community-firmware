@@ -19,6 +19,7 @@
  *
  * Usage: render [--check] <out>
  */
+#include "assets.h"
 #include "bluetooth_manager.h"
 #include "config.h"
 #include "eom-hal.h"
@@ -675,6 +676,30 @@ static void check_idle_screen(void) {
     check_drawn("a message posted while the screen is drawn");
     host_pressure = pressure; host_inflation_percent = host_inflation_status = 0;
     reset_device();
+}
+
+/* The plug symbol counts from the resting pressure: an inflated plug is calm, a squeeze of a few percent swells it, and
+ * a hard one bursts it. Without a reading it is the calm one. */
+static int plug_picture(void) {
+    for (int k = 0; k < 5; k++) {
+        bool same = true;
+        for (int y = 0; y < 24 && same; y++) for (int x = 0; x < 24 && same; x++) {
+            if (pixel(x, 20 + y) != (bool)(PLUG_ICON[k][y * 3 + x / 8] >> (7 - x % 8) & 1)) same = false;
+        }
+        if (same) return k;
+    }
+    return -1;
+}
+static void check_plug(void) {
+    static const struct { int pressure, picture; } at[] = { { 3200, 0 }, { 3290, 0 }, { 3340, 1 }, { 3410, 2 }, { 3480, 3 }, { 3560, 4 }, { 3200, 0 }, { 4095, 4 }, { 3200, 0 } };
+    uint16_t pressure = host_pressure;
+    reset_device(); host_pressure = 3200; open_main_screen(); run_ms(12000);
+    for (size_t i = 0; i < sizeof at / sizeof at[0]; i++) {
+        if (i == 7) run_ms(15000);
+        host_pressure = (uint16_t)at[i].pressure; run_ms(100);
+        if (plug_picture() != at[i].picture) PROBLEM("plug symbol: picture %d at a pressure of %d, not %d", plug_picture(), at[i].pressure, at[i].picture);
+    }
+    host_pressure = pressure; reset_device();
 }
 
 /* The screen has timed out: every kind of message, on every kind of screen, before and after it went dark, with and
@@ -2124,6 +2149,7 @@ int main(int argc, char** argv) {
         check_stop_holds();
         check_double_stop();
         check_idle_screen();
+    check_plug();
         check_dark_messages();
         check_wake();
         check_sensor_fault();
