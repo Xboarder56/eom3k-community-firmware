@@ -167,9 +167,9 @@ static ui_render_flag_t on_loop(void* arg) {
     if (_pressure_moved()) render = RENDER;
 
     const uint8_t plug_was = plug.level;
-    plug_level_update(
-        &plug, orgasm_control_sensor_fault() ? -1 : orgasm_control_get_last_pressure(), (uint32_t)millis
-    );
+    // Before the first measurement after the start the pressure is 0, and the first one would look like a squeeze.
+    const bool measured = orgasm_control_get_last_update_ms() != 0 && !orgasm_control_sensor_fault();
+    plug_level_update(&plug, measured ? orgasm_control_get_last_pressure() : -1, (uint32_t)millis);
     if (plug.level != plug_was) render = RENDER;
 
     static int shown_pause;

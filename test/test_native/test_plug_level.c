@@ -89,6 +89,19 @@ void test_plug_level_sensor_fault_and_a_long_pause_start_anew(void) {
     TEST_ASSERT_EQUAL_UINT8(0, plug_level_update(&p, REST + 400, now));
 }
 
+void test_plug_level_is_calm_after_a_start(void) {
+    // The device starts with an inflated plug: a reading of 0 or a rise to the real pressure at first is no squeeze.
+    for (int way = 0; way < 2; way++) {
+        plug_level_t p = { 0 };
+        now = 3000;
+        for (int i = 0; i < 700; i++, now += 30) {
+            int pressure = way == 0 ? (i == 0 ? 0 : REST) : (i < 50 ? REST * i / 50 : REST);
+            TEST_ASSERT_EQUAL_UINT8(0, plug_level_update(&p, pressure, now));
+        }
+        TEST_ASSERT_GREATER_THAN_UINT8(2, keep(&p, REST + 240, 300));
+    }
+}
+
 void test_plug_level_survives_the_clock_running_over(void) {
     plug_level_t p = { 0 };
     for (uint32_t i = 0; i < 1000; i++) {

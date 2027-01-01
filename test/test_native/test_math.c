@@ -848,6 +848,7 @@ void test_plug_level_follows_air_that_leaves(void);
 void test_plug_level_hard_squeezes_widen_the_scale_for_a_while(void);
 void test_plug_level_end_of_the_range_is_the_burst(void);
 void test_plug_level_sensor_fault_and_a_long_pause_start_anew(void);
+void test_plug_level_is_calm_after_a_start(void);
 void test_plug_level_survives_the_clock_running_over(void);
 
 // test_double_stop.c
@@ -1550,6 +1551,7 @@ int main(void) {
     RUN_TEST(test_plug_level_hard_squeezes_widen_the_scale_for_a_while);
     RUN_TEST(test_plug_level_end_of_the_range_is_the_burst);
     RUN_TEST(test_plug_level_sensor_fault_and_a_long_pause_start_anew);
+    RUN_TEST(test_plug_level_is_calm_after_a_start);
     RUN_TEST(test_plug_level_survives_the_clock_running_over);
 
     RUN_TEST(test_double_stop_two_quick_presses);

@@ -19,6 +19,7 @@
 
 #define PLUG_LEVELS 16
 #define PLUG_REST_S 10
+#define PLUG_LEARN_MS 2000    // so long after a start the symbol is calm and the pressure of the moment is the rest
 #define PLUG_RANGE 4095       // the sensor's range
 #define PLUG_FULL 4092        // the reading stands at the end of the range: whatever the rest is, this is the burst
 #define PLUG_DEAD 33          // 0.8 %: less than this is noise and breathing
@@ -31,11 +32,11 @@ typedef struct {
     uint16_t low[PLUG_REST_S]; // the lowest of each second
     uint32_t second;           // the newest of them
     float scale;
-    uint32_t ms;
+    uint32_t ms, since_ms;
     uint8_t level;
 } plug_level_t;
 
-/** pressure: 0 to PLUG_RANGE, below 0 during a sensor fault (level 0, and it starts anew). */
+/** pressure: 0 to PLUG_RANGE, below 0 without a reading: a sensor fault, or none yet (level 0, and it starts anew). */
 static inline uint8_t plug_level_update(plug_level_t* p, int pressure, uint32_t now_ms) {
     if (pressure < 0) {
         *p = (plug_level_t){ 0 };
@@ -44,8 +45,13 @@ static inline uint8_t plug_level_update(plug_level_t* p, int pressure, uint32_t 
     const uint32_t second = now_ms / 1000;
     // Not drawn for that long (another page, a dark screen), or the clock ran over: what it knew is too old.
     if (!p->on || second - p->second >= PLUG_REST_S) {
-        *p = (plug_level_t){ .on = true, .second = second, .scale = PLUG_SCALE_MIN, .ms = now_ms };
+        *p = (plug_level_t){ .on = true, .second = second, .scale = PLUG_SCALE_MIN, .ms = now_ms, .since_ms = now_ms };
+    }
+    if (now_ms - p->since_ms < PLUG_LEARN_MS) {
         for (int i = 0; i < PLUG_REST_S; i++) p->low[i] = (uint16_t)pressure;
+        p->second = second;
+        p->ms = now_ms;
+        return 0;
     }
     while (p->second != second) p->low[++p->second % PLUG_REST_S] = (uint16_t)pressure;
     uint16_t* low = &p->low[second % PLUG_REST_S];
